@@ -17,6 +17,10 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       setupFiles: ['./src/test/setup.ts'],
       include: ['src/**/*.test.{ts,tsx}'],
+      // userEvent typing is slow under coverage on a loaded machine (Docker stack): 5 s default timed out, and too
+      // many parallel jsdom workers made keystrokes land out of order in controlled inputs.
+      testTimeout: 30_000,
+      maxWorkers: 4,
       // A developer's .env (VITE_USE_MOCKS=true…) must not change what the tests exercise.
       env: { VITE_USE_MOCKS: '', VITE_MOCK_MODULES: '' },
     },
