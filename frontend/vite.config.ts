@@ -19,6 +19,8 @@ export default defineConfig(({ mode }) => {
       include: ['src/**/*.test.{ts,tsx}'],
       // userEvent typing is slow under coverage on a loaded machine (Docker stack): 5 s default timed out, and too
       // many parallel jsdom workers made keystrokes land out of order in controlled inputs.
+      // CI fails under these floors (BE-OPS-12); measured 90/86/87/92 when they were set.
+      coverage: { thresholds: { statements: 85, branches: 80, functions: 80, lines: 85 } },
       testTimeout: 30_000,
       maxWorkers: 4,
       // A developer's .env (VITE_USE_MOCKS=true…) must not change what the tests exercise.
