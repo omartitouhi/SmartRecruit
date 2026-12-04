@@ -1,6 +1,6 @@
 fastapi==0.165.0
 starlette==1.10.0               # pinned above the fixed CVEs (pip-audit)
-opentelemetry-api==1.45.2     # 1.46 a changé la signature de _logs.get_logger, incompatible avec fastapi 0.162 (500 sur toutes les routes)
+opentelemetry-api==1.45.3     # 1.46 a changé la signature de _logs.get_logger, incompatible avec fastapi 0.162 (500 sur toutes les routes)
 uvicorn[standard]==0.55.0
 pydantic==2.14.4
 pydantic-settings==2.16.3
@@ -11,4 +11,4 @@ python-dotenv==1.2.4
 httpx==0.29.0                   # appels OpenRouter (LLM)
 prometheus-fastapi-instrumentator==8.1.0  # métriques Prometheus sur /metrics
 
-pypdf==7.1.1                    # extraction de texte des CV PDF (AI-CV-01)
+pypdf==7.2.0                    # extraction de texte des CV PDF (AI-CV-01)
