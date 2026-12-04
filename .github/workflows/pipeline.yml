@@ -110,6 +110,20 @@ jobs:
           bandit -r app -q
           pip-audit -r requirements.txt
 
+  # Quality gate SonarCloud (BE-OPS-07) : actif seulement si le secret SONAR_TOKEN est défini.
+  sonar:
+    name: "1 · SonarCloud (quality gate)"
+    runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        if: env.SONAR_TOKEN != ''
+        with:
+          fetch-depth: 0
+      - uses: SonarSource/sonarqube-scan-action@v6
+        if: env.SONAR_TOKEN != ''
+
   # ------------------------------------------------------- 2. Validation IaC
   kustomize:
     name: "2 · Validation Kustomize"
