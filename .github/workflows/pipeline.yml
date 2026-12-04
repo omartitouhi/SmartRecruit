@@ -103,7 +103,7 @@ jobs:
       - name: Lint (ruff)
         run: ruff check .
       - name: Tests (pytest) + couverture
-        run: pytest --cov=app --cov-branch
+        run: pytest --cov=app --cov-branch --cov-fail-under=90
       - name: Sécurité (Bandit SAST, pip-audit SCA)
         run: |
           pip install bandit==1.8.6 pip-audit==2.9.0
