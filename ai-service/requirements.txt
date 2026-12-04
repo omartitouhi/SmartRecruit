@@ -1,5 +1,6 @@
 fastapi==0.165.0
 starlette==1.10.0               # pinned above the fixed CVEs (pip-audit)
+opentelemetry-api==1.45.2     # 1.46 a changé la signature de _logs.get_logger, incompatible avec fastapi 0.162 (500 sur toutes les routes)
 uvicorn[standard]==0.55.0
 pydantic==2.14.4
 pydantic-settings==2.16.3
