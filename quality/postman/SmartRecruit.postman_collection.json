@@ -671,7 +671,7 @@
           ]
         },
         {
-          "name": "Supprimer mon profil (RGPD)",
+          "name": "Supprimer mon profil (RGPD) : garde de confirmation",
           "request": {
             "method": "DELETE",
             "header": [],
@@ -686,7 +686,7 @@
                 "me"
               ]
             },
-            "description": "Droit à l'oubli : propagé aux autres services.",
+            "description": "Sans ?confirm=true, la suppression est refusée (400). Avec ?confirm=true, le profil, le CV et le compte sont effacés définitivement (aussi dans auth-service) : à ne pas lancer sur le candidat de démonstration, dont les requêtes suivantes ont besoin. La suppression réelle est testée par backend/e2e/e2e_full.py.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -704,7 +704,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('statut [200, 204]', () => pm.expect([200, 204]).to.include(pm.response.code));"
+                  "pm.test('statut [400]', () => pm.expect([400]).to.include(pm.response.code));"
                 ]
               }
             }
