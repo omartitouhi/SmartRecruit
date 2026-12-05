@@ -9,7 +9,7 @@
   border: 1px solid transparent; /* taste-skill-ignore: option D (minimalist-ui) bordered surface */
   border-radius: var(--radius-sm);
   background: var(--strong);
-  color: var(--paper);
+  color: #fff;
   font-size: var(--text-sm);
   font-weight: 500;
   line-height: 1;
@@ -637,7 +637,7 @@ kbd {
 
 .toast {
   background: var(--strong);
-  color: var(--paper);
+  color: #fff;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
   font-size: var(--text-sm);
