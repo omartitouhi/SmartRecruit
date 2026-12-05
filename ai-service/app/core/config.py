@@ -28,7 +28,8 @@ class Settings(BaseSettings):
     @property
     def database_url(self) -> str:
         return (
-            f"postgresql://{self.db_user}:{self.db_password}"
+            # Pilote explicite : SQLAlchemy 2.1 choisit psycopg (v3) par défaut pour postgresql://, non installé.
+            f"postgresql+psycopg2://{self.db_user}:{self.db_password}"
             f"@{self.db_host}:{self.db_port}/{self.db_name}"
         )
 

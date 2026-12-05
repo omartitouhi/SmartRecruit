@@ -395,6 +395,19 @@ time.sleep(2)
 r = c.get(f"{GW}/dashboard/admin/audit-log", headers=HA, params={"action": "INTERVIEW_SCHEDULED"})
 check("evenement d'audit INTERVIEW_SCHEDULED journalise", r.status_code == 200 and len(r.json().get("content", [])) >= 1, r.text[:150])
 
+# ---------------------------------------------------------------- droit a l'oubli
+section("Droit a l'oubli (BE-USER-04, BE-SEC-02)")
+del_email, del_id, HDEL, _ = candidate_with_cv("rgpd")
+check("suppression sans confirmation refusee (400)", c.delete(f"{GW}/users/candidates/me", headers=HDEL).status_code == 400)
+check("suppression confirmee (204)", c.delete(f"{GW}/users/candidates/me", headers=HDEL, params={"confirm": "true"}).status_code == 204)
+for _ in range(10):  # propagation a auth-service apres le commit
+    if login(del_email) is None:
+        break
+    time.sleep(1)
+check("le compte supprime ne peut plus se connecter", login(del_email) is None)
+r = c.get(f"{GW}/users/candidates/{del_id}", headers=H1)  # contrat BE-USER-04 : 200 {"id", "deleted": true}
+check("le recruteur ne voit plus le profil supprime", r.status_code == 200 and r.json().get("deleted") is True and not r.json().get("email"), r.text[:150])
+
 # ---------------------------------------------------------------- securite
 section("Securite et acces")
 check("endpoints internes non exposes par le gateway", c.get(f"{GW.replace('/api/v1','')}/internal/v1/accounts/stats", headers=HA).status_code in (401, 403, 404))
