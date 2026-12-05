@@ -595,7 +595,7 @@
                 "cv"
               ]
             },
-            "description": "Choisissez un fichier PDF dans le champ « file ». L'analyse IA est asynchrone : relire le profil (cvAnalysisStatus).",
+            "description": "Fichier PDF du champ « file » : cv-exemple.pdf, à côté de la collection (newman --working-dir quality/postman ; dans Postman, le choisir ou régler le dossier de travail sur quality/postman). L'analyse IA est asynchrone : relire le profil (cvAnalysisStatus).",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -612,7 +612,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": []
+                  "src": "cv-exemple.pdf"
                 }
               ]
             }

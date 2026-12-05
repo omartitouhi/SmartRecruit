@@ -32,7 +32,7 @@ Terraform, Ansible, Prometheus/Grafana, ELK) à son implémentation dans le proj
 | `deploy/monitoring/` | Valeurs du chart kube-prometheus-stack (Prometheus, Grafana, Alertmanager) |
 | `deploy/terraform/` | Infrastructure as Code : cluster + toutes les releases Helm — [README](../deploy/terraform/README.md) |
 | `deploy/ansible/` | Provisionnement d'une machine Ubuntu et déploiement — [README](../deploy/ansible/README.md) |
-| `.github/workflows/pipeline.yml` | Pipeline CI/CD unique : tests → validation IaC → images ghcr.io → déploiement VM → tests de fumée |
+| `.github/workflows/pipeline.yml` | Pipeline CI/CD unique : tests → e2e + validation IaC → images ghcr.io → déploiement VM → tests de fumée |
 
 ## Correspondance cours → projet
 
@@ -282,15 +282,17 @@ Un seul workflow, [`.github/workflows/pipeline.yml`](../.github/workflows/pipeli
 étape ne démarre que si toutes les précédentes ont réussi.
 
 ```
-1 · Tests backend (×6) ─┐                     ┌─ 2 · Validation Kustomize ─┐
-1 · Tests frontend ─────┼────────────────────►├─ 2 · Validation Helm ──────┼──► 3 · Images Docker (×8) ──► 4 · Déploiement VM Azure ──► 5 · Tests de fumée
-1 · Tests service IA ───┘                     ├─ 2 · Validation Terraform ─┤
+1 · Tests backend (×6) ─┐                     ┌─ 2 · Tests e2e ────────────┐
+1 · Tests frontend ─────┼────────────────────►├─ 2 · Validation Kustomize ─┤
+1 · Tests service IA ───┘                     ├─ 2 · Validation Helm ──────┼──► 3 · Images Docker (×8) ──► 4 · Déploiement VM Azure ──► 5 · Tests de fumée
+                                              ├─ 2 · Validation Terraform ─┤
                                               └─ 2 · Validation Ansible ───┘
 ```
 
 | Étape | Contenu |
 |---|---|
-| 1 · Tests | Maven `verify` des 6 services (matrice), lint + Vitest + build du frontend, ruff + pytest du service IA |
+| 1 · Tests | Maven `verify` des 6 services (matrice), lint + Vitest + build du frontend, ruff + pytest du service IA ; seuils de couverture : JaCoCo 85 % lignes / 75 % branches (`deploy/scripts/check_jacoco.py`), Vitest 85/80/80/85, pytest 90 % |
+| 2 · Tests e2e | `docker compose up --build`, puis `backend/e2e/e2e_full.py`, données de démo et collection Postman via newman ; rapports (console, JUnit newman, logs des services) publiés dans l'artefact `e2e-reports` |
 | 2 · Validation IaC | Overlays Kustomize + kubeconform ; `helm lint` / `helm template` + kubeconform (CRDs comprises) ; `terraform fmt` + `validate` ; yamllint + `ansible-playbook --syntax-check` (+ ansible-lint informatif) |
 | 3 · Images Docker | Construction des 8 images ; publication sur ghcr.io (`sha`, `latest`) uniquement depuis `main` et les tags `v*` |
 | 4 · Déploiement | `deploy/scripts/deploy-vm.sh` vers la VM Azure, depuis `main` uniquement, environnement GitHub `azure-vm` |
