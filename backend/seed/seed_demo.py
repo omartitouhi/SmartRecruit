@@ -316,6 +316,44 @@ def seed_candidates():
     return result
 
 
+# --------------------------------------------------------------------------- profils recruteurs (BE-COMP-08)
+
+RECRUITER_PROFILES = [
+    ("Nadia", "Karray", "Responsable recrutement", "+216 71 800 101"),
+    ("Mehdi", "Jebali", "Talent acquisition manager", "+216 71 800 102"),
+    ("Salma", "Bouzid", "Chargée de recrutement", None),
+    ("Karim", "Triki", "Head of Data", "+216 74 800 104"),
+    ("Leila", "Mansour", "DRH", None),
+]
+
+
+def seed_recruiter_profiles(owners):
+    for (headers, _), (first, last, job_title, phone) in zip(owners, RECRUITER_PROFILES):
+        slug = f"{first}-{last}".lower()
+        response = call("PUT", "/users/recruiters/me", headers=headers, json={
+            "firstName": first, "lastName": last, "jobTitle": job_title, "phone": phone, "photoUrl": None,
+            "linkedinUrl": f"https://www.linkedin.com/in/{slug}-demo",
+            "bio": f"{job_title} : je suis vos candidatures de bout en bout."})
+        assert response.status_code in (200, 201), response.text[:200]
+
+
+# --------------------------------------------------------------------------- préférences des candidats (BE-USER-13)
+
+AVAILABILITIES = ["ACTIVE", "OPEN", "ACTIVE", "NOT_AVAILABLE", "OPEN"]
+
+
+def seed_preferences(candidates):
+    """Déterministe (sans rng) : n'altère pas le tirage des candidatures qui suit."""
+    for index, ((_, headers, _), spec) in enumerate(zip(candidates, CANDIDATES)):
+        city, title = spec[2], spec[3]
+        call("PUT", "/users/candidates/me/preferences", headers=headers, json={
+            "targetTitles": [title], "contractTypes": ["CDI"] if index % 3 else ["CDI", "FREELANCE"],
+            "expectedSalary": 2000 + 250 * (index % 8), "remote": [["ON_SITE"], ["HYBRID"], ["HYBRID", "REMOTE"]][index % 3],
+            "locations": [city], "willingToRelocate": index % 4 == 0,
+            "availability": AVAILABILITIES[index % len(AVAILABILITIES)],
+            "availableFrom": None, "noticePeriodWeeks": [0, 4, 8, 12][index % 4]})
+
+
 COVER_LETTERS = [
     "Bonjour,\n\nVotre offre correspond exactement au poste que je recherche. J'ai mené des projets similaires "
     "et je serais ravi d'en discuter lors d'un entretien.\n\nCordialement",
@@ -413,8 +451,10 @@ def seed_admin_actions(owners, job_ids):
 if __name__ == "__main__":
     owners, job_ids = seed_companies_and_jobs()
     print(f"{len(owners)} entreprises, {len(job_ids)} offres")
+    seed_recruiter_profiles(owners)
     candidates = seed_candidates()
     print(f"{len(candidates)} candidats avec CV analysé")
+    seed_preferences(candidates)
     print(f"{seed_applications(job_ids, candidates, owners)} candidatures créées")
     seed_saved_jobs(job_ids, candidates)
     seed_admin_actions(owners, job_ids)

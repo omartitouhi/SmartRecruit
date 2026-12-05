@@ -1,5 +1,6 @@
 package com.smartrecruit.user.controller;
 
+import com.smartrecruit.user.dto.CandidatePreferencesRequest;
 import com.smartrecruit.user.dto.CandidateProfileRequest;
 import com.smartrecruit.user.dto.CandidateProfileResponse;
 import com.smartrecruit.user.exception.ApiException;
@@ -48,6 +49,13 @@ public class CandidateProfileController {
     public CandidateProfileResponse patch(@AuthenticationPrincipal AuthenticatedUser user,
                                           @RequestBody JsonNode body) {
         return profileService.patch(user.id(), patchParser.parse(body));
+    }
+
+    /** Replaces the job preferences and availability — BE-USER-13. 404 until the profile is created. */
+    @PutMapping("/preferences")
+    public CandidateProfileResponse updatePreferences(@AuthenticationPrincipal AuthenticatedUser user,
+                                                      @Valid @RequestBody CandidatePreferencesRequest request) {
+        return profileService.updatePreferences(user.id(), request);
     }
 
     /**

@@ -40,6 +40,7 @@ ExperienceLevel = JUNIOR | INTERMEDIATE | SENIOR | LEAD
 ApplicationStatus = RECEIVED | IN_REVIEW | INTERVIEW | ACCEPTED | REJECTED | WITHDRAWN
 WorkMode        = ON_SITE | HYBRID | REMOTE                (EXT-JOB-01, backend + frontend, pas l'IA)
 InterviewMode   = VIDEO | ON_SITE | PHONE                  (EXT-APP-02, backend + frontend, pas l'IA)
+Availability    = ACTIVE | OPEN | NOT_AVAILABLE            (BE-USER-13, backend + frontend ; lue par l'IA via user-service)
 ```
 
 Transitions autorisées pour `ApplicationStatus` (cf. `BE-APP-04`) :
@@ -80,6 +81,34 @@ Transitions autorisées pour `ApplicationStatus` (cf. `BE-APP-04`) :
 | cvAnalysisStatus | enum | `NONE` (pas de CV) \| `PENDING` (analyse en cours) \| `DONE` \| `FAILED` (IA indisponible : l'upload reste valide, mode dégradé) — `BE-CV-02` |
 | createdAt / updatedAt | datetime | |
 | deleted | boolean | réponse API uniquement : `true` si le candidat a supprimé son compte (`BE-USER-04`) ; tous les champs personnels sont alors `null` (afficher « Compte supprimé ») |
+| preferences | CandidatePreferences | ce que recherche le candidat et sa disponibilité (`BE-USER-13`), objet toujours présent dans la réponse, visible des recruteurs |
+
+**CandidatePreferences** (`BE-USER-13`, colonnes/tables nullable : les profils existants lisent des listes vides)
+| Champ | Type | Notes |
+|---|---|---|
+| targetTitles | string[] | postes recherchés, ≤ 10 × 100 caractères |
+| contractTypes | ContractType[] | ≤ 5, sans doublon |
+| expectedSalary | int \| null | salaire brut mensuel attendu en TND (même unité que `salaryMin/salaryMax` des offres), 0..1 000 000 |
+| remote | WorkMode[] | modes de travail acceptés |
+| locations | string[] | villes souhaitées, ≤ 10 × 100 caractères |
+| willingToRelocate | boolean | `false` par défaut |
+| availability | Availability \| null | `ACTIVE` = badge « Disponible » côté recruteur ; null tant que non renseignée |
+| availableFrom | date \| null | `YYYY-MM-DD` |
+| noticePeriodWeeks | int \| null | préavis, 0..52 semaines |
+
+**RecruiterProfile** (`BE-COMP-08`)
+| Champ | Type | Notes |
+|---|---|---|
+| id | UUID | = accountId du recruteur (1:1) |
+| firstName, lastName | string | obligatoires, ≤ 100 |
+| photoUrl | string \| null | URL http(s) publique ≤ 500 (comme `Company.logoUrl`, pas d'upload) |
+| jobTitle | string \| null | fonction, ≤ 100 |
+| phone | string \| null | **jamais renvoyé à un CANDIDATE** (null dans sa réponse) |
+| linkedinUrl | string \| null | adresse `linkedin.com`, ≤ 300 |
+| bio | string \| null | ≤ 2000 |
+| createdAt / updatedAt | datetime | |
+
+Supprimé immédiatement avec le compte (`DELETE /api/v1/users/recruiters/me?confirm=true`), qui retire aussi le recruteur de son entreprise.
 
 **Company**
 | Champ | Type | Notes |
