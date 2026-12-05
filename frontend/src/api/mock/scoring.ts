@@ -34,9 +34,12 @@ function list(items: string[]) {
   return `${items.slice(0, -1).join(', ')} et ${items[items.length - 1]}`;
 }
 
+/** Skill names of the offer; mandatory flag and weight are not scored yet (AI-MATCH-05), so the score is unchanged. */
+const skillNames = (job: Job) => job.requiredSkills.map((s) => s.name);
+
 export function missingSkills(profile: CandidateProfile, job: Job) {
   const have = new Set(profile.skills.map(norm));
-  return job.requiredSkills.filter((s) => !have.has(norm(s)));
+  return skillNames(job).filter((s) => !have.has(norm(s)));
 }
 
 export function computeMatch(profile: CandidateProfile, job: Job): MatchScore {
@@ -44,15 +47,16 @@ export function computeMatch(profile: CandidateProfile, job: Job): MatchScore {
 
   // Skills — 50 %
   const missing = missingSkills(profile, job);
-  const required = job.requiredSkills.length || 1;
-  const matched = job.requiredSkills.length - missing.length;
-  const present = job.requiredSkills.filter((s) => !missing.includes(s));
+  const names = skillNames(job);
+  const required = names.length || 1;
+  const matched = names.length - missing.length;
+  const present = names.filter((s) => !missing.includes(s));
   criteria.push({
     label: 'Compétences techniques',
     weight: 0.5,
     contribution: round1((50 * matched) / required),
     explanation:
-      `${matched} des ${job.requiredSkills.length} compétences requises sont dans le profil` +
+      `${matched} des ${names.length} compétences requises sont dans le profil` +
       (present.length ? ` (${present.slice(0, 6).join(', ')}${present.length > 6 ? '…' : ''})` : '') +
       '.' +
       (missing.length ? ` ${missing.length > 1 ? 'Manquent' : 'Manque'} : ${list(missing)}.` : ''),

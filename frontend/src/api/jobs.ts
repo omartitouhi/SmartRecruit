@@ -2,6 +2,7 @@ import type {
   ContractType,
   ExperienceLevel,
   Job,
+  JobSkill,
   JobStatus,
   PaginatedResponse,
   RecommendedJob,
@@ -40,8 +41,12 @@ export interface JobSearchParams {
 /** Corps de POST /jobs : l'entreprise est déduite du recruteur, l'offre part PUBLISHED. */
 export interface JobCreateRequest {
   title: string;
-  description: string;
-  requiredSkills: string[];
+  /** BE-JOB-17 : le texte en trois sections ; la description est recomposée par le serveur. */
+  missions: string;
+  profile?: string | null;
+  offer?: string | null;
+  /** BE-JOB-18 : au moins une compétence obligatoire. */
+  requiredSkills: JobSkill[];
   experienceLevel: ExperienceLevel;
   contractType: ContractType;
   location: string;

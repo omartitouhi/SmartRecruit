@@ -6,7 +6,7 @@ import type { ContractType, ExperienceLevel, WorkMode } from '../../types';
 import { Button, ButtonLink } from '../ui/Button';
 import { SelectField, TextAreaField, TextField } from '../ui/Field';
 import { Alert } from '../ui/States';
-import { TagInput } from '../ui/TagInput';
+import { SkillsEditor } from './SkillsEditor';
 
 interface Props {
   /** Defaults to an empty publication form. */
@@ -16,6 +16,10 @@ interface Props {
   /** A rejection is shown as a form message plus the `fieldErrors` of a 400, under their field. */
   onSubmit(values: JobFormValues): Promise<void>;
 }
+
+/** First server error on one skill (`requiredSkills[0].weight`…), shown under the skills editor. */
+const skillError = (errors: Record<string, string>) =>
+  Object.entries(errors).find(([field]) => field.startsWith('requiredSkills['))?.[1];
 
 /** The job offer form shared by the publication and the edit pages (validation, server errors, saving state). */
 export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit }: Props) {
@@ -114,24 +118,40 @@ export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit }
           error={errors.salaryMax}
         />
       </div>
-      <TagInput
-        label="Compétences demandées"
+      <SkillsEditor
         values={form.requiredSkills}
         onChange={(v) => setForm({ ...form, requiredSkills: v })}
-        placeholder="Java, Spring Boot, PostgreSQL…"
-        max={50}
-        hint="Entrée ou virgule pour ajouter (50 au maximum)."
-        error={errors.requiredSkills}
+        error={errors.requiredSkills ?? skillError(errors)}
       />
       <TextAreaField
-        label="Description du poste"
-        rows={7}
-        value={form.description}
+        label="Missions"
+        rows={6}
+        value={form.missions}
         maxLength={20000}
-        onChange={(e) => setForm({ ...form, description: e.target.value })}
-        hint="Les missions, l’équipe, ce qui rend le poste intéressant."
-        error={errors.description}
+        onChange={(e) => setForm({ ...form, missions: e.target.value })}
+        hint="Ce que la personne fera au quotidien, l’équipe, les projets."
+        error={errors.missions ?? errors.description}
       />
+      <div className="form-row">
+        <TextAreaField
+          label="Profil recherché"
+          rows={5}
+          value={form.profile}
+          maxLength={20000}
+          onChange={(e) => setForm({ ...form, profile: e.target.value })}
+          hint="Facultatif. Formation, expérience, qualités attendues."
+          error={errors.profile}
+        />
+        <TextAreaField
+          label="Ce que nous offrons"
+          rows={5}
+          value={form.offer}
+          maxLength={20000}
+          onChange={(e) => setForm({ ...form, offer: e.target.value })}
+          hint="Facultatif. Avantages, télétravail, évolution."
+          error={errors.offer}
+        />
+      </div>
       <div className="detail-actions">
         <Button type="submit" size="lg" loading={saving}>
           {submitLabel}

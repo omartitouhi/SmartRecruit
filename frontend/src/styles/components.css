@@ -212,6 +212,40 @@ button.text-link {
   min-width: 0;
 }
 
+/* FE-JOB-19 — compétences d'une offre : ligne d'ajout puis tableau éditable. */
+.skills-editor {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.skills-editor__add {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: minmax(160px, 1fr) auto auto auto auto;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  .skills-editor__add {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.skills-editor__add .select {
+  min-width: 9rem;
+}
+
+.skills-editor__table td {
+  padding-block: 6px;
+}
+
+.skills-editor__table .select {
+  width: auto;
+  min-width: 5.5rem;
+  min-height: 32px;
+}
+
 .field__label {
   font-size: var(--text-sm);
   font-weight: 500;

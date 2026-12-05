@@ -11,6 +11,7 @@ import type {
   Invitation,
   Job,
 } from '../../types';
+import { composeDescription } from '../../lib/jobForm';
 import { computeMatch } from './scoring';
 
 export const DEMO_PASSWORD = 'demo1234';
@@ -43,7 +44,7 @@ export interface MockDb {
   notes: ApplicationNote[];
 }
 
-export const DB_VERSION = 4;
+export const DB_VERSION = 5;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -279,7 +280,16 @@ export function createSeed(): MockDb {
     companyId: company.id,
     title,
     description,
-    requiredSkills,
+    missions: description,
+    profile: null,
+    offer: null,
+    // BE-JOB-18: the last two skills of a long list are only desired, the others mandatory.
+    requiredSkills: requiredSkills.map((name, i) => ({
+      name,
+      mandatory: requiredSkills.length < 4 || i < requiredSkills.length - 2,
+      weight: i === 0 ? 5 : requiredSkills.length >= 4 && i >= requiredSkills.length - 2 ? 2 : 3,
+      minLevel: i === 0 ? 4 : null,
+    })),
     experienceLevel,
     contractType,
     location,
@@ -324,6 +334,10 @@ export function createSeed(): MockDb {
       'Pilotage du remplacement de notre ERP, en lien avec trois prestataires.'),
   ];
   jobs[3].moderationReason = 'Annonce en doublon d’une offre déjà publiée.';
+  // BE-JOB-17: the first offer is written in three sections; the others only have their missions.
+  jobs[0].profile = 'Cinq ans de Java en production, à l’aise avec Spring Boot et PostgreSQL. Une première expérience de Kubernetes est un plus.';
+  jobs[0].offer = 'Télétravail deux jours par semaine, mutuelle prise en charge à 100 %, budget formation annuel.';
+  jobs[0].description = composeDescription(jobs[0].missions, jobs[0].profile, jobs[0].offer);
   // EXT-JOB-01: work mode, salary, deadline and number of positions.
   const extras: Partial<Job>[] = [
     { workMode: 'HYBRID', salaryMin: 3200, salaryMax: 4200, applicationDeadline: dayFromNow(24), positions: 2 },

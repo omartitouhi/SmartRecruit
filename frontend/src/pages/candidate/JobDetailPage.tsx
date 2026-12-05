@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { companiesApi } from '../../api/companies';
 import { jobsApi } from '../../api/jobs';
 import { ApplyButton } from '../../components/domain/ApplyButton';
+import { JobDescription } from '../../components/domain/JobDescription';
 import { SaveJobButton } from '../../components/domain/SaveJobButton';
 import { ButtonLink } from '../../components/ui/Button';
 import { EmptyState, ErrorState, PageSkeleton } from '../../components/ui/States';
@@ -110,18 +111,7 @@ export function JobDetailPage() {
         </Link>
       </div>
 
-      <section className="job-description" aria-labelledby="desc-title">
-        <h2 className="section-title" id="desc-title">
-          Le poste
-        </h2>
-        <p>{offer.description}</p>
-        <h3 className="job-description__sub">Compétences demandées</h3>
-        <div className="tag-list">
-          {offer.requiredSkills.map((s) => (
-            <Tag key={s}>{s}</Tag>
-          ))}
-        </div>
-      </section>
+      <JobDescription job={offer} />
 
       {company.data && (
         <section className="company-about" aria-labelledby="company-title">

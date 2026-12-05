@@ -47,7 +47,11 @@ export const makeJob = (overrides: Partial<JobSummary> = {}): JobSummary => ({
   companyId: 'company-1',
   title: 'Développeur backend',
   description: 'Vous construisez nos services.',
-  requiredSkills: ['Java', 'Kubernetes'],
+  missions: 'Vous construisez nos services.',
+  requiredSkills: [
+    { name: 'Java', mandatory: true, weight: 3, minLevel: null },
+    { name: 'Kubernetes', mandatory: true, weight: 3, minLevel: null },
+  ],
   experienceLevel: 'SENIOR',
   contractType: 'CDI',
   location: 'Tunis',

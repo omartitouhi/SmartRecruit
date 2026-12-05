@@ -93,12 +93,30 @@ export interface Invitation {
 }
 
 // 3.3 job-service
+/**
+ * Compétence d'une offre (BE-JOB-18) : obligatoire ou souhaitée, poids 1 à 5 (3 par défaut),
+ * niveau minimum facultatif 1 à 5 (notions → expert). Les offres antérieures lisent obligatoire, poids 3.
+ */
+export interface JobSkill {
+  name: string;
+  mandatory: boolean;
+  weight: number;
+  minLevel?: number | null;
+}
+
 export interface Job {
   id: string;
   companyId: string;
   title: string;
+  /** Concaténation des sections, gardée pour compatibilité (BE-JOB-17). */
   description: string;
-  requiredSkills: string[];
+  /** BE-JOB-17 — jamais vide : une offre antérieure y expose sa description. */
+  missions: string;
+  /** « Profil recherché », facultatif. */
+  profile?: string | null;
+  /** « Ce que nous offrons », facultatif. */
+  offer?: string | null;
+  requiredSkills: JobSkill[];
   experienceLevel: ExperienceLevel;
   contractType: ContractType;
   location: string;
