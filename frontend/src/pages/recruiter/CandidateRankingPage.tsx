@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { applicationsApi, type StatusChangeOptions } from '../../api/applications';
 import { candidatesApi, fullName } from '../../api/candidates';
 import { jobsApi } from '../../api/jobs';
+import { AvailableTag } from '../../components/domain/AvailableTag';
 import { InterviewFields } from '../../components/domain/InterviewFields';
 import { InterviewSummary } from '../../components/domain/InterviewSummary';
 import { KanbanBoard } from '../../components/domain/KanbanBoard';
@@ -18,8 +19,10 @@ import { downloadCsv, slugify } from '../../lib/csv';
 import { toUiError } from '../../lib/errors';
 import {
   APPLICATION_STATUS,
+  AVAILABILITY,
   CONTRACT_LABEL,
   formatDateShort,
+  formatDayShort,
   formatScore,
   formatYearMonth,
   isoDay,
@@ -29,7 +32,7 @@ import {
 } from '../../lib/format';
 import { draftErrors, draftToRequest, interviewDraft, STATUS_MESSAGE_MAX, type InterviewDraft } from '../../lib/interview';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
-import { APPLICATION_STATUS_TRANSITIONS, type Application, type ApplicationStatus } from '../../types';
+import { APPLICATION_STATUS_TRANSITIONS, type Application, type ApplicationStatus, type CandidatePreferences } from '../../types';
 import { buildRankingCsv, type RankingRow } from './rankingCsv';
 
 type Row = RankingRow;
@@ -209,7 +212,8 @@ export function CandidateRankingPage() {
               <>
                 <span className="board__name">
                   <span className="muted num">#{rank.get(application.id)}</span>{' '}
-                  <span className={candidate?.deleted ? 'muted' : 'cell-strong'}>{candidate ? fullName(candidate) : 'Profil indisponible'}</span>
+                  <span className={candidate?.deleted ? 'muted' : 'cell-strong'}>{candidate ? fullName(candidate) : 'Profil indisponible'}</span>{' '}
+                  <AvailableTag candidate={candidate} />
                 </span>
                 <span className="board__meta">
                   <ScoreChip score={application.matchScore?.score} />
@@ -246,7 +250,8 @@ export function CandidateRankingPage() {
                     >
                       <td className="muted num">{rank.get(application.id)}</td>
                       <td>
-                        <span className={candidate?.deleted ? 'muted' : 'cell-strong'}>{candidate ? fullName(candidate) : 'Profil indisponible'}</span>
+                        <span className={candidate?.deleted ? 'muted' : 'cell-strong'}>{candidate ? fullName(candidate) : 'Profil indisponible'}</span>{' '}
+                        <AvailableTag candidate={candidate} />
                       </td>
                       <td>
                         <ScoreChip score={application.matchScore?.score} /> <ScoreBandTag score={application.matchScore?.score} />
@@ -269,6 +274,17 @@ export function CandidateRankingPage() {
       )}
     </div>
   );
+}
+
+/** « À l'écoute · dès le 4 janv. 2027 · préavis 8 sem. » */
+function availabilityText(p: CandidatePreferences) {
+  return [
+    p.availability ? AVAILABILITY[p.availability].label : null,
+    p.availableFrom ? `dès le ${formatDayShort(p.availableFrom)}` : null,
+    p.noticePeriodWeeks !== null ? `préavis ${p.noticePeriodWeeks} sem.` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 function CandidateDetail({ row, requestedStatus, onUpdated }: {
@@ -365,7 +381,7 @@ function CandidateDetail({ row, requestedStatus, onUpdated }: {
           <h2 className="panel__title">{candidate ? fullName(candidate) : 'Profil indisponible'}</h2>
           <p className="panel__sub">
             {application.matchScore ? `Score ${formatScore(application.matchScore.score)} / 100 · ` : ''}
-            <ApplicationStatusTag status={application.status} />
+            <ApplicationStatusTag status={application.status} /> <AvailableTag candidate={candidate} />
           </p>
         </div>
       </div>
@@ -394,6 +410,18 @@ function CandidateDetail({ row, requestedStatus, onUpdated }: {
             <>
               <dt>Ville</dt>
               <dd>{live.location}</dd>
+            </>
+          )}
+          {live.preferences?.availability && (
+            <>
+              <dt>Disponibilité</dt>
+              <dd>{availabilityText(live.preferences)}</dd>
+            </>
+          )}
+          {live.preferences && live.preferences.targetTitles.length > 0 && (
+            <>
+              <dt>Recherche</dt>
+              <dd>{live.preferences.targetTitles.join(', ')}</dd>
             </>
           )}
         </dl>

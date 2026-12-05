@@ -8,6 +8,9 @@ export type AccountStatus = 'ACTIVE' | 'DISABLED' | 'DELETED';
 /** Avancement de l'analyse IA du CV (user-service, API_CONTRACTS.md §1). */
 export type CvAnalysisStatus = 'NONE' | 'PENDING' | 'DONE' | 'FAILED';
 
+/** Disponibilité d'un candidat, visible des recruteurs (BE-USER-13). */
+export type Availability = 'ACTIVE' | 'OPEN' | 'NOT_AVAILABLE';
+
 export type InvitationStatus = 'PENDING' | 'ACCEPTED' | 'EXPIRED';
 
 export type JobStatus = 'DRAFT' | 'PUBLISHED' | 'CLOSED' | 'MODERATED';

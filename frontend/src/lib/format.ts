@@ -1,6 +1,7 @@
 import type {
   AccountStatus,
   ApplicationStatus,
+  Availability,
   ContractType,
   ExperienceLevel,
   InterviewMode,
@@ -71,6 +72,13 @@ export const INVITATION_STATUS: Record<InvitationStatus, { label: string; tone: 
   PENDING: { label: 'En attente', tone: 'yellow' },
   ACCEPTED: { label: 'Acceptée', tone: 'green' },
   EXPIRED: { label: 'Expirée', tone: 'grey' },
+};
+
+/** Disponibilité d'un candidat (BE-USER-13) : « Disponible » est le badge montré aux recruteurs. */
+export const AVAILABILITY: Record<Availability, { label: string; tone: Tone; hint: string }> = {
+  ACTIVE: { label: 'Disponible', tone: 'green', hint: 'Je cherche activement et peux démarrer rapidement.' },
+  OPEN: { label: 'À l’écoute', tone: 'blue', hint: 'Je suis en poste mais ouvert·e aux opportunités.' },
+  NOT_AVAILABLE: { label: 'Pas disponible', tone: 'grey', hint: 'Je ne cherche pas pour le moment.' },
 };
 
 /** Libellés des actions du journal d'audit (API_CONTRACTS.md §5) ; une action inconnue s'affiche telle quelle. */

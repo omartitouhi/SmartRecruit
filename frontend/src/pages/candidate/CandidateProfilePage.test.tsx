@@ -12,6 +12,7 @@ vi.mock('../../api/candidates', async (original) => ({
   candidatesApi: {
     getMyProfile: vi.fn(),
     saveMyProfile: vi.fn(),
+    savePreferences: vi.fn(),
     uploadCv: vi.fn(),
     cvSuggestions: vi.fn(),
     downloadCv: vi.fn(),
@@ -333,5 +334,82 @@ describe('validation of the data extracted from the CV', () => {
     expect(await screen.findByText('Service indisponible')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Réessayer' }));
     expect(await screen.findByRole('region', { name: 'Données extraites de votre CV' })).toBeInTheDocument();
+  });
+});
+
+describe('what the candidate is looking for (FE-USER-12)', () => {
+  const prefsPanel = async () => (await screen.findByRole('heading', { name: 'Ce que je recherche' })).closest('form') as HTMLElement;
+
+  it('is only offered once the profile exists', async () => {
+    api.getMyProfile.mockRejectedValue(new HttpError(404));
+    show();
+    await screen.findByText('Profil à créer');
+    expect(screen.queryByRole('heading', { name: 'Ce que je recherche' })).not.toBeInTheDocument();
+  });
+
+  it('pre-fills the saved preferences and sends the whole set on save', async () => {
+    const user = userEvent.setup();
+    api.getMyProfile.mockResolvedValue(
+      makeProfile({
+        preferences: {
+          targetTitles: ['Développeuse backend'],
+          contractTypes: ['CDI'],
+          expectedSalary: 3000,
+          remote: ['HYBRID'],
+          locations: ['Tunis'],
+          willingToRelocate: false,
+          availability: 'OPEN',
+          availableFrom: null,
+          noticePeriodWeeks: 4,
+        },
+      }),
+    );
+    api.savePreferences.mockImplementation(async (preferences) => makeProfile({ preferences }));
+    show();
+    const panel = await prefsPanel();
+
+    expect(within(panel).getByRole('radio', { name: /À l’écoute/ })).toBeChecked();
+    expect(within(panel).getByRole('checkbox', { name: 'CDI' })).toBeChecked();
+    expect(within(panel).getByLabelText(/Salaire mensuel/)).toHaveValue(3000);
+    expect(within(panel).getByText('Développeuse backend')).toBeInTheDocument();
+
+    await user.click(within(panel).getByRole('radio', { name: /Disponible/ }));
+    await user.click(within(panel).getByRole('checkbox', { name: 'Freelance' }));
+    await user.click(within(panel).getByRole('checkbox', { name: 'Télétravail' }));
+    await user.click(within(panel).getByRole('checkbox', { name: /déménager/ }));
+    await user.type(within(panel).getByLabelText('Postes recherchés'), 'Tech lead{Enter}');
+    await user.clear(within(panel).getByLabelText(/Préavis/));
+    await user.click(within(panel).getByRole('button', { name: 'Enregistrer mes préférences' }));
+
+    await waitFor(() => expect(api.savePreferences).toHaveBeenCalledTimes(1));
+    expect(api.savePreferences).toHaveBeenCalledWith({
+      targetTitles: ['Développeuse backend', 'Tech lead'],
+      contractTypes: ['CDI', 'FREELANCE'],
+      expectedSalary: 3000,
+      remote: ['HYBRID', 'REMOTE'],
+      locations: ['Tunis'],
+      willingToRelocate: true,
+      availability: 'ACTIVE',
+      availableFrom: null,
+      noticePeriodWeeks: null,
+    });
+    expect(await screen.findByText('Préférences enregistrées.')).toBeInTheDocument();
+  });
+
+  it('checks the numbers before sending and shows server errors', async () => {
+    const user = userEvent.setup();
+    api.getMyProfile.mockResolvedValue(makeProfile());
+    api.savePreferences.mockRejectedValue(new HttpError(400, 'Requête invalide', { targetTitles: '10 intitulés de poste maximum' }));
+    show();
+    const panel = await prefsPanel();
+
+    await user.type(within(panel).getByLabelText(/Préavis/), '60');
+    await user.click(within(panel).getByRole('button', { name: 'Enregistrer mes préférences' }));
+    expect(await within(panel).findByText('Un nombre de semaines entre 0 et 52.')).toBeInTheDocument();
+    expect(api.savePreferences).not.toHaveBeenCalled();
+
+    await user.clear(within(panel).getByLabelText(/Préavis/));
+    await user.click(within(panel).getByRole('button', { name: 'Enregistrer mes préférences' }));
+    expect(await within(panel).findByText('10 intitulés de poste maximum')).toBeInTheDocument();
   });
 });

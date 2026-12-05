@@ -6,8 +6,9 @@ import { candidatesApi } from '../../api/candidates';
 import { companiesApi } from '../../api/companies';
 import { dashboardApi } from '../../api/dashboard';
 import { jobsApi } from '../../api/jobs';
+import { recruitersApi } from '../../api/recruiters';
 import { HttpError } from '../../lib/errors';
-import { makeAccount, makeApplication, makeCompany, makeInvitation, makeJob, makeMatch, makeProfile, page } from '../../test/fixtures';
+import { makeAccount, makeApplication, makeCompany, makeInvitation, makeJob, makeMatch, makeProfile, makeRecruiterProfile, page } from '../../test/fixtures';
 import { renderAt } from '../../test/render';
 import { AcceptInvitationPage } from './AcceptInvitationPage';
 import { CompanyProfilePage } from './CompanyProfilePage';
@@ -49,6 +50,10 @@ vi.mock('../../api/candidates', async (original) => ({
   ...(await original<typeof import('../../api/candidates')>()),
   candidatesApi: { getCandidate: vi.fn() },
 }));
+vi.mock('../../api/recruiters', async (original) => ({
+  ...(await original<typeof import('../../api/recruiters')>()),
+  recruitersApi: { get: vi.fn(), getMyProfile: vi.fn(), saveMyProfile: vi.fn() },
+}));
 vi.mock('../../api/dashboard', async (original) => ({
   ...(await original<typeof import('../../api/dashboard')>()),
   dashboardApi: { companyStats: vi.fn() },
@@ -58,6 +63,7 @@ const candidates = vi.mocked(candidatesApi);
 const jobs = vi.mocked(jobsApi);
 const applications = vi.mocked(applicationsApi);
 const companies = vi.mocked(companiesApi);
+const recruiters = vi.mocked(recruitersApi);
 const dashboard = vi.mocked(dashboardApi);
 const account = makeAccount('RECRUITER', { id: 'recruiter-id' });
 const NO_EXTRA_STATS = { applicationsByStatus: null, averageDecisionDays: null, upcomingInterviews: null, jobsClosingSoon: null };
@@ -386,6 +392,31 @@ describe('team page', () => {
   beforeEach(() => {
     companies.getMine.mockResolvedValue(makeCompany({ members: ['recruiter-id', 'abcdef12-0000-0000-0000-000000000000'] }));
     companies.invitations.mockResolvedValue([makeInvitation({ id: 'i1', email: 'old@demo.tn', status: 'ACCEPTED' })]);
+    recruiters.get.mockRejectedValue(new HttpError(404));
+  });
+
+  it('shows each member with their photo or initials and job title (FE-COMP-08)', async () => {
+    const colleague = 'abcdef12-0000-0000-0000-000000000000';
+    recruiters.get.mockImplementation(async (id) =>
+      id === colleague
+        ? makeRecruiterProfile({ id, firstName: 'Rim', lastName: 'Ayadi', jobTitle: 'Talent acquisition', photoUrl: 'https://cdn.example.com/rim.jpg' })
+        : makeRecruiterProfile({ id, jobTitle: null }),
+    );
+    show();
+    const members = (await screen.findByRole('heading', { name: 'Membres' })).closest('section') as HTMLElement;
+    const rim = (await within(members).findByText('Rim Ayadi')).closest('li') as HTMLElement;
+    expect(within(rim).getByText('Talent acquisition')).toBeInTheDocument();
+    expect(rim.querySelector('img.avatar')).toHaveAttribute('src', 'https://cdn.example.com/rim.jpg');
+    const me = within(members).getByText('Sami Haddad').closest('li') as HTMLElement;
+    expect(within(me).getByText('SH')).toBeInTheDocument();
+    expect(within(me).getByText('Fonction non renseignée')).toBeInTheDocument();
+  });
+
+  it('invites the current recruiter to complete a missing profile', async () => {
+    show();
+    const members = (await screen.findByRole('heading', { name: 'Membres' })).closest('section') as HTMLElement;
+    expect(await within(members).findByRole('link', { name: 'Compléter mon profil' })).toHaveAttribute('href', '/recruiter/profile');
+    expect(within(members).getByText('Profil non renseigné')).toBeInTheDocument();
   });
 
   it('lists the members, marking the current user, and the invitations with their status', async () => {

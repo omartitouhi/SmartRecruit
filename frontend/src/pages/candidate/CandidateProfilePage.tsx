@@ -14,6 +14,7 @@ import { storage } from '../../lib/storage';
 import type { CandidateProfile, CVParsingResult } from '../../types';
 import { CvPanel } from './profile/CvPanel';
 import { DeleteAccountPanel } from './profile/DeleteAccountPanel';
+import { PreferencesPanel } from './profile/PreferencesPanel';
 import { CvSuggestions } from './profile/CvSuggestions';
 import { EducationEditor, ExperienceEditor } from './profile/Editors';
 import { applySuggestions, EMPTY, newSuggestions, toForm, validate } from './profile/form';
@@ -192,6 +193,7 @@ function ProfileEditor({ existing, onSaved }: {
       )}
 
       <div className="split">
+        <div className="stack stack--lg">
         <form className="stack stack--lg" onSubmit={onSubmit} noValidate>
           <nav className="steps" aria-label="Étapes du profil">
             <ol className="steps__list">
@@ -310,6 +312,8 @@ function ProfileEditor({ existing, onSaved }: {
             </div>
           </div>
         </form>
+        {existing && <PreferencesPanel profile={existing} onSaved={onSaved} />}
+        </div>
 
         <aside className="stack sticky">
           <CvPanel profile={existing} onChange={onSaved} />

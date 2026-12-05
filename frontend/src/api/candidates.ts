@@ -1,4 +1,4 @@
-import type { CandidateProfile, CandidateView, CVParsingResult, Education, Experience } from '../types';
+import type { CandidatePreferences, CandidateProfile, CandidateView, CVParsingResult, Education, Experience } from '../types';
 import { apiClient, isMocked } from './client';
 import { mockCandidatesApi } from './mock/candidates';
 
@@ -21,6 +21,8 @@ export interface CandidatesApi {
   /** 404 tant que le candidat n'a pas créé son profil. */
   getMyProfile(): Promise<CandidateProfile>;
   saveMyProfile(request: CandidateProfileRequest): Promise<CandidateProfile>;
+  /** Remplace « Ce que je recherche » et la disponibilité (BE-USER-13) ; 404 tant que le profil n'existe pas. */
+  savePreferences(preferences: CandidatePreferences): Promise<CandidateProfile>;
   /** `onProgress` reçoit un pourcentage (0-100) pendant l'envoi. L'upload remet cvAnalysisStatus à PENDING. */
   uploadCv(file: File, onProgress?: (percent: number) => void): Promise<CandidateProfile>;
   /** Données extraites du dernier CV analysé, à valider ; 404 sans CV analysé, 503 si l'IA est indisponible. */
@@ -38,6 +40,9 @@ export const httpCandidatesApi: CandidatesApi = {
   },
   async saveMyProfile(request) {
     return (await apiClient.put<CandidateProfile>('/users/candidates/me', request)).data;
+  },
+  async savePreferences(preferences) {
+    return (await apiClient.put<CandidateProfile>('/users/candidates/me/preferences', preferences)).data;
   },
   async uploadCv(file, onProgress) {
     const form = new FormData();
@@ -63,6 +68,10 @@ export const httpCandidatesApi: CandidatesApi = {
 };
 
 export const candidatesApi: CandidatesApi = isMocked('candidates') ? mockCandidatesApi : httpCandidatesApi;
+
+/** Badge « Disponible » côté recruteur : seulement pour un candidat qui cherche activement. */
+export const isAvailable = (candidate: CandidateView | null | undefined) =>
+  Boolean(candidate && !candidate.deleted && candidate.preferences?.availability === 'ACTIVE');
 
 export function fullName(candidate: CandidateView) {
   return candidate.deleted ? 'Compte supprimé' : `${candidate.firstName} ${candidate.lastName}`;

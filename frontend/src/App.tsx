@@ -29,6 +29,7 @@ import { EditJobPage } from "./pages/recruiter/EditJobPage";
 import { NewJobPage } from "./pages/recruiter/NewJobPage";
 import { RecruiterDashboardPage } from "./pages/recruiter/RecruiterDashboardPage";
 import { RecruiterJobsPage } from "./pages/recruiter/RecruiterJobsPage";
+import { RecruiterProfilePage } from "./pages/recruiter/RecruiterProfilePage";
 import { TeamPage } from "./pages/recruiter/TeamPage";
 
 /** Scroll to the top on page change (not on query-string changes such as filters). */
@@ -72,6 +73,7 @@ function App() {
           <Route path="recruiter/jobs" element={<RecruiterJobsPage />} />
           <Route path="recruiter/company" element={<CompanyProfilePage />} />
           <Route path="recruiter/team" element={<TeamPage />} />
+          <Route path="recruiter/profile" element={<RecruiterProfilePage />} />
           <Route path="accept-invitation" element={<AcceptInvitationPage />} />
           <Route path="recruiter/jobs/new" element={<NewJobPage />} />
           <Route path="recruiter/jobs/:jobId/candidates" element={<CandidateRankingPage />} />
