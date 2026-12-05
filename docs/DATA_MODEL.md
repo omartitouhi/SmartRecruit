@@ -98,8 +98,12 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 |---|---|---|
 | id | UUID | |
 | companyId | UUID | FK logique vers `Company` |
-| title, description | string | |
-| requiredSkills | string[] | alimenté manuellement, croisé avec `AI-JOB-01` |
+| title | string | |
+| missions | string | texte de l'offre, obligatoire (`BE-JOB-17`) ; null sur une offre antérieure, lue alors comme sa `description` |
+| profile | string \| null | « Profil recherché », facultatif (`BE-JOB-17`) |
+| offer | string \| null | « Ce que nous offrons », facultatif (`BE-JOB-17`) |
+| description | string | concaténation des sections, gardée pour compatibilité, la recherche par mot-clé et l'IA : les missions seules s'il n'y a qu'elles, sinon chaque section sous son titre (`Missions`, `Profil recherché`, `Ce que nous offrons`), séparées par une ligne vide (sections vides omises) |
+| requiredSkills | JobSkill[] | alimenté manuellement, croisé avec `AI-JOB-01` ; au moins une obligatoire (`BE-JOB-18`) |
 | experienceLevel | ExperienceLevel | |
 | contractType | ContractType | |
 | location | string | |
@@ -111,6 +115,8 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 | salaryMin, salaryMax | integer \| null | salaire brut mensuel en TND, `salaryMin ≤ salaryMax` (`EXT-JOB-01`) |
 | applicationDeadline | date \| null | dernier jour de candidature ; l'offre passe en `CLOSED` le lendemain (`EXT-JOB-01`) |
 | positions | integer | nombre de postes, 1..100, défaut 1 (`EXT-JOB-01`) |
+
+**JobSkill** (`BE-JOB-18`, table `job_required_skills`) : `{name, mandatory, weight, minLevel|null}` — `mandatory` obligatoire ou seulement souhaitée, `weight` 1..5 (importance, défaut 3), `minLevel` niveau minimum facultatif 1..5 (1 notions, 2 débutant, 3 intermédiaire, 4 avancé, 5 expert). Les lignes antérieures (nom seul) se lisent obligatoires, poids 3. Le poids n'entre pas encore dans le score (`AI-MATCH-05`).
 
 **SavedJob** (`EXT-SAVED-01`) : `{candidateId, jobId, savedAt}`, unique par couple, 200 au plus par candidat.
 

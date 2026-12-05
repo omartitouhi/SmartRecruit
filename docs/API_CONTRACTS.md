@@ -53,12 +53,23 @@ Internes :
 `JobResponse` = `Job` de DATA_MODEL §3.3 + `updatedAt` + `moderationReason|null` (visible du propriétaire et de l'admin seulement).
 `JobSummary` = `JobResponse` + `companyName|null` + `applicationsCount|null` (renseigné seulement avec `companyId=me`).
 
+**Sections et compétences (BE-JOB-17, BE-JOB-18).** `JobResponse` porte `missions` (jamais null : une offre antérieure y expose sa description), `profile|null`, `offer|null`, `description` (concaténation, voir DATA_MODEL §3.3) et `requiredSkills: [{name, mandatory, weight, minLevel|null}]`. En écriture :
+- texte : `missions` (req 20..20000), `profile` et `offer` (facultatifs, ≤20000, `null` en patch pour les retirer) ; la concaténation ne doit pas dépasser 20000 caractères (400 sur `missions`). Un ancien client qui n'envoie que `description` (20..20000) voit ce texte pris comme `missions`.
+- compétences : objets `{name(req ≤100), mandatory?(défaut true), weight?(1..5, défaut 3), minLevel?(1..5)}` ou, pour les anciens clients, chaînes simples (= obligatoire, poids 3) ; **au moins une obligatoire** sinon 400 `fieldErrors.requiredSkills` ; erreurs d'élément sous `requiredSkills[i].name|weight|minLevel`.
+- un changement de section, de poids ou de caractère obligatoire met à jour `updatedAt` (ce qui invalide le cache des scores d'application-service) et relance l'analyse IA.
+
+```json
+{"title": "Développeur Java", "missions": "Concevoir nos microservices Spring Boot.", "profile": "Trois ans de Java.",
+ "offer": "Télétravail partiel.", "requiredSkills": [{"name": "Java", "mandatory": true, "weight": 5, "minLevel": 4},
+ {"name": "Kafka", "mandatory": false, "weight": 2}, "Docker"], "experienceLevel": "SENIOR", "contractType": "CDI", "location": "Tunis"}
+```
+
 | Méthode et chemin | Rôle | Corps / réponse |
 |---|---|---|
-| `POST /api/v1/jobs` | RECRUITER | `{title(req ≤255), description(req 20..20000), requiredSkills(req, 1..50, ≤100 car.), experienceLevel, contractType, location(req ≤255)}` — pas de `companyId` (déduit de l'entreprise du recruteur via user-service ; **403** s'il n'en a pas) → 201 `JobResponse` `PUBLISHED`, `publishedAt` = maintenant ; 400 + `fieldErrors` ; après commit, analyse IA asynchrone best effort (`POST /api/v1/ai/job-analysis/analyze` `{jobId,title,description}`) |
+| `POST /api/v1/jobs` | RECRUITER | `{title(req ≤255), missions(req 20..20000), profile?, offer?, requiredSkills(req, 1..50, au moins une obligatoire), experienceLevel, contractType, location(req ≤255)}` — pas de `companyId` (déduit de l'entreprise du recruteur via user-service ; **403** s'il n'en a pas) → 201 `JobResponse` `PUBLISHED`, `publishedAt` = maintenant ; 400 + `fieldErrors` ; après commit, analyse IA asynchrone best effort (`POST /api/v1/ai/job-analysis/analyze` `{jobId,title,description,missions,profile,offer}`) |
 | `GET /api/v1/jobs` | tout connecté | paramètres `keyword` (titre/description), `location`, `skills` (liste séparée par virgules, au moins une), `contractType`, `experienceLevel`, `companyId` (UUID ou `me`), `status` (admin / `me`), `page=0`, `size=20` (≤50). Candidats et défaut : **seulement `PUBLISHED`** ; `companyId=me` (RECRUITER) : toutes les offres de son entreprise + `applicationsCount` (appel interne, 0 si indisponible) ; ADMIN : tous statuts. Tri `publishedAt` décroissant → `Page<JobSummary>` |
 | `GET /api/v1/jobs/{id}` | tout connecté | `JobSummary` ; un candidat ne voit que `PUBLISHED` (sinon 404) ; propriétaire/admin tout |
-| `PATCH /api/v1/jobs/{id}` | RECRUITER propriétaire | merge patch (title, description, requiredSkills, experienceLevel, contractType, location) → `JobResponse`, `updatedAt` mis à jour, nouvelle analyse IA si titre/description/compétences changent ; **403** autre entreprise ; **409** si `CLOSED`/`MODERATED` |
+| `PATCH /api/v1/jobs/{id}` | RECRUITER propriétaire | merge patch (title, missions, profile, offer, requiredSkills, experienceLevel, contractType, location ; `description` seule = nouvelles missions) → `JobResponse`, `updatedAt` mis à jour, nouvelle analyse IA si titre/sections/compétences (poids compris) changent ; **403** autre entreprise ; **409** si `CLOSED`/`MODERATED` |
 | `PATCH /api/v1/jobs/{id}/status` | RECRUITER propriétaire | `{status}` transitions `DRAFT→PUBLISHED`, `PUBLISHED→CLOSED`, `CLOSED→PUBLISHED` ; autre transition → 400 ; offre `MODERATED` → 403 ; une offre clôturée disparaît de la recherche candidat |
 | `DELETE /api/v1/jobs/{id}` | RECRUITER propriétaire | 204 ; seulement une offre `DRAFT` (jamais publiée, donc sans candidature ni favori) ; autre statut → **409** (clôturer l'offre) ; **403** autre entreprise, 404 inconnue |
 | `GET /api/v1/jobs/recommendations` | CANDIDATE | existant (BE-REC-01) — le mapping doit rester prioritaire sur `/{id}` |

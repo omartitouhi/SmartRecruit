@@ -1175,7 +1175,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Développeur Java (Postman)\",\n  \"description\": \"Offre créée depuis Postman pour tester l'API SmartRecruit, avec une description assez longue.\",\n  \"requiredSkills\": [\n    \"Java\",\n    \"Spring Boot\"\n  ],\n  \"experienceLevel\": \"JUNIOR\",\n  \"contractType\": \"CDI\",\n  \"location\": \"Tunis\",\n  \"workMode\": \"HYBRID\",\n  \"salaryMin\": 2000,\n  \"salaryMax\": 3500,\n  \"positions\": 1\n}",
+              "raw": "{\n  \"title\": \"Développeur Java (Postman)\",\n  \"missions\": \"Offre créée depuis Postman pour tester l'API SmartRecruit, avec des missions assez longues.\",\n  \"profile\": \"Une première expérience Java.\",\n  \"offer\": \"Télétravail partiel.\",\n  \"requiredSkills\": [\n    {\"name\": \"Java\", \"mandatory\": true, \"weight\": 5, \"minLevel\": 3},\n    {\"name\": \"Spring Boot\", \"mandatory\": false, \"weight\": 2}\n  ],\n  \"experienceLevel\": \"JUNIOR\",\n  \"contractType\": \"CDI\",\n  \"location\": \"Tunis\",\n  \"workMode\": \"HYBRID\",\n  \"salaryMin\": 2000,\n  \"salaryMax\": 3500,\n  \"positions\": 1\n}",
               "options": {
                 "raw": {
                   "language": "json"
