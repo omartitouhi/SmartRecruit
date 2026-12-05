@@ -150,8 +150,9 @@ jobs:
         run: |
           cp .env.example .env
           docker compose up -d --build --quiet-pull
-      - name: Attente du gateway et du frontend
+      - name: Attente de tous les services
         run: |
+          # Le gateway répond avant les services qu'il appelle : chacun est attendu sur sa propre sonde.
           # 10 min au plus par URL : les 6 services Spring Boot démarrent en parallèle sur 4 vCPU.
           wait_http() {
             for _ in $(seq 120); do
@@ -160,6 +161,8 @@ jobs:
             done
             echo "::error::$1 ne répond pas $2"; docker compose ps; return 1
           }
+          for port in 8081 8082 8083 8084 8085; do wait_http "http://localhost:$port/actuator/health" 200; done
+          wait_http http://localhost:8000/api/v1/ai/ready 200
           wait_http http://localhost:8080/api/v1/jobs 401
           wait_http http://localhost:5173/ 200
       - run: pip install -r backend/e2e/requirements.txt
