@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { companiesApi } from '../../api/companies';
+import { recruiterName, recruitersApi } from '../../api/recruiters';
 import { useAuth } from '../../auth/context';
 import { NoCompany } from '../../components/domain/NoCompany';
+import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/Field';
 import { EmptyState, ErrorState, PageSkeleton, SkeletonRows } from '../../components/ui/States';
@@ -11,11 +14,11 @@ import { toUiError } from '../../lib/errors';
 import { formatDate, INVITATION_STATUS } from '../../lib/format';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 import { useMyCompany } from '../../lib/useCompany';
-import type { Company } from '../../types';
+import type { Company, RecruiterProfile } from '../../types';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** FE-COMP-02 : les recruteurs rattachés à l'entreprise et les invitations envoyées. */
+/** FE-COMP-02 : les recruteurs rattachés à l'entreprise (photo et fonction, FE-COMP-08) et les invitations envoyées. */
 export function TeamPage() {
   useDocumentTitle('Équipe');
   const company = useMyCompany();
@@ -42,6 +45,12 @@ function Team({ company }: { company: Company }) {
   const { account } = useAuth();
   const notify = useToast();
   const invitations = useAsync(() => companiesApi.invitations(company.id), [company.id]);
+  // Photo, name and job title of each member (BE-COMP-08); a member without a profile keeps a placeholder.
+  const members = company.members.join(',');
+  const profiles = useAsync(async () => {
+    const found = await Promise.all(company.members.map((id) => recruitersApi.get(id).catch(() => null)));
+    return Object.fromEntries(found.filter((p): p is RecruiterProfile => p !== null).map((p) => [p.id, p]));
+  }, [members]);
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -83,19 +92,37 @@ function Team({ company }: { company: Company }) {
           Membres
         </h2>
         <ul className="member-list">
-          {company.members.map((id) => (
-            <li key={id}>
-              {id === account?.id ? (
-                <>
-                  <span className="cell-strong">Vous</span> {account.email && <span className="muted">· {account.email}</span>}
-                </>
-              ) : (
-                <>
-                  Recruteur·se <span className="muted id">{id.slice(0, 8)}</span>
-                </>
-              )}
-            </li>
-          ))}
+          {company.members.map((id) => {
+            const profile = profiles.data?.[id] ?? null;
+            const me = id === account?.id;
+            const name = profile ? recruiterName(profile) : me ? 'Vous' : 'Recruteur·se';
+            return (
+              <li key={id} className="member">
+                <Avatar name={profile ? name : me ? account?.email ?? '?' : id} photoUrl={profile?.photoUrl} />
+                <span className="member__who">
+                  <span>
+                    <span className="cell-strong">{name}</span>
+                    {me && profile && <span className="muted"> · vous</span>}
+                    {me && !profile && account?.email && <span className="muted"> · {account.email}</span>}
+                    {!profile && !me && <span className="muted id"> {id.slice(0, 8)}</span>}
+                  </span>
+                  <span className="muted">
+                    {profile ? (
+                      profile.jobTitle ?? 'Fonction non renseignée'
+                    ) : profiles.loading ? (
+                      '…'
+                    ) : me ? (
+                      <Link className="text-link" to="/recruiter/profile">
+                        Compléter mon profil
+                      </Link>
+                    ) : (
+                      'Profil non renseigné'
+                    )}
+                  </span>
+                </span>
+              </li>
+            );
+          })}
         </ul>
       </section>
 

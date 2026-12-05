@@ -1,5 +1,6 @@
 import { HttpError } from '../../lib/errors';
 import type { CandidateProfile, CVParsingResult } from '../../types';
+import { EMPTY_PREFERENCES } from '../../lib/preferences';
 import type { CandidatesApi } from '../candidates';
 import { db, cvBlobs, CV_PARSE_DELAY_MS, save, delay, now, uuid, clone, currentAccount, requireRole, audit, findProfile } from './store';
 
@@ -58,6 +59,8 @@ export const mockCandidatesApi: CandidatesApi = {
       cvUrl: existing?.cvUrl ?? null,
       cvParsedAt: existing?.cvParsedAt ?? null,
       cvAnalysisStatus: existing?.cvAnalysisStatus ?? 'NONE',
+      // Like user-service, the profile PUT leaves the preferences alone (BE-USER-13).
+      preferences: existing?.preferences ?? clone(EMPTY_PREFERENCES),
       createdAt: existing?.createdAt ?? stamp,
       updatedAt: stamp,
       deleted: false,
@@ -65,6 +68,37 @@ export const mockCandidatesApi: CandidatesApi = {
     db.profiles = [...db.profiles.filter((p) => p.id !== account.id), profile];
     save();
     return clone(profile);
+  },
+
+  async savePreferences(preferences) {
+    await delay();
+    const account = requireRole('CANDIDATE');
+    const profile = findProfile(account.id);
+    if (!profile) throw new HttpError(404, 'Créez votre profil avant d’indiquer ce que vous recherchez.');
+    const fieldErrors: Record<string, string> = {};
+    const salary = preferences.expectedSalary;
+    if (salary !== null && (!Number.isInteger(salary) || salary < 0 || salary > 1_000_000)) {
+      fieldErrors.expectedSalary = 'Le salaire attendu doit être compris entre 0 et 1 000 000';
+    }
+    const notice = preferences.noticePeriodWeeks;
+    if (notice !== null && (!Number.isInteger(notice) || notice < 0 || notice > 52)) {
+      fieldErrors.noticePeriodWeeks = 'Le préavis doit être compris entre 0 et 52 semaines';
+    }
+    if (preferences.targetTitles.length > 10) fieldErrors.targetTitles = '10 intitulés de poste maximum';
+    if (preferences.locations.length > 10) fieldErrors.locations = '10 villes maximum';
+    if (Object.keys(fieldErrors).length) throw new HttpError(400, 'Requête invalide', fieldErrors);
+    const distinct = <T,>(items: T[]) => [...new Set(items)];
+    profile.preferences = {
+      ...preferences,
+      targetTitles: distinct(preferences.targetTitles.map((t) => t.trim()).filter(Boolean)),
+      contractTypes: distinct(preferences.contractTypes),
+      remote: distinct(preferences.remote),
+      locations: distinct(preferences.locations.map((t) => t.trim()).filter(Boolean)),
+      willingToRelocate: Boolean(preferences.willingToRelocate),
+    };
+    profile.updatedAt = now();
+    save();
+    return withParsingState(profile);
   },
 
   async uploadCv(file, onProgress) {

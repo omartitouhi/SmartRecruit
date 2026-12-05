@@ -671,6 +671,61 @@
           ]
         },
         {
+          "name": "Ce que je recherche et disponibilité",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/candidates/me/preferences",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "candidates",
+                "me",
+                "preferences"
+              ]
+            },
+            "description": "BE-USER-13 : remplace les préférences (absent = vidé). Renvoie le profil complet ; `preferences.availability` est visible des recruteurs.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{candidateToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetTitles\": [\n    \"Développeur backend\"\n  ],\n  \"contractTypes\": [\n    \"CDI\",\n    \"FREELANCE\"\n  ],\n  \"expectedSalary\": 3500,\n  \"remote\": [\n    \"HYBRID\",\n    \"REMOTE\"\n  ],\n  \"locations\": [\n    \"Tunis\"\n  ],\n  \"willingToRelocate\": false,\n  \"availability\": \"ACTIVE\",\n  \"availableFrom\": null,\n  \"noticePeriodWeeks\": 4\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200]', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Supprimer mon profil (RGPD) : garde de confirmation",
           "request": {
             "method": "DELETE",
@@ -1132,6 +1187,141 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('statut [200, 400, 409, 410]', () => pm.expect([200, 400, 409, 410]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Créer / remplacer mon profil recruteur",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/recruiters/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "recruiters",
+                "me"
+              ]
+            },
+            "description": "BE-COMP-08 : 201 à la création, 200 ensuite. Prénom et nom obligatoires ; photoUrl = URL http(s).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{recruiterToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Nadia\",\n  \"lastName\": \"Postman\",\n  \"photoUrl\": null,\n  \"jobTitle\": \"Responsable recrutement\",\n  \"phone\": \"+216 71 800 101\",\n  \"linkedinUrl\": \"https://www.linkedin.com/in/nadia-postman\",\n  \"bio\": \"Je recrute les équipes tech.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200,  201]', () => pm.expect([200,  201]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mon profil recruteur",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/recruiters/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "recruiters",
+                "me"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{recruiterToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('recruiterId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Profil public d'un recruteur (vu par un candidat, sans téléphone)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/recruiters/{{recruiterId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "recruiters",
+                "{{recruiterId}}"
+              ]
+            },
+            "description": "BE-COMP-08 : `phone` vaut null pour un candidat. recruiterId est rempli par « Mon profil recruteur ».",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{candidateToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200,  404]', () => pm.expect([200,  404]).to.include(pm.response.code));"
                 ]
               }
             }
@@ -3089,6 +3279,10 @@
     },
     {
       "key": "candidateId",
+      "value": ""
+    },
+    {
+      "key": "recruiterId",
       "value": ""
     }
   ]

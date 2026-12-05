@@ -21,7 +21,7 @@ BE-COMP, BE-JOB, BE-APP, BE-CV-02, BE-MATCH, BE-DASH, BE-ADMIN ; le frontend s'a
 - Pas de migration : `ddl-auto: update`. Chaque module garde sa propre base.
 - Validation et assainissement des champs texte comme dans les contrôleurs existants (`@RawText`, sanitizer).
 
-## 1. user-service (BE-COMP-01..03, BE-CV-02)
+## 1. user-service (BE-COMP-01..03, BE-COMP-08, BE-CV-02, BE-USER-13)
 
 `Company` = `{id, name, sector, description, logoUrl|null, members:[accountId]}` (réservé aux membres).
 `CompanyPublic` = `{id, name, sector, description, logoUrl|null}`.
@@ -35,6 +35,11 @@ BE-COMP, BE-JOB, BE-APP, BE-CV-02, BE-MATCH, BE-DASH, BE-ADMIN ; le frontend s'a
 | `POST /api/v1/users/companies/{id}/invitations` | RECRUITER membre | `{email}` → 201 `{id,email,status:"PENDING",expiresAt,createdAt}` ; jeton aléatoire stocké **haché**, expire à 7 jours, non renvoyé dans l'API (notifié via un notifier journalisé, comme `PasswordResetNotifier`) ; doublon `PENDING` → 409 |
 | `GET /api/v1/users/companies/{id}/invitations` | RECRUITER membre | `Invitation[]` (id,email,status `PENDING|ACCEPTED|EXPIRED`,expiresAt) |
 | `POST /api/v1/users/companies/invitations/accept` | RECRUITER | `{token}` → `Company` ; rattache l'appelant ; 409 s'il a déjà une entreprise ; 400/410 jeton invalide ou expiré |
+| `PUT /api/v1/users/candidates/me/preferences` | CANDIDATE | « Ce que je recherche » (BE-USER-13) : `CandidatePreferences` = `{targetTitles[], contractTypes[ContractType], expectedSalary|null, remote[WorkMode], locations[], willingToRelocate, availability:"ACTIVE"|"OPEN"|"NOT_AVAILABLE"|null, availableFrom:"YYYY-MM-DD"|null, noticePeriodWeeks|null}` → 200 profil complet ; remplace tout (absent = vidé), listes dédoublonnées ; 400 champs invalides, 404 sans profil. `PUT/PATCH /candidates/me` n'y touchent pas. Le profil (`GET /candidates/me`, vue recruteur `GET /candidates/{id}`) expose `preferences` |
+| `PUT /api/v1/users/recruiters/me` | RECRUITER | profil recruteur (BE-COMP-08) `{firstName(req ≤100), lastName(req ≤100), photoUrl?(http/https ≤500), jobTitle?(≤100), phone?, linkedinUrl?(linkedin.com ≤300), bio?(≤2000)}` → 201 création / 200 remplacement : `RecruiterProfile` `{id, firstName, lastName, photoUrl, jobTitle, phone, linkedinUrl, bio, createdAt, updatedAt}` ; champ facultatif vide = effacé ; 410 si le compte a été supprimé |
+| `GET /api/v1/users/recruiters/me` | RECRUITER | `RecruiterProfile` ou 404 |
+| `GET /api/v1/users/recruiters/{id}` | tout connecté | `RecruiterProfile` public ; **`phone` = null pour un CANDIDATE** ; 404 sans profil |
+| `DELETE /api/v1/users/recruiters/me?confirm=true` | RECRUITER | droit à l'oubli du recruteur : profil supprimé, retrait de l'entreprise, tombstone puis propagation (anonymisation auth-service) comme pour un candidat → 204 ; sans `confirm=true` → 400 |
 | `GET /api/v1/users/candidates/me/cv-suggestions` | CANDIDATE | données extraites du dernier CV analysé, récupérées chez l'IA (`GET /api/v1/ai/cv-parsing/candidates/{id}`), dates converties `YYYY-MM-DD`→`YYYY-MM` : `{skills[],experiences[{title,company,startDate,endDate|null,description}],education[{degree,institution,year}],languages[]}` ; 404 si aucun CV analysé, 503 si l'IA est indisponible. Le candidat valide puis enregistre via `PUT/PATCH /candidates/me` (BE-CV-02) |
 
 `CandidateProfileResponse` gagne **`cvAnalysisStatus`** : `NONE` (pas de CV) | `PENDING` (upload fait, analyse en cours) |
@@ -44,6 +49,8 @@ Internes :
 - `GET /internal/v1/companies/by-member/{accountId}` → `{id,name,logoUrl}` (existant `CompanySummaryResponse`) ou 404.
 - `GET /internal/v1/candidates/{id}/readiness` → `{profileComplete, hasCv, cvAnalysisStatus, cvParsedAt|null}` ;
   `profileComplete` = prénom, nom, email renseignés ; 404 si pas de profil.
+- `GET /internal/v1/candidates/{id}/preferences` → `CandidatePreferences` (BE-USER-13) pour l'IA (recommandations, AI-REC-05) ;
+  404 si pas de profil.
 - `GET /internal/v1/stats` → `{candidateProfiles, companies}`.
 - Audit (best effort, asynchrone) : un RECRUITER/ADMIN qui consulte `GET /candidates/{id}` ou télécharge `GET /candidates/{id}/cv`
   déclenche `POST {dashboard}/internal/v1/audit-events` avec `action` `PROFILE_VIEWED` / `CV_VIEWED`.

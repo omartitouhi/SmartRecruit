@@ -3,6 +3,7 @@
 
 import type {
   AccountStatus,
+  Availability,
   ApplicationStatus,
   ContractType,
   CvAnalysisStatus,
@@ -57,9 +58,42 @@ export interface CandidateProfile {
   cvParsedAt: string | null;
   /** Remplace l'ancienne heuristique « cvUrl sans cvParsedAt ». */
   cvAnalysisStatus: CvAnalysisStatus;
+  /** Ce que recherche le candidat et sa disponibilité (BE-USER-13) ; toujours renvoyé par user-service. */
+  preferences?: CandidatePreferences;
   createdAt: string;
   updatedAt: string;
   deleted: false;
+}
+
+/** Préférences de poste et disponibilité (BE-USER-13), corps de PUT /users/candidates/me/preferences. */
+export interface CandidatePreferences {
+  targetTitles: string[];
+  contractTypes: ContractType[];
+  /** Salaire brut mensuel attendu, en TND (même unité que les offres). */
+  expectedSalary: number | null;
+  /** Modes de travail acceptés. */
+  remote: WorkMode[];
+  locations: string[];
+  willingToRelocate: boolean;
+  /** null tant que le candidat ne l'a pas indiquée. */
+  availability: Availability | null;
+  /** `YYYY-MM-DD`. */
+  availableFrom: string | null;
+  noticePeriodWeeks: number | null;
+}
+
+/** Profil personnel d'un recruteur (BE-COMP-08). `phone` vaut null pour un candidat qui le consulte. */
+export interface RecruiterProfile {
+  id: string;
+  firstName: string;
+  lastName: string;
+  photoUrl: string | null;
+  jobTitle: string | null;
+  phone: string | null;
+  linkedinUrl: string | null;
+  bio: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** Réponse renvoyée à la place d'un profil après exercice du droit à l'oubli (BE-USER-04). */
