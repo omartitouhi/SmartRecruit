@@ -3,9 +3,12 @@ package com.smartrecruit.job.service;
 import com.smartrecruit.job.dto.JobCreateRequest;
 import com.smartrecruit.job.dto.JobPatchRequest;
 import com.smartrecruit.job.dto.JobResponse;
+import com.smartrecruit.job.dto.JobSkillRequest;
 import com.smartrecruit.job.exception.ApiException;
 import com.smartrecruit.job.exception.RequestValidationException;
 import com.smartrecruit.job.model.Job;
+import com.smartrecruit.job.model.JobSections;
+import com.smartrecruit.job.model.JobSkill;
 import com.smartrecruit.job.model.JobStatus;
 import com.smartrecruit.job.model.WorkMode;
 import com.smartrecruit.job.repository.JobRepository;
@@ -21,9 +24,11 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Recruiter write operations on offers: publish (BE-JOB-01), edit (BE-JOB-02), status (BE-JOB-03),
@@ -41,12 +46,16 @@ public class JobService {
 
     private static final String COPY_SUFFIX = " (copie)";
     private static final int TITLE_MAX = 255;
+    private static final int DESCRIPTION_MAX = 20000;
 
     /** Publishes an offer for the recruiter's company straight away. */
     public JobResponse publish(UUID recruiterId, JobCreateRequest request) {
         Map<String, String> errors = new LinkedHashMap<>();
         checkDeadline(request.getApplicationDeadline(), errors);
         checkSalaryRange(request.getSalaryMin(), request.getSalaryMax(), errors);
+        JobSections sections = request.sections();
+        checkSections(sections, errors);
+        checkMandatorySkill(request.getRequiredSkills(), errors);
         if (!errors.isEmpty()) {
             throw new RequestValidationException(errors);
         }
@@ -56,8 +65,7 @@ public class JobService {
                 .id(UUID.randomUUID())
                 .companyId(companyId)
                 .title(request.getTitle())
-                .description(request.getDescription())
-                .requiredSkills(new ArrayList<>(request.getRequiredSkills()))
+                .requiredSkills(new ArrayList<>(JobSkillRequest.toSkills(request.getRequiredSkills())))
                 .experienceLevel(request.getExperienceLevel())
                 .contractType(request.getContractType())
                 .location(request.getLocation())
@@ -70,10 +78,11 @@ public class JobService {
                 .publishedAt(now)
                 .updatedAt(now)
                 .build();
+        sections.applyTo(job);
         // The company lookup above is a remote call: keep it outside the transaction.
         return transaction.execute(status -> {
             jobRepository.save(job);
-            events.publishEvent(new JobAnalysisRequested(job.getId(), job.getTitle(), job.getDescription()));
+            events.publishEvent(JobAnalysisRequested.of(job));
             return JobResponse.from(job);
         });
     }
@@ -98,7 +107,7 @@ public class JobService {
                 jobRepository.save(job);
             }
             if (analysedContentChanged) {
-                events.publishEvent(new JobAnalysisRequested(job.getId(), job.getTitle(), job.getDescription()));
+                events.publishEvent(JobAnalysisRequested.of(job));
             }
             return JobResponse.from(job);
         });
@@ -166,8 +175,8 @@ public class JobService {
                     .id(UUID.randomUUID())
                     .companyId(companyId)
                     .title(copyTitle(source.getTitle()))
-                    .description(source.getDescription())
-                    .requiredSkills(new ArrayList<>(source.getRequiredSkills()))
+                    .requiredSkills(source.getRequiredSkills().stream().map(JobSkill::normalized)
+                            .collect(Collectors.toCollection(ArrayList::new)))
                     .experienceLevel(source.getExperienceLevel())
                     .contractType(source.getContractType())
                     .location(source.getLocation())
@@ -178,8 +187,9 @@ public class JobService {
                     .status(JobStatus.DRAFT)
                     .updatedAt(now)
                     .build();
+            JobSections.of(source).applyTo(copy);
             jobRepository.save(copy);
-            events.publishEvent(new JobAnalysisRequested(copy.getId(), copy.getTitle(), copy.getDescription()));
+            events.publishEvent(JobAnalysisRequested.of(copy));
             return JobResponse.from(copy, true);
         });
     }
@@ -216,9 +226,46 @@ public class JobService {
         Integer salaryMin = patch.has("salaryMin") ? patch.salaryMin() : job.getSalaryMin();
         Integer salaryMax = patch.has("salaryMax") ? patch.salaryMax() : job.getSalaryMax();
         checkSalaryRange(salaryMin, salaryMax, errors);
+        if (patch.hasText()) {
+            checkSections(patchedSections(job, patch), errors);
+        }
+        if (patch.has("requiredSkills")) {
+            checkMandatorySkill(patch.requiredSkills(), errors);
+        }
         if (!errors.isEmpty()) {
             throw new RequestValidationException(errors);
         }
+    }
+
+    /** The concatenation is stored in {@code description}, limited to 20000 characters like the sections. */
+    private static void checkSections(JobSections sections, Map<String, String> errors) {
+        if (sections.description().length() > DESCRIPTION_MAX) {
+            errors.put("missions", "L'offre complète (missions, profil, ce que nous offrons) ne doit pas dépasser "
+                    + DESCRIPTION_MAX + " caractères");
+        }
+    }
+
+    private static void checkMandatorySkill(List<JobSkillRequest> skills, Map<String, String> errors) {
+        if (!JobSkillRequest.anyMandatory(skills)) {
+            errors.put("requiredSkills", "Au moins une compétence doit être obligatoire");
+        }
+    }
+
+    /**
+     * Sections of the offer once the patch is applied. A {@code description} sent without
+     * {@code missions} (clients predating BE-JOB-17) replaces the missions.
+     */
+    private static JobSections patchedSections(Job job, JobPatchRequest patch) {
+        JobSections current = JobSections.of(job);
+        String missions = current.missions();
+        if (patch.has("missions")) {
+            missions = patch.missions();
+        } else if (patch.has("description")) {
+            missions = patch.description();
+        }
+        return new JobSections(missions,
+                patch.has("profile") ? patch.profile() : current.profile(),
+                patch.has("offer") ? patch.offer() : current.offer());
     }
 
     private Job ownedJob(UUID jobId, UUID companyId) {
@@ -230,21 +277,32 @@ public class JobService {
         return job;
     }
 
-    /** @return true if title, description or skills changed, i.e. what the AI analyzes */
+    /**
+     * @return true if title, text sections or skills changed. A new weight or mandatory flag counts:
+     * it bumps {@code updatedAt}, which invalidates the match scores cached by application-service.
+     */
     private boolean applyAnalysedContent(Job job, JobPatchRequest patch) {
         boolean changed = false;
         if (patch.has("title") && !patch.title().equals(job.getTitle())) {
             job.setTitle(patch.title());
             changed = true;
         }
-        if (patch.has("description") && !patch.description().equals(job.getDescription())) {
-            job.setDescription(patch.description());
-            changed = true;
+        if (patch.hasText()) {
+            JobSections next = patchedSections(job, patch);
+            if (!next.equals(JobSections.of(job))) {
+                next.applyTo(job);
+                changed = true;
+            }
         }
-        // Compared as plain lists: Hibernate's collection wrapper has identity equality.
-        if (patch.has("requiredSkills") && !patch.requiredSkills().equals(new ArrayList<>(job.getRequiredSkills()))) {
-            job.setRequiredSkills(new ArrayList<>(patch.requiredSkills()));
-            changed = true;
+        if (patch.has("requiredSkills")) {
+            // Compared as plain normalized lists: Hibernate's collection wrapper has identity equality,
+            // and rows written before BE-JOB-18 have no flag nor weight.
+            List<JobSkill> next = JobSkillRequest.toSkills(patch.requiredSkills());
+            List<JobSkill> current = job.getRequiredSkills().stream().map(JobSkill::normalized).toList();
+            if (!next.equals(current)) {
+                job.setRequiredSkills(new ArrayList<>(next));
+                changed = true;
+            }
         }
         return changed;
     }

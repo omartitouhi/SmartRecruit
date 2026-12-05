@@ -289,7 +289,7 @@ class JobEnrichmentIntegrationTest extends JobApiTest {
                 .andExpect(jsonPath("$.workMode").value("REMOTE"))
                 .andExpect(jsonPath("$.salaryMax").value(2500))
                 .andExpect(jsonPath("$.positions").value(2))
-                .andExpect(jsonPath("$.requiredSkills[0]").value("Java"))
+                .andExpect(jsonPath("$.requiredSkills[0].name").value("Java"))
                 .andReturn().getResponse().getContentAsString().replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
 
         assertThat(id).isNotEqualTo(source.getId().toString());

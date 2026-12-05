@@ -1,7 +1,9 @@
 package com.smartrecruit.job.controller;
 
 import com.smartrecruit.job.model.ContractType;
+import com.smartrecruit.job.model.ExperienceLevel;
 import com.smartrecruit.job.model.Job;
+import com.smartrecruit.job.model.JobSkill;
 import com.smartrecruit.job.model.JobStatus;
 import com.smartrecruit.job.support.JobApiTest;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,12 +13,16 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -64,7 +70,7 @@ class JobUpdateIntegrationTest extends JobApiTest {
         Job saved = reload();
         assertThat(saved.getTitle()).isEqualTo("Lead Java");
         assertThat(saved.getContractType()).isEqualTo(ContractType.CDD);
-        assertThat(saved.getRequiredSkills()).containsExactly("Java", "Spring");
+        assertThat(skillNames(saved)).containsExactly("Java", "Spring");
         assertThat(saved.getDescription()).isEqualTo(job.getDescription());
         assertThat(saved.getUpdatedAt()).isAfter(Instant.parse("2026-10-01T09:00:00Z"));
         assertThat(saved.getPublishedAt()).isEqualTo(Instant.parse("2026-10-01T09:00:00Z"));
@@ -79,12 +85,12 @@ class JobUpdateIntegrationTest extends JobApiTest {
                 """)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.requiredSkills.length()").value(2))
-                .andExpect(jsonPath("$.requiredSkills[0]").value("Kafka"))
+                .andExpect(jsonPath("$.requiredSkills[0].name").value("Kafka"))
                 .andExpect(jsonPath("$.experienceLevel").value("LEAD"))
                 .andExpect(jsonPath("$.location").value("Sfax"));
 
         Job saved = reload();
-        assertThat(saved.getRequiredSkills()).containsExactly("Kafka", "Kubernetes");
+        assertThat(skillNames(saved)).containsExactly("Kafka", "Kubernetes");
         assertThat(saved.getDescription()).isEqualTo("Piloter l'architecture de nos services.");
     }
 
@@ -214,12 +220,12 @@ class JobUpdateIntegrationTest extends JobApiTest {
 
         patchJob("{\"requiredSkills\": [\" \", \"%s\"]}".formatted("s".repeat(101)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors['requiredSkills[0]']").isNotEmpty())
-                .andExpect(jsonPath("$.fieldErrors['requiredSkills[1]']").isNotEmpty());
+                .andExpect(jsonPath("$.fieldErrors['requiredSkills[0].name']").isNotEmpty())
+                .andExpect(jsonPath("$.fieldErrors['requiredSkills[1].name']").isNotEmpty());
 
         Job saved = reload();
         assertThat(saved.getTitle()).isEqualTo("Développeur Java");
-        assertThat(saved.getRequiredSkills()).containsExactly("Java", "Spring");
+        assertThat(skillNames(saved)).containsExactly("Java", "Spring");
     }
 
     @Test
@@ -235,8 +241,126 @@ class JobUpdateIntegrationTest extends JobApiTest {
         patchJob("{\"title\": \"Lead <b>Java</b><script>alert(1)</script>\", \"requiredSkills\": [\"<i>Kafka</i>\"]}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("Lead Java"))
-                .andExpect(jsonPath("$.requiredSkills[0]").value("Kafka"));
-        assertThat(reload().getRequiredSkills()).containsExactly("Kafka");
+                .andExpect(jsonPath("$.requiredSkills[0].name").value("Kafka"));
+        assertThat(skillNames(reload())).containsExactly("Kafka");
+    }
+
+    /** A row as stored before BE-JOB-17/18: description only, skills without flag nor weight. */
+    private Job saveLegacyJob() {
+        return jobRepository.save(Job.builder()
+                .id(UUID.randomUUID()).companyId(companyId).title("Offre historique")
+                .description("Une description historique assez longue")
+                .requiredSkills(new ArrayList<>(List.of(new JobSkill("Java", null, null, null))))
+                .experienceLevel(ExperienceLevel.SENIOR).contractType(ContractType.CDI)
+                .location("Tunis").status(JobStatus.PUBLISHED)
+                .publishedAt(Instant.parse("2026-10-01T09:00:00Z")).updatedAt(Instant.parse("2026-10-01T09:00:00Z"))
+                .build());
+    }
+
+    @Test
+    void legacyOfferReadsItsDescriptionAsMissionsAndItsSkillsAsMandatory() throws Exception {
+        Job legacy = saveLegacyJob();
+
+        mockMvc.perform(get("/api/v1/jobs/" + legacy.getId()).with(as(UUID.randomUUID(), "CANDIDATE")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value("Une description historique assez longue"))
+                .andExpect(jsonPath("$.missions").value("Une description historique assez longue"))
+                .andExpect(jsonPath("$.profile").doesNotExist())
+                .andExpect(jsonPath("$.requiredSkills[0].name").value("Java"))
+                .andExpect(jsonPath("$.requiredSkills[0].mandatory").value(true))
+                .andExpect(jsonPath("$.requiredSkills[0].weight").value(3));
+    }
+
+    @Test
+    void addingAProfileToALegacyOfferKeepsItsDescriptionAsMissions() throws Exception {
+        Job legacy = saveLegacyJob();
+
+        patchJob(legacy.getId(), "{\"profile\": \"Cinq ans de Java.\"}", recruiterId, "RECRUITER")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.missions").value("Une description historique assez longue"))
+                .andExpect(jsonPath("$.profile").value("Cinq ans de Java."))
+                .andExpect(jsonPath("$.description").value(
+                        "Missions\nUne description historique assez longue\n\nProfil recherché\nCinq ans de Java."));
+
+        Job saved = reload(legacy.getId());
+        assertThat(saved.getMissions()).isEqualTo("Une description historique assez longue");
+        assertThat(saved.getProfile()).isEqualTo("Cinq ans de Java.");
+
+        patchJob(legacy.getId(), "{\"profile\": null}", recruiterId, "RECRUITER")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.profile").doesNotExist())
+                .andExpect(jsonPath("$.description").value("Une description historique assez longue"));
+    }
+
+    @Test
+    void sectionsCanBeReplacedAndTheirChangeIsAnalysed() throws Exception {
+        patchJob("{\"missions\": \"Piloter l'architecture de nos services.\", \"offer\": \"Prime annuelle.\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.missions").value("Piloter l'architecture de nos services."))
+                .andExpect(jsonPath("$.offer").value("Prime annuelle."))
+                .andExpect(jsonPath("$.description").value(
+                        "Missions\nPiloter l'architecture de nos services.\n\nCe que nous offrons\nPrime annuelle."));
+
+        String thisJob = "\"jobId\":\"" + job.getId() + "\"";
+        await().atMost(Duration.ofSeconds(5)).until(() -> BACKENDS.callsTo(ANALYZE).stream().anyMatch(c -> c.body().contains(thisJob)));
+        assertThat(BACKENDS.callsTo(ANALYZE)).anySatisfy(call ->
+                assertThat(call.body()).contains(thisJob, "\"offer\":\"Prime annuelle.\""));
+    }
+
+    @Test
+    void sameSectionsOrMissingMissionsAreHandled() throws Exception {
+        Instant before = reload().getUpdatedAt();
+        patchJob("{\"missions\": \"%s\"}".formatted(job.getDescription())).andExpect(status().isOk());
+        assertThat(reload().getUpdatedAt()).isEqualTo(before);
+
+        patchJob("{\"missions\": null}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.missions").isNotEmpty());
+        patchJob("{\"missions\": \"court\"}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.missions").isNotEmpty());
+        patchJob("{\"offer\": \"%s\"}".formatted("o".repeat(19990))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.missions").isNotEmpty());
+    }
+
+    @Test
+    void weightChangeBumpsUpdatedAtAndAtLeastOneSkillStaysMandatory() throws Exception {
+        Instant before = reload().getUpdatedAt();
+        // Same skills in the old string form: mandatory, weight 3, nothing changes.
+        patchJob("{\"requiredSkills\": [{\"name\": \"Java\"}, {\"name\": \"Spring\", \"weight\": 3, \"mandatory\": true}]}")
+                .andExpect(status().isOk());
+        assertThat(reload().getUpdatedAt()).isEqualTo(before);
+
+        patchJob("{\"requiredSkills\": [{\"name\": \"Java\", \"weight\": 5}, {\"name\": \"Spring\", \"mandatory\": false, \"minLevel\": 2}]}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requiredSkills[0].weight").value(5))
+                .andExpect(jsonPath("$.requiredSkills[1].mandatory").value(false))
+                .andExpect(jsonPath("$.requiredSkills[1].minLevel").value(2));
+        Job saved = reload();
+        assertThat(saved.getUpdatedAt()).isAfter(before);
+        assertThat(saved.getRequiredSkills().get(0).getWeight()).isEqualTo(5);
+
+        patchJob("{\"requiredSkills\": [{\"name\": \"Java\", \"mandatory\": false}]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.requiredSkills").value("Au moins une compétence doit être obligatoire"));
+        patchJob("{\"requiredSkills\": [{\"name\": \"Java\", \"weight\": 0}]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors['requiredSkills[0].weight']").isNotEmpty());
+    }
+
+    @Test
+    void legacySkillsComparedWithTheirDefaults() throws Exception {
+        Job legacy = saveLegacyJob();
+        patchJob(legacy.getId(), "{\"requiredSkills\": [\"Java\"]}", recruiterId, "RECRUITER").andExpect(status().isOk());
+        assertThat(reload(legacy.getId()).getUpdatedAt()).isEqualTo(Instant.parse("2026-10-01T09:00:00Z"));
+    }
+
+    @Test
+    void duplicatingALegacyOfferCopiesItsDescriptionAsMissions() throws Exception {
+        Job legacy = saveLegacyJob();
+        mockMvc.perform(post("/api/v1/jobs/" + legacy.getId() + "/duplicate").with(as(recruiterId, "RECRUITER")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.missions").value("Une description historique assez longue"))
+                .andExpect(jsonPath("$.description").value("Une description historique assez longue"))
+                .andExpect(jsonPath("$.requiredSkills[0].weight").value(3));
     }
 
     @Test

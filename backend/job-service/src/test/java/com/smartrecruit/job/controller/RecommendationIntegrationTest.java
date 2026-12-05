@@ -3,6 +3,7 @@ package com.smartrecruit.job.controller;
 import com.smartrecruit.job.model.ContractType;
 import com.smartrecruit.job.model.ExperienceLevel;
 import com.smartrecruit.job.model.Job;
+import com.smartrecruit.job.model.JobSkill;
 import com.smartrecruit.job.model.JobStatus;
 import com.smartrecruit.job.repository.JobRepository;
 import com.smartrecruit.job.security.InternalIdentityVerifier;
@@ -133,7 +134,7 @@ class RecommendationIntegrationTest {
         UUID id = UUID.randomUUID();
         jobRepository.save(Job.builder()
                 .id(id).companyId(companyId).title(title).description("Description")
-                .requiredSkills(new java.util.ArrayList<>(List.of("Java")))
+                .requiredSkills(new java.util.ArrayList<>(List.of(JobSkill.of("Java"))))
                 .experienceLevel(ExperienceLevel.SENIOR).contractType(ContractType.CDI)
                 .location("Tunis").status(status)
                 .publishedAt(status == JobStatus.PUBLISHED ? Instant.parse("2026-10-01T09:00:00Z") : null)
