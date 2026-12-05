@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { EMAIL, jobByTitle, loginAs, loginAsNew, resetDb, statusOf } from '../../test/mockDb';
 import type { JobCreateRequest } from '../jobs';
+import { skillOf } from '../../lib/jobForm';
 import { mockJobsApi as jobs } from './jobs';
 import { db } from './store';
 
 const valid: JobCreateRequest = {
   title: 'Développeur Go',
-  description: 'Vous construisez nos services de paiement en Go.',
-  requiredSkills: ['Go', 'PostgreSQL'],
+  missions: 'Vous construisez nos services de paiement en Go.',
+  requiredSkills: [skillOf('Go'), { name: 'PostgreSQL', mandatory: false, weight: 2, minLevel: 3 }],
   experienceLevel: 'INTERMEDIATE',
   contractType: 'CDI',
   location: 'Tunis',
@@ -40,7 +41,7 @@ describe('mock job search', () => {
     loginAs(EMAIL.candidate);
     const page = await jobs.search({ skills: ['terraform', 'GraphQL'] });
     expect(page.totalElements).toBeGreaterThan(1);
-    expect(page.content.every((j) => j.requiredSkills.some((s) => ['terraform', 'graphql'].includes(s.toLowerCase())))).toBe(true);
+    expect(page.content.every((j) => j.requiredSkills.some((s) => ['terraform', 'graphql'].includes(s.name.toLowerCase())))).toBe(true);
   });
 
   it('filters by location, contract and level', async () => {
@@ -129,12 +130,12 @@ describe('mock job creation', () => {
   it('answers 400 with a message per invalid field', async () => {
     loginAs(EMAIL.recruiter);
     const error = await jobs
-      .create({ ...valid, title: ' ', description: 'trop court', requiredSkills: [], location: '' })
+      .create({ ...valid, title: ' ', missions: 'trop court', requiredSkills: [], location: '' })
       .catch((e) => e as { status: number; fieldErrors: Record<string, string> });
     expect(error).toMatchObject({ status: 400 });
     expect(Object.keys((error as { fieldErrors: object }).fieldErrors).sort()).toEqual([
-      'description',
       'location',
+      'missions',
       'requiredSkills',
       'title',
     ]);
@@ -142,8 +143,8 @@ describe('mock job creation', () => {
 
   it('rejects more than 50 skills and skills over 100 characters', async () => {
     loginAs(EMAIL.recruiter);
-    expect(await statusOf(jobs.create({ ...valid, requiredSkills: Array.from({ length: 51 }, (_, i) => `s${i}`) }))).toBe(400);
-    expect(await statusOf(jobs.create({ ...valid, requiredSkills: ['x'.repeat(101)] }))).toBe(400);
+    expect(await statusOf(jobs.create({ ...valid, requiredSkills: Array.from({ length: 51 }, (_, i) => skillOf(`s${i}`)) }))).toBe(400);
+    expect(await statusOf(jobs.create({ ...valid, requiredSkills: [skillOf('x'.repeat(101))] }))).toBe(400);
   });
 });
 
@@ -163,7 +164,7 @@ describe('mock job update', () => {
     loginAs(EMAIL.otherRecruiter);
     expect(await statusOf(jobs.update(job.id, { title: 'x' }))).toBe(403);
     loginAs(EMAIL.recruiter);
-    expect(await statusOf(jobs.update(job.id, { description: 'court' }))).toBe(400);
+    expect(await statusOf(jobs.update(job.id, { missions: 'court' }))).toBe(400);
     await jobs.updateStatus(job.id, 'CLOSED');
     expect(await statusOf(jobs.update(job.id, { title: 'x' }))).toBe(409);
     expect(await statusOf(jobs.update(jobByTitle('Responsable exploitation').id, { title: 'x' }))).toBe(409);

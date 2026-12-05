@@ -234,6 +234,12 @@ def cv_pdf(first, last, city, title, skills, experiences, education, languages) 
 SALARIES = {"JUNIOR": (1200, 1800), "INTERMEDIATE": (2000, 3200), "SENIOR": (3500, 5000), "LEAD": (5200, 7500)}
 
 
+def job_skills(skills):
+    """BE-JOB-18 : la première compétence pèse le plus ; sur une longue liste, la dernière n'est que souhaitée."""
+    return [{"name": s, "mandatory": len(skills) < 4 or i < len(skills) - 1, "weight": 5 if i == 0 else 3}
+            for i, s in enumerate(skills)]
+
+
 def job_extras(title, contract, level):
     """Champs EXT-JOB-01 déterministes par offre : mode de travail, salaire, date limite, postes."""
     r = random.Random(title)
@@ -281,7 +287,7 @@ def seed_companies_and_jobs():
                 call("PATCH", f"/jobs/{job['id']}", headers=owners[company][0], json=extras)
             continue
         response = call("POST", "/jobs", headers=owners[company][0], json={
-            "title": title, "description": description, "requiredSkills": skills, "experienceLevel": level,
+            "title": title, "missions": description, "requiredSkills": job_skills(skills), "experienceLevel": level,
             "contractType": contract, "location": city} | extras)
         assert response.status_code == 201, (title, response.text[:200])
         job_ids[title] = response.json()["id"]

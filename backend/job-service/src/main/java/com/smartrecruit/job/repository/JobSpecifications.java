@@ -3,6 +3,7 @@ package com.smartrecruit.job.repository;
 import com.smartrecruit.job.model.ContractType;
 import com.smartrecruit.job.model.ExperienceLevel;
 import com.smartrecruit.job.model.Job;
+import com.smartrecruit.job.model.JobSkill;
 import com.smartrecruit.job.model.JobStatus;
 import com.smartrecruit.job.model.WorkMode;
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -79,8 +80,8 @@ public final class JobSpecifications {
         return (root, query, cb) -> {
             Subquery<UUID> matching = query.subquery(UUID.class);
             Root<Job> job = matching.from(Job.class);
-            Join<Job, String> skill = job.join("requiredSkills");
-            Expression<String> lowered = cb.lower(skill);
+            Join<Job, JobSkill> skill = job.join("requiredSkills");
+            Expression<String> lowered = cb.lower(skill.get("name"));
             matching.select(job.get("id")).where(lowered.in(skills.stream().map(s -> s.toLowerCase(Locale.ROOT)).toList()));
             return root.get("id").in(matching);
         };

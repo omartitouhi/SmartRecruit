@@ -13,7 +13,9 @@ const LOCKED = 'Offre clôturée ou retirée : non modifiable.';
 
 const FIELDS: (keyof JobFormValues)[] = [
   'title',
-  'description',
+  'missions',
+  'profile',
+  'offer',
   'requiredSkills',
   'experienceLevel',
   'contractType',
@@ -25,11 +27,16 @@ const FIELDS: (keyof JobFormValues)[] = [
   'positions',
 ];
 
-/** An offer saved before EXT-JOB-01 may lack the new fields: they read as their defaults. */
+/**
+ * An offer saved before EXT-JOB-01 may lack the new fields: they read as their defaults. Before BE-JOB-17
+ * it only had a description (read as the missions); before BE-JOB-18 its skills were mandatory, weight 3.
+ */
 const toDraft = (job: Job): JobFormValues => ({
   title: job.title,
-  description: job.description,
-  requiredSkills: job.requiredSkills,
+  missions: job.missions || job.description,
+  profile: job.profile ?? null,
+  offer: job.offer ?? null,
+  requiredSkills: job.requiredSkills.map((s) => ({ ...s, minLevel: s.minLevel ?? null })),
   experienceLevel: job.experienceLevel,
   contractType: job.contractType,
   location: job.location,

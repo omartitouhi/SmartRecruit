@@ -145,8 +145,8 @@ describe('job-service calls', () => {
     const calls = mockHttp();
     await httpJobsApi.create({
       title: 'Dev',
-      description: 'x'.repeat(20),
-      requiredSkills: ['Java'],
+      missions: 'x'.repeat(20),
+      requiredSkills: [{ name: 'Java', mandatory: true, weight: 3 }],
       experienceLevel: 'JUNIOR',
       contractType: 'CDI',
       location: 'Tunis',

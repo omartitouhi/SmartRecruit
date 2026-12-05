@@ -185,6 +185,12 @@ check("publication (201, PUBLISHED)", r.status_code == 201 and r.json().get("sta
 job = r.json() if r.status_code == 201 else {}
 job_id = job.get("id")
 check("l'offre est liee a l'entreprise du recruteur", job.get("companyId") == co1.get("id"), job)
+job_skills = job.get("requiredSkills") or [{}]
+check("ancien format accepte : description = missions, competences obligatoires poids 3 (BE-JOB-17/18)",
+      job.get("missions") == JOB["description"] and job_skills[0].get("name") == "Java"
+      and all(s.get("mandatory") is True and s.get("weight") == 3 for s in job_skills), job)
+r = c.post(f"{GW}/jobs", headers=H1, json={**JOB, "requiredSkills": [{"name": "Java", "mandatory": False, "weight": 4}]})
+check("aucune competence obligatoire (400, BE-JOB-18)", r.status_code == 400 and "requiredSkills" in r.json().get("fieldErrors", {}), r.text[:150])
 r = c.post(f"{GW}/jobs", headers=H3, json={**JOB, "title": f"Data Engineer Python {RUN}", "requiredSkills": ["Python", "Spark"], "location": f"Sfax-{RUN}", "contractType": "CDD"})
 job2_id = r.json().get("id") if r.status_code == 201 else None
 check("un autre membre de l'entreprise peut publier (201)", r.status_code == 201, r.text[:120])

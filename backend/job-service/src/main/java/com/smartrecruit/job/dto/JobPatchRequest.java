@@ -3,9 +3,10 @@ package com.smartrecruit.job.dto;
 import com.smartrecruit.job.model.ContractType;
 import com.smartrecruit.job.model.ExperienceLevel;
 import com.smartrecruit.job.model.WorkMode;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -20,6 +21,9 @@ import java.util.Set;
  * {@code null} is rejected; lists are replaced as a whole. Same limits as {@link JobCreateRequest}.
  * EXT-JOB-01: the salary bounds and the deadline are optional and may be removed with {@code null}
  * ({@link #NULLABLE_FIELDS}); {@code workMode} and {@code positions} may not.
+ * BE-JOB-17: {@code missions}, {@code profile} and {@code offer} (the last two removable with
+ * {@code null}); a {@code description} sent without {@code missions} replaces the missions.
+ * BE-JOB-18: skills are {@link JobSkillRequest}s.
  */
 public record JobPatchRequest(
         @Pattern(regexp = ".*\\S.*", message = "Le titre est obligatoire")
@@ -30,9 +34,18 @@ public record JobPatchRequest(
         @Size(min = 20, max = 20000, message = "La description doit contenir entre 20 et 20000 caractères")
         String description,
 
+        @Pattern(regexp = "(?s).*\\S.*", message = "Les missions sont obligatoires")
+        @Size(min = 20, max = 20000, message = "Les missions doivent contenir entre 20 et 20000 caractères")
+        String missions,
+
+        @Size(max = 20000, message = "Le profil recherché ne doit pas dépasser 20000 caractères")
+        String profile,
+
+        @Size(max = 20000, message = "La section « Ce que nous offrons » ne doit pas dépasser 20000 caractères")
+        String offer,
+
         @Size(min = 1, max = 50, message = "Entre 1 et 50 compétences requises")
-        List<@NotBlank(message = "Une compétence ne peut pas être vide")
-        @Size(max = 100, message = "Une compétence ne doit pas dépasser 100 caractères") String> requiredSkills,
+        List<@NotNull(message = "Une compétence ne peut pas être vide") @Valid JobSkillRequest> requiredSkills,
 
         ExperienceLevel experienceLevel,
 
@@ -61,18 +74,26 @@ public record JobPatchRequest(
         Set<String> presentFields
 ) {
 
-    public static final Set<String> FIELDS = Set.of("title", "description", "requiredSkills", "experienceLevel",
-            "contractType", "location", "workMode", "salaryMin", "salaryMax", "applicationDeadline", "positions");
+    public static final Set<String> FIELDS = Set.of("title", "description", "missions", "profile", "offer",
+            "requiredSkills", "experienceLevel", "contractType", "location", "workMode", "salaryMin", "salaryMax",
+            "applicationDeadline", "positions");
 
-    /** Optional fields of an offer: sending them as {@code null} removes the value (EXT-JOB-01). */
-    public static final Set<String> NULLABLE_FIELDS = Set.of("salaryMin", "salaryMax", "applicationDeadline");
+    /** Optional fields of an offer: sending them as {@code null} removes the value (EXT-JOB-01, BE-JOB-17). */
+    public static final Set<String> NULLABLE_FIELDS = Set.of("salaryMin", "salaryMax", "applicationDeadline",
+            "profile", "offer");
 
     public boolean has(String field) {
         return presentFields.contains(field);
     }
 
+    /** True when the body changes the text of the offer, in sections or as the legacy description. */
+    public boolean hasText() {
+        return has("missions") || has("profile") || has("offer") || has("description");
+    }
+
     public JobPatchRequest withPresentFields(Set<String> fields) {
-        return new JobPatchRequest(title, description, requiredSkills, experienceLevel, contractType, location,
+        return new JobPatchRequest(title, description, missions, profile, offer, requiredSkills, experienceLevel,
+                contractType, location,
                 workMode, salaryMin, salaryMax, applicationDeadline, positions, Set.copyOf(fields));
     }
 }

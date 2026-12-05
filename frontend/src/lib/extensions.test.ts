@@ -4,7 +4,7 @@ import { makeApplication, makeMatch, makeProfile } from '../test/fixtures';
 import { CSV_BOM, toCsv } from './csv';
 import { deadlineLabel, formatDays, formatDuration, formatSalary, isoDay } from './format';
 import { draftErrors, draftToRequest, interviewDraft, isLink, validateInterview } from './interview';
-import { EMPTY_JOB, toFormState, validateJobForm } from './jobForm';
+import { EMPTY_JOB, skillOf, toFormState, validateJobForm } from './jobForm';
 import { boardColumns, canMove, movesFrom } from './kanban';
 import { noteStats } from './notes';
 import type { ApplicationStatus } from '../types';
@@ -39,7 +39,7 @@ describe('EXT-JOB-01 formatting', () => {
 });
 
 describe('EXT-JOB-01 job form rules', () => {
-  const valid = { ...toFormState(EMPTY_JOB), title: 'Dev', location: 'Tunis', description: 'x'.repeat(30), requiredSkills: ['Go'] };
+  const valid = { ...toFormState(EMPTY_JOB), title: 'Dev', location: 'Tunis', missions: 'x'.repeat(30), requiredSkills: [skillOf('Go')] };
 
   it('accepts a complete offer without the optional fields', () => {
     expect(validateJobForm(valid, null, '2026-11-08')).toEqual({});

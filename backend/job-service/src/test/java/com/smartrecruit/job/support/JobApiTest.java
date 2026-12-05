@@ -3,6 +3,7 @@ package com.smartrecruit.job.support;
 import com.smartrecruit.job.model.ContractType;
 import com.smartrecruit.job.model.ExperienceLevel;
 import com.smartrecruit.job.model.Job;
+import com.smartrecruit.job.model.JobSkill;
 import com.smartrecruit.job.model.JobStatus;
 import com.smartrecruit.job.repository.JobRepository;
 import com.smartrecruit.job.security.InternalIdentityVerifier;
@@ -88,12 +89,16 @@ public abstract class JobApiTest {
         });
     }
 
+    protected static List<String> skillNames(Job job) {
+        return job.getRequiredSkills().stream().map(JobSkill::getName).toList();
+    }
+
     protected Job saveJob(UUID companyId, String title, JobStatus status) {
         Instant now = Instant.parse("2026-10-01T09:00:00Z");
         return jobRepository.save(Job.builder()
                 .id(UUID.randomUUID()).companyId(companyId).title(title)
                 .description("Une description suffisamment longue pour le poste")
-                .requiredSkills(new ArrayList<>(List.of("Java", "Spring")))
+                .requiredSkills(new ArrayList<>(List.of(JobSkill.of("Java"), JobSkill.of("Spring"))))
                 .experienceLevel(ExperienceLevel.SENIOR).contractType(ContractType.CDI)
                 .location("Tunis").status(status)
                 .publishedAt(status == JobStatus.DRAFT ? null : now).updatedAt(now)

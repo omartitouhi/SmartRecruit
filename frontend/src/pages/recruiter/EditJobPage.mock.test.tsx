@@ -45,7 +45,7 @@ describe('edit page on the simulated gateway', () => {
     const user = userEvent.setup();
     show(jobByTitle('Développeur·se backend').id);
     // A 101-character skill passes the form but not the gateway.
-    await user.type(await screen.findByLabelText('Compétences demandées'), `${'x'.repeat(101)}{Enter}`);
+    await user.type(await screen.findByLabelText('Nouvelle compétence'), `${'x'.repeat(101)}{Enter}`);
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
     expect(await screen.findByText('100 caractères maximum par compétence')).toBeInTheDocument();
   });

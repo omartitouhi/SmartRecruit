@@ -171,8 +171,14 @@ describe('publication form', () => {
   const fill = async (user: ReturnType<typeof userEvent.setup>) => {
     await user.type(await screen.findByLabelText('Intitulé du poste'), 'Développeur Go');
     await user.type(screen.getByLabelText('Lieu'), 'Tunis');
-    await user.type(screen.getByLabelText('Compétences demandées'), 'Go{Enter}PostgreSQL{Enter}');
-    await user.type(screen.getByLabelText('Description du poste'), 'Vous construisez nos services de paiement.');
+    await user.type(screen.getByLabelText('Nouvelle compétence'), 'Go{Enter}');
+    // FE-JOB-19: the next skill is only desired, weight 2, intermediate level at least.
+    await user.click(screen.getByLabelText('Obligatoire'));
+    await user.selectOptions(screen.getByLabelText('Poids de la nouvelle compétence'), '2');
+    await user.selectOptions(screen.getByLabelText('Niveau minimum de la nouvelle compétence'), '3');
+    await user.type(screen.getByLabelText('Nouvelle compétence'), 'PostgreSQL{Enter}');
+    await user.type(screen.getByLabelText('Missions'), 'Vous construisez nos services de paiement.');
+    await user.type(screen.getByLabelText('Ce que nous offrons'), 'Télétravail partiel.');
   };
 
   it('blocks the submission and names each empty required field', async () => {
@@ -197,8 +203,13 @@ describe('publication form', () => {
     await waitFor(() => expect(jobs.create).toHaveBeenCalledTimes(1));
     expect(jobs.create).toHaveBeenCalledWith({
       title: 'Développeur Go',
-      description: 'Vous construisez nos services de paiement.',
-      requiredSkills: ['Go', 'PostgreSQL'],
+      missions: 'Vous construisez nos services de paiement.',
+      profile: null,
+      offer: 'Télétravail partiel.',
+      requiredSkills: [
+        { name: 'Go', mandatory: true, weight: 3, minLevel: null },
+        { name: 'PostgreSQL', mandatory: false, weight: 2, minLevel: 3 },
+      ],
       experienceLevel: 'SENIOR',
       contractType: 'CDI',
       location: 'Tunis',
@@ -209,6 +220,25 @@ describe('publication form', () => {
       positions: 1,
     });
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/recruiter/jobs'));
+  });
+
+  it('asks for at least one mandatory skill', async () => {
+    const user = userEvent.setup();
+    show();
+    await fill(user);
+    await user.click(screen.getByLabelText('Go obligatoire'));
+    expect(screen.getByLabelText('Go obligatoire')).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Publier l’offre' }));
+    expect(await screen.findByText('Cochez au moins une compétence obligatoire.')).toBeInTheDocument();
+    expect(jobs.create).not.toHaveBeenCalled();
+  });
+
+  it('removes a skill from the list', async () => {
+    const user = userEvent.setup();
+    show();
+    await fill(user);
+    await user.click(screen.getByRole('button', { name: 'Retirer PostgreSQL' }));
+    expect(screen.queryByText('PostgreSQL')).not.toBeInTheDocument();
   });
 
   it('shows the server field errors under the right field', async () => {
@@ -239,7 +269,7 @@ describe('edit form', () => {
   };
 
   beforeEach(() => {
-    jobs.get.mockResolvedValue(makeJob({ requiredSkills: ['Java', 'Kubernetes'] }));
+    jobs.get.mockResolvedValue(makeJob());
   });
 
   it('pre-fills the form with the saved offer', async () => {
@@ -248,14 +278,15 @@ describe('edit form', () => {
     expect(screen.getByLabelText('Lieu')).toHaveValue('Tunis');
     expect(screen.getByLabelText('Contrat')).toHaveValue('CDI');
     expect(screen.getByLabelText('Niveau')).toHaveValue('SENIOR');
-    expect(screen.getByLabelText('Description du poste')).toHaveValue('Vous construisez nos services.');
+    expect(screen.getByLabelText('Missions')).toHaveValue('Vous construisez nos services.');
+    expect(screen.getByLabelText('Profil recherché')).toHaveValue('');
     expect(screen.getByText('Kubernetes')).toBeInTheDocument();
     expect(jobs.get).toHaveBeenCalledWith('job-1');
   });
 
   it('sends only the changed fields, then confirms with a link back to "Mes offres"', async () => {
     const user = userEvent.setup();
-    jobs.update.mockResolvedValue(makeJob({ title: 'Backend Java', requiredSkills: ['Java', 'Kubernetes'] }));
+    jobs.update.mockResolvedValue(makeJob({ title: 'Backend Java' }));
     show();
     await retitle(user, 'Backend Java');
     await user.selectOptions(screen.getByLabelText('Contrat'), 'CDD');
@@ -265,6 +296,30 @@ describe('edit form', () => {
     expect(jobs.update).toHaveBeenCalledWith('job-1', { title: 'Backend Java', contractType: 'CDD' });
     expect(await screen.findByText('Offre mise à jour.', { selector: '.toast' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Retour à Mes offres' })).toHaveAttribute('href', '/recruiter/jobs');
+  });
+
+  it('sends the whole skill list when a weight changes and the sections that changed', async () => {
+    const user = userEvent.setup();
+    jobs.update.mockResolvedValue(makeJob());
+    show();
+    await user.selectOptions(await screen.findByLabelText('Poids de Java'), '5');
+    await user.type(screen.getByLabelText('Profil recherché'), 'Cinq ans de Java.');
+    await save(user);
+
+    await waitFor(() => expect(jobs.update).toHaveBeenCalledTimes(1));
+    expect(jobs.update).toHaveBeenCalledWith('job-1', {
+      profile: 'Cinq ans de Java.',
+      requiredSkills: [
+        { name: 'Java', mandatory: true, weight: 5, minLevel: null },
+        { name: 'Kubernetes', mandatory: true, weight: 3, minLevel: null },
+      ],
+    });
+  });
+
+  it('pre-fills an offer saved before the sections with its description as missions', async () => {
+    jobs.get.mockResolvedValue(makeJob({ description: 'Ancienne description du poste.', missions: '' }));
+    show();
+    expect(await screen.findByLabelText('Missions')).toHaveValue('Ancienne description du poste.');
   });
 
   it('compares the next save with the last saved values', async () => {

@@ -51,12 +51,28 @@ public class Job {
     @Column(length = 20000)
     private String description;
 
-    /** Alimenté manuellement, croisé avec l'extraction IA (AI-JOB-01). */
+    /**
+     * BE-JOB-17: the offer written in three sections, {@code description} being their concatenation
+     * ({@link JobSections#description()}). All three are null on offers created before: those are read
+     * through {@link JobSections#of(Job)}, which exposes the description as the missions.
+     */
+    @Column(length = 20000)
+    private String missions;
+
+    /** "Profil recherché", optional. */
+    @Column(length = 20000)
+    private String profile;
+
+    /** "Ce que nous offrons", optional. */
+    @Column(length = 20000)
+    private String offer;
+
+    /** Alimenté manuellement, croisé avec l'extraction IA (AI-JOB-01) ; obligatoire ou souhaitée, pondérée (BE-JOB-18). */
     @ElementCollection
     @BatchSize(size = 50)
     @CollectionTable(name = "job_required_skills", joinColumns = @JoinColumn(name = "job_id"))
     @Builder.Default
-    private List<String> requiredSkills = new ArrayList<>();
+    private List<JobSkill> requiredSkills = new ArrayList<>();
 
     @Enumerated(EnumType.STRING)
     private ExperienceLevel experienceLevel;

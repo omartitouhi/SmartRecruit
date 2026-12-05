@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { tokenStore } from '../client';
 import { EMAIL, resetDb, statusOf } from '../../test/mockDb';
 import { mockAuthApi as auth } from './auth';
+import { skillOf } from '../../lib/jobForm';
 import { computeMatch, missingSkills } from './scoring';
 import { db } from './store';
 
@@ -70,7 +71,7 @@ describe('mock scoring', () => {
   });
 
   it('scores 100 for a profile covering everything', () => {
-    const job = { ...backend(), requiredSkills: ['Java'], experienceLevel: 'INTERMEDIATE' as const };
+    const job = { ...backend(), requiredSkills: ['Java'].map(skillOf), experienceLevel: 'INTERMEDIATE' as const };
     const profile = {
       ...amira(),
       skills: ['java'],
@@ -82,7 +83,7 @@ describe('mock scoring', () => {
   });
 
   it('lists missing skills ignoring case and accents', () => {
-    const job = { ...backend(), requiredSkills: ['JAVA', 'Kubernetes', 'Gestion d’équipe'] };
+    const job = { ...backend(), requiredSkills: ['JAVA', 'Kubernetes', 'Gestion d’équipe'].map(skillOf) };
     const profile = { ...amira(), skills: ['java', 'gestion d’equipe'] };
     expect(missingSkills(profile, job)).toEqual(['Kubernetes']);
   });

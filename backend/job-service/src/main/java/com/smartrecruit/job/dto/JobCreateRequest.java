@@ -2,7 +2,9 @@ package com.smartrecruit.job.dto;
 
 import com.smartrecruit.job.model.ContractType;
 import com.smartrecruit.job.model.ExperienceLevel;
+import com.smartrecruit.job.model.JobSections;
 import com.smartrecruit.job.model.WorkMode;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -24,6 +26,10 @@ import java.util.List;
  * <p>
  * EXT-JOB-01 adds optional fields: {@code workMode} (default ON_SITE), a salary range, a deadline
  * (today or later, checked by the service with its clock) and {@code positions} (default 1).
+ * <p>
+ * BE-JOB-17: the text comes as {@code missions} (mandatory), {@code profile} and {@code offer}; the
+ * stored {@code description} is their concatenation. BE-JOB-18: skills are {@link JobSkillRequest}s,
+ * at least one of them mandatory (checked by the service).
  */
 @Getter
 @Setter
@@ -36,14 +42,22 @@ public class JobCreateRequest {
     @Size(max = 255, message = "Le titre ne doit pas dépasser 255 caractères")
     private String title;
 
-    @NotBlank(message = "La description est obligatoire")
-    @Size(min = 20, max = 20000, message = "La description doit contenir entre 20 et 20000 caractères")
+    /** Before BE-JOB-17 the whole text of the offer; still accepted and read as the missions when those are absent. */
+    @Size(max = 20000, message = "La description ne doit pas dépasser 20000 caractères")
     private String description;
+
+    /** BE-JOB-17, mandatory: validated through {@link #getMissions()}, which falls back on the description. */
+    private String missions;
+
+    @Size(max = 20000, message = "Le profil recherché ne doit pas dépasser 20000 caractères")
+    private String profile;
+
+    @Size(max = 20000, message = "La section « Ce que nous offrons » ne doit pas dépasser 20000 caractères")
+    private String offer;
 
     @NotNull(message = "Les compétences requises sont obligatoires")
     @Size(min = 1, max = 50, message = "Entre 1 et 50 compétences requises")
-    private List<@NotBlank(message = "Une compétence ne peut pas être vide")
-    @Size(max = 100, message = "Une compétence ne doit pas dépasser 100 caractères") String> requiredSkills;
+    private List<@NotNull(message = "Une compétence ne peut pas être vide") @Valid JobSkillRequest> requiredSkills;
 
     @NotNull(message = "Le niveau d'expérience est obligatoire")
     private ExperienceLevel experienceLevel;
@@ -70,4 +84,15 @@ public class JobCreateRequest {
     @Min(value = 1, message = "Il faut au moins un poste")
     @Max(value = 100, message = "100 postes au plus")
     private Integer positions;
+
+    /** The missions, or the description sent by a client predating BE-JOB-17. */
+    @NotBlank(message = "Les missions sont obligatoires")
+    @Size(min = 20, max = 20000, message = "Les missions doivent contenir entre 20 et 20000 caractères")
+    public String getMissions() {
+        return missions != null ? missions : description;
+    }
+
+    public JobSections sections() {
+        return new JobSections(getMissions(), profile, offer);
+    }
 }

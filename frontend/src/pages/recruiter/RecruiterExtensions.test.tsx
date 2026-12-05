@@ -57,8 +57,8 @@ describe('job form extras (EXT-JOB-01)', () => {
     renderAt(<NewJobPage />, { route: '/recruiter/jobs/new', account: recruiter });
     await user.type(await screen.findByLabelText('Intitulé du poste'), 'Développeur Go');
     await user.type(screen.getByLabelText('Lieu'), 'Tunis');
-    await user.type(screen.getByLabelText('Compétences demandées'), 'Go{Enter}');
-    await user.type(screen.getByLabelText('Description du poste'), 'Vous construisez nos services de paiement.');
+    await user.type(screen.getByLabelText('Nouvelle compétence'), 'Go{Enter}');
+    await user.type(screen.getByLabelText('Missions'), 'Vous construisez nos services de paiement.');
     await user.selectOptions(screen.getByLabelText('Mode de travail'), 'HYBRID');
     const positions = screen.getByLabelText('Nombre de postes');
     await user.clear(positions);
