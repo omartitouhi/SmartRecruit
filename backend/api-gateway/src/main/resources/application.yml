@@ -56,3 +56,15 @@ security:
       - /api/v1/auth/refresh
       - /api/v1/auth/forgot-password
       - /api/v1/auth/reset-password
+
+features:
+  # BE-OPS-18: file overriding the flags below (properties format, e.g. a mounted ConfigMap); re-read on change.
+  file: ${FEATURE_FLAGS_FILE:}
+  flags:
+    ai-recommendation: true
+    ai-skill-gap: true
+    ai-matching: true
+  paths:
+    ai-recommendation: [/api/v1/ai/recommendation]
+    ai-skill-gap: [/api/v1/ai/skill-gap]
+    ai-matching: [/api/v1/ai/matching]

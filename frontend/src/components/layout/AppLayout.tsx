@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { HOME_BY_ROLE, useAuth } from '../../auth/context';
+import { isEnabled, loadFeatureFlags } from '../../lib/featureFlags';
 import { initials, ROLE_LABEL } from '../../lib/format';
 import type { Role } from '../../types';
 import { Brand, DemoBanner } from './Brand';
@@ -21,11 +22,11 @@ const ICON = {
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
 } as const;
 
-const NAV: Record<Role, { to: string; label: string; icon: keyof typeof ICON; end?: boolean }[]> = {
+const NAV: Record<Role, { to: string; label: string; icon: keyof typeof ICON; end?: boolean; flag?: string }[]> = {
   CANDIDATE: [
     { to: '/candidate', label: 'Tableau de bord', icon: 'home', end: true },
     { to: '/candidate/jobs', label: 'Offres', icon: 'search' },
-    { to: '/candidate/recommendations', label: 'Recommandées', icon: 'star' },
+    { to: '/candidate/recommendations', label: 'Recommandées', icon: 'star', flag: 'ai-recommendation' },
     { to: '/candidate/saved', label: 'Favoris', icon: 'bookmark' },
     { to: '/candidate/applications', label: 'Mes candidatures', icon: 'doc' },
     { to: '/candidate/profile', label: 'Mon profil', icon: 'user' },
@@ -80,6 +81,10 @@ function Icon({ path }: { path: string }) {
 }
 
 export function AppLayout() {
+  const [flags, setFlags] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    void loadFeatureFlags().then(setFlags);
+  }, []);
   const { account, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -137,7 +142,7 @@ export function AppLayout() {
             </button>
           </div>
           <nav className="side__nav" id="app-nav" aria-label="Navigation de l’espace">
-            {NAV[account.role].map((item) => (
+            {NAV[account.role].filter((item) => !item.flag || isEnabled(flags, item.flag)).map((item) => (
               <NavLink key={item.to} to={item.to} end={item.end} className="side__link">
                 <Icon path={ICON[item.icon]} />
                 {item.label}

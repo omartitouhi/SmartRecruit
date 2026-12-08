@@ -45,6 +45,9 @@ spec:
                 secretKeyRef:
                   name: app-secrets
                   key: INTERNAL_AUTH_SECRET
+            # BE-OPS-18: flags overridden by the feature-flags ConfigMap, re-read when it changes (~1 min).
+            - name: FEATURE_FLAGS_FILE
+              value: /etc/feature-flags/flags.properties
           startupProbe:
             httpGet:
               path: /actuator/health/liveness
@@ -77,9 +80,15 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: feature-flags
+              mountPath: /etc/feature-flags
+              readOnly: true
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: feature-flags
+          configMap:
+            name: feature-flags
 ---
 apiVersion: v1
 kind: Service

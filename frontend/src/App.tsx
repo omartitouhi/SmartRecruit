@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { RequireRole } from "./auth/RequireRole";
+import { FeatureGate } from "./components/FeatureGate";
 import { AppLayout } from "./components/layout/AppLayout";
 import { PublicLayout } from "./components/layout/PublicLayout";
 import { AdminAuditPage } from "./pages/admin/AdminAuditPage";
@@ -57,7 +58,7 @@ function App() {
 
         <Route element={<RequireRole roles={["CANDIDATE"]}><AppLayout /></RequireRole>}>
           <Route path="candidate" element={<CandidateDashboardPage />} />
-          <Route path="candidate/recommendations" element={<RecommendationsPage />} />
+          <Route path="candidate/recommendations" element={<FeatureGate flag="ai-recommendation"><RecommendationsPage /></FeatureGate>} />
           <Route path="candidate/profile" element={<CandidateProfilePage />} />
           <Route path="candidate/jobs" element={<JobSearchPage />} />
           <Route path="candidate/jobs/:jobId" element={<JobDetailPage />} />

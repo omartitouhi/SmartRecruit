@@ -4,6 +4,7 @@ namespace: smartrecruit
 resources:
   - namespace.yaml
   - configmap.yaml
+  - feature-flags.yaml
   - postgres.yaml
   - cv-storage.yaml
   - auth-service.yaml
