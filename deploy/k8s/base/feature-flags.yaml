@@ -1,0 +1,13 @@
+# BE-OPS-18: edit a value and `kubectl apply`; the gateway picks it up within about a minute, no redeploy.
+# A flag set to false hides the feature in the frontend and makes the gateway answer 404 for its routes.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: feature-flags
+  labels:
+    app.kubernetes.io/part-of: smartrecruit
+data:
+  flags.properties: |
+    ai-recommendation=true
+    ai-skill-gap=true
+    ai-matching=true
