@@ -674,3 +674,59 @@ kbd {
     width: 100%;
   }
 }
+
+/* FE-NOTIF-01 — notification bell */
+.bell {
+  position: relative;
+}
+.bell__button {
+  position: relative;
+  min-width: 44px;
+  min-height: 44px;
+}
+.bell__badge {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #fff;
+  font-size: var(--text-xs);
+  line-height: 18px;
+  text-align: center;
+}
+.bell__menu {
+  top: calc(100% + 8px);
+  left: 0;
+  right: auto;
+  width: min(340px, 86vw);
+  max-height: 70vh;
+  overflow-y: auto;
+}
+.bell__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.bell__empty {
+  padding: 8px 12px 12px;
+}
+.bell__item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+}
+.bell__item[data-unread='true'] {
+  font-weight: 600;
+  background: var(--accent-soft);
+}
+.bell__date {
+  display: block;
+  font-size: var(--text-xs);
+  font-weight: 400;
+}

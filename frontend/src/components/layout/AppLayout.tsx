@@ -5,6 +5,7 @@ import { isEnabled, loadFeatureFlags } from '../../lib/featureFlags';
 import { initials, ROLE_LABEL } from '../../lib/format';
 import type { Role } from '../../types';
 import { Brand, DemoBanner } from './Brand';
+import { NotificationBell } from './NotificationBell';
 
 /** Stroke icon paths (24×24 grid), drawn inline so the sidebar needs no icon library. */
 const ICON = {
@@ -131,6 +132,7 @@ export function AppLayout() {
         <aside className="side" data-open={navOpen}>
           <div className="side__top">
             <Brand to={HOME_BY_ROLE[account.role]} />
+            <NotificationBell />
             <button
               type="button"
               className="btn btn--quiet menu-toggle"
