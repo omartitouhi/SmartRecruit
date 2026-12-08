@@ -47,10 +47,14 @@ public abstract class ApiTestSupport {
     @Autowired
     protected ApplicationNoteRepository notes;
 
+    @Autowired
+    protected com.smartrecruit.application.repository.NotificationRepository notifications;
+
     @BeforeEach
     void resetState() {
         FakeServices.reset();
         notes.deleteAll();
+        notifications.deleteAll();
         applications.deleteAll();
         scoreCache.deleteAll();
     }

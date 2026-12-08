@@ -81,7 +81,7 @@ public class GatewayConfig {
     @Bean
     public RouterFunction<ServerResponse> applicationRoute() {
         return route("application_service")
-                .route(path("/api/v1/applications/**"), http())
+                .route(path("/api/v1/applications/**").or(path("/api/v1/notifications/**")), http())
                 .before(uri(applicationServiceUri))
                 .build();
     }

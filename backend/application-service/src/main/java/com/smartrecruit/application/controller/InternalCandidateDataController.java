@@ -3,6 +3,7 @@ package com.smartrecruit.application.controller;
 import com.smartrecruit.application.model.Application;
 import com.smartrecruit.application.repository.ApplicationNoteRepository;
 import com.smartrecruit.application.repository.ApplicationRepository;
+import com.smartrecruit.application.repository.NotificationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -28,6 +29,7 @@ public class InternalCandidateDataController {
 
     private final ApplicationRepository applications;
     private final ApplicationNoteRepository notes;
+    private final NotificationRepository notifications;
 
     @DeleteMapping("/{candidateId}/data")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -38,5 +40,6 @@ public class InternalCandidateDataController {
             notes.deleteByApplicationIds(ids);
         }
         applications.clearCoverLetters(candidateId);
+        notifications.deleteByUserId(candidateId);
     }
 }
