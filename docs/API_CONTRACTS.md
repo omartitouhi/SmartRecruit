@@ -221,3 +221,15 @@ Nouvelle action d'audit : `INTERVIEW_SCHEDULED`.
 - Page publique d'une entreprise `/candidate/companies/:companyId` : `GET /users/companies/{id}` + `GET /jobs?companyId={id}` (aucun nouvel endpoint).
 - Pipeline Kanban et export CSV des candidats d'une offre : construits côté client à partir de `GET /applications?jobId=`
   et des profils déjà chargés par la page de classement (aucun nouvel endpoint).
+
+### Badges de compétences vérifiées — job-service (`BE-JOB-12`)
+
+| Endpoint | Rôle | Réponse |
+|---|---|---|
+| `GET /api/v1/jobs/badges/me` | CANDIDATE | `SkillBadge[]` du plus récent au plus ancien |
+| `GET /api/v1/jobs/badges/candidates/{candidateId}` | RECRUITER / ADMIN | `SkillBadge[]` du candidat |
+
+`SkillBadge` = `{id, skill, level (INTERMEDIATE|ADVANCED|EXPERT), score (0..100), awardedAt, expired}` ; `expired` = attribué il y a plus de 2 ans.
+Un badge est attribué (ou rafraîchi : un par compétence) quand un test technique (BE-JOB-11) est corrigé avec `score >= minScore` :
+le code de correction publie l'événement Spring `TestGraded(candidateId, skill, score, minScore)`. Niveau : ≥ 90 EXPERT, ≥ 75 ADVANCED, sinon INTERMEDIATE.
+`DELETE /internal/v1/candidates/{id}/saved-jobs` (droit à l'oubli) supprime aussi les badges.

@@ -1,6 +1,7 @@
 package com.smartrecruit.job.controller;
 
 import com.smartrecruit.job.service.SavedJobService;
+import com.smartrecruit.job.service.SkillBadgeService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -23,11 +24,13 @@ import java.util.UUID;
 public class InternalCandidateController {
 
     private final SavedJobService savedJobService;
+    private final SkillBadgeService badgeService;
 
-    /** Idempotent: 204 even when the candidate saved nothing. */
+    /** Idempotent: 204 even when the candidate saved nothing. Also erases the skill badges (BE-JOB-12). */
     @DeleteMapping("/{candidateId}/saved-jobs")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void eraseSavedJobs(@PathVariable UUID candidateId) {
         savedJobService.eraseCandidate(candidateId);
+        badgeService.eraseCandidate(candidateId);
     }
 }
