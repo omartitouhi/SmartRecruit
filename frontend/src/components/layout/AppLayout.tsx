@@ -6,6 +6,7 @@ import { initials, ROLE_LABEL } from '../../lib/format';
 import type { Role } from '../../types';
 import { Brand, DemoBanner } from './Brand';
 import { NotificationBell } from './NotificationBell';
+import { ThemeToggle } from './ThemeToggle';
 
 /** Stroke icon paths (24×24 grid), drawn inline so the sidebar needs no icon library. */
 const ICON = {
@@ -133,6 +134,7 @@ export function AppLayout() {
           <div className="side__top">
             <Brand to={HOME_BY_ROLE[account.role]} />
             <NotificationBell />
+            <ThemeToggle />
             <button
               type="button"
               className="btn btn--quiet menu-toggle"

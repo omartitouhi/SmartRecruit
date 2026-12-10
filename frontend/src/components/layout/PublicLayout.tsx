@@ -2,6 +2,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { HOME_BY_ROLE, useAuth } from '../../auth/context';
 import { ButtonLink } from '../ui/Button';
 import { Brand, DemoBanner, Footer } from './Brand';
+import { ThemeToggle } from './ThemeToggle';
 
 export function PublicLayout() {
   const { account } = useAuth();
@@ -26,6 +27,7 @@ export function PublicLayout() {
             </a>
           </nav>
           <div className="bar__actions">
+            <ThemeToggle />
             {account ? (
               <ButtonLink to={HOME_BY_ROLE[account.role]}>Mon espace</ButtonLink>
             ) : (
