@@ -10,7 +10,9 @@ import re
 from datetime import date
 from typing import TYPE_CHECKING
 
-from app.schemas.common import CVParsingResult, Recommendation, RecommendationResult
+from app.schemas.common import (
+    CandidateRecommendation, CandidateRecommendationResult, CVParsingResult, Recommendation, RecommendationResult,
+)
 from app.schemas.enums import ExperienceLevel
 from app.services.rules_job import years_expected
 from app.services.scoring import compute_global_score
@@ -20,6 +22,7 @@ if TYPE_CHECKING:
     from app.services.job_analysis_service import AnalyzedJob
 
 MAX_RECOMMENDATIONS = 10
+MAX_CANDIDATE_RECOMMENDATIONS = 20
 
 _DEGREE_RANKS = [
     (8, r"doctorat|phd"),
@@ -142,3 +145,26 @@ def recommend_rules(cv: CVParsingResult, jobs: list[AnalyzedJob]) -> Recommendat
     return RecommendationResult(
         recommendations=[Recommendation(job_id=job.job_id, score=score) for score, job in ranked[:MAX_RECOMMENDATIONS]]
     )
+
+
+def recommend_candidates_rules(job: AnalyzedJob, cvs: dict) -> CandidateRecommendationResult:
+    """Candidats classés pour une offre (AI-REC-04) avec le même score que le matching par règles.
+
+    `cvs` associe l'identifiant du candidat à son CV analysé ; les candidats sans CV analysé n'y
+    figurent pas et sont donc ignorés. 20 candidats au plus, score décroissant.
+    """
+    ranked = []
+    for candidate_id, cv in cvs.items():
+        criteria = match_criteria_rules(cv, job)
+        sub_scores = {c: s for c, (s, _) in criteria.items() if s is not None}
+        if not sub_scores:
+            continue
+        owned = cv_skill_keys(cv)
+        matched = [s for s in job.analysis.required_skills if skill_key(s) in owned]
+        explanation = " ".join(text[0].upper() + text[1:] for _, text in criteria.values())
+        ranked.append(CandidateRecommendation(
+            candidate_id=candidate_id, score=compute_global_score(sub_scores),
+            matched_skills=matched, explanation=explanation,
+        ))
+    ranked.sort(key=lambda r: (-r.score, str(r.candidate_id)))
+    return CandidateRecommendationResult(recommendations=ranked[:MAX_CANDIDATE_RECOMMENDATIONS])

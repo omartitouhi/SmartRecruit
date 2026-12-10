@@ -284,6 +284,27 @@ comme une indisponibilité (le frontend reçoit `503`).
 Triée par score décroissant, uniquement les offres `PUBLISHED`, `limit` entre 1 et 50 (défaut 10).
 `companyName` vaut `null` si `user-service` est momentanément indisponible.
 
+### 4.8 Candidats recommandés pour une offre (`AI-REC-04` → `BE-REC-02`)
+
+**Requête vers l'IA** — `POST /api/v1/ai/recommendation/candidates` (appelé par `job-service`) :
+`{ "jobId": "uuid", "candidateIds": ["uuid", ...] }` — `candidateIds` = candidats opt-in (CVthèque).
+
+```json
+{
+  "recommendations": [
+    { "candidateId": "uuid", "score": 86.5, "matchedSkills": ["Java", "Spring Boot"],
+      "explanation": "2 compétences requises sur 3 présentes dans le CV (...) ; manque : Kubernetes. ..." }
+  ]
+}
+```
+20 candidats au plus, score décroissant (même échelle que §4.1, moteur à règles, sans LLM).
+Candidats sans CV analysé : ignorés. Offre jamais analysée : `404`.
+
+**Réponse exposée au frontend** — `GET /api/v1/jobs/{id}/recommended-candidates` (RECRUITER de
+l'entreprise de l'offre, sinon `403` ; IA indisponible : `503`) : même tableau que
+`recommendations` ci-dessus, enrichi de `firstName`, `lastName` et `location` du candidat
+(`null` si `user-service` est indisponible).
+
 ---
 
 ## 5. Où modifier quoi

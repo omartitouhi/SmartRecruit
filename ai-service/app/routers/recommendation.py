@@ -1,15 +1,17 @@
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
+from pydantic import Field
 from sqlalchemy.orm import Session
 
 from app.core.database import get_session
-from app.schemas.common import RecommendationResult
-from app.services.cv_store import find_parsed_cv
-from app.services.job_analysis_service import list_jobs
+from app.schemas.common import CamelModel, CandidateRecommendationResult, RecommendationResult
+from app.services.cv_store import find_parsed_cv, find_parsed_cvs
+from app.services.job_analysis_service import find_job, list_jobs
 from app.services.llm_client import OpenRouterClient, get_llm_client
 from app.services.recommendation_service import recommend_jobs
+from app.services.rules_match import recommend_candidates_rules
 
 router = APIRouter(prefix="/recommendation", tags=["IA-04 · Recommandation"])
 
@@ -38,3 +40,30 @@ async def recommend_jobs_for_candidate(
         return RecommendationResult(recommendations=[])
     jobs = await run_in_threadpool(list_jobs, session)
     return await recommend_jobs(cv, jobs, llm)
+
+
+class CandidateRecommendationRequest(CamelModel):
+    job_id: uuid.UUID
+    # Candidats opt-in de la CVthèque, filtrés en amont par le backend (BE-USER-06).
+    candidate_ids: list[uuid.UUID] = Field(max_length=5000)
+
+
+@router.post(
+    "/candidates",
+    response_model=CandidateRecommendationResult,
+    responses={404: {"description": "Offre jamais analysée"}},
+)
+def recommend_candidates_for_job(
+    payload: CandidateRecommendationRequest,
+    session: Session = Depends(get_session),
+):
+    """Les 20 candidats les plus compatibles avec une offre, score décroissant, avec explication (AI-REC-04).
+
+    Contrat DATA_MODEL.md §4.8 (consommé par job-service, BE-REC-02). Classement déterministe
+    par le moteur à règles (même score que le matching), sans appel LLM : rapide et gratuit
+    quelle que soit la taille de la CVthèque. Candidats sans CV analysé : ignorés.
+    """
+    job = find_job(session, payload.job_id)
+    if job is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Offre non analysée : appeler d'abord /job-analysis/analyze.")
+    return recommend_candidates_rules(job, find_parsed_cvs(session, payload.candidate_ids))

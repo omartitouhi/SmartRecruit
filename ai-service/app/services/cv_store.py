@@ -17,6 +17,14 @@ def find_parsed_cv(session: Session, candidate_id: uuid.UUID) -> CVParsingResult
     return CVParsingResult.model_validate(stored.result) if stored else None
 
 
+def find_parsed_cvs(session: Session, candidate_ids: list[uuid.UUID]) -> dict[uuid.UUID, CVParsingResult]:
+    """CV analysés des candidats demandés ; ceux sans CV analysé sont absents du résultat."""
+    if not candidate_ids:
+        return {}
+    rows = session.query(ParsedCV).filter(ParsedCV.candidate_id.in_(set(candidate_ids)))
+    return {row.candidate_id: CVParsingResult.model_validate(row.result) for row in rows}
+
+
 def find_cached_result(session: Session, candidate_id: uuid.UUID, fingerprint: str) -> CVParsingResult | None:
     """Résultat déjà stocké pour ce candidat ET ce fichier exact, sinon None."""
     stored = session.get(ParsedCV, candidate_id)

@@ -102,3 +102,35 @@ def test_llm_errors_give_502_or_503(stub_llm, db_session):
     assert _recommend(candidate_id).status_code == 502
     stub_llm.error = LLMNotConfiguredError("Service LLM non configuré")
     assert _recommend(candidate_id).status_code == 503
+
+
+def _recommend_candidates(job_id, candidate_ids):
+    return client.post("/api/v1/ai/recommendation/candidates",
+                       json={"jobId": str(job_id), "candidateIds": [str(c) for c in candidate_ids]})
+
+
+def test_candidates_are_ranked_for_a_job_and_those_without_cv_are_ignored(stub_llm, db_session):
+    offer = job()
+    _store_jobs(db_session, [offer])
+    strong = _candidate(db_session)
+    weak = uuid.uuid4()
+    save_parsed_cv(db_session, weak, "1" * 64, CV.model_copy(update={"skills": ["Excel"], "experiences": []}))
+
+    response = _recommend_candidates(offer.job_id, [weak, uuid.uuid4(), strong])
+
+    assert response.status_code == 200
+    recommendations = response.json()["recommendations"]
+    assert [r["candidateId"] for r in recommendations] == [str(strong), str(weak)]
+    assert recommendations[0]["score"] > recommendations[1]["score"]
+    assert recommendations[0]["matchedSkills"] == ["Java", "Spring Boot", "PostgreSQL"]
+    assert "compétence" in recommendations[0]["explanation"]
+    assert stub_llm.calls == []
+
+
+def test_at_most_twenty_candidates_and_unknown_job_is_404(db_session):
+    offer = job()
+    _store_jobs(db_session, [offer])
+    ids = [_candidate(db_session) for _ in range(25)]
+
+    assert len(_recommend_candidates(offer.job_id, ids).json()["recommendations"]) == 20
+    assert _recommend_candidates(uuid.uuid4(), ids).status_code == 404

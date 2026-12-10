@@ -77,3 +77,16 @@ class RecommendationResult(CamelModel):
     """Réponse de GET /api/v1/ai/recommendation/candidates/{id}/jobs — DATA_MODEL.md §4.7."""
 
     recommendations: list[Recommendation]
+
+
+class CandidateRecommendation(CamelModel):
+    candidate_id: UUID
+    score: float
+    matched_skills: list[str]
+    explanation: str
+
+
+class CandidateRecommendationResult(CamelModel):
+    """Réponse de POST /api/v1/ai/recommendation/candidates — DATA_MODEL.md §4.8."""
+
+    recommendations: list[CandidateRecommendation]
