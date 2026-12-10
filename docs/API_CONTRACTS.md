@@ -174,6 +174,14 @@ Interne (RGPD) : `DELETE /internal/v1/candidates/{candidateId}/saved-jobs` → 2
 - `GET /api/v1/applications/interviews/upcoming` (RECRUITER) : entretiens à venir de son entreprise (statut `INTERVIEW`,
   `scheduledAt ≥ maintenant`), plus proches d'abord, 50 au plus : `{applicationId, jobId, candidateId, scheduledAt, durationMinutes, mode, location}[]` ;
   `[]` sans entreprise.
+- `POST /api/v1/applications/{id}/interview` (RECRUITER de l'entreprise, `BE-INT-01`) : `{slots (1..5 instants ISO 8601 futurs), durationMinutes?, mode, location?}`
+  → 200 `Application` avec un entretien `PROPOSED` (remplace toute proposition précédente) ; autre entreprise → 403, hors `INTERVIEW` → 409,
+  créneau passé ou nombre de créneaux hors 1..5 → 400. Le candidat est notifié (`INTERVIEW_PROPOSED`).
+- `DELETE /api/v1/applications/{id}/interview` (RECRUITER, `BE-INT-01`) : entretien → `CANCELLED` (200 `Application`), candidat notifié
+  (`INTERVIEW_CANCELLED`) ; aucun entretien ou déjà annulé → 409.
+
+`Interview` gagne `status` (`PROPOSED | CONFIRMED | CANCELLED` ; un entretien planifié directement est `CONFIRMED`),
+`slots|null` (`{id, startsAt}[]`) et `proposedBy|null` ; `scheduledAt` est null tant qu'aucun créneau n'est confirmé.
 
 `Application` gagne `coverLetter|null`, `interview|null` (`{scheduledAt, durationMinutes, mode, location|null}`) ;
 chaque entrée de `statusHistory` gagne `message|null`. Le candidat voit sa lettre, ses messages et son entretien.

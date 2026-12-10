@@ -9,8 +9,12 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
 
 /**
  * Interview planned for an application in {@code INTERVIEW} (EXT-APP-02). Embedded in
@@ -37,4 +41,21 @@ public class Interview {
     /** Address or video-call link; optional. */
     @Column(name = "interview_location", length = 500)
     private String location;
+
+    /**
+     * BE-INT-01: PROPOSED with {@link #slots} until the candidate picks one (CONFIRMED, {@link #scheduledAt} set);
+     * an interview planned directly (EXT-APP-02) is CONFIRMED.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "interview_status")
+    private InterviewStatus status;
+
+    /** Slots proposed to the candidate (BE-INT-01), stored as JSON; null for an interview planned directly. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "interview_slots")
+    private List<InterviewSlot> slots;
+
+    /** Recruiter who proposed the slots, notified when the candidate confirms (BE-INT-02). */
+    @Column(name = "interview_proposed_by")
+    private UUID proposedBy;
 }

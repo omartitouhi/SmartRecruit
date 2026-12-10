@@ -2,6 +2,7 @@ package com.smartrecruit.application.controller;
 
 import com.smartrecruit.application.dto.ApplicationResponse;
 import com.smartrecruit.application.dto.ApplyRequest;
+import com.smartrecruit.application.dto.InterviewProposalRequest;
 import com.smartrecruit.application.dto.InterviewRequest;
 import com.smartrecruit.application.dto.MatchScoreDto;
 import com.smartrecruit.application.dto.NoteRequest;
@@ -98,6 +99,23 @@ public class ApplicationController {
                                                  @Valid @RequestBody InterviewRequest request) {
         Application scheduled = applicationService.scheduleInterview(user.id(), id, request);
         return ApplicationResponse.forTeam(scheduled, noteService.summaryOf(scheduled.getId()));
+    }
+
+    /** BE-INT-01 — proposes 1 to 5 interview slots to the candidate (replaces any previous proposal). */
+    @PostMapping("/{id}/interview")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public ApplicationResponse proposeInterview(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
+                                                @Valid @RequestBody InterviewProposalRequest request) {
+        Application proposed = applicationService.proposeInterview(user.id(), id, request);
+        return ApplicationResponse.forTeam(proposed, noteService.summaryOf(proposed.getId()));
+    }
+
+    /** BE-INT-01 — cancels the interview; the candidate is notified. */
+    @DeleteMapping("/{id}/interview")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public ApplicationResponse cancelInterview(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) {
+        Application cancelled = applicationService.cancelInterview(user.id(), id);
+        return ApplicationResponse.forTeam(cancelled, noteService.summaryOf(cancelled.getId()));
     }
 
     @DeleteMapping("/{id}")

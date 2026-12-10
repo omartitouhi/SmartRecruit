@@ -7,12 +7,15 @@ import com.smartrecruit.application.client.CompanyDirectoryClient;
 import com.smartrecruit.application.client.CompanyDirectoryClient.CompanySummary;
 import com.smartrecruit.application.client.JobDirectoryClient;
 import com.smartrecruit.application.client.JobDirectoryClient.JobSummary;
+import com.smartrecruit.application.dto.InterviewProposalRequest;
 import com.smartrecruit.application.dto.InterviewRequest;
 import com.smartrecruit.application.dto.MatchScoreDto;
 import com.smartrecruit.application.exception.ApiException;
 import com.smartrecruit.application.model.Application;
 import com.smartrecruit.application.model.ApplicationStatus;
 import com.smartrecruit.application.model.Interview;
+import com.smartrecruit.application.model.InterviewSlot;
+import com.smartrecruit.application.model.InterviewStatus;
 import com.smartrecruit.application.model.StatusHistoryEntry;
 import com.smartrecruit.application.repository.ApplicationRepository;
 import com.smartrecruit.application.security.AuthenticatedUser;
@@ -148,11 +151,7 @@ public class ApplicationService {
 
     /** EXT-APP-02: plans or reschedules the interview of an application in INTERVIEW (else 409). */
     public Application scheduleInterview(UUID recruiterId, UUID applicationId, InterviewRequest request) {
-        Application application = findApplication(applicationId);
-        requireMemberOf(recruiterId, application.getCompanyId());
-        if (application.getStatus() != ApplicationStatus.INTERVIEW) {
-            throw new ApiException(HttpStatus.CONFLICT, "La candidature doit être au statut INTERVIEW pour planifier un entretien");
-        }
+        Application application = requireInterviewStage(recruiterId, applicationId);
         application.setInterview(toInterview(request));
         Application saved = applications.save(application);
         audit.record(recruiterId, "INTERVIEW_SCHEDULED", "APPLICATION", saved.getId());
@@ -205,7 +204,58 @@ public class ApplicationService {
                 .durationMinutes(request.durationMinutes() == null ? DEFAULT_INTERVIEW_MINUTES : request.durationMinutes())
                 .mode(request.mode())
                 .location(blankToNull(request.location()))
+                .status(InterviewStatus.CONFIRMED)
                 .build();
+    }
+
+    /**
+     * BE-INT-01: a recruiter of the company proposes 1 to 5 future slots for an application in INTERVIEW (else 409);
+     * replaces any previous proposal or interview. The candidate is notified.
+     */
+    public Application proposeInterview(UUID recruiterId, UUID applicationId, InterviewProposalRequest request) {
+        Application application = requireInterviewStage(recruiterId, applicationId);
+        Instant now = clock.instant();
+        if (request.slots().stream().anyMatch(slot -> !slot.isAfter(now))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Les créneaux doivent être dans le futur");
+        }
+        application.setInterview(Interview.builder()
+                .durationMinutes(request.durationMinutes() == null ? DEFAULT_INTERVIEW_MINUTES : request.durationMinutes())
+                .mode(request.mode())
+                .location(blankToNull(request.location()))
+                .status(InterviewStatus.PROPOSED)
+                .slots(request.slots().stream().sorted().map(at -> new InterviewSlot(UUID.randomUUID(), at)).toList())
+                .proposedBy(recruiterId)
+                .build());
+        Application saved = applications.save(application);
+        audit.record(recruiterId, "INTERVIEW_SCHEDULED", "APPLICATION", saved.getId());
+        notificationService.notify(saved.getCandidateId(), "INTERVIEW_PROPOSED",
+                "Des créneaux d'entretien vous sont proposés", "/candidate/applications");
+        return saved;
+    }
+
+    /** BE-INT-01: the recruiter cancels the interview (409 if none or already cancelled); the candidate is notified. */
+    public Application cancelInterview(UUID recruiterId, UUID applicationId) {
+        Application application = findApplication(applicationId);
+        requireMemberOf(recruiterId, application.getCompanyId());
+        Interview interview = application.getInterview();
+        if (interview == null || interview.getStatus() == InterviewStatus.CANCELLED) {
+            throw new ApiException(HttpStatus.CONFLICT, "Aucun entretien à annuler");
+        }
+        interview.setStatus(InterviewStatus.CANCELLED);
+        interview.setScheduledAt(null);
+        Application saved = applications.save(application);
+        notificationService.notify(saved.getCandidateId(), "INTERVIEW_CANCELLED",
+                "Votre entretien a été annulé", "/candidate/applications");
+        return saved;
+    }
+
+    private Application requireInterviewStage(UUID recruiterId, UUID applicationId) {
+        Application application = findApplication(applicationId);
+        requireMemberOf(recruiterId, application.getCompanyId());
+        if (application.getStatus() != ApplicationStatus.INTERVIEW) {
+            throw new ApiException(HttpStatus.CONFLICT, "La candidature doit être au statut INTERVIEW pour planifier un entretien");
+        }
+        return application;
     }
 
     static String blankToNull(String value) {
