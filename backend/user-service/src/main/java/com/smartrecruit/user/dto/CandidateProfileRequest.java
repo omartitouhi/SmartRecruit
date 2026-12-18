@@ -3,6 +3,7 @@ package com.smartrecruit.user.dto;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -33,8 +34,7 @@ public record CandidateProfileRequest(
         String location,
 
         @Size(max = 100, message = "100 compétences maximum")
-        List<@NotBlank(message = "Une compétence ne peut pas être vide")
-        @Size(max = 100, message = "Une compétence ne doit pas dépasser 100 caractères") String> skills,
+        List<@NotNull(message = "Une compétence ne peut pas être vide") @Valid CandidateSkillRequest> skills,
 
         @Size(max = 50, message = "50 expériences maximum")
         List<@Valid ExperienceRequest> experiences,
@@ -43,7 +43,6 @@ public record CandidateProfileRequest(
         List<@Valid EducationRequest> education,
 
         @Size(max = 30, message = "30 langues maximum")
-        List<@NotBlank(message = "Une langue ne peut pas être vide")
-        @Size(max = 50, message = "Une langue ne doit pas dépasser 50 caractères") String> languages
+        List<@NotNull(message = "Une langue ne peut pas être vide") @Valid CandidateLanguageRequest> languages
 ) {
 }

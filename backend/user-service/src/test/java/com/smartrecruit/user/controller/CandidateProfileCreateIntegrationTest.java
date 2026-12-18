@@ -1,6 +1,7 @@
 package com.smartrecruit.user.controller;
 
 import com.smartrecruit.user.model.CandidateProfile;
+import com.smartrecruit.user.model.CandidateSkill;
 import com.smartrecruit.user.repository.CandidateProfileRepository;
 import com.smartrecruit.user.security.InternalIdentityVerifier;
 import org.junit.jupiter.api.BeforeEach;
@@ -85,7 +86,8 @@ class CandidateProfileCreateIntegrationTest {
                 .andExpect(jsonPath("$.experiences[0].startDate").value("2022-01"))
                 .andExpect(jsonPath("$.experiences[0].endDate").doesNotExist())
                 .andExpect(jsonPath("$.education[0].year").value(2025))
-                .andExpect(jsonPath("$.languages[1]").value("Anglais"))
+                .andExpect(jsonPath("$.languages[1].language").value("Anglais"))
+                .andExpect(jsonPath("$.languages[1].level").doesNotExist())
                 .andExpect(jsonPath("$.cvUrl").doesNotExist())
                 .andExpect(jsonPath("$.createdAt").exists())
                 .andExpect(jsonPath("$.updatedAt").exists());
@@ -94,7 +96,8 @@ class CandidateProfileCreateIntegrationTest {
             CandidateProfile saved = repository.findById(candidateId).orElseThrow();
             assertThat(saved.getLastName()).isEqualTo("Martin");
             assertThat(saved.getLocation()).isEqualTo("Tunis");
-            assertThat(saved.getSkills()).containsExactly("Java", "Spring Boot");
+            assertThat(saved.getSkills()).extracting(CandidateSkill::getName).containsExactly("Java", "Spring Boot");
+            assertThat(saved.getSkills()).allMatch(skill -> skill.getLevel() == null);
             assertThat(saved.getExperiences().getFirst().getStartDate()).isEqualTo(YearMonth.of(2022, 1));
         });
     }
@@ -108,7 +111,7 @@ class CandidateProfileCreateIntegrationTest {
                 """)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.lastName").value("Durand"))
-                .andExpect(jsonPath("$.skills[0]").value("Python"))
+                .andExpect(jsonPath("$.skills[0].name").value("Python"))
                 .andExpect(jsonPath("$.experiences.length()").value(0))
                 .andExpect(jsonPath("$.phone").doesNotExist());
 
@@ -138,7 +141,7 @@ class CandidateProfileCreateIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.email").exists())
                 .andExpect(jsonPath("$.fieldErrors.phone").exists())
-                .andExpect(jsonPath("$.fieldErrors['skills[0]']").exists())
+                .andExpect(jsonPath("$.fieldErrors['skills[0].name']").exists())
                 .andExpect(jsonPath("$.fieldErrors['experiences[0].endDateAfterStartDate']").exists())
                 .andExpect(jsonPath("$.fieldErrors['education[0].degree']").exists())
                 .andExpect(jsonPath("$.fieldErrors['education[0].year']").exists());
@@ -176,7 +179,7 @@ class CandidateProfileCreateIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.firstName").value("Alice"))
                 .andExpect(jsonPath("$.lastName").value("Martin"))
-                .andExpect(jsonPath("$.skills[0]").value("Java"))
+                .andExpect(jsonPath("$.skills[0].name").value("Java"))
                 .andExpect(jsonPath("$.experiences[0].description").value("APIs REST\nR&D"));
 
         transactionTemplate.executeWithoutResult(status ->

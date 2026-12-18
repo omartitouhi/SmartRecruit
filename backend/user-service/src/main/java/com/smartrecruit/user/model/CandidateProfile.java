@@ -60,7 +60,7 @@ public class CandidateProfile {
     @CollectionTable(name = "candidate_skills", joinColumns = @JoinColumn(name = "candidate_id"))
     @OrderColumn(name = "position")
     @Builder.Default
-    private List<String> skills = new ArrayList<>();
+    private List<CandidateSkill> skills = new ArrayList<>();
 
     @ElementCollection
     @CollectionTable(name = "candidate_experiences", joinColumns = @JoinColumn(name = "candidate_id"))
@@ -78,7 +78,7 @@ public class CandidateProfile {
     @CollectionTable(name = "candidate_languages", joinColumns = @JoinColumn(name = "candidate_id"))
     @OrderColumn(name = "position")
     @Builder.Default
-    private List<String> languages = new ArrayList<>();
+    private List<CandidateLanguage> languages = new ArrayList<>();
 
     /** Référence au fichier stocké (chiffré, cf. BE-SEC-01) — jamais l'URL brute du stockage. */
     private String cvUrl;

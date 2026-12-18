@@ -72,7 +72,7 @@ class CandidateProfileReadUpdateIntegrationTest {
                 .andExpect(jsonPath("$.id").value(candidateId.toString()))
                 .andExpect(jsonPath("$.firstName").value("Alice"))
                 .andExpect(jsonPath("$.email").value("alice.martin@example.com"))
-                .andExpect(jsonPath("$.skills[1]").value("Spring Boot"))
+                .andExpect(jsonPath("$.skills[1].name").value("Spring Boot"))
                 .andExpect(jsonPath("$.experiences[0].company").value("Acme"));
     }
 
@@ -95,7 +95,7 @@ class CandidateProfileReadUpdateIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.location").value("Sousse"))
                 .andExpect(jsonPath("$.skills.length()").value(2))
-                .andExpect(jsonPath("$.skills[0]").value("Kotlin"))
+                .andExpect(jsonPath("$.skills[0].name").value("Kotlin"))
                 .andExpect(jsonPath("$.firstName").value("Alice"))
                 .andExpect(jsonPath("$.phone").value("+216 20 123 456"))
                 .andExpect(jsonPath("$.experiences.length()").value(1))
