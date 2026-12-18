@@ -3419,6 +3419,48 @@
               }
             }
           ]
+        },
+        {
+          "name": "Durée de conservation RGPD (admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/admin/gdpr/retention",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "admin",
+                "gdpr",
+                "retention"
+              ]
+            },
+            "description": "BE-SEC-06 : configuration de la purge automatique des candidats inactifs (lecture seule, variables d'environnement GDPR_*). 403 pour un candidat ou un recruteur.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('durée de conservation et préavis', () => { const b = pm.response.json(); pm.expect(b.retentionMonths).to.be.a('number'); pm.expect(b.warningMonths).to.eql(b.retentionMonths - 1); pm.expect(b.noticeDays).to.eql(30); });"
+                ]
+              }
+            }
+          ]
         }
       ]
     },

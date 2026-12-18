@@ -63,6 +63,8 @@ Transitions autorisées pour `ApplicationStatus` (cf. `BE-APP-04`) :
 | status | AccountStatus | |
 | emailVerified | boolean | `BE-AUTH-08` : `false` à l'inscription jusqu'à l'ouverture du lien reçu par e-mail ; colonne `default true` (comptes antérieurs et administrateur vérifiés) |
 | createdAt / updatedAt | datetime | |
+| lastActivityAt | datetime? | `BE-SEC-06` : dernière connexion ou dernier refresh (interne, jamais exposé) ; renseigné à la création ; `null` pour les comptes antérieurs à la fonctionnalité, initialisé à l'heure du **premier passage** du job de purge (jamais `createdAt`) pour que personne ne soit averti ni purgé juste après le déploiement |
+| inactivityWarnedAt | datetime? | `BE-SEC-06` : envoi de l'e-mail « vos données seront supprimées dans 30 jours » ; remis à `null` par toute connexion ou refresh |
 
 **EmailVerificationToken** (`BE-AUTH-08`, interne, jamais exposé)
 | Champ | Type | Notes |

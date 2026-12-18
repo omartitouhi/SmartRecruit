@@ -96,6 +96,10 @@ Internes :
   application-service pour le score) ; 404 si pas de profil.
 - `GET /internal/v1/candidates/{id}/preferences` → `CandidatePreferences` (BE-USER-13), lu par job-service pour les recommandations
   (AI-REC-05) ; 404 si pas de profil.
+- `POST /internal/v1/candidates/{id}/inactivity-purge` → 204 (BE-SEC-06) : appelé par le job de purge RGPD d'auth-service pour
+  un candidat inactif depuis la durée de conservation ; même effacement que le droit à l'oubli (BE-USER-04, propagé par
+  BE-SEC-02) ; audit `ACCOUNT_PURGED_INACTIVE` (acteur SYSTEM = UUID nul `00000000-0000-0000-0000-000000000000`,
+  `resourceType` `CANDIDATE`), émis une seule fois ; idempotent ; **409** si l'id est celui d'un recruteur.
 - `GET /internal/v1/stats` → `{candidateProfiles, companies}`.
 - Audit (best effort, asynchrone) : un RECRUITER/ADMIN qui consulte `GET /candidates/{id}` ou télécharge `GET /candidates/{id}/cv`
   déclenche `POST {dashboard}/internal/v1/audit-events` avec `action` `PROFILE_VIEWED` / `CV_VIEWED`.
@@ -171,6 +175,25 @@ Appels sortants : job-service (`/internal/v1/jobs/{id}`), user-service (`/intern
 - Création d'un administrateur de démarrage : si `ADMIN_EMAIL` et `ADMIN_PASSWORD` sont définis et qu'aucun compte n'a cet email,
   il est créé avec le rôle `ADMIN` au démarrage (propriété `auth.bootstrap-admin.*`). `/register` continue de refuser `ADMIN`.
 
+**Purge RGPD des comptes inactifs (BE-SEC-06)**
+
+| Méthode et chemin | Rôle | Réponse |
+|---|---|---|
+| `GET /api/v1/auth/admin/gdpr/retention` | ADMIN | `{retentionMonths, warningMonths, noticeDays, purgeEnabled, purgeCron}` : configuration en lecture seule (variables d'environnement) ; **403** pour les autres rôles |
+
+Job quotidien d'auth-service (`GDPR_PURGE_CRON`, 03:30 par défaut ; `GDPR_PURGE_ENABLED`), comptes `CANDIDATE` au statut
+`ACTIVE` uniquement (jamais recruteurs ni administrateurs ; un compte suspendu par un admin garde ses données) :
+1. comptes sans `lastActivityAt` (antérieurs à la fonctionnalité) : initialisé à l'heure du passage ;
+2. inactif depuis `GDPR_RETENTION_MONTHS - 1` mois (23) et pas encore averti : e-mail « Vos données SmartRecruit seront
+   supprimées dans 30 jours » (best effort), `inactivityWarnedAt` enregistré par une mise à jour conditionnelle (un seul
+   e-mail, même avec plusieurs réplicas) ;
+3. inactif depuis `GDPR_RETENTION_MONTHS` mois (24) **et** averti depuis au moins 30 jours : user-service
+   `POST /internal/v1/candidates/{id}/inactivity-purge` (effacement du droit à l'oubli, audité), puis anonymisation du compte
+   (`DELETED`). Un échec est journalisé et retenté au passage suivant (le compte reste éligible).
+
+La connexion (`/login`) et le refresh (`/refresh`) mettent à jour `lastActivityAt` et effacent `inactivityWarnedAt` : le cycle
+repart de zéro.
+
 ## 5. dashboard-service (BE-DASH-01..02, BE-ADMIN-01..03)
 
 | Méthode et chemin | Rôle | Réponse |
@@ -186,7 +209,8 @@ Filtre de période des deux statistiques : `from` / `to` facultatifs (dates ISO 
 
 Interne : `POST /internal/v1/audit-events` `{actorId, action, resourceType, resourceId}` → 201 (horodatage côté serveur).
 Actions : `CV_VIEWED`, `PROFILE_VIEWED`, `APPLICATION_STATUS_CHANGED`, `USER_STATUS_CHANGED`, `JOB_MODERATED`,
-`PERSONAL_DATA_EXPORTED` (BE-USER-05, `resourceType` `CANDIDATE`).
+`PERSONAL_DATA_EXPORTED` (BE-USER-05, `resourceType` `CANDIDATE`), `ACCOUNT_PURGED_INACTIVE` (BE-SEC-06, acteur SYSTEM =
+UUID nul, `resourceType` `CANDIDATE`).
 Un module source d'une statistique indisponible ne casse pas la réponse : la valeur concernée est `null` (compteurs : 0 documenté).
 
 ## 6. Frontend
