@@ -1,9 +1,8 @@
 package com.smartrecruit.user.service;
 
 /**
- * Delivers an invitation link to the invited recruiter. Sending real emails is out of the MVP scope,
- * so the default implementation only logs the link (same approach as auth-service's
- * {@code PasswordResetNotifier}).
+ * Delivers an invitation link to the invited recruiter, by email since BE-NOTIF-02
+ * ({@link MailCompanyInvitationNotifier}).
  */
 public interface CompanyInvitationNotifier {
 
