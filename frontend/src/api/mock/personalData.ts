@@ -43,7 +43,7 @@ export function buildPersonalDataArchive(candidateId: string, extractedData: CVP
     interviews: applications
       .filter((a) => a.interview)
       .map((a) => {
-        const interview: Record<string, unknown> = clone(a.interview!);
+        const interview: Record<string, unknown> = { ...clone(a.interview!) };
         delete interview.proposedBy;
         return { applicationId: a.id, ...interview };
       }),
