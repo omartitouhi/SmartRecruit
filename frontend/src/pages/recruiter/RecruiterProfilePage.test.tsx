@@ -12,6 +12,12 @@ vi.mock('../../api/recruiters', async (original) => ({
   recruitersApi: { getMyProfile: vi.fn(), saveMyProfile: vi.fn(), get: vi.fn() },
 }));
 
+// The « Agenda » section (FE-INT-04) is covered by CalendarConnections.test.tsx.
+vi.mock('../../api/calendar', async (original) => ({
+  ...(await original<typeof import('../../api/calendar')>()),
+  calendarApi: { connections: async () => [], authorize: async () => '', complete: async () => ({}), disconnect: async () => undefined },
+}));
+
 const api = vi.mocked(recruitersApi);
 const account = makeAccount('RECRUITER', { id: 'recruiter-id' });
 const show = () => renderAt(<RecruiterProfilePage />, { route: '/recruiter/profile', account });

@@ -4,6 +4,8 @@
 import type {
   AccountStatus,
   Availability,
+  CalendarConnectionStatus,
+  CalendarProviderId,
   ApplicationStatus,
   ContractType,
   CvAnalysisStatus,
@@ -322,4 +324,16 @@ export interface AuditLogEntry {
   resourceType: string;
   resourceId: string;
   timestamp: string;
+}
+
+/** Agenda d'un recruteur pour un fournisseur — GET /api/v1/calendar/connections (BE-INT-04). Jamais de jeton. */
+export interface CalendarConnection {
+  provider: CalendarProviderId;
+  label: string;
+  /** false : le serveur n'a pas de client OAuth pour ce fournisseur (status UNAVAILABLE). */
+  configured: boolean;
+  status: CalendarConnectionStatus;
+  /** Adresse du compte connecté, quand le fournisseur la donne. */
+  accountEmail: string | null;
+  connectedAt: string | null;
 }

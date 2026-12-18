@@ -149,6 +149,18 @@ class GatewayAuthenticationIntegrationTest {
     }
 
     @Test
+    void calendarRoutesAreProtectedAndForwardedToApplicationService() throws Exception {
+        assertThat(get("/api/v1/calendar/connections", Map.of()).statusCode()).isEqualTo(401);
+        String token = jwt(UUID.randomUUID(), "RECRUITER", Instant.now().plusSeconds(3600), jwtSecret);
+
+        HttpResponse<String> response = get("/api/v1/calendar/connections", Map.of("Authorization", "Bearer " + token));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo("downstream-ok");
+        assertThat(HITS.get()).isEqualTo(1);
+    }
+
+    @Test
     void emailVerifiedClaimIsForwardedSignedAndDefaultsToTrueForOlderTokens() throws Exception {
         UUID userId = UUID.randomUUID();
         String unverified = Jwts.builder().subject(userId.toString()).claim("role", "CANDIDATE")
