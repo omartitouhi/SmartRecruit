@@ -10,6 +10,7 @@ import type {
   Invitation,
   MatchScore,
   PaginatedResponse,
+  RecruiterProfile,
 } from '../types';
 
 export const makeAccount = (role: Account['role'] = 'CANDIDATE', overrides: Partial<Account> = {}): Account => ({
@@ -47,7 +48,11 @@ export const makeJob = (overrides: Partial<JobSummary> = {}): JobSummary => ({
   companyId: 'company-1',
   title: 'Développeur backend',
   description: 'Vous construisez nos services.',
-  requiredSkills: ['Java', 'Kubernetes'],
+  missions: 'Vous construisez nos services.',
+  requiredSkills: [
+    { name: 'Java', mandatory: true, weight: 3, minLevel: null },
+    { name: 'Kubernetes', mandatory: true, weight: 3, minLevel: null },
+  ],
   experienceLevel: 'SENIOR',
   contractType: 'CDI',
   location: 'Tunis',
@@ -150,5 +155,19 @@ export const makeGlobalStats = (overrides: Partial<GlobalStats> = {}): GlobalSta
   applicationsByStatus: { RECEIVED: 4, IN_REVIEW: 3, INTERVIEW: 2, ACCEPTED: 1, REJECTED: 1 },
   averageDecisionDays: 7.5,
   jobsClosingSoon: 2,
+  ...overrides,
+});
+
+export const makeRecruiterProfile = (overrides: Partial<RecruiterProfile> = {}): RecruiterProfile => ({
+  id: 'recruiter-id',
+  firstName: 'Sami',
+  lastName: 'Haddad',
+  photoUrl: null,
+  jobTitle: 'Responsable recrutement',
+  phone: '+216 71 960 412',
+  linkedinUrl: null,
+  bio: null,
+  createdAt: '2026-08-20T09:00:00Z',
+  updatedAt: '2026-08-20T09:00:00Z',
   ...overrides,
 });

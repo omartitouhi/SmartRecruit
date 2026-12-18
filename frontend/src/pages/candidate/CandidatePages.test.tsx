@@ -80,6 +80,40 @@ describe('job detail page', () => {
     expect(screen.getByRole('link', { name: 'Voir mon score expliqué' })).toHaveAttribute('href', '/candidate/match/job-1');
   });
 
+  it('shows each section under its title and separates mandatory from desired skills (FE-JOB-18/19)', async () => {
+    companies.get.mockRejectedValue(new HttpError(503));
+    jobs.get.mockResolvedValue(
+      makeJob({
+        description: 'Missions\nCoder nos services.\n\nProfil recherché\nTrois ans de Java.\n\nCe que nous offrons\nTélétravail.',
+        missions: 'Coder nos services.',
+        profile: 'Trois ans de Java.',
+        offer: 'Télétravail.',
+        requiredSkills: [
+          { name: 'Java', mandatory: true, weight: 5, minLevel: 4 },
+          { name: 'Kafka', mandatory: false, weight: 2, minLevel: null },
+        ],
+      }),
+    );
+    show();
+    expect(await screen.findByRole('heading', { level: 3, name: 'Missions' })).toBeInTheDocument();
+    expect(screen.getByText('Coder nos services.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Profil recherché' })).toBeInTheDocument();
+    expect(screen.getByText('Trois ans de Java.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Ce que nous offrons' })).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Compétences obligatoires' })).getByText('Java · Avancé')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Compétences souhaitées' })).getByText('Kafka')).toBeInTheDocument();
+  });
+
+  it('shows an offer saved before the sections (description only) as its missions', async () => {
+    companies.get.mockRejectedValue(new HttpError(503));
+    jobs.get.mockResolvedValue(makeJob({ description: 'Ancienne description du poste.', missions: undefined, profile: null }));
+    show();
+    expect(await screen.findByRole('heading', { level: 3, name: 'Missions' })).toBeInTheDocument();
+    expect(screen.getByText('Ancienne description du poste.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Profil recherché' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Compétences souhaitées' })).not.toBeInTheDocument();
+  });
+
   it('stays usable when the company presentation cannot be loaded', async () => {
     companies.get.mockRejectedValue(new HttpError(503));
     show();

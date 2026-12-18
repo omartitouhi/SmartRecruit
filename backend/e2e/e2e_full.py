@@ -148,6 +148,32 @@ if token:
     check("invitation acceptee, le recruteur est rattache (200)", r.status_code == 200 and r3_id in r.json().get("members", []), r.text[:150])
     check("le membre invite voit l'entreprise (GET me)", c.get(f"{GW}/users/companies/me", headers=H3).status_code == 200)
 
+# ---------------------------------------------------------------- profils recruteurs et preferences candidat
+section("Profil recruteur et preferences candidat (BE-COMP-08, BE-USER-13)")
+RP = {"firstName": "Nadia", "lastName": "Karray", "jobTitle": "Responsable recrutement", "phone": "+216 71 800 101",
+      "photoUrl": "https://cdn.e2e.test/nadia.jpg", "linkedinUrl": "https://www.linkedin.com/in/nadia-karray", "bio": "Je recrute."}
+check("profil recruteur absent au depart (404)", c.get(f"{GW}/users/recruiters/me", headers=H1).status_code == 404)
+check("profil recruteur sans nom refuse (400)", c.put(f"{GW}/users/recruiters/me", headers=H1, json={**RP, "lastName": ""}).status_code == 400)
+r = c.put(f"{GW}/users/recruiters/me", headers=H1, json=RP)
+check("profil recruteur cree (201)", r.status_code == 201 and r.json().get("jobTitle") == RP["jobTitle"], r.text[:150])
+check("profil recruteur mis a jour (200)", c.put(f"{GW}/users/recruiters/me", headers=H1, json={**RP, "jobTitle": "DRH"}).status_code == 200)
+check("profil recruteur reserve aux recruteurs (403)", c.put(f"{GW}/users/recruiters/me", headers=HC1, json=RP).status_code == 403)
+r = c.get(f"{GW}/users/recruiters/{r1_id}", headers=HC1)
+check("profil public vu par un candidat, sans telephone", r.status_code == 200 and r.json().get("phone") is None and r.json().get("jobTitle") == "DRH", r.text[:150])
+r = c.get(f"{GW}/users/recruiters/{r1_id}", headers=H2)
+check("profil public vu par un recruteur, avec telephone", r.status_code == 200 and r.json().get("phone") == RP["phone"], r.text[:150])
+PREFS = {"targetTitles": ["Ingenieur backend"], "contractTypes": ["CDI"], "expectedSalary": 3500, "remote": ["HYBRID"],
+         "locations": ["Tunis"], "willingToRelocate": False, "availability": "ACTIVE", "availableFrom": None, "noticePeriodWeeks": 4}
+r = c.put(f"{GW}/users/candidates/me/preferences", headers=HC1, json=PREFS)
+check("preferences du candidat enregistrees (200)", r.status_code == 200 and r.json().get("preferences", {}).get("availability") == "ACTIVE", r.text[:150])
+check("preferences invalides refusees (400)", c.put(f"{GW}/users/candidates/me/preferences", headers=HC1, json={**PREFS, "noticePeriodWeeks": 99}).status_code == 400)
+r = c.get(f"{GW}/users/candidates/{c1_id}", headers=H1)
+check("disponibilite visible du recruteur", r.status_code == 200 and r.json().get("preferences", {}).get("availability") == "ACTIVE", r.text[:150])
+_, rx_id, HX = register("RECRUITER", "recx")
+c.put(f"{GW}/users/recruiters/me", headers=HX, json=RP)
+check("suppression du compte recruteur (204)", c.delete(f"{GW}/users/recruiters/me", headers=HX, params={"confirm": "true"}).status_code == 204)
+check("profil du recruteur supprime (404)", c.get(f"{GW}/users/recruiters/{rx_id}", headers=H1).status_code == 404)
+
 # ---------------------------------------------------------------- offres
 section("Offres (BE-JOB)")
 check("publication sans entreprise (403)", c.post(f"{GW}/jobs", headers=H4, json=JOB).status_code == 403)
@@ -159,6 +185,12 @@ check("publication (201, PUBLISHED)", r.status_code == 201 and r.json().get("sta
 job = r.json() if r.status_code == 201 else {}
 job_id = job.get("id")
 check("l'offre est liee a l'entreprise du recruteur", job.get("companyId") == co1.get("id"), job)
+job_skills = job.get("requiredSkills") or [{}]
+check("ancien format accepte : description = missions, competences obligatoires poids 3 (BE-JOB-17/18)",
+      job.get("missions") == JOB["description"] and job_skills[0].get("name") == "Java"
+      and all(s.get("mandatory") is True and s.get("weight") == 3 for s in job_skills), job)
+r = c.post(f"{GW}/jobs", headers=H1, json={**JOB, "requiredSkills": [{"name": "Java", "mandatory": False, "weight": 4}]})
+check("aucune competence obligatoire (400, BE-JOB-18)", r.status_code == 400 and "requiredSkills" in r.json().get("fieldErrors", {}), r.text[:150])
 r = c.post(f"{GW}/jobs", headers=H3, json={**JOB, "title": f"Data Engineer Python {RUN}", "requiredSkills": ["Python", "Spark"], "location": f"Sfax-{RUN}", "contractType": "CDD"})
 job2_id = r.json().get("id") if r.status_code == 201 else None
 check("un autre membre de l'entreprise peut publier (201)", r.status_code == 201, r.text[:120])

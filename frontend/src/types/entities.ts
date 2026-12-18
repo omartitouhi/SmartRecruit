@@ -3,6 +3,7 @@
 
 import type {
   AccountStatus,
+  Availability,
   ApplicationStatus,
   ContractType,
   CvAnalysisStatus,
@@ -57,9 +58,42 @@ export interface CandidateProfile {
   cvParsedAt: string | null;
   /** Remplace l'ancienne heuristique « cvUrl sans cvParsedAt ». */
   cvAnalysisStatus: CvAnalysisStatus;
+  /** Ce que recherche le candidat et sa disponibilité (BE-USER-13) ; toujours renvoyé par user-service. */
+  preferences?: CandidatePreferences;
   createdAt: string;
   updatedAt: string;
   deleted: false;
+}
+
+/** Préférences de poste et disponibilité (BE-USER-13), corps de PUT /users/candidates/me/preferences. */
+export interface CandidatePreferences {
+  targetTitles: string[];
+  contractTypes: ContractType[];
+  /** Salaire brut mensuel attendu, en TND (même unité que les offres). */
+  expectedSalary: number | null;
+  /** Modes de travail acceptés. */
+  remote: WorkMode[];
+  locations: string[];
+  willingToRelocate: boolean;
+  /** null tant que le candidat ne l'a pas indiquée. */
+  availability: Availability | null;
+  /** `YYYY-MM-DD`. */
+  availableFrom: string | null;
+  noticePeriodWeeks: number | null;
+}
+
+/** Profil personnel d'un recruteur (BE-COMP-08). `phone` vaut null pour un candidat qui le consulte. */
+export interface RecruiterProfile {
+  id: string;
+  firstName: string;
+  lastName: string;
+  photoUrl: string | null;
+  jobTitle: string | null;
+  phone: string | null;
+  linkedinUrl: string | null;
+  bio: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** Réponse renvoyée à la place d'un profil après exercice du droit à l'oubli (BE-USER-04). */
@@ -93,12 +127,30 @@ export interface Invitation {
 }
 
 // 3.3 job-service
+/**
+ * Compétence d'une offre (BE-JOB-18) : obligatoire ou souhaitée, poids 1 à 5 (3 par défaut),
+ * niveau minimum facultatif 1 à 5 (notions → expert). Les offres antérieures lisent obligatoire, poids 3.
+ */
+export interface JobSkill {
+  name: string;
+  mandatory: boolean;
+  weight: number;
+  minLevel?: number | null;
+}
+
 export interface Job {
   id: string;
   companyId: string;
   title: string;
+  /** Concaténation des sections, gardée pour compatibilité (BE-JOB-17). */
   description: string;
-  requiredSkills: string[];
+  /** BE-JOB-17 — jamais vide : une offre antérieure y expose sa description. */
+  missions: string;
+  /** « Profil recherché », facultatif. */
+  profile?: string | null;
+  /** « Ce que nous offrons », facultatif. */
+  offer?: string | null;
+  requiredSkills: JobSkill[];
   experienceLevel: ExperienceLevel;
   contractType: ContractType;
   location: string;

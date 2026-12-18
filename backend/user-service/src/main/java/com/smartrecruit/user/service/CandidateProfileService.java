@@ -1,5 +1,7 @@
 package com.smartrecruit.user.service;
 
+import com.smartrecruit.user.dto.CandidatePreferences;
+import com.smartrecruit.user.dto.CandidatePreferencesRequest;
 import com.smartrecruit.user.dto.CandidateProfilePatchRequest;
 import com.smartrecruit.user.dto.CandidateProfileRequest;
 import com.smartrecruit.user.dto.CandidateProfileResponse;
@@ -100,6 +102,32 @@ public class CandidateProfileService {
         return CandidateProfileResponse.from(profileRepository.saveAndFlush(profile));
     }
 
+    /**
+     * Replaces the job preferences and availability of the candidate (BE-USER-13). Lists are trimmed and
+     * de-duplicated; absent values are cleared.
+     */
+    @Transactional
+    public CandidateProfileResponse updatePreferences(UUID accountId, CandidatePreferencesRequest request) {
+        CandidateProfile profile = findOrThrow(accountId);
+        CandidateProfile.replace(profile.getTargetTitles(), trimDistinct(request.targetTitles()));
+        CandidateProfile.replace(profile.getContractTypes(), distinct(request.contractTypes()));
+        profile.setExpectedSalary(request.expectedSalary());
+        CandidateProfile.replace(profile.getWorkModes(), distinct(request.remote()));
+        CandidateProfile.replace(profile.getPreferredLocations(), trimDistinct(request.locations()));
+        profile.setWillingToRelocate(Boolean.TRUE.equals(request.willingToRelocate()));
+        profile.setAvailability(request.availability());
+        profile.setAvailableFrom(request.availableFrom());
+        profile.setNoticePeriodWeeks(request.noticePeriodWeeks());
+        return CandidateProfileResponse.from(profileRepository.saveAndFlush(profile));
+    }
+
+    /** Preferences read by ai-service for recommendations (AI-REC-05); 404 if there is no profile. */
+    @Transactional(readOnly = true)
+    public CandidatePreferences preferences(UUID candidateId) {
+        return CandidatePreferences.from(profileRepository.findById(candidateId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Profil candidat introuvable")));
+    }
+
     private CandidateProfile findOrThrow(UUID accountId) {
         return profileRepository.findById(accountId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,
@@ -112,6 +140,10 @@ public class CandidateProfileService {
 
     static List<String> trimDistinct(List<String> values) {
         return nullToEmpty(values).stream().map(String::trim).distinct().toList();
+    }
+
+    static <T> List<T> distinct(List<T> values) {
+        return nullToEmpty(values).stream().distinct().toList();
     }
 
     static <T> List<T> nullToEmpty(List<T> values) {

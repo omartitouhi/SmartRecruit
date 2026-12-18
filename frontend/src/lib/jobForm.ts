@@ -1,4 +1,5 @@
 import type { JobCreateRequest } from '../api/jobs';
+import type { Job, JobSkill } from '../types';
 import { isoDay } from './format';
 
 /** Tous les champs du formulaire d'offre, y compris ceux facultatifs à la création (EXT-JOB-01). */
@@ -6,7 +7,9 @@ export type JobFormValues = Required<JobCreateRequest>;
 
 export const EMPTY_JOB: JobFormValues = {
   title: '',
-  description: '',
+  missions: '',
+  profile: null,
+  offer: null,
   requiredSkills: [],
   experienceLevel: 'INTERMEDIATE',
   contractType: 'CDI',
@@ -19,9 +22,48 @@ export const EMPTY_JOB: JobFormValues = {
 };
 
 const SALARY_MAX = 1_000_000;
+const TEXT_MAX = 20000;
+
+/** BE-JOB-17 — titres des sections, tels qu'affichés et tels que concaténés dans `description` par le serveur. */
+export const JOB_SECTIONS = [
+  { key: 'missions', title: 'Missions' },
+  { key: 'profile', title: 'Profil recherché' },
+  { key: 'offer', title: 'Ce que nous offrons' },
+] as const;
+
+/** Sections d'une offre à afficher ; une offre antérieure à BE-JOB-17 n'a que sa description (lue comme missions). */
+export function jobSections(job: Pick<Job, 'description'> & Partial<Pick<Job, 'missions' | 'profile' | 'offer'>>) {
+  const text = { missions: job.missions || job.description, profile: job.profile, offer: job.offer };
+  return JOB_SECTIONS.map((s) => ({ ...s, text: text[s.key]?.trim() ?? '' })).filter((s) => s.text);
+}
+
+/** Même concaténation que job-service : les missions seules, sinon chaque section sous son titre. */
+export function composeDescription(missions: string, profile?: string | null, offer?: string | null) {
+  const extra = [
+    profile?.trim() ? `Profil recherché\n${profile}` : '',
+    offer?.trim() ? `Ce que nous offrons\n${offer}` : '',
+  ].filter(Boolean);
+  return extra.length ? [`Missions\n${missions}`, ...extra].join('\n\n') : missions;
+}
+
+/** BE-JOB-18 — poids par défaut et échelle des niveaux minimums. */
+export const DEFAULT_SKILL_WEIGHT = 3;
+export const SKILL_LEVEL_LABEL: Record<number, string> = {
+  1: 'Notions',
+  2: 'Débutant',
+  3: 'Intermédiaire',
+  4: 'Avancé',
+  5: 'Expert',
+};
+
+/** Compétence ajoutée par son nom seul : obligatoire, poids 3, sans niveau minimum. */
+export const skillOf = (name: string): JobSkill => ({ name, mandatory: true, weight: DEFAULT_SKILL_WEIGHT, minLevel: null });
 
 /** Numbers are typed as text so that an empty field stays empty (and « 12abc » can be reported). */
-export interface JobFormState extends Omit<JobFormValues, 'salaryMin' | 'salaryMax' | 'positions' | 'applicationDeadline'> {
+export interface JobFormState
+  extends Omit<JobFormValues, 'salaryMin' | 'salaryMax' | 'positions' | 'applicationDeadline' | 'profile' | 'offer'> {
+  profile: string;
+  offer: string;
   salaryMin: string;
   salaryMax: string;
   positions: string;
@@ -30,6 +72,8 @@ export interface JobFormState extends Omit<JobFormValues, 'salaryMin' | 'salaryM
 
 export const toFormState = (v: JobFormValues): JobFormState => ({
   ...v,
+  profile: v.profile ?? '',
+  offer: v.offer ?? '',
   salaryMin: v.salaryMin === null ? '' : String(v.salaryMin),
   salaryMax: v.salaryMax === null ? '' : String(v.salaryMax),
   positions: String(v.positions),
@@ -40,6 +84,8 @@ const toNumber = (text: string) => (text.trim() === '' ? null : Number(text.trim
 
 export const toFormValues = (s: JobFormState): JobFormValues => ({
   ...s,
+  profile: s.profile.trim() ? s.profile : null,
+  offer: s.offer.trim() ? s.offer : null,
   salaryMin: toNumber(s.salaryMin),
   salaryMax: toNumber(s.salaryMax),
   positions: Number(s.positions),
@@ -54,8 +100,12 @@ export function validateJobForm(form: JobFormState, initialDeadline: string | nu
   const found: Record<string, string> = {};
   if (!form.title.trim()) found.title = 'L’intitulé est obligatoire.';
   if (!form.location.trim()) found.location = 'Le lieu est obligatoire.';
-  if (form.description.trim().length < 20) found.description = 'Décrivez le poste en quelques lignes (20 caractères au minimum).';
+  if (form.missions.trim().length < 20) found.missions = 'Décrivez les missions en quelques lignes (20 caractères au minimum).';
+  else if (composeDescription(form.missions, form.profile, form.offer).length > TEXT_MAX) {
+    found.missions = 'L’offre complète ne doit pas dépasser 20 000 caractères.';
+  }
   if (!form.requiredSkills.length) found.requiredSkills = 'Ajoutez au moins une compétence : elles comptent pour 50 % du score.';
+  else if (!form.requiredSkills.some((s) => s.mandatory)) found.requiredSkills = 'Cochez au moins une compétence obligatoire.';
   const positions = Number(form.positions);
   if (!Number.isInteger(positions) || positions < 1 || positions > 100) found.positions = 'Entre 1 et 100 postes.';
   const min = toNumber(form.salaryMin);

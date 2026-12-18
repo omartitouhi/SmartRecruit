@@ -39,6 +39,7 @@ const NAV: Record<Role, { to: string; label: string; icon: keyof typeof ICON; en
     { to: '/recruiter/jobs/new', label: 'Publier une offre', icon: 'plus' },
     { to: '/recruiter/company', label: 'Entreprise', icon: 'building' },
     { to: '/recruiter/team', label: 'Équipe', icon: 'people' },
+    { to: '/recruiter/profile', label: 'Mon profil', icon: 'user' },
   ],
   ADMIN: [
     { to: '/admin', label: 'Tableau de bord', icon: 'home', end: true },

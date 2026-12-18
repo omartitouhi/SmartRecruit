@@ -311,6 +311,18 @@ aside .alert {
   margin: var(--space-5) 0 var(--space-3);
 }
 
+/* FE-JOB-18 — sections de l'offre (retours à la ligne du recruteur conservés). */
+.job-description__text {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.job-description ul.tag-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
 .company-about {
   margin-top: var(--space-8);
   max-width: 68ch;
@@ -1113,6 +1125,40 @@ aside .alert {
   list-style: none;
   padding: 0;
   margin: var(--space-3) 0 0;
+}
+
+/* Team members and recruiter profile (FE-COMP-08) */
+.member {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.member__who {
+  display: grid;
+  min-width: 0;
+}
+
+.avatar {
+  flex-shrink: 0;
+}
+
+.avatar.avatar--photo {
+  object-fit: cover;
+}
+
+.avatar.avatar--lg {
+  width: 64px;
+  height: 64px;
+  font-size: 22px;
+}
+
+/* Inline group of checkboxes (FE-USER-12) */
+.check-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
 }
 
 /* ───── Business extensions (API_CONTRACTS.md §7) ───── */

@@ -3,6 +3,7 @@ package com.smartrecruit.job.controller;
 import com.smartrecruit.job.model.ContractType;
 import com.smartrecruit.job.model.ExperienceLevel;
 import com.smartrecruit.job.model.Job;
+import com.smartrecruit.job.model.JobSkill;
 import com.smartrecruit.job.model.JobStatus;
 import com.smartrecruit.job.support.JobApiTest;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,6 +15,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -58,7 +60,7 @@ class JobSearchIntegrationTest extends JobApiTest {
         Instant published = publishedAt == null ? null : Instant.parse(publishedAt);
         return jobRepository.save(Job.builder()
                 .id(UUID.randomUUID()).companyId(companyId).title(title).description(description)
-                .requiredSkills(new ArrayList<>(skills)).experienceLevel(level).contractType(contract)
+                .requiredSkills(skills.stream().map(JobSkill::of).collect(Collectors.toCollection(ArrayList::new))).experienceLevel(level).contractType(contract)
                 .location(location).status(status).publishedAt(published)
                 .updatedAt(published == null ? Instant.parse("2026-10-02T09:00:00Z") : published)
                 .build());
@@ -87,7 +89,7 @@ class JobSearchIntegrationTest extends JobApiTest {
                 .andExpect(jsonPath("$.content[1].title").value("Développeur Java"))
                 .andExpect(jsonPath("$.content[1].companyId").value(acme.toString()))
                 .andExpect(jsonPath("$.content[1].companyName").value("Acme"))
-                .andExpect(jsonPath("$.content[1].requiredSkills[0]").value("Java"))
+                .andExpect(jsonPath("$.content[1].requiredSkills[0].name").value("Java"))
                 .andExpect(jsonPath("$.content[1].publishedAt").value("2026-10-03T09:00:00Z"))
                 .andExpect(jsonPath("$.content[1].updatedAt").value("2026-10-03T09:00:00Z"))
                 .andExpect(jsonPath("$.content[1].status").value("PUBLISHED"))

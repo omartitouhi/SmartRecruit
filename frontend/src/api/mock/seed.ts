@@ -10,7 +10,10 @@ import type {
   Company,
   Invitation,
   Job,
+  RecruiterProfile,
 } from '../../types';
+import { composeDescription } from '../../lib/jobForm';
+import { EMPTY_PREFERENCES } from '../../lib/preferences';
 import { computeMatch } from './scoring';
 
 export const DEMO_PASSWORD = 'demo1234';
@@ -41,9 +44,11 @@ export interface MockDb {
   savedJobs: { candidateId: string; jobId: string; savedAt: string }[];
   /** Notes d'équipe sur les candidatures (EXT-APP-03). */
   notes: ApplicationNote[];
+  /** Profils personnels des recruteurs (BE-COMP-08). */
+  recruiterProfiles: RecruiterProfile[];
 }
 
-export const DB_VERSION = 4;
+export const DB_VERSION = 6;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -103,6 +108,7 @@ function account(id: string, email: string, role: Account['role'], createdAt: st
 function profile(p: Omit<CandidateProfile, 'deleted' | 'cvUrl' | 'cvParsedAt' | 'cvAnalysisStatus' | 'createdAt' | 'updatedAt'> & { since: string; cv?: boolean }): CandidateProfile {
   const { since, cv = true, ...rest } = p;
   return {
+    preferences: structuredClone(EMPTY_PREFERENCES),
     ...rest,
     cvUrl: cv ? `/api/v1/users/candidates/${p.id}/cv` : null,
     cvParsedAt: cv ? T(since) : null,
@@ -147,6 +153,17 @@ export function createSeed(): MockDb {
       ],
       education: [{ degree: 'Diplôme d’ingénieur en informatique', institution: 'ESPRIT', year: 2021 }],
       languages: ['Arabe', 'Français', 'Anglais'],
+      preferences: {
+        targetTitles: ['Développeuse backend', 'Ingénieure Java'],
+        contractTypes: ['CDI'],
+        expectedSalary: 3200,
+        remote: ['HYBRID', 'REMOTE'],
+        locations: ['Tunis', 'Ariana'],
+        willingToRelocate: false,
+        availability: 'ACTIVE',
+        availableFrom: null,
+        noticePeriodWeeks: 4,
+      },
       since: '2026-09-02',
     }),
     profile({
@@ -163,6 +180,17 @@ export function createSeed(): MockDb {
       ],
       education: [{ degree: 'Master Génie Logiciel', institution: 'INSAT', year: 2018 }],
       languages: ['Arabe', 'Français', 'Anglais', 'Allemand'],
+      preferences: {
+        targetTitles: ['Ingénieur backend', 'Tech lead'],
+        contractTypes: ['CDI', 'FREELANCE'],
+        expectedSalary: 4500,
+        remote: ['REMOTE'],
+        locations: ['Tunis'],
+        willingToRelocate: true,
+        availability: 'ACTIVE',
+        availableFrom: '2027-01-04',
+        noticePeriodWeeks: 8,
+      },
       since: '2026-09-10',
     }),
     profile({
@@ -178,6 +206,14 @@ export function createSeed(): MockDb {
       ],
       education: [{ degree: 'Master Génie Logiciel', institution: 'ESPRIT', year: 2021 }],
       languages: ['Arabe', 'Français'],
+      preferences: {
+        ...EMPTY_PREFERENCES,
+        targetTitles: ['Développeuse full-stack'],
+        contractTypes: ['CDI'],
+        remote: ['HYBRID'],
+        availability: 'OPEN',
+        noticePeriodWeeks: 12,
+      },
       since: '2026-09-12',
     }),
     profile({
@@ -279,7 +315,16 @@ export function createSeed(): MockDb {
     companyId: company.id,
     title,
     description,
-    requiredSkills,
+    missions: description,
+    profile: null,
+    offer: null,
+    // BE-JOB-18: the last two skills of a long list are only desired, the others mandatory.
+    requiredSkills: requiredSkills.map((name, i) => ({
+      name,
+      mandatory: requiredSkills.length < 4 || i < requiredSkills.length - 2,
+      weight: i === 0 ? 5 : requiredSkills.length >= 4 && i >= requiredSkills.length - 2 ? 2 : 3,
+      minLevel: i === 0 ? 4 : null,
+    })),
     experienceLevel,
     contractType,
     location,
@@ -324,6 +369,10 @@ export function createSeed(): MockDb {
       'Pilotage du remplacement de notre ERP, en lien avec trois prestataires.'),
   ];
   jobs[3].moderationReason = 'Annonce en doublon d’une offre déjà publiée.';
+  // BE-JOB-17: the first offer is written in three sections; the others only have their missions.
+  jobs[0].profile = 'Cinq ans de Java en production, à l’aise avec Spring Boot et PostgreSQL. Une première expérience de Kubernetes est un plus.';
+  jobs[0].offer = 'Télétravail deux jours par semaine, mutuelle prise en charge à 100 %, budget formation annuel.';
+  jobs[0].description = composeDescription(jobs[0].missions, jobs[0].profile, jobs[0].offer);
   // EXT-JOB-01: work mode, salary, deadline and number of positions.
   const extras: Partial<Job>[] = [
     { workMode: 'HYBRID', salaryMin: 3200, salaryMax: 4200, applicationDeadline: dayFromNow(24), positions: 2 },
@@ -451,6 +500,32 @@ export function createSeed(): MockDb {
       { candidateId: amira.id, jobId: jobs[8].id, savedAt: '2026-10-14T18:30:00Z' },
     ],
     notes,
+    recruiterProfiles: [
+      {
+        id: recruiter.id,
+        firstName: 'Sami',
+        lastName: 'Haddad',
+        photoUrl: null,
+        jobTitle: 'Responsable recrutement',
+        phone: '+216 71 960 412',
+        linkedinUrl: 'https://www.linkedin.com/in/sami-haddad-demo',
+        bio: 'Je recrute les équipes tech et opérations de Carthage Fret depuis 2021.',
+        createdAt: T('2026-08-20'),
+        updatedAt: T('2026-08-20'),
+      },
+      {
+        id: kerkennahRecruiter.id,
+        firstName: 'Rim',
+        lastName: 'Ayadi',
+        photoUrl: null,
+        jobTitle: 'Talent acquisition',
+        phone: null,
+        linkedinUrl: null,
+        bio: null,
+        createdAt: T('2026-08-22'),
+        updatedAt: T('2026-08-22'),
+      },
+    ],
     invitations: [
       {
         id: '0b8a3c0e-5f1d-4b7e-9d52-0a8c5e6f7a11',

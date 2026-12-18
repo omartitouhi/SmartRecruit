@@ -119,6 +119,42 @@ describe('received applications ranking', () => {
   });
 });
 
+describe('candidate availability (FE-USER-12)', () => {
+  it('shows a "Disponible" badge only for candidates actively looking, with the details in the panel', async () => {
+    candidates.getCandidate.mockImplementation(async (id) => {
+      const [firstName, lastName] = names[id].split(' ');
+      const availability = id === 'c-high' ? 'ACTIVE' : id === 'c-low' ? 'OPEN' : null;
+      return makeProfile({
+        id,
+        firstName,
+        lastName,
+        preferences: {
+          targetTitles: id === 'c-high' ? ['Ingénieur backend'] : [],
+          contractTypes: [],
+          expectedSalary: null,
+          remote: [],
+          locations: [],
+          willingToRelocate: false,
+          availability,
+          availableFrom: id === 'c-high' ? '2027-01-04' : null,
+          noticePeriodWeeks: id === 'c-high' ? 8 : null,
+        },
+      });
+    });
+    show();
+    const rows = (await screen.findAllByRole('row')).slice(1);
+    const rowOf = (name: string) => rows.find((r) => within(r).queryByText(name)) as HTMLElement;
+    expect(within(rowOf('Hedi High')).getByText('Disponible')).toBeInTheDocument();
+    expect(within(rowOf('Lina Low')).queryByText('Disponible')).not.toBeInTheDocument();
+    expect(within(rowOf('Nora None')).queryByText('Disponible')).not.toBeInTheDocument();
+
+    const detail = await screen.findByRole('complementary', { name: 'Détail du candidat' });
+    expect(within(detail).getAllByText('Disponible').length).toBeGreaterThan(0);
+    expect(within(detail).getByText(/préavis 8 sem\./)).toBeInTheDocument();
+    expect(within(detail).getByText('Ingénieur backend')).toBeInTheDocument();
+  });
+});
+
 describe('status changes', () => {
   async function select(user: ReturnType<typeof userEvent.setup>, name: string) {
     await user.click(within(await screen.findByRole('table')).getByText(name).closest('tr') as HTMLElement);

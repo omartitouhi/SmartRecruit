@@ -234,6 +234,12 @@ def cv_pdf(first, last, city, title, skills, experiences, education, languages) 
 SALARIES = {"JUNIOR": (1200, 1800), "INTERMEDIATE": (2000, 3200), "SENIOR": (3500, 5000), "LEAD": (5200, 7500)}
 
 
+def job_skills(skills):
+    """BE-JOB-18 : la première compétence pèse le plus ; sur une longue liste, la dernière n'est que souhaitée."""
+    return [{"name": s, "mandatory": len(skills) < 4 or i < len(skills) - 1, "weight": 5 if i == 0 else 3}
+            for i, s in enumerate(skills)]
+
+
 def job_extras(title, contract, level):
     """Champs EXT-JOB-01 déterministes par offre : mode de travail, salaire, date limite, postes."""
     r = random.Random(title)
@@ -281,7 +287,7 @@ def seed_companies_and_jobs():
                 call("PATCH", f"/jobs/{job['id']}", headers=owners[company][0], json=extras)
             continue
         response = call("POST", "/jobs", headers=owners[company][0], json={
-            "title": title, "description": description, "requiredSkills": skills, "experienceLevel": level,
+            "title": title, "missions": description, "requiredSkills": job_skills(skills), "experienceLevel": level,
             "contractType": contract, "location": city} | extras)
         assert response.status_code == 201, (title, response.text[:200])
         job_ids[title] = response.json()["id"]
@@ -314,6 +320,44 @@ def seed_candidates():
                     "education": s["education"], "languages": s["languages"]})
         result.append((email, headers, set(skills)))
     return result
+
+
+# --------------------------------------------------------------------------- profils recruteurs (BE-COMP-08)
+
+RECRUITER_PROFILES = [
+    ("Nadia", "Karray", "Responsable recrutement", "+216 71 800 101"),
+    ("Mehdi", "Jebali", "Talent acquisition manager", "+216 71 800 102"),
+    ("Salma", "Bouzid", "Chargée de recrutement", None),
+    ("Karim", "Triki", "Head of Data", "+216 74 800 104"),
+    ("Leila", "Mansour", "DRH", None),
+]
+
+
+def seed_recruiter_profiles(owners):
+    for (headers, _), (first, last, job_title, phone) in zip(owners, RECRUITER_PROFILES):
+        slug = f"{first}-{last}".lower()
+        response = call("PUT", "/users/recruiters/me", headers=headers, json={
+            "firstName": first, "lastName": last, "jobTitle": job_title, "phone": phone, "photoUrl": None,
+            "linkedinUrl": f"https://www.linkedin.com/in/{slug}-demo",
+            "bio": f"{job_title} : je suis vos candidatures de bout en bout."})
+        assert response.status_code in (200, 201), response.text[:200]
+
+
+# --------------------------------------------------------------------------- préférences des candidats (BE-USER-13)
+
+AVAILABILITIES = ["ACTIVE", "OPEN", "ACTIVE", "NOT_AVAILABLE", "OPEN"]
+
+
+def seed_preferences(candidates):
+    """Déterministe (sans rng) : n'altère pas le tirage des candidatures qui suit."""
+    for index, ((_, headers, _), spec) in enumerate(zip(candidates, CANDIDATES)):
+        city, title = spec[2], spec[3]
+        call("PUT", "/users/candidates/me/preferences", headers=headers, json={
+            "targetTitles": [title], "contractTypes": ["CDI"] if index % 3 else ["CDI", "FREELANCE"],
+            "expectedSalary": 2000 + 250 * (index % 8), "remote": [["ON_SITE"], ["HYBRID"], ["HYBRID", "REMOTE"]][index % 3],
+            "locations": [city], "willingToRelocate": index % 4 == 0,
+            "availability": AVAILABILITIES[index % len(AVAILABILITIES)],
+            "availableFrom": None, "noticePeriodWeeks": [0, 4, 8, 12][index % 4]})
 
 
 COVER_LETTERS = [
@@ -413,8 +457,10 @@ def seed_admin_actions(owners, job_ids):
 if __name__ == "__main__":
     owners, job_ids = seed_companies_and_jobs()
     print(f"{len(owners)} entreprises, {len(job_ids)} offres")
+    seed_recruiter_profiles(owners)
     candidates = seed_candidates()
     print(f"{len(candidates)} candidats avec CV analysé")
+    seed_preferences(candidates)
     print(f"{seed_applications(job_ids, candidates, owners)} candidatures créées")
     seed_saved_jobs(job_ids, candidates)
     seed_admin_actions(owners, job_ids)

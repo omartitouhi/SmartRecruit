@@ -5,6 +5,7 @@ import { candidatesApi } from '../../api/candidates';
 import { jobsApi } from '../../api/jobs';
 import { useAuth } from '../../auth/context';
 import { ApplyButton } from '../../components/domain/ApplyButton';
+import { JobDescription } from '../../components/domain/JobDescription';
 import { ButtonLink } from '../../components/ui/Button';
 import { ScoreBreakdown, ScoreTotal } from '../../components/ui/ScoreBreakdown';
 import { Alert, EmptyState, ErrorState, PageSkeleton, Skeleton } from '../../components/ui/States';
@@ -174,20 +175,7 @@ export function MatchScorePage() {
         </section>
       )}
 
-      <section className="job-description" aria-labelledby="desc-title">
-        <h2 className="section-title" id="desc-title">
-          Le poste
-        </h2>
-        <p>{offer.description}</p>
-        <h3 className="job-description__sub">Compétences demandées</h3>
-        <div className="tag-list">
-          {offer.requiredSkills.map((s) => (
-            <Tag key={s} tone={gap.data ? (missing.includes(s) ? 'red' : 'green') : 'grey'}>
-              {s}
-            </Tag>
-          ))}
-        </div>
-      </section>
+      <JobDescription job={offer} skillTone={(s) => (gap.data ? (missing.includes(s.name) ? 'red' : 'green') : 'grey')} />
     </article>
   );
 }

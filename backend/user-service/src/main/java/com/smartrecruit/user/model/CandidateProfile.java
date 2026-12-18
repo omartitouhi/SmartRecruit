@@ -19,6 +19,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -91,6 +92,53 @@ public class CandidateProfile {
     /** Null only on rows created before BE-CV-02: read it through {@link #analysisStatus()}. */
     @Enumerated(EnumType.STRING)
     private CvAnalysisStatus cvAnalysisStatus;
+
+    // ───── Job preferences and availability (BE-USER-13): nullable / empty for older rows ─────
+
+    /** Job titles the candidate is looking for. */
+    @ElementCollection
+    @CollectionTable(name = "candidate_target_titles", joinColumns = @JoinColumn(name = "candidate_id"))
+    @OrderColumn(name = "position")
+    @Column(name = "title")
+    @Builder.Default
+    private List<String> targetTitles = new ArrayList<>();
+
+    @ElementCollection
+    @CollectionTable(name = "candidate_contract_types", joinColumns = @JoinColumn(name = "candidate_id"))
+    @OrderColumn(name = "position")
+    @Enumerated(EnumType.STRING)
+    @Column(name = "contract_type")
+    @Builder.Default
+    private List<ContractType> contractTypes = new ArrayList<>();
+
+    /** Expected gross monthly salary in TND, the unit of job offers' salaryMin/salaryMax. */
+    private Integer expectedSalary;
+
+    /** Accepted work modes (on site, hybrid, remote). */
+    @ElementCollection
+    @CollectionTable(name = "candidate_work_modes", joinColumns = @JoinColumn(name = "candidate_id"))
+    @OrderColumn(name = "position")
+    @Enumerated(EnumType.STRING)
+    @Column(name = "work_mode")
+    @Builder.Default
+    private List<WorkMode> workModes = new ArrayList<>();
+
+    /** Cities where the candidate would like to work. */
+    @ElementCollection
+    @CollectionTable(name = "candidate_preferred_locations", joinColumns = @JoinColumn(name = "candidate_id"))
+    @OrderColumn(name = "position")
+    @Column(name = "location")
+    @Builder.Default
+    private List<String> preferredLocations = new ArrayList<>();
+
+    private Boolean willingToRelocate;
+
+    @Enumerated(EnumType.STRING)
+    private Availability availability;
+
+    private LocalDate availableFrom;
+
+    private Integer noticePeriodWeeks;
 
     private Instant createdAt;
 

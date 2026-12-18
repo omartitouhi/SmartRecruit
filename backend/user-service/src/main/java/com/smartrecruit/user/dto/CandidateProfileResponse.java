@@ -37,6 +37,8 @@ public class CandidateProfileResponse {
     private String cvUrl;
     private Instant cvParsedAt;
     private CvAnalysisStatus cvAnalysisStatus;
+    /** Job preferences and availability (BE-USER-13), also shown to recruiters. */
+    private CandidatePreferences preferences;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -63,6 +65,7 @@ public class CandidateProfileResponse {
                 .cvUrl(profile.getCvUrl())
                 .cvParsedAt(profile.getCvParsedAt())
                 .cvAnalysisStatus(profile.analysisStatus())
+                .preferences(CandidatePreferences.from(profile))
                 .createdAt(profile.getCreatedAt())
                 .updatedAt(profile.getUpdatedAt())
                 .build();

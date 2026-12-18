@@ -1,6 +1,7 @@
 import { HttpError } from '../../lib/errors';
 import { JOB_STATUS_TRANSITIONS, type Job } from '../../types';
 import type { JobCreateRequest, JobsApi } from '../jobs';
+import { composeDescription } from '../../lib/jobForm';
 import { computeMatch } from './scoring';
 import {
   assertOwnsJob,
@@ -33,20 +34,36 @@ const isSalary = (n: unknown) => typeof n === 'number' && Number.isInteger(n) &&
  */
 function validateJob(request: Partial<JobCreateRequest>, partial: boolean, current?: Job) {
   const e: Record<string, string> = {};
-  const { title, description, requiredSkills, location } = request;
+  const { title, missions, profile, offer, requiredSkills, location } = request;
   const has = (k: keyof JobCreateRequest) => !partial || k in request;
   if (has('title')) {
     if (!title?.trim()) e.title = 'L’intitulé est obligatoire';
     else if (title.length > 255) e.title = '255 caractères maximum';
   }
-  if (has('description')) {
-    if (!description || description.trim().length < 20 || description.length > 20000) {
-      e.description = 'La description doit contenir entre 20 et 20 000 caractères';
+  // BE-JOB-17: missions mandatory, profile and offer optional; their concatenation fits the 20 000 characters.
+  if (has('missions')) {
+    if (!missions || missions.trim().length < 20 || missions.length > 20000) {
+      e.missions = 'Les missions doivent contenir entre 20 et 20 000 caractères';
     }
   }
+  if (!e.missions && (has('missions') || 'profile' in request || 'offer' in request)) {
+    const next = {
+      missions: missions ?? current?.missions ?? '',
+      profile: 'profile' in request ? profile : current?.profile,
+      offer: 'offer' in request ? offer : current?.offer,
+    };
+    if (composeDescription(next.missions, next.profile, next.offer).length > 20000) {
+      e.missions = 'L’offre complète (missions, profil, ce que nous offrons) ne doit pas dépasser 20 000 caractères';
+    }
+  }
+  // BE-JOB-18: weight 1..5, optional minimum level 1..5, at least one mandatory skill.
   if (has('requiredSkills')) {
+    const scale = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 5;
     if (!requiredSkills?.length || requiredSkills.length > 50) e.requiredSkills = 'Indiquez entre 1 et 50 compétences';
-    else if (requiredSkills.some((s) => s.length > 100)) e.requiredSkills = '100 caractères maximum par compétence';
+    else if (requiredSkills.some((s) => !s.name?.trim() || s.name.length > 100)) e.requiredSkills = '100 caractères maximum par compétence';
+    else if (requiredSkills.some((s) => !scale(s.weight) || (s.minLevel != null && !scale(s.minLevel)))) {
+      e.requiredSkills = 'Le poids et le niveau minimum vont de 1 à 5';
+    } else if (!requiredSkills.some((s) => s.mandatory)) e.requiredSkills = 'Au moins une compétence doit être obligatoire';
   }
   if (has('location')) {
     if (!location?.trim()) e.location = 'Le lieu est obligatoire';
@@ -128,7 +145,7 @@ export const mockJobsApi: JobsApi = {
         if (salaryFloor !== null && !paysAtLeast(j, salaryFloor)) return false;
         if (location && !j.location.toLowerCase().includes(location.toLowerCase())) return false;
         if (term && !`${j.title} ${j.description}`.toLowerCase().includes(term)) return false;
-        if (wanted.length && !j.requiredSkills.some((s) => wanted.includes(normalize(s)))) return false;
+        if (wanted.length && !j.requiredSkills.some((s) => wanted.includes(normalize(s.name)))) return false;
         return true;
       })
       .sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''));
@@ -160,8 +177,11 @@ export const mockJobsApi: JobsApi = {
     const stamp = now();
     const job: Job = {
       title: request.title,
-      description: request.description,
-      requiredSkills: request.requiredSkills,
+      description: composeDescription(request.missions, request.profile, request.offer),
+      missions: request.missions,
+      profile: request.profile?.trim() ? request.profile : null,
+      offer: request.offer?.trim() ? request.offer : null,
+      requiredSkills: request.requiredSkills.map((s) => ({ ...s, minLevel: s.minLevel ?? null })),
       experienceLevel: request.experienceLevel,
       contractType: request.contractType,
       location: request.location,
@@ -192,6 +212,8 @@ export const mockJobsApi: JobsApi = {
     }
     validateJob(patch, true, job);
     Object.assign(job, patch, { updatedAt: now() });
+    for (const key of ['profile', 'offer'] as const) if (!job[key]?.trim()) job[key] = null;
+    job.description = composeDescription(job.missions, job.profile, job.offer);
     save();
     return clone(job);
   },

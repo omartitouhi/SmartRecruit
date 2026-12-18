@@ -126,8 +126,8 @@ describe('journeys on the mock backend', () => {
 
     await user.type(await screen.findByLabelText('Intitulé du poste', {}, { timeout: 5000 }), 'Architecte cloud');
     await user.type(screen.getByLabelText('Lieu'), 'Tunis');
-    await user.type(screen.getByLabelText('Compétences demandées'), 'AWS{Enter}');
-    await user.type(screen.getByLabelText('Description du poste'), 'Vous concevez notre plateforme cloud.');
+    await user.type(screen.getByLabelText('Nouvelle compétence'), 'AWS{Enter}');
+    await user.type(screen.getByLabelText('Missions'), 'Vous concevez notre plateforme cloud.');
     await user.click(screen.getByRole('button', { name: 'Publier l’offre' }));
 
     expect(await screen.findByText('Architecte cloud', {}, { timeout: 5000 })).toBeInTheDocument();

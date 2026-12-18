@@ -3,6 +3,7 @@ package com.smartrecruit.job.dto;
 import com.smartrecruit.job.model.ContractType;
 import com.smartrecruit.job.model.ExperienceLevel;
 import com.smartrecruit.job.model.Job;
+import com.smartrecruit.job.model.JobSections;
 import com.smartrecruit.job.model.JobStatus;
 import com.smartrecruit.job.model.WorkMode;
 import lombok.AllArgsConstructor;
@@ -24,8 +25,14 @@ public class JobResponse {
     private UUID id;
     private UUID companyId;
     private String title;
+    /** Concatenation of the sections, kept for older clients (BE-JOB-17). */
     private String description;
-    private List<String> requiredSkills;
+    /** BE-JOB-17: never null; an offer created before the sections exposes its description here. */
+    private String missions;
+    private String profile;
+    private String offer;
+    /** BE-JOB-18: mandatory and desired skills with their weight. */
+    private List<JobSkillResponse> requiredSkills;
     private ExperienceLevel experienceLevel;
     private ContractType contractType;
     private String location;
@@ -49,12 +56,16 @@ public class JobResponse {
 
     /** @param withModerationReason true for the owning company and admins */
     public static JobResponse from(Job job, boolean withModerationReason) {
+        JobSections sections = JobSections.of(job);
         return JobResponse.builder()
                 .id(job.getId())
                 .companyId(job.getCompanyId())
                 .title(job.getTitle())
                 .description(job.getDescription())
-                .requiredSkills(job.getRequiredSkills())
+                .missions(sections.missions())
+                .profile(sections.profile())
+                .offer(sections.offer())
+                .requiredSkills(job.getRequiredSkills().stream().map(JobSkillResponse::from).toList())
                 .experienceLevel(job.getExperienceLevel())
                 .contractType(job.getContractType())
                 .location(job.getLocation())

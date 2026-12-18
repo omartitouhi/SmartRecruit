@@ -89,3 +89,30 @@ def test_invalid_request_gives_422(stub_llm):
     response = client.post("/api/v1/ai/job-analysis/analyze", json={"jobId": "pas-un-uuid", "description": DESCRIPTION})
     assert response.status_code == 422
     assert stub_llm.calls == []
+
+
+def test_sections_structure_the_text_given_to_the_llm(stub_llm, db_session):
+    """BE-JOB-17 : les sections arrivent avec leur concaténation ; le LLM les lit sous leurs titres."""
+    job_id = uuid.uuid4()
+    stub_llm.reply(LLM_OUTPUT)
+
+    response = _analyze(
+        job_id,
+        title="Développeur Backend",
+        missions="Maintenir nos services Java et Spring Boot.",
+        profile="Cinq ans avec PostgreSQL et Docker.",
+        offer="Télétravail partiel.",
+    )
+
+    assert response.status_code == 200
+    prompt = stub_llm.calls[0]["user"]
+    assert "Missions :\nMaintenir nos services Java et Spring Boot." in prompt
+    assert "Profil recherché :\nCinq ans avec PostgreSQL et Docker." in prompt
+    assert "Ce que nous offrons :\nTélétravail partiel." in prompt
+    assert db_session.get(JobAnalysis, job_id).description == DESCRIPTION
+
+
+def test_offer_without_sections_is_analysed_from_its_description(stub_llm):
+    stub_llm.reply(LLM_OUTPUT)
+    assert _analyze(missions=None, profile=None, offer=None).status_code == 200
+    assert "Spring Boot et PostgreSQL" in stub_llm.calls[0]["user"]

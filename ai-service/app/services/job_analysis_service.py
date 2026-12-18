@@ -29,6 +29,19 @@ class _StrictJobAnalysis(JobAnalysisResult):
 
 
 @dataclass
+class JobSections:
+    """Offre rédigée en sections (BE-JOB-17) ; seules les missions sont obligatoires."""
+
+    missions: str
+    profile: str | None = None
+    offer: str | None = None
+
+    def as_prompt(self) -> str:
+        parts = [("Missions", self.missions), ("Profil recherché", self.profile), ("Ce que nous offrons", self.offer)]
+        return "\n\n".join(f"{label} :\n{text}" for label, text in parts if text and text.strip())
+
+
+@dataclass
 class AnalyzedJob:
     """Offre analysée telle qu'utilisée par le matching, la recommandation et le skill gap."""
 
@@ -39,17 +52,20 @@ class AnalyzedJob:
 
 
 async def analyze_job_description(
-    description: str, llm: OpenRouterClient, title: str | None = None
+    description: str, llm: OpenRouterClient, title: str | None = None, sections: JobSections | None = None
 ) -> JobAnalysisResult:
     """Offre en texte libre -> JobAnalysisResult produit par le LLM (AI-JOB-01).
 
     Sortie validée par schéma strict ; les compétences absentes du texte de l'offre
     sont écartées. LLMError / LLMNotConfiguredError sinon : rien n'est inventé.
+    Les sections (BE-JOB-17), si présentes, remplacent la description dans le texte donné au LLM ;
+    le moteur à règles et l'ancrage des compétences lisent toujours la description (même résultat).
     """
     if settings.ai_engine == "rules":
         return analyze_job_rules(description, title)
+    text = sections.as_prompt() if sections else description
     offer = f"Titre : {title}\n" if title else ""
-    offer += f"Description :\n\"\"\"\n{description[:MAX_JOB_TEXT_CHARS]}\n\"\"\""
+    offer += f"Description :\n\"\"\"\n{text[:MAX_JOB_TEXT_CHARS]}\n\"\"\""
     output = await llm.complete_json(SYSTEM_PROMPT, offer, _StrictJobAnalysis)
     source = f"{title or ''}\n{description}"
     skills = dedupe([s for s in output.required_skills if appears_in(s, source)])

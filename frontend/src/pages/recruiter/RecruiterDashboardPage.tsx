@@ -4,6 +4,7 @@ import { applicationsApi } from '../../api/applications';
 import { candidatesApi, fullName } from '../../api/candidates';
 import { dashboardApi } from '../../api/dashboard';
 import { jobsApi } from '../../api/jobs';
+import { AvailableTag } from '../../components/domain/AvailableTag';
 import { Funnel } from '../../components/domain/Funnel';
 import { NoCompany } from '../../components/domain/NoCompany';
 import { PeriodFilter } from '../../components/domain/PeriodFilter';
@@ -285,7 +286,10 @@ function Dashboard({ company }: { company: Company }) {
                 <tbody>
                   {top.data.map(({ application, jobId, jobTitle, candidate }) => (
                     <tr key={application.id}>
-                      <td className="cell-strong">{candidate ? fullName(candidate) : 'Profil indisponible'}</td>
+                      <td>
+                        <span className="cell-strong">{candidate ? fullName(candidate) : 'Profil indisponible'}</span>{' '}
+                        <AvailableTag candidate={candidate} />
+                      </td>
                       <td>{jobTitle}</td>
                       <td>
                         <ScoreChip score={application.matchScore?.score} />

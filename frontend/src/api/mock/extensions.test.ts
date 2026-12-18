@@ -9,8 +9,8 @@ const inDays = (offset: number) => new Date(Date.now() + offset * 86400000).toIS
 
 const offer = {
   title: 'Développeur Go',
-  description: 'Vous construisez nos services de paiement.',
-  requiredSkills: ['Go'],
+  missions: 'Vous construisez nos services de paiement.',
+  requiredSkills: [{ name: 'Go', mandatory: true, weight: 3 }],
   experienceLevel: 'SENIOR' as const,
   contractType: 'CDI' as const,
   location: 'Tunis',

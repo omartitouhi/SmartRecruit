@@ -1,6 +1,7 @@
 package com.smartrecruit.job.service;
 
 import com.smartrecruit.job.client.AiJobAnalysisClient;
+import com.smartrecruit.job.model.JobSections;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.client.ResourceAccessException;
 
@@ -18,21 +19,22 @@ class JobAnalysisListenerTest {
 
     private final AiJobAnalysisClient ai = mock(AiJobAnalysisClient.class);
     private final JobAnalysisListener listener = new JobAnalysisListener(ai);
-    private final JobAnalysisRequested event = new JobAnalysisRequested(UUID.randomUUID(), "Dev Java", "Spring Boot et PostgreSQL");
+    private final JobAnalysisRequested event = new JobAnalysisRequested(UUID.randomUUID(), "Dev Java",
+            new JobSections("Spring Boot et PostgreSQL", null, null));
 
     @Test
     void failedAnalysisIsRetriedUntilTheAiAnswers() {
-        doThrow(new ResourceAccessException("ai-service down")).when(ai).analyze(event.jobId(), event.title(), event.description());
+        doThrow(new ResourceAccessException("ai-service down")).when(ai).analyze(event.jobId(), event.title(), event.sections());
         listener.analyze(event);
         listener.retryPending();
         assertThat(listener.pendingCount()).isEqualTo(1);
 
-        doNothing().when(ai).analyze(event.jobId(), event.title(), event.description());
+        doNothing().when(ai).analyze(event.jobId(), event.title(), event.sections());
         listener.retryPending();
         assertThat(listener.pendingCount()).isZero();
 
         listener.retryPending();
-        verify(ai, times(3)).analyze(event.jobId(), event.title(), event.description());
+        verify(ai, times(3)).analyze(event.jobId(), event.title(), event.sections());
     }
 
     @Test
