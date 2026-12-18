@@ -180,6 +180,11 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 
 **ApplicationNote** (`EXT-APP-03`) : `{id, applicationId, authorId, content, rating (1..5)|null, createdAt}`, jamais visible du candidat.
 
+**InterviewEvaluation** (`BE-INT-03`, table `interview_evaluations`, unique `(applicationId, authorId)`) :
+`{id, applicationId, authorId, scores: {TECHNICAL_SKILLS, COMMUNICATION, MOTIVATION, CULTURE_FIT} (1..5, JSON), opinion (≤ 2000),
+recommendation: FAVORABLE | RESERVE | DEFAVORABLE, createdAt, updatedAt}` — une par recruteur et candidature, jamais visible du candidat,
+supprimée avec ses données (droit à l'oubli). Contrat : `API_CONTRACTS.md` §7.7.
+
 ### 3.5 `dashboard-service` (Omar pour Dashboard, Kadhem pour Administration) — base `dashboard_db`
 
 **AuditLogEntry**
