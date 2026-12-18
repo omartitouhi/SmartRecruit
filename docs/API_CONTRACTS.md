@@ -359,3 +359,47 @@ le code de correction publie l'événement Spring `TestGraded(candidateId, skill
 Frontend : bandeau dans l'en-tête de l'espace tant que `emailVerified === false` (renvoi du lien, « J'ai confirmé ») ;
 page publique `/verify-email` (succès ; lien expiré / utilisé / invalide → message et renvoi). Mode démo : comptes de
 démonstration vérifiés, lien affiché dans le bandeau à la place de l'e-mail.
+
+### Synchronisation des entretiens avec Google Agenda / Outlook — application-service (`BE-INT-04`, `FE-INT-04`)
+
+Un recruteur connecte son agenda Google ou Outlook (OAuth2 « authorization code » avec PKCE S256) ; ses entretiens
+confirmés y sont alors créés, mis à jour ou supprimés automatiquement. Routé par l'api-gateway (`/api/v1/calendar/**`
+→ application-service). `{provider}` = `google` | `outlook` (autre valeur → 404). Réservé au rôle RECRUITER (autres → 403).
+
+| Méthode et chemin | Réponse |
+|---|---|
+| `GET /api/v1/calendar/connections` | 200 `CalendarConnection[]` : une entrée par fournisseur, toujours `google` puis `outlook` |
+| `POST /api/v1/calendar/{provider}/authorize` | 200 `{authorizationUrl}` : URL du fournisseur où envoyer le navigateur (contient `state` et `code_challenge`) ; fournisseur non configuré sur le serveur → **503** |
+| `POST /api/v1/calendar/{provider}/callback` `{code, state}` | 200 `CalendarConnection` (`CONNECTED`) ; `state` inconnu, expiré (10 min), déjà utilisé ou émis pour un autre recruteur / fournisseur → 400 ; code refusé par le fournisseur → **502** ; non configuré → 503 ; `code`/`state` absents → 400 |
+| `DELETE /api/v1/calendar/{provider}` | 204, idempotent : révoque l'accès chez Google (au mieux ; Microsoft n'a pas d'endpoint de révocation), oublie les jetons et les identifiants d'événements |
+
+`CalendarConnection` = `{provider, label, configured, status, accountEmail|null, connectedAt|null}` avec
+`status` = `CONNECTED` | `NEEDS_RECONNECT` (refus du fournisseur, à reconnecter) | `DISCONNECTED` | `UNAVAILABLE`
+(`configured=false` : pas de client OAuth sur le serveur). Les jetons ne sont jamais renvoyés.
+
+Flux : le fournisseur redirige vers la SPA, `<CALENDAR_REDIRECT_BASE_URL>/recruiter/calendar/callback/{provider}?code=…&state=…`
+(`error=access_denied` si le recruteur refuse) ; la page remet `code` et `state` à `POST …/callback` avec le jeton de session.
+Le `state` (aléatoire, 256 bits) est stocké lié au recruteur et au fournisseur avec le `code_verifier` PKCE, à usage unique.
+
+Synchronisation (en arrière-plan, au mieux : un échec est journalisé et ne fait jamais échouer l'action métier) :
+
+| Action | Effet dans les agendas connectés |
+|---|---|
+| Candidat confirme un créneau (`POST …/interview/confirm`), recruteur planifie / replanifie (`PUT …/interview`, `PATCH …/status` avec `interview`) | événement créé, ou mis à jour s'il existe déjà (recréé s'il a été supprimé à la main) |
+| Nouvelle proposition de créneaux (`POST …/interview`) ou annulation (`DELETE …/interview`) | événement supprimé |
+
+Agendas concernés : ceux du recruteur auteur de la proposition, du recruteur qui agit, et de tout recruteur ayant déjà
+l'événement. L'événement (`Google Calendar v3 primary` / `Graph /me/events`, en UTC) porte « Entretien SmartRecruit – {titre de l'offre} »,
+la durée, le lieu ou lien de visio et le lien vers les candidatures de l'offre ; aucune donnée personnelle du candidat.
+Jeton d'accès expiré (ou à moins de 60 s) → rafraîchi avec le refresh token ; jeton refusé par l'API (401/403) → un
+rafraîchissement puis un nouvel essai. Rafraîchissement refusé (400/401, `invalid_grant`) ou toujours refusé → connexion
+`NEEDS_RECONNECT` (journalisé) et notification in-app `CALENDAR_RECONNECT_REQUIRED` (lien `/recruiter/profile`), une seule
+fois par passage à cet état ; aucune synchronisation tant que le recruteur n'a pas reconnecté. Fournisseur indisponible
+(5xx, réseau) → rien n'est modifié, nouvel essai au changement suivant.
+
+Nouvelles actions d'audit : `CALENDAR_CONNECTED`, `CALENDAR_DISCONNECTED` (ressource `CALENDAR_CONNECTION`).
+
+Frontend : section « Agenda » de `/recruiter/profile` (« Connecter Google Agenda » / « Connecter Outlook », compte connecté et
+« Déconnecter », état « À reconnecter », état « Non configuré » désactivé) et page de retour `/recruiter/calendar/callback/:provider`.
+Mode démo (`applications` simulé) : les deux fournisseurs sont configurés et l'autorisation revient directement sur la page
+de retour de la SPA, sans quitter l'application.

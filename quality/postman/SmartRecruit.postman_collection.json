@@ -3663,6 +3663,187 @@
           ]
         }
       ]
+    },
+    {
+      "name": "8 · Agendas Google / Outlook",
+      "item": [
+        {
+          "name": "Mes agendas connectés",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/calendar/connections",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "calendar",
+                "connections"
+              ]
+            },
+            "description": "BE-INT-04 — une entrée par fournisseur (google puis outlook) : CONNECTED, NEEDS_RECONNECT, DISCONNECTED ou UNAVAILABLE (non configuré).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{recruiterToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('google puis outlook', () => pm.expect(pm.response.json().map(c => c.provider)).to.eql(['google', 'outlook']));",
+                  "pm.test('aucun jeton exposé', () => pm.expect(pm.response.text()).to.not.include('accessToken'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Connecter Google Agenda (URL d'autorisation)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/calendar/google/authorize",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "calendar",
+                "google",
+                "authorize"
+              ]
+            },
+            "description": "BE-INT-04 — URL d'autorisation Google (state + PKCE S256) ; 503 si GOOGLE_CALENDAR_CLIENT_ID/SECRET ne sont pas renseignés.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{recruiterToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200, 503]', () => pm.expect([200, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('URL avec state et PKCE', () => {",
+                  "    const url = pm.response.json().authorizationUrl;",
+                  "    pm.expect(url).to.include('state=');",
+                  "    pm.expect(url).to.include('code_challenge_method=S256');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retour OAuth (code + state)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/calendar/outlook/callback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "calendar",
+                "outlook",
+                "callback"
+              ]
+            },
+            "description": "BE-INT-04 — la SPA remet le code et le state reçus sur /recruiter/calendar/callback/outlook. State inconnu ou expiré → 400, code refusé → 502, non configuré → 503.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{recruiterToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"code-recu-du-fournisseur\",\n  \"state\": \"state-inconnu\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [400, 503]', () => pm.expect([400, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Déconnecter Outlook",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/calendar/outlook",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "calendar",
+                "outlook"
+              ]
+            },
+            "description": "BE-INT-04 — idempotent : oublie les jetons et les événements synchronisés.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{recruiterToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
   "variable": [

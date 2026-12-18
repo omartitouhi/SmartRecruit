@@ -114,6 +114,41 @@ Les liens précis restent surchargeables (`PASSWORD_RESET_LINK_BASE_URL`, `EMAIL
 ConfigMap fixe `MAIL_ENABLED=false` et `EMAIL_VERIFICATION_REQUIRED=false` : pour activer les e-mails, renseigner
 `SMTP_HOST`, `SMTP_PORT`, `FRONTEND_BASE_URL` et repasser les deux à `true`.
 
+## Agendas Google / Outlook (BE-INT-04)
+
+application-service synchronise les entretiens confirmés avec l'agenda Google ou Outlook des recruteurs qui l'ont
+connecté (section « Agenda » de `/recruiter/profile`). **Sans identifiants, tout fonctionne** : les deux fournisseurs
+apparaissent « Non configuré » et `POST /api/v1/calendar/{provider}/authorize` répond 503. Aucune variable n'est
+obligatoire ; `docker compose` les transmet vides par défaut (à renseigner dans `.env`).
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `GOOGLE_CALENDAR_CLIENT_ID` / `GOOGLE_CALENDAR_CLIENT_SECRET` | vides | Client OAuth Google ; les deux requis pour activer Google Agenda |
+| `MS_CALENDAR_CLIENT_ID` / `MS_CALENDAR_CLIENT_SECRET` | vides | Application Microsoft Entra ; les deux requis pour activer Outlook |
+| `MS_CALENDAR_TENANT` | `common` | Comptes Microsoft acceptés (`common`, `organizations`, `consumers` ou un id de tenant) |
+| `CALENDAR_REDIRECT_BASE_URL` | `FRONTEND_BASE_URL` | Base des URI de redirection `<base>/recruiter/calendar/callback/google` et `…/outlook` (pages de la SPA) |
+| `CALENDAR_TOKEN_ENCRYPTION_KEY` | clé de développement | AES-256 (32 octets en base64, `openssl rand -base64 32`) chiffrant les jetons en base ; à changer en production (la changer rend les connexions existantes illisibles : les recruteurs reconnectent) |
+| `GOOGLE_CALENDAR_*_URI`, `MS_CALENDAR_*_URI` | endpoints publics | Surcharges des URL d'autorisation, de jeton, de révocation et d'API (tests, proxy) |
+
+Enregistrer les applications OAuth (une fois par environnement) :
+
+- **Google** : console Google Cloud → projet → « API et services » → activer **Google Calendar API** ; « Écran de
+  consentement OAuth » (type externe, champs d'application `openid`, `email`, `…/auth/calendar.events` ; ajouter les
+  comptes de test tant que l'application n'est pas validée) ; « Identifiants » → « ID client OAuth » de type
+  **Application Web**, URI de redirection autorisée `<CALENDAR_REDIRECT_BASE_URL>/recruiter/calendar/callback/google`
+  (ex. `http://localhost:5173/recruiter/calendar/callback/google`). Reporter l'ID et le secret dans
+  `GOOGLE_CALENDAR_CLIENT_ID` / `GOOGLE_CALENDAR_CLIENT_SECRET`.
+- **Microsoft (Outlook)** : portail Azure → **Microsoft Entra ID** → « Inscriptions d'applications » → « Nouvelle
+  inscription » (comptes de tout annuaire et comptes Microsoft personnels pour `common`), plateforme **Web**, URI de
+  redirection `<CALENDAR_REDIRECT_BASE_URL>/recruiter/calendar/callback/outlook` ; « Autorisations d'API » → Microsoft
+  Graph, délégué : `Calendars.ReadWrite`, `offline_access`, `openid`, `email` ; « Certificats et secrets » → nouveau
+  secret client. Reporter l'« ID d'application (client) » et la valeur du secret dans `MS_CALENDAR_CLIENT_ID` /
+  `MS_CALENDAR_CLIENT_SECRET`.
+
+Puis `docker compose up -d --build application-service`. Les appels aux fournisseurs sont faits par application-service
+(sortie HTTPS vers `oauth2.googleapis.com`, `www.googleapis.com`, `login.microsoftonline.com`, `graph.microsoft.com`).
+Un refus de rafraîchissement passe la connexion en « À reconnecter » et notifie le recruteur dans l'application.
+
 ## Déployer sur une VM cloud (Azure for Students)
 
 `deploy/scripts/deploy-vm.sh` déploie tout depuis ce poste (Git Bash, WSL, Linux, macOS), sans jeton GitHub :
