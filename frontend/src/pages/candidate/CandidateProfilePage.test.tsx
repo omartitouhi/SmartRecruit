@@ -17,6 +17,7 @@ vi.mock('../../api/candidates', async (original) => ({
     cvSuggestions: vi.fn(),
     downloadCv: vi.fn(),
     deleteMyAccount: vi.fn(),
+    exportMyData: vi.fn(),
     getCandidate: vi.fn(),
   },
 }));

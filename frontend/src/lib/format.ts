@@ -89,6 +89,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   USER_STATUS_CHANGED: 'Statut de compte modifié',
   JOB_MODERATED: 'Offre modérée',
   INTERVIEW_SCHEDULED: 'Entretien planifié',
+  PERSONAL_DATA_EXPORTED: 'Données personnelles exportées',
 };
 
 /** Tranche de score pour le badge de classement (FE-MATCH-02). */

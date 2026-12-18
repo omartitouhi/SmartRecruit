@@ -257,6 +257,7 @@ export const AUDIT_ACTIONS = [
   'USER_STATUS_CHANGED',
   'JOB_MODERATED',
   'INTERVIEW_SCHEDULED',
+  'PERSONAL_DATA_EXPORTED',
 ] as const;
 
 /** Candidatures par statut, hors retirées : l'entonnoir (EXT-DASH-01). */

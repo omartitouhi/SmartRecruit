@@ -13,6 +13,7 @@ import { storage } from '../../lib/storage';
 import type { CandidateProfile, CVParsingResult } from '../../types';
 import { CvPanel } from './profile/CvPanel';
 import { DeleteAccountPanel } from './profile/DeleteAccountPanel';
+import { ExportDataPanel } from './profile/ExportDataPanel';
 import { PreferencesPanel } from './profile/PreferencesPanel';
 import { CvSuggestions } from './profile/CvSuggestions';
 import { EducationEditor, ExperienceEditor } from './profile/Editors';
@@ -306,6 +307,7 @@ function ProfileEditor({ existing, onSaved }: {
 
         <aside className="stack sticky">
           <CvPanel profile={existing} onChange={onSaved} />
+          <ExportDataPanel />
           {existing && <DeleteAccountPanel />}
         </aside>
       </div>
