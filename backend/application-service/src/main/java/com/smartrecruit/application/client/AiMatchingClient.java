@@ -1,5 +1,6 @@
 package com.smartrecruit.application.client;
 
+import com.smartrecruit.application.client.CandidateReadinessClient.CandidateSkill;
 import com.smartrecruit.application.dto.MatchScoreDto;
 import com.smartrecruit.application.exception.ApiException;
 import com.smartrecruit.application.security.InternalIdentityVerifier;
@@ -10,10 +11,15 @@ import org.springframework.web.client.RestClientException;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** {@code POST /api/v1/ai/matching/score} of ai-service (AI-MATCH-04); the CV id is the candidate id. */
+/**
+ * {@code POST /api/v1/ai/matching/score} of ai-service (AI-MATCH-04); the CV id is the candidate id.
+ * AI-MATCH-05: the profile skills with a declared level go along ({@code candidateSkills}).
+ */
 @Component
 public class AiMatchingClient {
 
@@ -24,11 +30,17 @@ public class AiMatchingClient {
     }
 
     /** @throws ApiException 503 if ai-service fails, times out or answers nothing */
-    public MatchScoreDto score(UUID candidateId, UUID jobId) {
+    public MatchScoreDto score(UUID candidateId, UUID jobId, List<CandidateSkill> candidateSkills) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("cvId", candidateId);
+        body.put("jobId", jobId);
+        if (!candidateSkills.isEmpty()) {
+            body.put("candidateSkills", candidateSkills);
+        }
         MatchScoreDto score;
         try {
             score = client.post().uri("/api/v1/ai/matching/score")
-                    .body(Map.of("cvId", candidateId, "jobId", jobId))
+                    .body(body)
                     .retrieve().body(MatchScoreDto.class);
         } catch (RestClientException e) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ai-service indisponible");

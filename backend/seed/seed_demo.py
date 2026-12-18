@@ -360,6 +360,34 @@ def seed_preferences(candidates):
             "availableFrom": None, "noticePeriodWeeks": [0, 4, 8, 12][index % 4]})
 
 
+# --------------------------------------------------------------------------- niveaux (BE-USER-10, BE-USER-11)
+
+SKILL_LEVEL_CYCLE = ["EXPERT", "ADVANCED", "ADVANCED", "INTERMEDIATE", "INTERMEDIATE", "BEGINNER"]
+LANGUAGE_LEVELS = {"arabe": "NATIVE", "français": "C1", "francais": "C1", "anglais": "B2"}
+
+
+def seed_skill_levels(candidates):
+    """Niveaux déterministes : les compétences de la liste du candidat reçoivent un niveau et des années
+    (la première est sa spécialité), celles ajoutées depuis le CV restent « à confirmer » ; les langues
+    reçoivent un niveau CECRL (arabe langue maternelle, français C1, anglais B2, autres B1)."""
+    for (_, headers, _), spec in zip(candidates, CANDIDATES):
+        rank = {skill.lower(): i for i, skill in enumerate(spec[4])}
+        profile = call("GET", "/users/candidates/me", headers=headers).json()
+        skills = []
+        for skill in profile.get("skills", []):
+            name = skill["name"] if isinstance(skill, dict) else skill
+            i = rank.get(name.lower())
+            skills.append({"name": name, "level": None if i is None else SKILL_LEVEL_CYCLE[min(i, len(SKILL_LEVEL_CYCLE) - 1)],
+                           "years": None if i is None else max(1, 6 - i)})
+        languages = []
+        for language in profile.get("languages", []):
+            name = language["language"] if isinstance(language, dict) else language
+            languages.append({"language": name, "level": LANGUAGE_LEVELS.get(name.lower(), "B1")})
+        body = {key: profile.get(key) for key in ("firstName", "lastName", "email", "phone", "location", "experiences", "education")}
+        response = call("PUT", "/users/candidates/me", headers=headers, json=body | {"skills": skills, "languages": languages})
+        assert response.status_code == 200, response.text[:200]
+
+
 COVER_LETTERS = [
     "Bonjour,\n\nVotre offre correspond exactement au poste que je recherche. J'ai mené des projets similaires "
     "et je serais ravi d'en discuter lors d'un entretien.\n\nCordialement",
@@ -461,6 +489,7 @@ if __name__ == "__main__":
     candidates = seed_candidates()
     print(f"{len(candidates)} candidats avec CV analysé")
     seed_preferences(candidates)
+    seed_skill_levels(candidates)
     print(f"{seed_applications(job_ids, candidates, owners)} candidatures créées")
     seed_saved_jobs(job_ids, candidates)
     seed_admin_actions(owners, job_ids)

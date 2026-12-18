@@ -15,6 +15,13 @@ export interface MatchCriterion {
 export interface MatchScore {
   score: number;
   criteria: MatchCriterion[];
+  /**
+   * AI-MATCH-05 — présents seulement quand une compétence obligatoire de l'offre manque :
+   * le score est alors plafonné à `cappedAt` (49) ; `uncappedScore` est le score avant plafond.
+   */
+  uncappedScore?: number;
+  cappedAt?: number;
+  missingMandatorySkills?: string[];
 }
 
 export interface ParsedExperience {
@@ -73,4 +80,6 @@ export interface RecommendedJob {
   publishedAt: string | null;
   /** Sur 100, même échelle que MatchScore.score. */
   score: number;
+  /** AI-REC-05 — effet des préférences du candidat (pénalité de salaire, mobilité, critères respectés). */
+  preferenceNotes?: string[];
 }

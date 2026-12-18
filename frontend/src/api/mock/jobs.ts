@@ -2,6 +2,7 @@ import { HttpError } from '../../lib/errors';
 import { JOB_STATUS_TRANSITIONS, type Job } from '../../types';
 import type { JobCreateRequest, JobsApi } from '../jobs';
 import { composeDescription } from '../../lib/jobForm';
+import { judgeOffer } from './preferences';
 import { computeMatch } from './scoring';
 import {
   assertOwnsJob,
@@ -104,9 +105,12 @@ export const mockJobsApi: JobsApi = {
     closeExpiredJobs();
     const profile = findProfile(account.id);
     if (!profile) return [];
+    // AI-REC-05: offers against the candidate's preferences are left out, the others may be penalised.
     return db.jobs
       .filter((j) => j.status === 'PUBLISHED')
-      .map((j) => ({
+      .map((j) => ({ job: j, verdict: judgeOffer(profile.preferences, j) }))
+      .filter(({ verdict }) => !verdict?.excluded)
+      .map(({ job: j, verdict }) => ({
         jobId: j.id,
         title: j.title,
         companyId: j.companyId,
@@ -115,7 +119,8 @@ export const mockJobsApi: JobsApi = {
         contractType: j.contractType,
         experienceLevel: j.experienceLevel,
         publishedAt: j.publishedAt,
-        score: computeMatch(profile, j).score,
+        score: Math.round(computeMatch(profile, j).score * (verdict?.factor ?? 1) * 10) / 10,
+        preferenceNotes: verdict?.notes ?? [],
       }))
       .sort((a, b) => b.score - a.score)
       .slice(0, limit);

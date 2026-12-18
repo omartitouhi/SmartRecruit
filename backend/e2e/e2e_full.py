@@ -266,6 +266,50 @@ r = c.get(f"{GW}/jobs", headers=H1, params={"companyId": "me"})
 check("compteur de candidatures reel (1 active)", r.status_code == 200 and any(j["id"] == job_id and j["applicationsCount"] == 1 for j in r.json()["content"]), [(j["title"], j.get("applicationsCount")) for j in r.json()["content"]])
 check("recommandations du candidat (200)", c.get(f"{GW}/jobs/recommendations", headers=HC1).status_code == 200)
 
+# ---------------------------------------------------------------- niveaux, score pondere, preferences
+section("Niveaux, score pondere et preferences (BE-USER-10/11, AI-MATCH-05, AI-REC-05)")
+lvl_email, lvl_id, HL, _ = candidate_with_cv("levels")
+LVL = {"firstName": "Sami", "lastName": "Niveaux", "email": lvl_email, "phone": "+216 20 000 000", "location": "Tunis",
+       "experiences": [], "education": [], "skills": [{"name": "Java", "level": "EXPERT", "years": 5}, "Docker"],
+       "languages": [{"language": "Anglais", "level": "B2"}, "Arabe"]}
+r = c.put(f"{GW}/users/candidates/me", headers=HL, json=LVL)
+skills = r.json().get("skills", []) if r.status_code == 200 else []
+check("niveau et annees d'une competence enregistres, chaine simple acceptee (BE-USER-10)",
+      r.status_code == 200 and skills[:2] == [{"name": "Java", "level": "EXPERT", "years": 5}, {"name": "Docker", "level": None, "years": None}], r.text[:200])
+check("niveau CECRL enregistre (BE-USER-11)", r.status_code == 200 and r.json()["languages"][0] == {"language": "Anglais", "level": "B2"}, r.text[:200])
+r = c.put(f"{GW}/users/candidates/me", headers=HL, json={**LVL, "languages": [{"language": "Anglais", "level": "B3"}]})
+check("niveau CECRL inconnu refuse (400)", r.status_code == 400 and "languages[0].level" in r.json().get("fieldErrors", {}), r.text[:200])
+CV_SKILLS = ["Java", "Spring Boot", "PostgreSQL", "Docker", "React", "Git"]
+r = c.post(f"{GW}/jobs", headers=H1, json={**JOB, "title": f"Backend avec competence obligatoire {RUN}", "experienceLevel": "JUNIOR",
+           "requiredSkills": [{"name": "Java", "weight": 5}, {"name": "Spring Boot", "weight": 5}, {"name": f"Obligatoire{RUN}", "weight": 1}]})
+capped_job = r.json().get("id") if r.status_code == 201 else None
+r = c.post(f"{GW}/jobs", headers=H1, json={**JOB, "title": f"Stage Java {RUN}", "contractType": "STAGE", "experienceLevel": "JUNIOR",
+           "requiredSkills": CV_SKILLS})
+stage_job = r.json().get("id") if r.status_code == 201 else None
+r = c.post(f"{GW}/jobs", headers=H1, json={**JOB, "title": f"CDI Java {RUN}", "contractType": "CDI", "experienceLevel": "JUNIOR",
+           "requiredSkills": CV_SKILLS})
+cdi_job = r.json().get("id") if r.status_code == 201 else None
+check("offres de test publiees (201)", all((capped_job, stage_job, cdi_job)))
+time.sleep(4)  # analyse IA asynchrone apres publication
+score = {}
+for _ in range(10):
+    r = c.get(f"{GW}/applications/match-preview", headers=HL, params={"jobId": capped_job})
+    score = r.json() if r.status_code == 200 else {}
+    if score.get("cappedAt"):
+        break
+    time.sleep(2)
+check("competence obligatoire manquante : score plafonne a 49 et competence nommee (AI-MATCH-05)",
+      score.get("score", 100) <= 49 and score.get("cappedAt") == 49 and f"Obligatoire{RUN}" in score.get("missingMandatorySkills", [])
+      and f"Obligatoire{RUN}" in score.get("criteria", [{}])[0].get("explanation", ""), score)
+recommended = [x["jobId"] for x in c.get(f"{GW}/jobs/recommendations", headers=HL, params={"limit": 50}).json()]
+check("sans preference, l'offre de stage est recommandee", stage_job in recommended, recommended[:10])
+c.put(f"{GW}/users/candidates/me/preferences", headers=HL, json={**PREFS, "contractTypes": ["CDI"], "remote": [], "locations": [],
+      "expectedSalary": None})
+r = c.get(f"{GW}/jobs/recommendations", headers=HL, params={"limit": 50})
+by_id = {x["jobId"]: x for x in r.json()} if r.status_code == 200 else {}
+check("contrat non souhaite exclu des recommandations (AI-REC-05)", r.status_code == 200 and stage_job not in by_id and cdi_job in by_id, list(by_id)[:10])
+check("raison de preference affichee", "Correspond à vos critères : CDI" in by_id.get(cdi_job, {}).get("preferenceNotes", []), by_id.get(cdi_job))
+
 # ---------------------------------------------------------------- cloture d'offre
 section("Cloture d'une offre")
 check("cloture (200)", c.patch(f"{GW}/jobs/{job2_id}/status", headers=H3, json={"status": "CLOSED"}).status_code == 200)

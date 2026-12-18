@@ -1,6 +1,8 @@
 package com.smartrecruit.user.dto;
 
+import com.smartrecruit.user.model.CandidateLanguage;
 import com.smartrecruit.user.model.CandidateProfile;
+import com.smartrecruit.user.model.CandidateSkill;
 import com.smartrecruit.user.model.CvAnalysisStatus;
 import com.smartrecruit.user.model.Education;
 import com.smartrecruit.user.model.Experience;
@@ -30,10 +32,10 @@ public class CandidateProfileResponse {
     private String email;
     private String phone;
     private String location;
-    private List<String> skills;
+    private List<CandidateSkill> skills;
     private List<Experience> experiences;
     private List<Education> education;
-    private List<String> languages;
+    private List<CandidateLanguage> languages;
     private String cvUrl;
     private Instant cvParsedAt;
     private CvAnalysisStatus cvAnalysisStatus;

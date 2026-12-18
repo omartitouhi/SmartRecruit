@@ -1,5 +1,5 @@
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from pydantic import ConfigDict
@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models import JobAnalysis
-from app.schemas.common import JobAnalysisResult
+from app.schemas.common import JobAnalysisResult, JobFacts, JobSkillSpec
 from app.services.grounding import appears_in, dedupe
 from app.services.llm_client import LLMError, OpenRouterClient
 from app.services.rules_job import analyze_job_rules
@@ -49,6 +49,11 @@ class AnalyzedJob:
     title: str | None
     description: str
     analysis: JobAnalysisResult
+    # Compétences structurées de l'offre (BE-JOB-18) : vides pour une analyse antérieure à AI-MATCH-05,
+    # le matching garde alors son calcul historique.
+    declared_skills: list[JobSkillSpec] = field(default_factory=list)
+    # Contrat, mode de travail, ville, salaire (AI-REC-05) ; None pour une analyse antérieure.
+    facts: JobFacts | None = None
 
 
 async def analyze_job_description(
@@ -78,25 +83,44 @@ async def analyze_job_description(
     )
 
 
+def with_declared_skills(result: JobAnalysisResult, declared: list[JobSkillSpec] | None) -> JobAnalysisResult:
+    """AI-MATCH-05 : les compétences saisies par le recruteur remplacent celles extraites du texte."""
+    if not declared:
+        return result
+    names = dedupe([skill.name for skill in declared])
+    return result.model_copy(update={"required_skills": names})
+
+
 def save_job_analysis(
-    session: Session, job_id: uuid.UUID, title: str | None, description: str, result: JobAnalysisResult
+    session: Session, job_id: uuid.UUID, title: str | None, description: str, result: JobAnalysisResult,
+    declared_skills: list[JobSkillSpec] | None = None, facts: JobFacts | None = None,
 ) -> None:
+    """Le résultat stocké garde, à côté de l'analyse, les compétences structurées et les
+    caractéristiques de l'offre (clés `declaredSkills` et `jobFacts` du JSON, sans migration)."""
+    stored = result.model_dump(mode="json", by_alias=True)
+    if declared_skills:
+        stored["declaredSkills"] = [skill.model_dump(mode="json", by_alias=True) for skill in declared_skills]
+    if facts is not None:
+        stored["jobFacts"] = facts.model_dump(mode="json", by_alias=True)
     session.merge(JobAnalysis(
         job_id=job_id,
         title=title,
         description=description,
-        result=result.model_dump(mode="json", by_alias=True),
+        result=stored,
         analyzed_at=datetime.now(timezone.utc),
     ))
     session.commit()
 
 
 def _to_analyzed_job(stored: JobAnalysis) -> AnalyzedJob:
+    facts = stored.result.get("jobFacts")
     return AnalyzedJob(
         job_id=stored.job_id,
         title=stored.title,
         description=stored.description,
         analysis=JobAnalysisResult.model_validate(stored.result),
+        declared_skills=[JobSkillSpec.model_validate(s) for s in stored.result.get("declaredSkills") or []],
+        facts=JobFacts.model_validate(facts) if facts else None,
     )
 
 

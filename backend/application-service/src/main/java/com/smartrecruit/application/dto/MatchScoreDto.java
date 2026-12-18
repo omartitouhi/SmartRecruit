@@ -1,5 +1,6 @@
 package com.smartrecruit.application.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -16,7 +17,11 @@ import java.util.List;
  * Any field added here must also be added to the Pydantic {@code MatchScore}
  * (ai-service/app/schemas/common.py) and to {@code MatchScore} in the frontend's
  * {@code src/types/contracts.ts} — see DATA_MODEL.md §5.
+ *
+ * AI-MATCH-05: {@code uncappedScore}, {@code cappedAt} and {@code missingMandatorySkills} are only present
+ * when a mandatory skill of the offer is missing (score capped at 49); absent otherwise.
  */
+@JsonInclude(JsonInclude.Include.NON_NULL)
 @Getter
 @Setter
 @NoArgsConstructor
@@ -26,4 +31,11 @@ public class MatchScoreDto {
 
     private double score;
     private List<MatchCriterionDto> criteria;
+    private Double uncappedScore;
+    private Double cappedAt;
+    private List<String> missingMandatorySkills;
+
+    public MatchScoreDto(double score, List<MatchCriterionDto> criteria) {
+        this(score, criteria, null, null, null);
+    }
 }

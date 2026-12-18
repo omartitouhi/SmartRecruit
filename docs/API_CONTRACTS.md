@@ -21,7 +21,7 @@ BE-COMP, BE-JOB, BE-APP, BE-CV-02, BE-MATCH, BE-DASH, BE-ADMIN ; le frontend s'a
 - Pas de migration : `ddl-auto: update`. Chaque module garde sa propre base.
 - Validation et assainissement des champs texte comme dans les contrôleurs existants (`@RawText`, sanitizer).
 
-## 1. user-service (BE-COMP-01..03, BE-COMP-08, BE-CV-02, BE-USER-13)
+## 1. user-service (BE-COMP-01..03, BE-COMP-08, BE-CV-02, BE-USER-10, BE-USER-11, BE-USER-13)
 
 `Company` = `{id, name, sector, description, logoUrl|null, members:[accountId]}` (réservé aux membres).
 `CompanyPublic` = `{id, name, sector, description, logoUrl|null}`.
@@ -45,12 +45,26 @@ BE-COMP, BE-JOB, BE-APP, BE-CV-02, BE-MATCH, BE-DASH, BE-ADMIN ; le frontend s'a
 `CandidateProfileResponse` gagne **`cvAnalysisStatus`** : `NONE` (pas de CV) | `PENDING` (upload fait, analyse en cours) |
 `DONE` (`cvParsedAt` renseigné) | `FAILED` (l'IA a échoué : upload valide, mode dégradé). L'upload remet `PENDING`.
 
+**Compétences et langues avec niveau (BE-USER-10, BE-USER-11).** Dans `PUT/PATCH /candidates/me` et dans toutes les réponses profil :
+- `skills: [{name(req ≤100), level: "BEGINNER"|"INTERMEDIATE"|"ADVANCED"|"EXPERT"|null, years: 0..50|null}]` ;
+- `languages: [{language(req ≤100), level: "A1"|"A2"|"B1"|"B2"|"C1"|"C2"|"NATIVE"|null}]`.
+
+Une chaîne simple (`"Java"`, `"Anglais"`) reste acceptée et vaut un niveau `null` (« à confirmer ») : anciens clients et suggestions du CV.
+Doublons (casse ignorée) : la première entrée gagne. Niveau inconnu → **400** avec `fieldErrors["skills[i].level"]` ou
+`fieldErrors["languages[i].level"]` ; nom vide → `fieldErrors["skills[i].name"]`. Les données existantes sont relues avec un niveau `null`
+(mêmes colonnes, pas de migration). `cv-suggestions` reste en chaînes simples.
+
+```json
+{"skills": [{"name": "Java", "level": "EXPERT", "years": 6}, "Docker"], "languages": [{"language": "Anglais", "level": "B2"}, "Arabe"]}
+```
+
 Internes :
 - `GET /internal/v1/companies/by-member/{accountId}` → `{id,name,logoUrl}` (existant `CompanySummaryResponse`) ou 404.
-- `GET /internal/v1/candidates/{id}/readiness` → `{profileComplete, hasCv, cvAnalysisStatus, cvParsedAt|null}` ;
-  `profileComplete` = prénom, nom, email renseignés ; 404 si pas de profil.
-- `GET /internal/v1/candidates/{id}/preferences` → `CandidatePreferences` (BE-USER-13) pour l'IA (recommandations, AI-REC-05) ;
-  404 si pas de profil.
+- `GET /internal/v1/candidates/{id}/readiness` → `{profileComplete, hasCv, cvAnalysisStatus, cvParsedAt|null, skills[CandidateSkill]}` ;
+  `profileComplete` = prénom, nom, email renseignés ; `skills` = compétences du profil avec niveau (AI-MATCH-05, lues par
+  application-service pour le score) ; 404 si pas de profil.
+- `GET /internal/v1/candidates/{id}/preferences` → `CandidatePreferences` (BE-USER-13), lu par job-service pour les recommandations
+  (AI-REC-05) ; 404 si pas de profil.
 - `GET /internal/v1/stats` → `{candidateProfiles, companies}`.
 - Audit (best effort, asynchrone) : un RECRUITER/ADMIN qui consulte `GET /candidates/{id}` ou télécharge `GET /candidates/{id}/cv`
   déclenche `POST {dashboard}/internal/v1/audit-events` avec `action` `PROFILE_VIEWED` / `CV_VIEWED`.
@@ -73,32 +87,41 @@ Internes :
 
 | Méthode et chemin | Rôle | Corps / réponse |
 |---|---|---|
-| `POST /api/v1/jobs` | RECRUITER | `{title(req ≤255), missions(req 20..20000), profile?, offer?, requiredSkills(req, 1..50, au moins une obligatoire), experienceLevel, contractType, location(req ≤255)}` — pas de `companyId` (déduit de l'entreprise du recruteur via user-service ; **403** s'il n'en a pas) → 201 `JobResponse` `PUBLISHED`, `publishedAt` = maintenant ; 400 + `fieldErrors` ; après commit, analyse IA asynchrone best effort (`POST /api/v1/ai/job-analysis/analyze` `{jobId,title,description,missions,profile,offer}`) |
+| `POST /api/v1/jobs` | RECRUITER | `{title(req ≤255), missions(req 20..20000), profile?, offer?, requiredSkills(req, 1..50, au moins une obligatoire), experienceLevel, contractType, location(req ≤255)}` — pas de `companyId` (déduit de l'entreprise du recruteur via user-service ; **403** s'il n'en a pas) → 201 `JobResponse` `PUBLISHED`, `publishedAt` = maintenant ; 400 + `fieldErrors` ; après commit, analyse IA asynchrone best effort (`POST /api/v1/ai/job-analysis/analyze`, voir « Analyse et recommandations » ci-dessous) |
 | `GET /api/v1/jobs` | tout connecté | paramètres `keyword` (titre/description), `location`, `skills` (liste séparée par virgules, au moins une), `contractType`, `experienceLevel`, `companyId` (UUID ou `me`), `status` (admin / `me`), `page=0`, `size=20` (≤50). Candidats et défaut : **seulement `PUBLISHED`** ; `companyId=me` (RECRUITER) : toutes les offres de son entreprise + `applicationsCount` (appel interne, 0 si indisponible) ; ADMIN : tous statuts. Tri `publishedAt` décroissant → `Page<JobSummary>` |
 | `GET /api/v1/jobs/{id}` | tout connecté | `JobSummary` ; un candidat ne voit que `PUBLISHED` (sinon 404) ; propriétaire/admin tout |
-| `PATCH /api/v1/jobs/{id}` | RECRUITER propriétaire | merge patch (title, missions, profile, offer, requiredSkills, experienceLevel, contractType, location ; `description` seule = nouvelles missions) → `JobResponse`, `updatedAt` mis à jour, nouvelle analyse IA si titre/sections/compétences (poids compris) changent ; **403** autre entreprise ; **409** si `CLOSED`/`MODERATED` |
+| `PATCH /api/v1/jobs/{id}` | RECRUITER propriétaire | merge patch (title, missions, profile, offer, requiredSkills, experienceLevel, contractType, location ; `description` seule = nouvelles missions) → `JobResponse`, `updatedAt` mis à jour, nouvelle analyse IA si titre/sections/compétences (poids compris) ou faits comparés aux préférences (contrat, mode de travail, ville, salaire) changent ; **403** autre entreprise ; **409** si `CLOSED`/`MODERATED` |
 | `PATCH /api/v1/jobs/{id}/status` | RECRUITER propriétaire | `{status}` transitions `DRAFT→PUBLISHED`, `PUBLISHED→CLOSED`, `CLOSED→PUBLISHED` ; autre transition → 400 ; offre `MODERATED` → 403 ; une offre clôturée disparaît de la recherche candidat |
 | `DELETE /api/v1/jobs/{id}` | RECRUITER propriétaire | 204 ; seulement une offre `DRAFT` (jamais publiée, donc sans candidature ni favori) ; autre statut → **409** (clôturer l'offre) ; **403** autre entreprise, 404 inconnue |
-| `GET /api/v1/jobs/recommendations` | CANDIDATE | existant (BE-REC-01) — le mapping doit rester prioritaire sur `/{id}` |
+| `GET /api/v1/jobs/recommendations?limit=10` | CANDIDATE | (BE-REC-01, AI-REC-05) `RecommendedJob[]` = `{jobId, title, companyId, companyName, location, contractType, experienceLevel, publishedAt, score, preferenceNotes?}`, meilleur score d'abord ; `limit` 1..50 ; le mapping reste prioritaire sur `/{id}`. Les préférences du candidat filtrent et pénalisent (voir ci-dessous) ; `preferenceNotes` est absent quand aucune préférence ne s'applique |
+
+**Analyse et recommandations (AI-MATCH-05, AI-REC-05).**
+- Analyse : `POST /api/v1/ai/job-analysis/analyze` `{jobId, title, description, missions, profile, offer, requiredSkills:[{name, mandatory, weight, minLevel|null}], contractType, workMode, location, salaryMin|null, salaryMax|null}` (`workMode` null envoyé `ON_SITE`). L'IA garde les compétences déclarées et ces faits avec l'analyse ; ils remplacent les compétences extraites du texte pour le score. Une offre analysée avant AI-MATCH-05 n'a ni l'un ni l'autre : score et recommandations inchangés jusqu'à sa prochaine modification.
+- Recommandations : job-service lit `GET {user}/internal/v1/candidates/{id}/preferences` (best effort : en cas d'échec ou de 404, sans préférence) puis appelle `POST /api/v1/ai/recommendation/candidates/{id}/jobs` `{preferences: CandidatePreferences|null}` (identité SERVICE). L'IA renvoie `{recommendations: Recommendation[]}` (10 au plus), chaque élément avec `preferenceNotes?`. Le `GET` du même chemin reste disponible, sans préférence.
+- Règles (une offre sans faits n'est jamais filtrée) : contrat hors `contractTypes` → exclue ; mode de travail hors `remote` → exclue ; ville hors `locations` (offre non `REMOTE`) → exclue, ou score ×0,85 si `willingToRelocate` ; salaire proposé (`salaryMax`, sinon `salaryMin`) < 80 % de `expectedSalary` → score ×0,6, avec la note « Salaire proposé (jusqu'à 3 000 TND) inférieur de plus de 20 % à vos attentes (4 000 TND) » ; sans pénalité, une note positive « Correspond à vos critères : CDI, hybride, Tunis, salaire attendu » (critères effectivement vérifiés). Liste vide ou `null` = critère ignoré ; préférences vides = comportement d'avant.
 
 Internes :
 - `GET /internal/v1/jobs/{id}` → `{id, companyId, title, status, updatedAt}` ou 404.
 - `PATCH /internal/v1/jobs/{id}/moderation` `{reason}` → passe l'offre en `MODERATED`, enregistre `moderationReason` et `moderatedAt` → `JobResponse`.
 - `GET /internal/v1/jobs/stats?companyId=` (optionnel) → `{total, draft, published, closed, moderated}`.
 
-## 3. application-service (BE-APP-01..05, BE-MATCH-01..02)
+## 3. application-service (BE-APP-01..05, BE-MATCH-01..02, AI-MATCH-05)
 
 `Application` = DATA_MODEL §3.4 (`id, jobId, candidateId, status, matchScore|null, appliedAt, statusHistory[{status,changedAt,changedBy}]`).
 Stocker en plus `companyId` (copié de l'offre à la candidature). `matchScore` = JSON `MatchScore` (colonne JSON).
 
 | Méthode et chemin | Rôle | Comportement |
 |---|---|---|
-| `POST /api/v1/applications` | CANDIDATE | `{jobId}` → 201 `Application` `RECEIVED` (historique initial) ; offre inconnue 404 ; offre non `PUBLISHED` 409 ; `readiness` `profileComplete && hasCv` sinon 422 ; doublon (même offre, candidature non `WITHDRAWN`) 409. Ensuite, **en arrière-plan**, score IA : `POST /api/v1/ai/matching/score` `{cvId: candidateId, jobId}` (timeout 15 s) puis enregistrement ; échec → `matchScore` reste null (la candidature reste valide) |
+| `POST /api/v1/applications` | CANDIDATE | `{jobId}` → 201 `Application` `RECEIVED` (historique initial) ; offre inconnue 404 ; offre non `PUBLISHED` 409 ; `readiness` `profileComplete && hasCv` sinon 422 ; doublon (même offre, candidature non `WITHDRAWN`) 409. Ensuite, **en arrière-plan**, score IA : `POST /api/v1/ai/matching/score` `{cvId: candidateId, jobId, candidateSkills?}` (timeout 15 s ; `candidateSkills` = compétences du profil **avec niveau** lues dans `readiness`, omis s'il n'y en a pas) puis enregistrement ; échec → `matchScore` reste null (la candidature reste valide) |
 | `GET /api/v1/applications/me` | CANDIDATE | `Application[]`, plus récentes d'abord, y compris retirées |
 | `GET /api/v1/applications?jobId=` | RECRUITER (entreprise propriétaire de l'offre) / ADMIN | `Application[]` triées par `matchScore.score` décroissant (null en dernier), sans les `WITHDRAWN` ; 403 autre entreprise |
 | `PATCH /api/v1/applications/{id}/status` | RECRUITER propriétaire | `{status}` selon `ApplicationStatus.ALLOWED_TRANSITIONS` (jamais `WITHDRAWN`, réservé au candidat) → `Application` + ajout `statusHistory` ; transition interdite 400 ; événement d'audit `APPLICATION_STATUS_CHANGED` |
 | `DELETE /api/v1/applications/{id}` | CANDIDATE propriétaire | 204, passe en `WITHDRAWN` (seulement depuis `RECEIVED`/`IN_REVIEW`, sinon 409) |
-| `GET /api/v1/applications/match-preview?jobId=` | CANDIDATE | `MatchScore` du candidat connecté pour l'offre, avec **cache** (BE-MATCH-02) : clé `(candidateId, jobId)` valide tant que `cvParsedAt` du candidat et `updatedAt` de l'offre n'ont pas changé ; sinon appel IA (timeout 15 s) ; 404 offre inconnue ; 422 sans CV analysé ; 502/503 si l'IA échoue. La candidature réutilise ce cache |
+| `GET /api/v1/applications/match-preview?jobId=` | CANDIDATE | `MatchScore` du candidat connecté pour l'offre, avec **cache** (BE-MATCH-02) : clé `(candidateId, jobId)` valide tant que `cvParsedAt` du candidat, `updatedAt` de l'offre et l'empreinte des niveaux du profil (`skillsFingerprint`, SHA-256 des `nom:niveau` triés, null sans niveau) n'ont pas changé ; sinon appel IA (timeout 15 s) ; 404 offre inconnue ; 422 sans CV analysé ; 502/503 si l'IA échoue. La candidature réutilise ce cache |
+
+**Score pondéré (AI-MATCH-05).** `MatchScore` gagne trois champs, **absents** quand le score n'est pas plafonné (forme inchangée sinon) :
+`uncappedScore` (score avant plafond), `cappedAt` (49) et `missingMandatorySkills[]` (compétences obligatoires de l'offre absentes du profil).
+Règles : DATA_MODEL §4.1.
 
 Internes :
 - `GET /internal/v1/applications/counts?jobIds=a,b` → `{ "<jobId>": n }` (hors `WITHDRAWN`).

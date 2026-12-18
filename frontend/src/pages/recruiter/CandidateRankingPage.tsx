@@ -14,6 +14,7 @@ import { TextAreaField } from '../../components/ui/Field';
 import { ScoreBreakdown, ScoreChip } from '../../components/ui/ScoreBreakdown';
 import { Alert, EmptyState, ErrorState, PageSkeleton, SkeletonRows } from '../../components/ui/States';
 import { ApplicationStatusTag, JobStatusTag, ScoreBandTag, Tag } from '../../components/ui/Tag';
+import { languageLabel, skillLabel } from '../../lib/skills';
 import { useToast } from '../../components/ui/toast';
 import { downloadCsv, slugify } from '../../lib/csv';
 import { toUiError } from '../../lib/errors';
@@ -496,9 +497,16 @@ function CandidateDetail({ row, requestedStatus, onUpdated }: {
           </ul>
           <div className="tag-list" style={{ marginTop: 12 }}>
             {live.skills.map((s) => (
-              <Tag key={s}>{s}</Tag>
+              <Tag key={s.name} tone={s.level === 'EXPERT' || s.level === 'ADVANCED' ? 'blue' : undefined}>
+                {skillLabel(s)}
+              </Tag>
             ))}
           </div>
+          {live.languages.length > 0 && (
+            <p className="muted" style={{ marginTop: 8 }}>
+              Langues : {live.languages.map(languageLabel).join(', ')}
+            </p>
+          )}
         </>
       )}
 

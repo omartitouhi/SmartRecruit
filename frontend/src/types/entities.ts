@@ -12,7 +12,9 @@ import type {
   InterviewMode,
   InvitationStatus,
   JobStatus,
+  LanguageLevel,
   Role,
+  SkillLevel,
   WorkMode,
 } from './enums';
 import type { MatchScore } from './contracts';
@@ -50,10 +52,12 @@ export interface CandidateProfile {
   email: string;
   phone: string | null;
   location: string | null;
-  skills: string[];
+  /** Compétences avec niveau et années (BE-USER-10) ; level null = « à confirmer ». */
+  skills: CandidateSkill[];
   experiences: Experience[];
   education: Education[];
-  languages: string[];
+  /** Langues avec leur niveau CECRL (BE-USER-11). */
+  languages: CandidateLanguage[];
   cvUrl: string | null;
   cvParsedAt: string | null;
   /** Remplace l'ancienne heuristique « cvUrl sans cvParsedAt ». */
@@ -63,6 +67,20 @@ export interface CandidateProfile {
   createdAt: string;
   updatedAt: string;
   deleted: false;
+}
+
+/** Compétence du profil (BE-USER-10). */
+export interface CandidateSkill {
+  name: string;
+  level: SkillLevel | null;
+  /** Années de pratique, 0 à 50. */
+  years: number | null;
+}
+
+/** Langue parlée (BE-USER-11). */
+export interface CandidateLanguage {
+  language: string;
+  level: LanguageLevel | null;
 }
 
 /** Préférences de poste et disponibilité (BE-USER-13), corps de PUT /users/candidates/me/preferences. */

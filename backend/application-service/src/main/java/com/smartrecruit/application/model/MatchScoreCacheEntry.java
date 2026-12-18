@@ -1,6 +1,7 @@
 package com.smartrecruit.application.model;
 
 import com.smartrecruit.application.dto.MatchScoreDto;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -15,8 +16,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * BE-MATCH-02: score of a (candidate, job) pair. Valid while the candidate's {@code cvParsedAt}
- * and the job's {@code updatedAt} are the ones it was computed from.
+ * BE-MATCH-02: score of a (candidate, job) pair. Valid while the candidate's {@code cvParsedAt},
+ * the job's {@code updatedAt} and the candidate's declared skill levels (AI-MATCH-05,
+ * {@code skillsFingerprint}, null without any level) are the ones it was computed from.
  */
 @Entity
 @Table(name = "match_score_cache", uniqueConstraints = @UniqueConstraint(columnNames = {"candidate_id", "job_id"}))
@@ -35,6 +37,10 @@ public class MatchScoreCacheEntry {
     private Instant cvParsedAt;
 
     private Instant jobUpdatedAt;
+
+    /** SHA-256 of the leveled skills (name:level, sorted). */
+    @Column(length = 64)
+    private String skillsFingerprint;
 
     @JdbcTypeCode(SqlTypes.JSON)
     private MatchScoreDto matchScore;

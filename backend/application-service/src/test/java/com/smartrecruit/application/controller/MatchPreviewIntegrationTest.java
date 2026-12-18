@@ -65,6 +65,52 @@ class MatchPreviewIntegrationTest extends ApiTestSupport {
     }
 
     @Test
+    void leveledProfileSkillsAreSentToTheAiAndChangingALevelRecomputes() throws Exception {
+        stubReadinessWithSkills("""
+                [{"name": "Java", "level": "EXPERT", "years": 6}, {"name": "Docker", "level": null, "years": null}]""");
+        FakeServices.on(AI_SCORE, 200, """
+                {"score": 49.0, "uncappedScore": 72.5, "cappedAt": 49.0, "missingMandatorySkills": ["Kubernetes"],
+                 "criteria": [{"label": "Compétences techniques", "weight": 0.5, "contribution": 30,
+                               "explanation": "obligatoire manquante : Kubernetes."}]}""");
+
+        preview("CANDIDATE", jobId).andExpect(status().isOk())
+                .andExpect(jsonPath("$.score").value(49.0))
+                .andExpect(jsonPath("$.uncappedScore").value(72.5))
+                .andExpect(jsonPath("$.cappedAt").value(49.0))
+                .andExpect(jsonPath("$.missingMandatorySkills[0]").value("Kubernetes"));
+        assertThat(FakeServices.calls(AI_SCORE)).singleElement().satisfies(call -> assertThat(call.body())
+                .contains("\"candidateSkills\":[{\"name\":\"Java\",\"level\":\"EXPERT\",\"years\":6}]")
+                .doesNotContain("Docker"));
+
+        preview("CANDIDATE", jobId).andExpect(jsonPath("$.cappedAt").value(49.0));
+        assertThat(FakeServices.calls(AI_SCORE)).hasSize(1);
+
+        stubReadinessWithSkills("[{\"name\": \"Java\", \"level\": \"ADVANCED\", \"years\": 6}]");
+        stubScore(60);
+        preview("CANDIDATE", jobId).andExpect(jsonPath("$.score").value(60.0))
+                .andExpect(jsonPath("$.cappedAt").doesNotExist());
+        assertThat(FakeServices.calls(AI_SCORE)).hasSize(2);
+    }
+
+    @Test
+    void skillsWithoutLevelAreNotSentAndKeepTheCache() throws Exception {
+        preview("CANDIDATE", jobId).andExpect(status().isOk());
+        stubReadinessWithSkills("[{\"name\": \"Java\", \"level\": null}]");
+        stubScore(10);
+
+        preview("CANDIDATE", jobId).andExpect(jsonPath("$.score").value(70.0));
+
+        assertThat(FakeServices.calls(AI_SCORE)).singleElement()
+                .satisfies(call -> assertThat(call.body()).doesNotContain("candidateSkills"));
+    }
+
+    private void stubReadinessWithSkills(String skillsJson) {
+        FakeServices.on("GET /internal/v1/candidates/" + candidateId + "/readiness", 200,
+                "{\"profileComplete\":true,\"hasCv\":true,\"cvAnalysisStatus\":\"DONE\",\"cvParsedAt\":\"%s\",\"skills\":%s}"
+                        .formatted(parsedAt, skillsJson));
+    }
+
+    @Test
     void editedJobRecomputes() throws Exception {
         preview("CANDIDATE", jobId).andExpect(status().isOk());
         stubJob(jobId, companyId, "PUBLISHED", jobUpdatedAt.plusSeconds(3600));

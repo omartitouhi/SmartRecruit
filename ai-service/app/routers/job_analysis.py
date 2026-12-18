@@ -6,8 +6,11 @@ from pydantic import Field
 from sqlalchemy.orm import Session
 
 from app.core.database import get_session
-from app.schemas.common import CamelModel, JobAnalysisResult
-from app.services.job_analysis_service import JobSections, analyze_job_description, save_job_analysis
+from app.schemas.enums import ContractType, WorkMode
+from app.schemas.common import CamelModel, JobAnalysisResult, JobFacts, JobSkillSpec
+from app.services.job_analysis_service import (
+    JobSections, analyze_job_description, save_job_analysis, with_declared_skills,
+)
 from app.services.llm_client import OpenRouterClient, get_llm_client
 
 router = APIRouter(prefix="/job-analysis", tags=["IA-02 · Job Analysis"])
@@ -21,6 +24,21 @@ class JobAnalysisRequest(CamelModel):
     missions: str | None = Field(None, max_length=20_000)
     profile: str | None = Field(None, max_length=20_000)
     offer: str | None = Field(None, max_length=20_000)
+    # Compétences structurées (BE-JOB-18, AI-MATCH-05) : remplacent celles extraites du texte.
+    required_skills: list[JobSkillSpec] | None = Field(None, max_length=50)
+    # Caractéristiques de l'offre pour les préférences du candidat (AI-REC-05).
+    contract_type: ContractType | None = None
+    work_mode: WorkMode | None = None
+    location: str | None = Field(None, max_length=255)
+    salary_min: int | None = Field(None, ge=0)
+    salary_max: int | None = Field(None, ge=0)
+
+    def facts(self) -> JobFacts | None:
+        values = {"contract_type": self.contract_type, "work_mode": self.work_mode, "location": self.location,
+                  "salary_min": self.salary_min, "salary_max": self.salary_max}
+        if all(value is None for value in values.values()):
+            return None
+        return JobFacts(**values)
 
     def sections(self) -> JobSections | None:
         if not self.missions:
@@ -45,12 +63,17 @@ async def analyze_job(
 
     Les sections missions / profil recherché / ce que nous offrons (BE-JOB-17) sont facultatives :
     transmises, elles structurent le texte donné au LLM ; la description reste la référence.
+    Les compétences structurées (`requiredSkills`, AI-MATCH-05) remplacent celles extraites du texte et
+    portent poids, caractère obligatoire et niveau minimum ; contrat, mode, ville et salaire servent aux
+    préférences du candidat (AI-REC-05).
 
     Le résultat est stocké pour le matching, la recommandation et le skill gap ;
     une nouvelle analyse de la même offre remplace la précédente.
     """
     result = await analyze_job_description(payload.description, llm, payload.title, payload.sections())
+    result = with_declared_skills(result, payload.required_skills)
     await run_in_threadpool(
-        save_job_analysis, session, payload.job_id, payload.title, payload.description, result
+        save_job_analysis, session, payload.job_id, payload.title, payload.description, result,
+        payload.required_skills, payload.facts(),
     )
     return result

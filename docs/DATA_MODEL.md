@@ -72,10 +72,10 @@ Transitions autorisées pour `ApplicationStatus` (cf. `BE-APP-04`) :
 | email | string | obligatoire — email de contact du candidat (visible par les recruteurs), pas forcément celui du compte |
 | phone | string \| null | |
 | location | string \| null | ville, pour le filtre de recherche d'offres |
-| skills | string[] | déclaratif, complété par l'extraction IA (`AI-CV-02`) |
+| skills | CandidateSkill[] | `{name, level: BEGINNER\|INTERMEDIATE\|ADVANCED\|EXPERT\|null, years: 0..50\|null}` (`BE-USER-10`), table `candidate_skills` (colonnes `skills`, `level`, `years`) ; déclaratif, complété par l'extraction IA (`AI-CV-02`) avec un niveau `null` (« à confirmer ») |
 | experiences | Experience[] | `{ title, company, startDate, endDate\|null, description }` |
 | education | Education[] | `{ degree, institution, year }` |
-| languages | string[] | |
+| languages | CandidateLanguage[] | `{language, level: A1\|A2\|B1\|B2\|C1\|C2\|NATIVE\|null}` (`BE-USER-11`, CECRL), table `candidate_languages` (colonnes `languages`, `level`) |
 | cvUrl | string \| null | référence au fichier stocké (chiffré, cf. `BE-SEC-01`), jamais l'URL brute du stockage : endpoint de téléchargement `/api/v1/users/candidates/{id}/cv` |
 | cvParsedAt | datetime \| null | horodatage de la dernière analyse IA réussie |
 | cvAnalysisStatus | enum | `NONE` (pas de CV) \| `PENDING` (analyse en cours) \| `DONE` \| `FAILED` (IA indisponible : l'upload reste valide, mode dégradé) — `BE-CV-02` |
@@ -145,7 +145,7 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 | applicationDeadline | date \| null | dernier jour de candidature ; l'offre passe en `CLOSED` le lendemain (`EXT-JOB-01`) |
 | positions | integer | nombre de postes, 1..100, défaut 1 (`EXT-JOB-01`) |
 
-**JobSkill** (`BE-JOB-18`, table `job_required_skills`) : `{name, mandatory, weight, minLevel|null}` — `mandatory` obligatoire ou seulement souhaitée, `weight` 1..5 (importance, défaut 3), `minLevel` niveau minimum facultatif 1..5 (1 notions, 2 débutant, 3 intermédiaire, 4 avancé, 5 expert). Les lignes antérieures (nom seul) se lisent obligatoires, poids 3. Le poids n'entre pas encore dans le score (`AI-MATCH-05`).
+**JobSkill** (`BE-JOB-18`, table `job_required_skills`) : `{name, mandatory, weight, minLevel|null}` — `mandatory` obligatoire ou seulement souhaitée, `weight` 1..5 (importance, défaut 3), `minLevel` niveau minimum facultatif 1..5 (1 notions, 2 débutant, 3 intermédiaire, 4 avancé, 5 expert). Les lignes antérieures (nom seul) se lisent obligatoires, poids 3. Le poids et le niveau minimum entrent dans le score (`AI-MATCH-05`, §4.1).
 
 **SavedJob** (`EXT-SAVED-01`) : `{candidateId, jobId, savedAt}`, unique par couple, 200 au plus par candidat.
 
@@ -217,6 +217,24 @@ Miroir exact du schéma Pydantic `app/schemas/common.py` dans `ai-service/`
 (`MatchScore`, `MatchCriterion`). Si vous ajoutez un champ ici, ajoutez-le aussi côté
 Pydantic et dans le DTO Java de `application-service`.
 
+**Score pondéré et plafond (`AI-MATCH-05`).** La requête accepte `candidateSkills: [{name, level|null, years|null}]`
+(compétences du profil avec niveau, envoyées par application-service). Quand l'offre a des compétences déclarées
+(`requiredSkills` reçues à l'analyse, §4.3), le critère « Compétences techniques » est calculé par le code, même avec le moteur LLM :
+
+- niveau candidat sur l'échelle 1..5 de `minLevel` : `BEGINNER`=2, `INTERMEDIATE`=3, `ADVANCED`=4, `EXPERT`=5 ;
+- crédit par compétence : 1 si possédée et (niveau inconnu ou ≥ `minLevel`, ou pas de `minLevel`) ; `niveau / minLevel` si possédée sous le minimum ; 0 si absente ;
+- sous-score = 100 × Σ(`weight` × crédit) / Σ`weight`, arrondi à 0,1 ; possédée = présente dans le CV analysé ou dans `candidateSkills` (avec un niveau), casse et accents ignorés ;
+- l'explication cite les manques obligatoires, les manques souhaités et les niveaux insuffisants (« Java (débutant, attendu avancé) ») ;
+- **plafond** : une compétence obligatoire absente plafonne le score total à **49** (`MANDATORY_CAP`). La réponse porte alors
+  `uncappedScore`, `cappedAt: 49` et `missingMandatorySkills[]` ; ces champs sont **absents** sinon.
+
+Non-régression : sans compétences déclarées (offre analysée avant `AI-MATCH-05`) ni `candidateSkills`, le score et la forme
+de la réponse sont identiques à avant ; poids égaux sans `minLevel` donnent la couverture simple d'avant.
+
+```json
+{"score": 49.0, "uncappedScore": 72.5, "cappedAt": 49, "missingMandatorySkills": ["Kubernetes"], "criteria": [...]}
+```
+
 ### 4.2 `CVParsingResult` — réponse de `POST /api/v1/ai/cv-parsing/parse`
 
 ```json
@@ -233,6 +251,11 @@ Pydantic et dans le DTO Java de `application-service`.
 ```
 
 ### 4.3 `JobAnalysisResult` — réponse de `POST /api/v1/ai/job-analysis/analyze`
+
+La requête (job-service) porte, en plus du titre et des sections, `requiredSkills: [{name, mandatory, weight, minLevel|null}]`
+et les faits `contractType`, `workMode`, `location`, `salaryMin|null`, `salaryMax|null` (`AI-MATCH-05`, `AI-REC-05`). Ils sont
+conservés avec l'analyse (clés `declaredSkills` et `jobFacts` du JSON stocké, pas de migration) et servent au score (§4.1) et aux
+préférences (§4.7).
 
 ```json
 {
@@ -318,6 +341,26 @@ comme une indisponibilité (le frontend reçoit `503`).
 ```
 Triée par score décroissant, uniquement les offres `PUBLISHED`, `limit` entre 1 et 50 (défaut 10).
 `companyName` vaut `null` si `user-service` est momentanément indisponible.
+
+**Préférences du candidat (`AI-REC-05`).** job-service lit les préférences (`BE-USER-13`) chez user-service puis appelle
+`POST /api/v1/ai/recommendation/candidates/{candidateId}/jobs` avec `{"preferences": {...}}` (le `GET` reste, sans préférence).
+Règles appliquées aux offres analysées avec leurs faits (§4.3 ; une offre sans faits n'est jamais filtrée) :
+
+| Critère | Effet |
+|---|---|
+| `contractType` hors `contractTypes` | offre exclue |
+| `workMode` hors `remote` | offre exclue |
+| `location` hors `locations` (offre non `REMOTE`) | exclue ; score × 0,85 si `willingToRelocate` |
+| salaire proposé (`salaryMax`, sinon `salaryMin`) < 80 % de `expectedSalary` | score × 0,6 |
+
+Liste vide ou valeur `null` = critère ignoré ; aucune préférence = résultat d'avant. Chaque recommandation porte alors
+`preferenceNotes` (texte français) : la raison de chaque pénalité, ou « Correspond à vos critères : CDI, hybride, Tunis, salaire attendu »
+quand rien n'est pénalisé ; le champ est absent sans préférence applicable.
+
+```json
+{"jobId": "7b0c...-uuid", "score": 54.6,
+ "preferenceNotes": ["Salaire proposé (jusqu'à 3 000 TND) inférieur de plus de 20 % à vos attentes (4 000 TND)"]}
+```
 
 ### 4.8 Candidats recommandés pour une offre (`AI-REC-04` → `BE-REC-02`)
 

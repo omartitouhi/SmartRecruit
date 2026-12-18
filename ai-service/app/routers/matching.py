@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import get_session
 from app.core.metrics import MATCH_REQUESTS, MATCH_SCORE
-from app.schemas.common import CamelModel, MatchScore
+from pydantic import Field
+
+from app.schemas.common import CamelModel, CandidateSkill, MatchScore
 from app.services.cv_store import find_parsed_cv
 from app.services.job_analysis_service import find_job
 from app.services.llm_client import OpenRouterClient, get_llm_client
@@ -20,11 +22,15 @@ class MatchRequest(CamelModel):
     # Identifiant du candidat dont le CV a été analysé et stocké (AI-CV-04).
     cv_id: uuid.UUID
     job_id: uuid.UUID
+    # Compétences déclarées sur le profil avec leur niveau (BE-USER-10), transmises par application-service
+    # (AI-MATCH-05). Absentes : seul le CV compte, comme avant.
+    candidate_skills: list[CandidateSkill] | None = Field(None, max_length=100)
 
 
 @router.post(
     "/score",
     response_model=MatchScore,
+    response_model_exclude_none=True,
     responses={
         404: {"description": "CV ou offre jamais analysé(e)"},
         422: {"description": "Données insuffisantes pour évaluer un seul critère"},
@@ -41,7 +47,9 @@ async def compute_match_score(
 
     Le LLM évalue chaque critère (AI-MATCH-01), le code calcule le score pondéré
     (AI-MATCH-02) et sa décomposition (AI-MATCH-03). Réponse sous 15 s
-    (MATCHING_TIMEOUT_SECONDS). Aucune décision de recrutement n'est automatisée :
+    (MATCHING_TIMEOUT_SECONDS). Offre aux compétences structurées (AI-MATCH-05) : chaque compétence pèse
+    selon son poids, le niveau du candidat est comparé au niveau minimum, et une compétence obligatoire
+    absente plafonne le score à 49 (`cappedAt`, `missingMandatorySkills`). Aucune décision de recrutement n'est automatisée :
     le score est un outil d'aide à la décision.
     """
     cv = await run_in_threadpool(find_parsed_cv, session, payload.cv_id)
@@ -53,7 +61,7 @@ async def compute_match_score(
 
     engine = settings.ai_engine
     try:
-        result = await score_match(cv, job, llm)
+        result = await score_match(cv, job, llm, payload.candidate_skills)
     except InsufficientDataError as exc:
         MATCH_REQUESTS.labels(engine=engine, outcome="insufficient_data").inc()
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc

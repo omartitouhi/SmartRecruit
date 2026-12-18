@@ -37,7 +37,7 @@ def test_contributions_add_up_to_the_global_score():
 
 
 def test_serialisation_matches_the_match_score_contract():
-    body = explain_score(_evaluation()).model_dump(by_alias=True)
+    body = explain_score(_evaluation()).model_dump(by_alias=True, exclude_none=True)
     assert set(body) == {"score", "criteria"}
     assert set(body["criteria"][0]) == {"label", "weight", "contribution", "explanation"}
 

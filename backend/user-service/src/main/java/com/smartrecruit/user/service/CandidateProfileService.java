@@ -1,22 +1,28 @@
 package com.smartrecruit.user.service;
 
+import com.smartrecruit.user.dto.CandidateLanguageRequest;
 import com.smartrecruit.user.dto.CandidatePreferences;
 import com.smartrecruit.user.dto.CandidatePreferencesRequest;
 import com.smartrecruit.user.dto.CandidateProfilePatchRequest;
 import com.smartrecruit.user.dto.CandidateProfileRequest;
 import com.smartrecruit.user.dto.CandidateProfileResponse;
+import com.smartrecruit.user.dto.CandidateSkillRequest;
 import com.smartrecruit.user.dto.EducationRequest;
 import com.smartrecruit.user.dto.ExperienceRequest;
 import com.smartrecruit.user.exception.ApiException;
+import com.smartrecruit.user.model.CandidateLanguage;
 import com.smartrecruit.user.model.CandidateProfile;
+import com.smartrecruit.user.model.CandidateSkill;
 import com.smartrecruit.user.repository.CandidateProfileRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -46,8 +52,8 @@ public class CandidateProfileService {
         profile.setEmail(request.email().trim().toLowerCase(Locale.ROOT));
         profile.setPhone(blankToNull(request.phone()));
         profile.setLocation(blankToNull(request.location()));
-        CandidateProfile.replace(profile.getSkills(), trimDistinct(request.skills()));
-        CandidateProfile.replace(profile.getLanguages(), trimDistinct(request.languages()));
+        CandidateProfile.replace(profile.getSkills(), skills(request.skills()));
+        CandidateProfile.replace(profile.getLanguages(), languages(request.languages()));
         CandidateProfile.replace(profile.getExperiences(),
                 nullToEmpty(request.experiences()).stream().map(ExperienceRequest::toEntity).toList());
         CandidateProfile.replace(profile.getEducation(),
@@ -86,10 +92,10 @@ public class CandidateProfileService {
             profile.setLocation(blankToNull(request.location()));
         }
         if (request.has("skills")) {
-            CandidateProfile.replace(profile.getSkills(), trimDistinct(request.skills()));
+            CandidateProfile.replace(profile.getSkills(), skills(request.skills()));
         }
         if (request.has("languages")) {
-            CandidateProfile.replace(profile.getLanguages(), trimDistinct(request.languages()));
+            CandidateProfile.replace(profile.getLanguages(), languages(request.languages()));
         }
         if (request.has("experiences")) {
             CandidateProfile.replace(profile.getExperiences(),
@@ -132,6 +138,22 @@ public class CandidateProfileService {
         return profileRepository.findById(accountId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,
                         "Profil candidat introuvable : créez-le d'abord avec PUT /api/v1/users/candidates/me"));
+    }
+
+    /** BE-USER-10: trimmed, one entry per name (case-insensitive, the first one wins). */
+    static List<CandidateSkill> skills(List<CandidateSkillRequest> requests) {
+        Map<String, CandidateSkill> byName = new LinkedHashMap<>();
+        nullToEmpty(requests).stream().map(CandidateSkillRequest::toEntity)
+                .forEach(skill -> byName.putIfAbsent(skill.getName().toLowerCase(Locale.ROOT), skill));
+        return List.copyOf(byName.values());
+    }
+
+    /** BE-USER-11: trimmed, one entry per language (case-insensitive, the first one wins). */
+    static List<CandidateLanguage> languages(List<CandidateLanguageRequest> requests) {
+        Map<String, CandidateLanguage> byName = new LinkedHashMap<>();
+        nullToEmpty(requests).stream().map(CandidateLanguageRequest::toEntity)
+                .forEach(language -> byName.putIfAbsent(language.getLanguage().toLowerCase(Locale.ROOT), language));
+        return List.copyOf(byName.values());
     }
 
     static String blankToNull(String value) {

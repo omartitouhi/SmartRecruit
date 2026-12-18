@@ -252,8 +252,8 @@ describe('validation of the data extracted from the CV', () => {
     cvUrl: '/cv',
     cvAnalysisStatus: 'DONE',
     cvParsedAt: '2026-10-05T09:00:00Z',
-    skills: ['Java'],
-    languages: ['Français'],
+    skills: [{ name: 'Java', level: null, years: null }],
+    languages: [{ language: 'Français', level: null }],
   });
   const extracted = {
     skills: ['Java', 'Kubernetes', 'GraphQL'],
@@ -289,8 +289,12 @@ describe('validation of the data extracted from the CV', () => {
 
     await waitFor(() => expect(api.saveMyProfile).toHaveBeenCalledTimes(1));
     const sent = api.saveMyProfile.mock.calls[0][0];
-    expect(sent.skills).toEqual(['Java', 'Kubernetes']);
-    expect(sent.languages).toEqual(['Français']);
+    // Skills read from the CV arrive without a level: « à confirmer » (BE-USER-10).
+    expect(sent.skills).toEqual([
+      { name: 'Java', level: null, years: null },
+      { name: 'Kubernetes', level: null, years: null },
+    ]);
+    expect(sent.languages).toEqual([{ language: 'Français', level: null }]);
     expect(sent.experiences).toHaveLength(1);
     expect(sent.education).toHaveLength(1);
     expect(await screen.findByText('Données du CV ajoutées à votre profil.')).toBeInTheDocument();
@@ -411,5 +415,62 @@ describe('what the candidate is looking for (FE-USER-12)', () => {
     await user.clear(within(panel).getByLabelText(/Préavis/));
     await user.click(within(panel).getByRole('button', { name: 'Enregistrer mes préférences' }));
     expect(await within(panel).findByText('10 intitulés de poste maximum')).toBeInTheDocument();
+  });
+});
+
+describe('skill levels and languages (FE-USER-09, FE-USER-10)', () => {
+  async function openSkillsStep(user: ReturnType<typeof userEvent.setup>) {
+    await screen.findByLabelText(/Prénom/);
+    await user.click(screen.getByRole('button', { name: 'Suivant' }));
+    await user.click(screen.getByRole('button', { name: 'Suivant' }));
+    expect(screen.getByRole('heading', { name: 'Compétences et langues' })).toBeInTheDocument();
+  }
+
+  it('sets a level and years per skill, a CEFR level per language, and sends them', async () => {
+    const user = userEvent.setup();
+    api.getMyProfile.mockResolvedValue(makeProfile());
+    api.saveMyProfile.mockImplementation(async (request) => makeProfile({ ...request }));
+    show();
+    await openSkillsStep(user);
+
+    // A skill saved before the levels reads « à confirmer », with an empty gauge.
+    expect(screen.getByLabelText('Niveau de Java')).toHaveValue('');
+    expect(screen.getByRole('meter', { name: 'Niveau à confirmer' })).toHaveAttribute('aria-valuenow', '0');
+
+    await user.selectOptions(screen.getByLabelText('Niveau de Java'), 'ADVANCED');
+    await user.type(screen.getByLabelText('Années de pratique de Java'), '4');
+    expect(screen.getByRole('meter', { name: 'Niveau avancé' })).toHaveAttribute('aria-valuenow', '3');
+
+    await user.selectOptions(screen.getByLabelText('Niveau de la nouvelle compétence'), 'EXPERT');
+    await user.type(screen.getByLabelText('Nouvelle compétence'), 'Docker{Enter}');
+    await user.selectOptions(screen.getByLabelText('Niveau de Français'), 'NATIVE');
+    await user.selectOptions(screen.getByLabelText('Niveau de la nouvelle langue'), 'B2');
+    await user.type(screen.getByLabelText('Nouvelle langue'), 'Anglais{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Retirer Docker' }));
+    await user.type(screen.getByLabelText('Nouvelle compétence'), 'Kafka,');
+
+    await user.click(screen.getByRole('button', { name: 'Enregistrer le profil' }));
+    await waitFor(() => expect(api.saveMyProfile).toHaveBeenCalledTimes(1));
+    const sent = api.saveMyProfile.mock.calls[0][0];
+    expect(sent.skills).toEqual([
+      { name: 'Java', level: 'ADVANCED', years: 4 },
+      { name: 'Kafka', level: 'EXPERT', years: null },
+    ]);
+    expect(sent.languages).toEqual([
+      { language: 'Français', level: 'NATIVE' },
+      { language: 'Anglais', level: 'B2' },
+    ]);
+  });
+
+  it('shows the server error of a list element under the list', async () => {
+    const user = userEvent.setup();
+    api.getMyProfile.mockResolvedValue(makeProfile());
+    api.saveMyProfile.mockRejectedValue(
+      new HttpError(400, 'Requête invalide', { 'languages[0].level': 'Niveau inconnu : A1, A2, B1, B2, C1, C2 ou NATIVE' }),
+    );
+    show();
+    await openSkillsStep(user);
+    await user.click(screen.getByRole('button', { name: 'Enregistrer le profil' }));
+    expect(await screen.findByText('Niveau inconnu : A1, A2, B1, B2, C1, C2 ou NATIVE')).toBeInTheDocument();
   });
 });

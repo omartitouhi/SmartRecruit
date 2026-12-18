@@ -81,7 +81,8 @@ public class ApplicationService {
         Application saved = applications.save(application);
         // Without an analysed CV there is nothing to score; the application stays valid without a score.
         if (candidate.cvParsedAt() != null) {
-            scoring.scoreInBackground(saved.getId(), candidateId, jobId, candidate.cvParsedAt(), job.updatedAt());
+            scoring.scoreInBackground(saved.getId(), candidateId, jobId, candidate.cvParsedAt(), job.updatedAt(),
+                    candidate.skillsOrEmpty());
         }
         return saved;
     }
@@ -93,7 +94,7 @@ public class ApplicationService {
         if (candidate == null || candidate.cvParsedAt() == null) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "Un CV analysé est requis pour calculer la compatibilité");
         }
-        return matchScores.scoreFor(candidateId, jobId, candidate.cvParsedAt(), job.updatedAt());
+        return matchScores.scoreFor(candidateId, jobId, candidate.cvParsedAt(), job.updatedAt(), candidate.skillsOrEmpty());
     }
 
     /** BE-APP-02: newest first, withdrawn ones included. */

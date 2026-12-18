@@ -491,7 +491,7 @@
                 "me"
               ]
             },
-            "description": "",
+            "description": "Compétences {name, level BEGINNER..EXPERT ou null, years 0..50 ou null} et langues {language, level A1..C2 | NATIVE ou null} (BE-USER-10/11). Une chaîne simple reste acceptée (niveau null).",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -504,7 +504,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"firstName\": \"Sami\",\n  \"lastName\": \"Postman\",\n  \"email\": \"{{candidateEmail}}\",\n  \"phone\": \"+216 20 000 000\",\n  \"location\": \"Tunis\",\n  \"skills\": [\n    \"Java\",\n    \"Spring Boot\"\n  ],\n  \"experiences\": [],\n  \"education\": [],\n  \"languages\": [\n    \"Francais\"\n  ]\n}",
+              "raw": "{\n  \"firstName\": \"Sami\",\n  \"lastName\": \"Postman\",\n  \"email\": \"{{candidateEmail}}\",\n  \"phone\": \"+216 20 000 000\",\n  \"location\": \"Tunis\",\n  \"skills\": [\n    {\n      \"name\": \"Java\",\n      \"level\": \"ADVANCED\",\n      \"years\": 4\n    },\n    {\n      \"name\": \"Spring Boot\",\n      \"level\": null,\n      \"years\": null\n    }\n  ],\n  \"experiences\": [],\n  \"education\": [],\n  \"languages\": [\n    {\n      \"language\": \"Français\",\n      \"level\": \"C1\"\n    },\n    {\n      \"language\": \"Anglais\",\n      \"level\": \"B2\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -518,7 +518,63 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('statut [200]', () => pm.expect([200]).to.include(pm.response.code));"
+                  "pm.test('statut [200, 201]', () => pm.expect([200, 201]).to.include(pm.response.code));",
+                  "pm.test('niveau de la première compétence conservé', () => pm.expect(pm.response.json().skills[0].level).to.eql('ADVANCED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Niveau CECRL inconnu : refusé (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/candidates/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "candidates",
+                "me"
+              ]
+            },
+            "description": "BE-USER-11 : un niveau de langue hors A1..C2 / NATIVE renvoie 400 avec fieldErrors['languages[0].level'].",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{candidateToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Sami\",\n  \"lastName\": \"Postman\",\n  \"email\": \"{{candidateEmail}}\",\n  \"phone\": \"+216 20 000 000\",\n  \"location\": \"Tunis\",\n  \"skills\": [\n    {\n      \"name\": \"Java\",\n      \"level\": \"ADVANCED\",\n      \"years\": 4\n    },\n    {\n      \"name\": \"Spring Boot\",\n      \"level\": null,\n      \"years\": null\n    }\n  ],\n  \"experiences\": [],\n  \"education\": [],\n  \"languages\": [\n    {\n      \"language\": \"Anglais\",\n      \"level\": \"B3\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [400]', () => pm.expect([400]).to.include(pm.response.code));",
+                  "pm.test('erreur sur le niveau', () => pm.expect(pm.response.json().fieldErrors).to.have.property('languages[0].level'));"
                 ]
               }
             }
@@ -1811,7 +1867,7 @@
                 "recommendations"
               ]
             },
-            "description": "",
+            "description": "AI-REC-05 : les préférences du candidat (contrats, mode de travail, villes, salaire attendu) excluent ou pénalisent les offres ; preferenceNotes explique l'effet (absent sans préférence).",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2075,7 +2131,7 @@
                 }
               ]
             },
-            "description": "",
+            "description": "Score pondéré (AI-MATCH-05) : poids et niveau minimal de chaque compétence de l'offre comparés aux niveaux du profil. Une compétence obligatoire absente plafonne le score à 49 : la réponse porte alors cappedAt, uncappedScore et missingMandatorySkills (champs absents sinon).",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -3158,6 +3214,62 @@
                   "type": "string"
                 }
               ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200, 403]', () => pm.expect([200, 403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Recommandation d'offres selon les préférences",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/recommendation/candidates/{{candidateId}}/jobs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "recommendation",
+                "candidates",
+                "{{candidateId}}",
+                "jobs"
+              ]
+            },
+            "description": "AI-REC-05 : corps {preferences} (celles de GET /users/candidates/me/preferences). Contrat ou mode de travail non souhaité, ville hors liste (sans mobilité) : offre exclue ; ville hors liste avec mobilité : ×0,85 ; salaire proposé < 80 % du salaire attendu : ×0,6. Réservé aux appels de service : un jeton utilisateur reçoit 403.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{candidateToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"preferences\": {\n    \"contractTypes\": [\n      \"CDI\"\n    ],\n    \"remote\": [\n      \"HYBRID\",\n      \"REMOTE\"\n    ],\n    \"locations\": [\n      \"Tunis\"\n    ],\n    \"willingToRelocate\": false,\n    \"expectedSalary\": 3500\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           },
           "event": [

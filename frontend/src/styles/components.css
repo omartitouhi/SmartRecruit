@@ -764,3 +764,81 @@ kbd {
   font-size: var(--text-xs);
   font-weight: 400;
 }
+
+/* FE-USER-09 / FE-USER-10 — compétences du profil avec niveau, langues avec niveau CECRL. */
+.skills-editor__add--profile {
+  grid-template-columns: minmax(160px, 1fr) auto auto;
+}
+
+.skills-editor__years {
+  width: 4.5rem;
+  min-height: 32px;
+}
+
+.level-gauge {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  vertical-align: middle;
+}
+
+.level-gauge__step {
+  width: 14px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--sunken);
+}
+
+.level-gauge__step.is-on {
+  background: var(--strong);
+}
+
+.level-gauge--unset .level-gauge__step {
+  background: transparent;
+  outline: 1px dashed currentColor;
+  outline-offset: -1px;
+  opacity: 0.5;
+}
+
+.language-list {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.language-list__item {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.language-list__item .select {
+  min-height: 32px;
+}
+
+/* AI-MATCH-05 — score plafonné par une compétence obligatoire manquante. */
+.score-cap {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  flex-wrap: wrap;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.score-cap__badge {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* AI-REC-05 — raisons liées aux préférences dans les recommandations. */
+.preference-notes {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}

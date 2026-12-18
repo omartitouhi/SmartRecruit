@@ -4,10 +4,12 @@ from datetime import date
 from pydantic import ConfigDict, Field
 
 from app.core.config import settings
-from app.schemas.common import CamelModel, CVParsingResult, MatchCriterion, MatchScore
+from app.schemas.common import CamelModel, CandidateSkill, CVParsingResult, MatchCriterion, MatchScore
 from app.services.job_analysis_service import AnalyzedJob
 from app.services.llm_client import OpenRouterClient
-from app.services.rules_match import match_criteria_rules
+from app.services.rules_match import (
+    MANDATORY_CAP, leveled_skills, match_criteria_rules, missing_mandatory_skills, skills_criterion_rules,
+)
 from app.services.scoring import CRITERIA_WEIGHTS, compute_global_score
 
 CRITERIA_LABELS = {
@@ -71,28 +73,41 @@ def _prompt(cv: CVParsingResult, job: AnalyzedJob) -> str:
     )
 
 
-async def evaluate_match(cv: CVParsingResult, job: AnalyzedJob, llm: OpenRouterClient) -> MatchEvaluation:
+async def evaluate_match(
+    cv: CVParsingResult, job: AnalyzedJob, llm: OpenRouterClient, candidate_skills: list[CandidateSkill] | None = None
+) -> MatchEvaluation:
     """Évaluation sémantique CV/offre par le LLM, critère par critère (AI-MATCH-01).
 
     Une sortie non conforme (sous-score hors 0-100, critère manquant, champ inconnu)
     ou un échec OpenRouter lève LLMError (502) / LLMNotConfiguredError (503).
+    AI-MATCH-05 : pour une offre aux compétences structurées, le critère compétences est toujours
+    calculé par le code (poids, niveaux), y compris avec le LLM, pour rester déterministe.
     """
     if settings.ai_engine == "rules":
         return MatchEvaluation(**{
             criterion: CriterionEvaluation(sub_score=score, explanation=explanation)
-            for criterion, (score, explanation) in match_criteria_rules(cv, job).items()
+            for criterion, (score, explanation) in match_criteria_rules(cv, job, candidate_skills).items()
         })
-    return await llm.complete_json(
+    evaluation = await llm.complete_json(
         SYSTEM_PROMPT, _prompt(cv, job), MatchEvaluation, timeout_seconds=settings.matching_timeout_seconds
     )
+    if job.declared_skills:
+        score, explanation = skills_criterion_rules(cv, job, candidate_skills)
+        if score is not None:
+            evaluation = evaluation.model_copy(
+                update={"skills": CriterionEvaluation(sub_score=score, explanation=explanation)}
+            )
+    return evaluation
 
 
-def missing_data(cv: CVParsingResult, job: AnalyzedJob) -> dict[str, str]:
+def missing_data(
+    cv: CVParsingResult, job: AnalyzedJob, candidate_skills: list[CandidateSkill] | None = None
+) -> dict[str, str]:
     """Critères impossibles à évaluer faute de données, avec la raison (AI-MATCH-03)."""
     missing = {}
     if not job.analysis.required_skills:
         missing["skills"] = "l'offre ne précise aucune compétence requise."
-    elif not cv.skills:
+    elif not cv.skills and not leveled_skills(candidate_skills):
         missing["skills"] = "aucune compétence n'a été extraite du CV."
     if not cv.experiences:
         missing["experience"] = "aucune expérience n'a été extraite du CV."
@@ -145,12 +160,31 @@ def explain_score(evaluation: MatchEvaluation, missing: dict[str, str] | None = 
     return MatchScore(score=score, criteria=criteria)
 
 
-async def score_match(cv: CVParsingResult, job: AnalyzedJob, llm: OpenRouterClient) -> MatchScore:
+def apply_mandatory_cap(result: MatchScore, missing_mandatory: list[str]) -> MatchScore:
+    """AI-MATCH-05 : une compétence obligatoire absente plafonne le score global à MANDATORY_CAP (49)."""
+    if not missing_mandatory:
+        return result
+    return result.model_copy(update={
+        "score": min(result.score, MANDATORY_CAP),
+        "uncapped_score": result.score,
+        "capped_at": MANDATORY_CAP,
+        "missing_mandatory_skills": missing_mandatory,
+    })
+
+
+async def score_match(
+    cv: CVParsingResult, job: AnalyzedJob, llm: OpenRouterClient, candidate_skills: list[CandidateSkill] | None = None
+) -> MatchScore:
     """Évaluation LLM (AI-MATCH-01) + score pondéré (AI-MATCH-02) + explication (AI-MATCH-03).
 
     Sans aucun critère évaluable, le LLM n'est même pas appelé : InsufficientDataError.
+    AI-MATCH-05 : `candidate_skills` (profil, avec niveaux) affine le critère compétences des offres aux
+    compétences structurées ; une compétence obligatoire manquante plafonne le score (critère évalué).
     """
-    missing = missing_data(cv, job)
+    missing = missing_data(cv, job, candidate_skills)
     if len(missing) == len(CRITERIA_WEIGHTS):
         raise InsufficientDataError(NO_EVALUABLE_CRITERION)
-    return explain_score(await evaluate_match(cv, job, llm), missing)
+    result = explain_score(await evaluate_match(cv, job, llm, candidate_skills), missing)
+    if "skills" in missing or result.criteria[0].weight == 0:
+        return result
+    return apply_mandatory_cap(result, missing_mandatory_skills(cv, job, candidate_skills))

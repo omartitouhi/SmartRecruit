@@ -100,14 +100,17 @@ public class JobService {
                         "Une offre clôturée ou retirée par modération ne peut plus être modifiée");
             }
             checkPatchedRules(job, patch);
+            JobAnalysisRequested analysedBefore = JobAnalysisRequested.of(job);
             boolean analysedContentChanged = applyAnalysedContent(job, patch);
             boolean detailsChanged = applyDetails(job, patch);
             if (analysedContentChanged || detailsChanged) {
                 job.setUpdatedAt(clock.instant());
                 jobRepository.save(job);
             }
-            if (analysedContentChanged) {
-                events.publishEvent(JobAnalysisRequested.of(job));
+            // Text, skills, or a fact compared with candidate preferences (AI-REC-05) changed.
+            JobAnalysisRequested analysedAfter = JobAnalysisRequested.of(job);
+            if (analysedContentChanged || !analysedAfter.equals(analysedBefore)) {
+                events.publishEvent(analysedAfter);
             }
             return JobResponse.from(job);
         });

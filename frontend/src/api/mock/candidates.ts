@@ -1,6 +1,7 @@
 import { HttpError } from '../../lib/errors';
 import type { CandidateProfile, CVParsingResult } from '../../types';
 import { EMPTY_PREFERENCES } from '../../lib/preferences';
+import { LANGUAGE_LEVELS, languageNames, SKILL_LEVELS, skillNames, toLanguage, toSkill } from '../../lib/skills';
 import type { CandidatesApi } from '../candidates';
 import { db, cvBlobs, CV_PARSE_DELAY_MS, save, delay, now, uuid, clone, currentAccount, requireRole, audit, findProfile } from './store';
 
@@ -20,13 +21,13 @@ function withParsingState(profile: CandidateProfile) {
 function demoSuggestions(profile: CandidateProfile): CVParsingResult {
   const unique = (items: string[]) => items.filter((v, i) => items.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === i);
   return {
-    skills: unique([...profile.skills, 'Kubernetes', 'GraphQL']),
+    skills: unique([...skillNames(profile.skills), 'Kubernetes', 'GraphQL']),
     experiences: [
       ...clone(profile.experiences),
       { title: 'Stagiaire DevOps', company: 'Byrsa Lab', startDate: '2020-06', endDate: '2020-09', description: 'Automatisation des déploiements.' },
     ],
     education: clone(profile.education),
-    languages: unique([...profile.languages, 'Allemand']),
+    languages: unique([...languageNames(profile.languages), 'Allemand']),
   };
 }
 
@@ -49,12 +50,30 @@ export const mockCandidatesApi: CandidatesApi = {
     if (request.phone && !/^\+?[0-9 .()-]{6,20}$/.test(request.phone)) {
       fieldErrors.phone = 'Le numéro de téléphone n’est pas valide';
     }
+    // Like user-service (BE-USER-10/11): plain strings accepted, unknown levels rejected, one entry per name.
+    const skills = request.skills.map(toSkill);
+    const languages = request.languages.map(toLanguage);
+    skills.forEach((skill, i) => {
+      if (skill.level && !SKILL_LEVELS.includes(skill.level)) fieldErrors[`skills[${i}].level`] = 'Niveau inconnu';
+      if (skill.years !== null && (!Number.isInteger(skill.years) || skill.years < 0 || skill.years > 50)) {
+        fieldErrors[`skills[${i}].years`] = 'Le nombre d’années doit être compris entre 0 et 50';
+      }
+    });
+    languages.forEach((language, i) => {
+      if (language.level && !LANGUAGE_LEVELS.includes(language.level)) {
+        fieldErrors[`languages[${i}].level`] = 'Niveau inconnu : A1, A2, B1, B2, C1, C2 ou NATIVE';
+      }
+    });
     if (Object.keys(fieldErrors).length) throw new HttpError(400, 'Requête invalide', fieldErrors);
+    const firstByName = <T>(items: T[], key: (item: T) => string) =>
+      items.filter((item, i) => items.findIndex((other) => key(other).toLowerCase() === key(item).toLowerCase()) === i);
 
     const existing = findProfile(account.id);
     const stamp = now();
     const profile: CandidateProfile = {
       ...request,
+      skills: firstByName(skills.map((x) => ({ ...x, name: x.name.trim() })), (x) => x.name),
+      languages: firstByName(languages.map((x) => ({ ...x, language: x.language.trim() })), (x) => x.language),
       id: account.id,
       cvUrl: existing?.cvUrl ?? null,
       cvParsedAt: existing?.cvParsedAt ?? null,

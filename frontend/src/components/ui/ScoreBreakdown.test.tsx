@@ -5,6 +5,24 @@ import { ScoreBandTag } from './Tag';
 import { ScoreBreakdown, ScoreChip, ScoreTotal } from './ScoreBreakdown';
 
 describe('ScoreBreakdown', () => {
+  it('names the missing mandatory skills and the cap when the score is capped (AI-MATCH-05)', () => {
+    const match = { ...makeMatch(), score: 49, uncappedScore: 72.5, cappedAt: 49, missingMandatorySkills: ['Kubernetes'] };
+    const { rerender } = render(<ScoreBreakdown match={match} />);
+    const note = screen.getByRole('note');
+    expect(note).toHaveTextContent('Plafonné à 49,0/100');
+    expect(note).toHaveTextContent('Compétence obligatoire absente de votre profil : Kubernetes.');
+    expect(note).toHaveTextContent('Sans ce plafond, le score serait de 72,5.');
+
+    rerender(<ScoreBreakdown match={{ ...match, score: 30, uncappedScore: 30, missingMandatorySkills: ['Kubernetes', 'Go'] }} compact />);
+    expect(screen.getByRole('note')).toHaveTextContent('Compétence obligatoire manquante');
+    expect(screen.getByRole('note')).toHaveTextContent('Obligatoires manquantes : Kubernetes, Go');
+  });
+
+  it('shows no cap note for an uncapped score', () => {
+    render(<ScoreBreakdown match={makeMatch()} />);
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+  });
+
   it('shows every criterion with its weight, points and explanation', () => {
     render(<ScoreBreakdown match={makeMatch()} />);
     expect(screen.getByText('Compétences techniques')).toBeInTheDocument();

@@ -1,4 +1,13 @@
-import type { CandidatePreferences, CandidateProfile, CandidateView, CVParsingResult, Education, Experience } from '../types';
+import type {
+  CandidateLanguage,
+  CandidatePreferences,
+  CandidateProfile,
+  CandidateSkill,
+  CandidateView,
+  CVParsingResult,
+  Education,
+  Experience,
+} from '../types';
 import { apiClient, isMocked } from './client';
 import { mockCandidatesApi } from './mock/candidates';
 
@@ -9,10 +18,11 @@ export interface CandidateProfileRequest {
   email: string;
   phone: string | null;
   location: string | null;
-  skills: string[];
+  /** user-service accepte aussi de simples chaînes (niveau vide), format d'avant BE-USER-10. */
+  skills: CandidateSkill[];
   experiences: Experience[];
   education: Education[];
-  languages: string[];
+  languages: CandidateLanguage[];
 }
 
 export const CV_MAX_BYTES = 5 * 1024 * 1024;

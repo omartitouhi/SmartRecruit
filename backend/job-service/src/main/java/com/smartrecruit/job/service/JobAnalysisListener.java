@@ -53,7 +53,7 @@ public class JobAnalysisListener {
 
     private boolean send(JobAnalysisRequested event) {
         try {
-            aiClient.analyze(event.jobId(), event.title(), event.sections());
+            aiClient.analyze(event);
             return true;
         } catch (RuntimeException e) {
             log.debug("Analyse IA de l'offre {} échouée : {}", event.jobId(), e.getMessage());

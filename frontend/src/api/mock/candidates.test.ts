@@ -11,7 +11,7 @@ const profileRequest: CandidateProfileRequest = {
   email: 'sana@demo.tn',
   phone: null,
   location: 'Tunis',
-  skills: ['Java'],
+  skills: [{ name: 'Java', level: null, years: null }],
   experiences: [],
   education: [],
   languages: [],
