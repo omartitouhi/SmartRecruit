@@ -2,6 +2,7 @@ package com.smartrecruit.application.controller;
 
 import com.smartrecruit.application.dto.ApplicationResponse;
 import com.smartrecruit.application.dto.ApplyRequest;
+import com.smartrecruit.application.dto.InterviewConfirmRequest;
 import com.smartrecruit.application.dto.InterviewProposalRequest;
 import com.smartrecruit.application.dto.InterviewRequest;
 import com.smartrecruit.application.dto.MatchScoreDto;
@@ -17,7 +18,11 @@ import com.smartrecruit.application.service.ApplicationService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import com.smartrecruit.application.exception.ApiException;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -32,6 +37,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -120,6 +126,26 @@ public class ApplicationController {
     public ApplicationResponse cancelInterview(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) {
         Application cancelled = applicationService.cancelInterview(user.id(), id);
         return ApplicationResponse.forTeam(cancelled, noteService.summaryOf(cancelled.getId()));
+    }
+
+    /** BE-INT-02 — the candidate confirms one of the proposed slots; the company's recruiters are notified. */
+    @PostMapping("/{id}/interview/confirm")
+    @PreAuthorize("hasRole('CANDIDATE')")
+    public ApplicationResponse confirmInterview(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
+                                                @Valid @RequestBody InterviewConfirmRequest request) {
+        return ApplicationResponse.from(applicationService.confirmInterview(user.id(), id, request.slotId()));
+    }
+
+    /** BE-INT-02 — the confirmed interview as an iCalendar file, for the candidate and the company's recruiters. */
+    @GetMapping("/{id}/interview.ics")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITER')")
+    public ResponseEntity<String> interviewCalendar(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) {
+        String calendar = applicationService.interviewCalendar(user, id);
+        return ResponseEntity.ok()
+                .contentType(new MediaType("text", "calendar", StandardCharsets.UTF_8))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename("entretien-" + id + ".ics").build().toString())
+                .body(calendar);
     }
 
     @DeleteMapping("/{id}")

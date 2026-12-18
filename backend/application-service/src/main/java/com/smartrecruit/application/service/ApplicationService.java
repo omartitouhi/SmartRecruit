@@ -32,6 +32,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -250,6 +251,84 @@ public class ApplicationService {
         notificationService.notify(saved.getCandidateId(), "INTERVIEW_CANCELLED",
                 "Votre entretien a été annulé", "/candidate/applications");
         return saved;
+    }
+
+    /**
+     * BE-INT-02: the candidate confirms one of the proposed slots. 403 for someone else's application; 409 when there
+     * is no proposal to answer (none, cancelled, already confirmed), when the slot is unknown or already past, or when
+     * the application left INTERVIEW. The company's recruiters are notified in-app and by email (best effort).
+     */
+    public Application confirmInterview(UUID candidateId, UUID applicationId, UUID slotId) {
+        Application application = findApplication(applicationId);
+        if (!application.getCandidateId().equals(candidateId)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Cette candidature ne vous appartient pas");
+        }
+        Interview interview = application.getInterview();
+        if (interview != null && interview.getStatus() == InterviewStatus.CONFIRMED) {
+            throw new ApiException(HttpStatus.CONFLICT, "L'entretien est déjà confirmé");
+        }
+        if (interview == null || interview.getStatus() != InterviewStatus.PROPOSED
+                || application.getStatus() != ApplicationStatus.INTERVIEW) {
+            throw new ApiException(HttpStatus.CONFLICT, "Aucun créneau d'entretien à confirmer");
+        }
+        InterviewSlot slot = Optional.ofNullable(interview.getSlots()).orElse(List.of()).stream()
+                .filter(candidate -> candidate.id().equals(slotId)).findFirst()
+                .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "Ce créneau ne fait pas partie de la proposition"));
+        if (!slot.startsAt().isAfter(clock.instant())) {
+            throw new ApiException(HttpStatus.CONFLICT, "Ce créneau est déjà passé");
+        }
+        interview.setStatus(InterviewStatus.CONFIRMED);
+        interview.setScheduledAt(slot.startsAt());
+        Application saved = applications.save(application);
+        audit.record(candidateId, "INTERVIEW_CONFIRMED", "APPLICATION", saved.getId());
+        List<UUID> recruiters = recruitersOf(saved);
+        recruiters.forEach(recruiter -> notificationService.notify(recruiter, "INTERVIEW_CONFIRMED",
+                "Un candidat a confirmé son créneau d'entretien", "/recruiter/jobs/" + saved.getJobId() + "/candidates"));
+        statusMailer.interviewConfirmed(recruiters, saved.getJobId(), slot.startsAt());
+        return saved;
+    }
+
+    /** Members of the company, plus the recruiter who proposed the slots; the proposer alone if user-service fails. */
+    private List<UUID> recruitersOf(Application application) {
+        List<UUID> members;
+        try {
+            members = companies.members(application.getCompanyId());
+        } catch (ApiException e) {
+            members = List.of();
+        }
+        UUID proposer = application.getInterview().getProposedBy();
+        return Stream.concat(members.stream(), Optional.ofNullable(proposer).stream()).distinct().toList();
+    }
+
+    /**
+     * BE-INT-02: the confirmed interview as an iCalendar document, for the candidate who owns the application or a
+     * recruiter of the company (403 otherwise); 409 while no interview is confirmed. An interview planned directly
+     * before slots existed (no status, a date) counts as confirmed.
+     */
+    public String interviewCalendar(AuthenticatedUser user, UUID applicationId) {
+        Application application = findApplication(applicationId);
+        if ("CANDIDATE".equals(user.role())) {
+            if (!application.getCandidateId().equals(user.id())) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "Cette candidature ne vous appartient pas");
+            }
+        } else {
+            requireMemberOf(user.id(), application.getCompanyId());
+        }
+        Interview interview = application.getInterview();
+        boolean confirmed = interview != null && interview.getScheduledAt() != null
+                && (interview.getStatus() == null || interview.getStatus() == InterviewStatus.CONFIRMED);
+        if (!confirmed) {
+            throw new ApiException(HttpStatus.CONFLICT, "Aucun entretien confirmé pour cette candidature");
+        }
+        String jobTitle;
+        try {
+            jobTitle = jobs.find(application.getJobId()).map(JobSummary::title).orElse(null);
+        } catch (ApiException e) {
+            jobTitle = null;
+        }
+        int minutes = interview.getDurationMinutes() == null ? DEFAULT_INTERVIEW_MINUTES : interview.getDurationMinutes();
+        return InterviewCalendar.render(new InterviewCalendar.Event(application.getId(), interview.getScheduledAt(), minutes,
+                interview.getMode(), interview.getLocation(), jobTitle, clock.instant()));
     }
 
     private Application requireInterviewStage(UUID recruiterId, UUID applicationId) {

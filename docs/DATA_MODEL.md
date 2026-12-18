@@ -40,6 +40,7 @@ ExperienceLevel = JUNIOR | INTERMEDIATE | SENIOR | LEAD
 ApplicationStatus = RECEIVED | IN_REVIEW | INTERVIEW | ACCEPTED | REJECTED | WITHDRAWN
 WorkMode        = ON_SITE | HYBRID | REMOTE                (EXT-JOB-01, backend + frontend, pas l'IA)
 InterviewMode   = VIDEO | ON_SITE | PHONE                  (EXT-APP-02, backend + frontend, pas l'IA)
+InterviewStatus = PROPOSED | CONFIRMED | CANCELLED         (BE-INT-01/02, backend + frontend)
 Availability    = ACTIVE | OPEN | NOT_AVAILABLE            (BE-USER-13, backend + frontend ; lue par l'IA via user-service)
 ```
 
@@ -174,7 +175,7 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 | appliedAt | datetime | |
 | statusHistory | `{ status, changedAt, changedBy, message\|null }[]` | pour l'audit (`BE-ADMIN-03`) ; `message` = explication au candidat (`EXT-APP-01`) |
 | coverLetter | string \| null | lettre de motivation, ≤ 5000 caractères (`EXT-APP-01`) |
-| interview | `{ scheduledAt, durationMinutes, mode: InterviewMode, location\|null }` \| null | entretien planifié (`EXT-APP-02`) |
+| interview | `{ scheduledAt\|null, durationMinutes, mode: InterviewMode, location\|null, status: InterviewStatus\|null, slots: { id, startsAt }[]\|null, proposedBy\|null }` \| null | entretien (`EXT-APP-02`) ; créneaux proposés par le recruteur (`BE-INT-01`), `scheduledAt` = créneau confirmé par le candidat (`BE-INT-02`) ; `status` null = entretien planifié avant les créneaux, traité comme confirmé |
 | notesCount, averageRating | integer, number \| null | vue recruteur/admin seulement, `null` pour le candidat (`EXT-APP-03`) |
 
 **ApplicationNote** (`EXT-APP-03`) : `{id, applicationId, authorId, content, rating (1..5)|null, createdAt}`, jamais visible du candidat.
