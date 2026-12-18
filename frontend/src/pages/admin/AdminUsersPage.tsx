@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { authApi } from '../../api/auth';
 import { dashboardApi } from '../../api/dashboard';
 import { useAuth } from '../../auth/context';
 import { Button } from '../../components/ui/Button';
@@ -10,7 +11,7 @@ import { useToast } from '../../components/ui/toast';
 import { toUiError } from '../../lib/errors';
 import { ACCOUNT_STATUS, formatDateShort, pluralize, ROLE_LABEL } from '../../lib/format';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
-import type { Account, AccountStatus, Role } from '../../types';
+import type { Account, AccountStatus, GdprRetention, Role } from '../../types';
 
 const PAGE_SIZE = 20;
 
@@ -23,6 +24,7 @@ export function AdminUsersPage() {
   const [status, setStatus] = useState<AccountStatus | ''>('');
   const [page, setPage] = useState(0);
   const users = useAsync(() => dashboardApi.users({ role, status, page, size: PAGE_SIZE }), [role, status, page]);
+  const retention = useAsync(() => authApi.gdprRetention(), []);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,6 +57,7 @@ export function AdminUsersPage() {
         <div>
           <h1 className="page-head__title">Utilisateurs</h1>
           <p className="page-head__text">Désactivez un compte pour couper l’accès : ses sessions sont révoquées.</p>
+          {retention.data && <RetentionNote retention={retention.data} />}
         </div>
         {users.data && <p className="muted">{pluralize(users.data.totalElements, 'compte')}</p>}
       </header>
@@ -141,5 +144,16 @@ export function AdminUsersPage() {
         </div>
       )}
     </div>
+  );
+}
+
+/** BE-SEC-06 : rappel de la conservation des comptes candidats, configurée côté serveur (lecture seule). */
+function RetentionNote({ retention }: { retention: GdprRetention }) {
+  return (
+    <p className="muted" data-testid="gdpr-retention">
+      {retention.purgeEnabled
+        ? `Conservation RGPD : les comptes candidats sans connexion depuis ${retention.retentionMonths} mois sont supprimés automatiquement, après un e-mail d’avertissement à ${retention.warningMonths} mois.`
+        : `Conservation RGPD : ${retention.retentionMonths} mois sans connexion ; la suppression automatique est désactivée.`}
+    </p>
   );
 }

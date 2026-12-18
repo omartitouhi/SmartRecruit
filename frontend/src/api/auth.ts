@@ -1,4 +1,4 @@
-import type { Account, Role, TokenResponse } from '../types';
+import type { Account, GdprRetention, Role, TokenResponse } from '../types';
 import { apiClient, isMocked, renewAccessToken } from './client';
 import { mockAuthApi } from './mock/auth';
 
@@ -22,6 +22,8 @@ export interface AuthApi {
   resendVerification(email?: string): Promise<void>;
   /** Nouveau jeton d'accès (claim `emailVerified` à jour) ; sans effet si la session ne peut pas être renouvelée. */
   refreshSession(): Promise<void>;
+  /** BE-SEC-06, ADMIN : durée de conservation des comptes candidats inactifs (403 pour les autres rôles). */
+  gdprRetention(): Promise<GdprRetention>;
 }
 
 // auth-service — AuthController (BE-AUTH-01 → 06, BE-AUTH-08).
@@ -52,6 +54,9 @@ export const httpAuthApi: AuthApi = {
   },
   async refreshSession() {
     await renewAccessToken();
+  },
+  async gdprRetention() {
+    return (await apiClient.get<GdprRetention>('/auth/admin/gdpr/retention')).data;
   },
 };
 

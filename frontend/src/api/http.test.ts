@@ -48,6 +48,15 @@ describe('email verification calls (BE-AUTH-08)', () => {
   });
 });
 
+describe('GDPR retention (BE-SEC-06)', () => {
+  it('reads the retention of inactive candidate accounts from auth-service', async () => {
+    const calls = mockHttp();
+    await httpAuthApi.gdprRetention();
+
+    expect(summary(calls)).toEqual(['get /auth/admin/gdpr/retention']);
+  });
+});
+
 describe('user-service candidate calls', () => {
   it('reads and saves the profile and fetches the CV suggestions', async () => {
     const calls = mockHttp(() => ({ data: { skills: ['Java'], experiences: [], education: [], languages: [] } }));

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { authApi } from '../../api/auth';
 import { dashboardApi } from '../../api/dashboard';
 import { jobsApi } from '../../api/jobs';
 import { HttpError } from '../../lib/errors';
@@ -101,8 +102,30 @@ describe('admin users', () => {
   const show = () => renderAt(<AdminUsersPage />, { route: '/admin/users', account: admin });
   const rowOf = async (email: string) => (await screen.findByText(email)).closest('tr') as HTMLElement;
 
+  const retention = { retentionMonths: 24, warningMonths: 23, noticeDays: 30, purgeEnabled: true, purgeCron: '0 30 3 * * *' };
+
   beforeEach(() => {
     dashboard.users.mockResolvedValue(page(users));
+    vi.spyOn(authApi, 'gdprRetention').mockResolvedValue(retention);
+  });
+
+  it('reminds the GDPR retention of inactive candidate accounts (BE-SEC-06)', async () => {
+    show();
+    expect(await screen.findByTestId('gdpr-retention')).toHaveTextContent(
+      'sans connexion depuis 24 mois sont supprimés automatiquement, après un e-mail d’avertissement à 23 mois',
+    );
+  });
+
+  it('says when the automatic purge is disabled and stays quiet if the setting cannot be read', async () => {
+    vi.mocked(authApi.gdprRetention).mockResolvedValueOnce({ ...retention, purgeEnabled: false });
+    const { unmount } = show();
+    expect(await screen.findByTestId('gdpr-retention')).toHaveTextContent('la suppression automatique est désactivée');
+    unmount();
+
+    vi.mocked(authApi.gdprRetention).mockRejectedValueOnce(new HttpError(500));
+    show();
+    await screen.findByText('rh@demo.tn');
+    expect(screen.queryByTestId('gdpr-retention')).not.toBeInTheDocument();
   });
 
   it('lists accounts with role and status', async () => {
