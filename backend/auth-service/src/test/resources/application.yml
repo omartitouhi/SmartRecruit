@@ -33,3 +33,11 @@ mail-delivery:
 
 internal-auth:
   secret: test-only-internal-auth-secret
+
+# BE-SEC-06: the job is triggered by the tests, never by the scheduler.
+gdpr:
+  retention:
+    enabled: false
+    retention-months: 24
+    notice: 30d
+    user-service-uri: http://localhost:1
