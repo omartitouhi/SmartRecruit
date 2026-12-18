@@ -1,4 +1,4 @@
-package com.smartrecruit.user.gdpr;
+package com.smartrecruit.user.controller;
 
 import com.smartrecruit.user.security.InternalIdentityVerifier;
 import com.sun.net.httpserver.HttpExchange;
