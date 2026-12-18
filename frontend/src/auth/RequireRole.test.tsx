@@ -14,6 +14,7 @@ function renderGuarded(route: string, auth: Partial<AuthContextValue>, roles: ('
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),
+    reloadAccount: vi.fn(),
     ...auth,
   };
   return render(

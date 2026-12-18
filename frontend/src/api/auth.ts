@@ -1,5 +1,5 @@
 import type { Account, Role, TokenResponse } from '../types';
-import { apiClient, isMocked } from './client';
+import { apiClient, isMocked, renewAccessToken } from './client';
 import { mockAuthApi } from './mock/auth';
 
 export interface RegisterRequest {
@@ -16,9 +16,15 @@ export interface AuthApi {
   logout(refreshToken: string): Promise<void>;
   forgotPassword(email: string): Promise<void>;
   resetPassword(token: string, newPassword: string): Promise<void>;
+  /** BE-AUTH-08 : 204 ; 400 lien inconnu ; 410 lien expiré, déjà utilisé ou remplacé. */
+  verifyEmail(token: string): Promise<void>;
+  /** Connecté : pour son propre compte (409 si déjà vérifié). Sinon pour `email`, toujours 202. */
+  resendVerification(email?: string): Promise<void>;
+  /** Nouveau jeton d'accès (claim `emailVerified` à jour) ; sans effet si la session ne peut pas être renouvelée. */
+  refreshSession(): Promise<void>;
 }
 
-// auth-service — AuthController (BE-AUTH-01 → 06).
+// auth-service — AuthController (BE-AUTH-01 → 06, BE-AUTH-08).
 export const httpAuthApi: AuthApi = {
   async register(request) {
     return (await apiClient.post<Account>('/auth/register', request)).data;
@@ -37,6 +43,15 @@ export const httpAuthApi: AuthApi = {
   },
   async resetPassword(token, newPassword) {
     await apiClient.post('/auth/reset-password', { token, newPassword });
+  },
+  async verifyEmail(token) {
+    await apiClient.post('/auth/verify-email', { token });
+  },
+  async resendVerification(email) {
+    await apiClient.post('/auth/verify-email/resend', email ? { email } : {});
+  },
+  async refreshSession() {
+    await renewAccessToken();
   },
 };
 

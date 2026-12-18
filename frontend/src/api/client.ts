@@ -89,6 +89,17 @@ async function refreshAccessToken(): Promise<string | null> {
   }
 }
 
+/**
+ * Échange le refresh token contre une nouvelle paire, par exemple pour que le jeton porte
+ * `emailVerified=true` juste après la vérification (BE-AUTH-08). Partage l'appel en cours éventuel.
+ */
+export async function renewAccessToken(): Promise<boolean> {
+  refreshing ??= refreshAccessToken().finally(() => {
+    refreshing = null;
+  });
+  return (await refreshing) !== null;
+}
+
 // A 401 on these means "wrong credentials / token", not "expired access token". /auth/me does refresh.
 const NO_REFRESH = [
   '/auth/login',
@@ -97,6 +108,7 @@ const NO_REFRESH = [
   '/auth/logout',
   '/auth/forgot-password',
   '/auth/reset-password',
+  '/auth/verify-email',
 ];
 
 apiClient.interceptors.response.use(undefined, async (error: AxiosError) => {

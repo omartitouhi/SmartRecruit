@@ -68,9 +68,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const reloadAccount = useCallback(async () => {
+    if (!tokenStore.access) return null;
+    await authApi.refreshSession();
+    const me = await authApi.me();
+    setAccount(me);
+    setStatus('authenticated');
+    return me;
+  }, []);
+
   const value = useMemo<AuthContextValue>(
-    () => ({ status, account, login, register, logout }),
-    [status, account, login, register, logout],
+    () => ({ status, account, login, register, logout, reloadAccount }),
+    [status, account, login, register, logout, reloadAccount],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

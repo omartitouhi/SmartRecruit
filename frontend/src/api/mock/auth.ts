@@ -1,6 +1,31 @@
 import { HttpError } from '../../lib/errors';
 import type { AuthApi } from '../auth';
+import { tokenStore } from '../client';
 import { db, save, delay, now, uuid, currentAccount } from './store';
+
+const VERIFICATION_TTL_MS = 24 * 3600 * 1000;
+
+/** « Envoie » un lien de vérification (BE-AUTH-08) : les précédents sont invalidés, le dernier reste lisible en démo. */
+function issueVerification(accountId: string) {
+  const stamp = now();
+  db.emailVerifications.forEach((v) => {
+    if (v.accountId === accountId && !v.usedAt) v.usedAt = stamp;
+  });
+  db.emailVerifications.push({
+    token: uuid().replace(/-/g, ''),
+    accountId,
+    expiresAt: new Date(Date.now() + VERIFICATION_TTL_MS).toISOString(),
+    usedAt: null,
+  });
+  save();
+}
+
+/** Mode démo uniquement : pas de vraie boîte mail, l'interface affiche le lien qui aurait été envoyé. */
+export function mockVerificationLink(accountId: string): string | null {
+  const pending = db.emailVerifications.filter((v) => v.accountId === accountId && !v.usedAt);
+  const last = pending[pending.length - 1];
+  return last ? `/verify-email?token=${last.token}` : null;
+}
 
 export const mockAuthApi: AuthApi = {
   async register({ email, password, role }) {
@@ -15,9 +40,18 @@ export const mockAuthApi: AuthApi = {
       throw new HttpError(409, 'Un compte existe déjà avec cet email.');
     }
     const stamp = now();
-    const account = { id: uuid(), email, role, status: 'ACTIVE' as const, createdAt: stamp, updatedAt: stamp, password };
+    const account = {
+      id: uuid(),
+      email,
+      role,
+      status: 'ACTIVE' as const,
+      emailVerified: false,
+      createdAt: stamp,
+      updatedAt: stamp,
+      password,
+    };
     db.accounts.push(account);
-    save();
+    issueVerification(account.id);
     const { password: _p, ...publicAccount } = account;
     void _p;
     return publicAccount;
@@ -51,5 +85,41 @@ export const mockAuthApi: AuthApi = {
       throw new HttpError(400, 'Requête invalide', { newPassword: 'Le mot de passe doit contenir entre 8 et 72 caractères' });
     }
     if (!token) throw new HttpError(400, 'Lien de réinitialisation invalide ou expiré.');
+  },
+
+  async verifyEmail(token) {
+    await delay();
+    const verification = db.emailVerifications.find((v) => v.token === token.trim());
+    if (!verification) throw new HttpError(400, 'Lien de vérification invalide');
+    if (verification.usedAt) {
+      throw new HttpError(410, 'Ce lien de vérification a déjà été utilisé ou remplacé par un lien plus récent.');
+    }
+    if (Date.parse(verification.expiresAt) <= Date.now()) {
+      throw new HttpError(410, 'Ce lien de vérification a expiré. Demandez-en un nouveau.');
+    }
+    const account = db.accounts.find((a) => a.id === verification.accountId && a.status === 'ACTIVE');
+    if (!account) throw new HttpError(400, 'Lien de vérification invalide');
+    verification.usedAt = now();
+    account.emailVerified = true;
+    save();
+  },
+
+  async resendVerification(email) {
+    await delay();
+    if (tokenStore.access) {
+      const account = currentAccount();
+      if (account.emailVerified !== false) throw new HttpError(409, 'Votre adresse e-mail est déjà vérifiée');
+      issueVerification(account.id);
+      return;
+    }
+    if (!email) throw new HttpError(400, 'L’email est obligatoire');
+    const account = db.accounts.find(
+      (a) => a.email.toLowerCase() === email.trim().toLowerCase() && a.status === 'ACTIVE' && a.emailVerified === false,
+    );
+    if (account) issueVerification(account.id);
+  },
+
+  async refreshSession() {
+    // Les jetons de démo ne portent aucun claim : `me()` relit directement l'état du compte.
   },
 };

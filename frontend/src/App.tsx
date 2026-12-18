@@ -10,6 +10,7 @@ import { AdminJobsPage } from "./pages/admin/AdminJobsPage";
 import { AdminUsersPage } from "./pages/admin/AdminUsersPage";
 import { LoginPage } from "./pages/auth/LoginPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "./pages/auth/PasswordPages";
+import { VerifyEmailPage } from "./pages/auth/VerifyEmailPage";
 import { RegisterPage } from "./pages/auth/RegisterPage";
 import { ApplicationsPage } from "./pages/candidate/ApplicationsPage";
 import { CandidateDashboardPage } from "./pages/candidate/CandidateDashboardPage";
@@ -53,6 +54,7 @@ function App() {
           <Route path="register" element={<RegisterPage />} />
           <Route path="forgot-password" element={<ForgotPasswordPage />} />
           <Route path="reset-password" element={<ResetPasswordPage />} />
+          <Route path="verify-email" element={<VerifyEmailPage />} />
           <Route path="forbidden" element={<ForbiddenPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

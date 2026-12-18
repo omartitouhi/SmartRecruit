@@ -16,6 +16,7 @@ import {
   now,
   recruiterCompany,
   requireRole,
+  requireVerifiedEmail,
   save,
   summary,
   today,
@@ -171,6 +172,7 @@ export const mockJobsApi: JobsApi = {
   async create(request) {
     await delay();
     const account = requireRole('RECRUITER');
+    requireVerifiedEmail(account);
     const company = recruiterCompany(account.id);
     if (!company) throw new HttpError(403, 'Créez d’abord votre entreprise.');
     validateJob(request, false);
@@ -221,6 +223,7 @@ export const mockJobsApi: JobsApi = {
   async updateStatus(jobId, status) {
     await delay();
     const account = requireRole('RECRUITER');
+    if (status === 'PUBLISHED') requireVerifiedEmail(account);
     assertOwnsJob(account.id, jobId);
     const job = findJob(jobId);
     if (job.status === 'MODERATED') throw new HttpError(403, 'Cette offre a été modérée par l’administration.');

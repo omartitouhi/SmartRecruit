@@ -24,6 +24,7 @@ import {
   now,
   recruiterCompany,
   requireRole,
+  requireVerifiedEmail,
   save,
   uuid,
 } from './store';
@@ -81,6 +82,7 @@ export const mockApplicationsApi: ApplicationsApi = {
   async apply(jobId, coverLetter) {
     await delay(500);
     const account = requireRole('CANDIDATE');
+    requireVerifiedEmail(account);
     closeExpiredJobs();
     const job = findJob(jobId);
     if (job.status !== 'PUBLISHED') throw new HttpError(409, 'Cette offre n’accepte plus de candidatures.');

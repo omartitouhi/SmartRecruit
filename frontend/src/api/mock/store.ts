@@ -50,10 +50,22 @@ export const clone = <T>(v: T): T => structuredClone(v);
 /** With VITE_MOCK_MODULES the auth module may be real: its JWT then identifies the caller (sub, role). */
 function accountFromJwt(token: string): Account | null {
   try {
-    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) as { sub?: string; role?: Role };
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) as {
+      sub?: string;
+      role?: Role;
+      emailVerified?: boolean;
+    };
     if (!payload.sub || !payload.role) return null;
     const stamp = now();
-    return { id: payload.sub, email: '', role: payload.role, status: 'ACTIVE', createdAt: stamp, updatedAt: stamp };
+    return {
+      id: payload.sub,
+      email: '',
+      role: payload.role,
+      status: 'ACTIVE',
+      emailVerified: payload.emailVerified !== false,
+      createdAt: stamp,
+      updatedAt: stamp,
+    };
   } catch {
     return null;
   }
@@ -77,6 +89,13 @@ export function requireRole(...roles: Role[]) {
   const account = currentAccount();
   if (!roles.includes(account.role)) throw new HttpError(403);
   return account;
+}
+
+/** Même règle que job-service et application-service (BE-AUTH-08) : 403 tant que l'e-mail n'est pas vérifié. */
+export function requireVerifiedEmail(account: Account) {
+  if (account.emailVerified === false) {
+    throw new HttpError(403, 'Veuillez d’abord confirmer votre adresse e-mail (lien reçu par e-mail, ou renvoyez-le depuis votre espace).');
+  }
 }
 
 export function audit(action: string, resourceType: string, resourceId: string, actorId: string) {

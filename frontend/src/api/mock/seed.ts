@@ -46,9 +46,11 @@ export interface MockDb {
   notes: ApplicationNote[];
   /** Profils personnels des recruteurs (BE-COMP-08). */
   recruiterProfiles: RecruiterProfile[];
+  /** Liens de vérification d'e-mail « envoyés » (BE-AUTH-08) ; le jeton reste côté « serveur ». */
+  emailVerifications: { token: string; accountId: string; expiresAt: string; usedAt: string | null }[];
 }
 
-export const DB_VERSION = 6;
+export const DB_VERSION = 7;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -102,7 +104,16 @@ const AUDIT_IDS = [
 const T = (iso: string) => `${iso}T09:00:00Z`;
 
 function account(id: string, email: string, role: Account['role'], createdAt: string): Account & { password: string } {
-  return { id, email, role, status: 'ACTIVE', createdAt: T(createdAt), updatedAt: T(createdAt), password: DEMO_PASSWORD };
+  return {
+    id,
+    email,
+    role,
+    status: 'ACTIVE',
+    emailVerified: true,
+    createdAt: T(createdAt),
+    updatedAt: T(createdAt),
+    password: DEMO_PASSWORD,
+  };
 }
 
 function profile(p: Omit<CandidateProfile, 'deleted' | 'cvUrl' | 'cvParsedAt' | 'cvAnalysisStatus' | 'createdAt' | 'updatedAt'> & { since: string; cv?: boolean }): CandidateProfile {
@@ -487,6 +498,7 @@ export function createSeed(): MockDb {
   return {
     version: DB_VERSION,
     accounts,
+    emailVerifications: [],
     profiles,
     deletedCandidates: [deletedId],
     companies,

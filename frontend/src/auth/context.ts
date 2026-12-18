@@ -11,6 +11,11 @@ export interface AuthContextValue {
   /** Crée le compte sans le connecter : l'utilisateur passe ensuite par la page de connexion. */
   register(request: RegisterRequest): Promise<Account>;
   logout(): Promise<void>;
+  /**
+   * Relit le compte connecté après un changement côté serveur (adresse e-mail vérifiée, BE-AUTH-08) :
+   * renouvelle d'abord le jeton pour que les services voient le nouvel état. Sans session : null.
+   */
+  reloadAccount(): Promise<Account | null>;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
