@@ -7,6 +7,7 @@ import org.springframework.web.client.RestClient;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,7 +15,21 @@ import java.util.UUID;
 @Component
 public class CandidateReadinessClient {
 
-    public record Readiness(boolean profileComplete, boolean hasCv, String cvAnalysisStatus, Instant cvParsedAt) {
+    /** {@code skills}: the profile skills with their declared level (BE-USER-10), for the weighted score. */
+    public record Readiness(boolean profileComplete, boolean hasCv, String cvAnalysisStatus, Instant cvParsedAt,
+                            List<CandidateSkill> skills) {
+
+        public Readiness(boolean profileComplete, boolean hasCv, String cvAnalysisStatus, Instant cvParsedAt) {
+            this(profileComplete, hasCv, cvAnalysisStatus, cvParsedAt, List.of());
+        }
+
+        public List<CandidateSkill> skillsOrEmpty() {
+            return skills == null ? List.of() : skills;
+        }
+    }
+
+    /** A profile skill; {@code level} BEGINNER..EXPERT or null ("à confirmer"). */
+    public record CandidateSkill(String name, String level, Integer years) {
     }
 
     private final RestClient client;
