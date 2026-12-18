@@ -98,3 +98,24 @@ def test_rgpd_erasure_removes_candidate_data_and_is_idempotent(stub_llm, db_sess
     assert client.delete(f"/api/v1/ai/candidates/{candidate_id}/data").status_code == 204
     assert db_session.get(ParsedCV, candidate_id) is None
     assert client.delete(f"/api/v1/ai/candidates/{candidate_id}/data").status_code == 204
+
+
+def test_rgpd_export_returns_the_parsed_cv_without_the_file(stub_llm, db_session):
+    candidate_id = uuid.uuid4()
+    stub_llm.reply(LLM_OUTPUT)
+    _parse(_pdf("Competences : Java, Docker"), candidate_id)
+
+    response = client.get(f"/api/v1/ai/candidates/{candidate_id}/data")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["parsedCv"]["skills"] == ["Java", "Docker"]
+    assert body["parsedAt"] is not None
+    assert "fileSha256" not in body and "file_sha256" not in body
+
+
+def test_rgpd_export_without_parsed_cv_is_empty():
+    response = client.get(f"/api/v1/ai/candidates/{uuid.uuid4()}/data")
+
+    assert response.status_code == 200
+    assert response.json() == {"parsedCv": None, "parsedAt": None}
