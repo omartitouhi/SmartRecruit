@@ -5,7 +5,6 @@ import { useAuth } from '../../auth/context';
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/Field';
 import { Alert, ErrorState, PageSkeleton } from '../../components/ui/States';
-import { TagInput } from '../../components/ui/TagInput';
 import { useToast } from '../../components/ui/toast';
 import { toUiError } from '../../lib/errors';
 import { formatDate } from '../../lib/format';
@@ -17,6 +16,7 @@ import { DeleteAccountPanel } from './profile/DeleteAccountPanel';
 import { PreferencesPanel } from './profile/PreferencesPanel';
 import { CvSuggestions } from './profile/CvSuggestions';
 import { EducationEditor, ExperienceEditor } from './profile/Editors';
+import { LanguagesEditor, SkillLevelsEditor } from './profile/LevelEditors';
 import { applySuggestions, EMPTY, newSuggestions, toForm, validate } from './profile/form';
 
 export function CandidateProfilePage() {
@@ -149,6 +149,9 @@ function ProfileEditor({ existing, onSaved }: {
   }
 
   const fieldError = (key: string) => errors[key];
+  /** A list field, or the first error of one of its elements (`skills[2].level` from user-service). */
+  const listError = (key: string) =>
+    errors[key] ?? Object.entries(errors).find(([k]) => k.startsWith(`${key}[`))?.[1];
 
   return (
     <div className="page">
@@ -267,22 +270,8 @@ function ProfileEditor({ existing, onSaved }: {
             <h2 className="panel__title" id="skills-title">
               Compétences et langues
             </h2>
-            <TagInput
-              label="Compétences"
-              values={form.skills}
-              onChange={(v) => set('skills', v)}
-              placeholder="Java, Spring Boot, SQL…"
-              hint="Entrée ou virgule pour ajouter. Comptent pour 50 % du score."
-              error={fieldError('skills')}
-            />
-            <TagInput
-              label="Langues"
-              values={form.languages}
-              onChange={(v) => set('languages', v)}
-              placeholder="Français, Anglais…"
-              max={30}
-              error={fieldError('languages')}
-            />
+            <SkillLevelsEditor values={form.skills} onChange={(v) => set('skills', v)} error={listError('skills')} />
+            <LanguagesEditor values={form.languages} onChange={(v) => set('languages', v)} error={listError('languages')} />
           </section>
           )}
 

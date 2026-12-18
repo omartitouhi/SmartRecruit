@@ -3,6 +3,7 @@ import { tokenStore } from '../client';
 import { EMAIL, resetDb, statusOf } from '../../test/mockDb';
 import { mockAuthApi as auth } from './auth';
 import { skillOf } from '../../lib/jobForm';
+import { toLanguage, toSkill } from '../../lib/skills';
 import { computeMatch, missingSkills } from './scoring';
 import { db } from './store';
 
@@ -74,8 +75,8 @@ describe('mock scoring', () => {
     const job = { ...backend(), requiredSkills: ['Java'].map(skillOf), experienceLevel: 'INTERMEDIATE' as const };
     const profile = {
       ...amira(),
-      skills: ['java'],
-      languages: ['Français', 'Anglais'],
+      skills: [toSkill('java')],
+      languages: ['Français', 'Anglais'].map(toLanguage),
       education: [{ degree: 'Master Génie Logiciel', institution: 'ESPRIT', year: 2021 }],
       experiences: [{ title: 'Dev', company: 'X', startDate: '2022-01', endDate: '2025-01', description: '' }],
     };
@@ -84,7 +85,7 @@ describe('mock scoring', () => {
 
   it('lists missing skills ignoring case and accents', () => {
     const job = { ...backend(), requiredSkills: ['JAVA', 'Kubernetes', 'Gestion d’équipe'].map(skillOf) };
-    const profile = { ...amira(), skills: ['java', 'gestion d’equipe'] };
+    const profile = { ...amira(), skills: ['java', 'gestion d’equipe'].map(toSkill) };
     expect(missingSkills(profile, job)).toEqual(['Kubernetes']);
   });
 });

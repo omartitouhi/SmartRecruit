@@ -300,6 +300,18 @@ describe('recommendations page', () => {
     expect(jobs.recommendations).toHaveBeenCalledWith(10);
   });
 
+  it('shows why the preferences weighed on an offer (AI-REC-05)', async () => {
+    const note = 'Salaire proposé (jusqu\'à 3 000 TND) inférieur de plus de 20 % à vos attentes (4 000 TND)';
+    jobs.recommendations.mockResolvedValue([
+      { ...recommended, preferenceNotes: [note] },
+      { ...recommended, jobId: 'job-10', title: 'Dev Java', preferenceNotes: ['Correspond à vos critères : CDI'] },
+    ]);
+    show();
+    const notes = await screen.findByRole('list', { name: 'Vos préférences pour Data Engineer' });
+    expect(within(notes).getByText(note, { exact: false })).toBeInTheDocument();
+    expect(screen.getByText('Correspond à vos critères : CDI', { exact: false })).toBeInTheDocument();
+  });
+
   it('points to the profile when there is nothing to recommend yet', async () => {
     jobs.recommendations.mockResolvedValue([]);
     show();

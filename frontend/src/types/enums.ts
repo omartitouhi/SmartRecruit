@@ -11,6 +11,12 @@ export type CvAnalysisStatus = 'NONE' | 'PENDING' | 'DONE' | 'FAILED';
 /** Disponibilité d'un candidat, visible des recruteurs (BE-USER-13). */
 export type Availability = 'ACTIVE' | 'OPEN' | 'NOT_AVAILABLE';
 
+/** Niveau déclaré d'une compétence du candidat (BE-USER-10) ; null = « à confirmer ». */
+export type SkillLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'EXPERT';
+
+/** Niveau CECRL d'une langue (BE-USER-11) ; NATIVE = langue maternelle. */
+export type LanguageLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2' | 'NATIVE';
+
 export type InvitationStatus = 'PENDING' | 'ACCEPTED' | 'EXPIRED';
 
 export type JobStatus = 'DRAFT' | 'PUBLISHED' | 'CLOSED' | 'MODERATED';

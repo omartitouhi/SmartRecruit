@@ -6,11 +6,15 @@ import type {
   ApplicationNote,
   ApplicationStatus,
   AuditLogEntry,
+  CandidateLanguage,
   CandidateProfile,
+  CandidateSkill,
   Company,
   Invitation,
   Job,
+  LanguageLevel,
   RecruiterProfile,
+  SkillLevel,
 } from '../../types';
 import { composeDescription } from '../../lib/jobForm';
 import { EMPTY_PREFERENCES } from '../../lib/preferences';
@@ -48,7 +52,7 @@ export interface MockDb {
   recruiterProfiles: RecruiterProfile[];
 }
 
-export const DB_VERSION = 6;
+export const DB_VERSION = 7;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -105,11 +109,32 @@ function account(id: string, email: string, role: Account['role'], createdAt: st
   return { id, email, role, status: 'ACTIVE', createdAt: T(createdAt), updatedAt: T(createdAt), password: DEMO_PASSWORD };
 }
 
-function profile(p: Omit<CandidateProfile, 'deleted' | 'cvUrl' | 'cvParsedAt' | 'cvAnalysisStatus' | 'createdAt' | 'updatedAt'> & { since: string; cv?: boolean }): CandidateProfile {
-  const { since, cv = true, ...rest } = p;
+/** `'Java:EXPERT:6'` → compétence avec niveau et années ; `'Docker'` → niveau « à confirmer » (BE-USER-10). */
+function sk(spec: string): CandidateSkill {
+  const [name, level, years] = spec.split(':');
+  return { name, level: (level as SkillLevel) || null, years: years ? Number(years) : null };
+}
+
+/** `'Anglais:B2'` → langue avec son niveau CECRL ; `'Allemand'` → sans niveau (BE-USER-11). */
+function lg(spec: string): CandidateLanguage {
+  const [language, level] = spec.split(':');
+  return { language, level: (level as LanguageLevel) || null };
+}
+
+function profile(
+  p: Omit<CandidateProfile, 'deleted' | 'cvUrl' | 'cvParsedAt' | 'cvAnalysisStatus' | 'createdAt' | 'updatedAt' | 'skills' | 'languages'> & {
+    skills: string[];
+    languages: string[];
+    since: string;
+    cv?: boolean;
+  },
+): CandidateProfile {
+  const { since, cv = true, skills, languages, ...rest } = p;
   return {
     preferences: structuredClone(EMPTY_PREFERENCES),
     ...rest,
+    skills: skills.map(sk),
+    languages: languages.map(lg),
     cvUrl: cv ? `/api/v1/users/candidates/${p.id}/cv` : null,
     cvParsedAt: cv ? T(since) : null,
     cvAnalysisStatus: cv ? 'DONE' : 'NONE',
@@ -146,13 +171,13 @@ export function createSeed(): MockDb {
       email: 'amira.trabelsi@demo.tn',
       phone: '+216 22 418 730',
       location: 'Tunis',
-      skills: ['Java', 'Spring Boot', 'PostgreSQL', 'Docker', 'REST', 'Git', 'JUnit', 'Maven', 'Python', 'SQL'],
+      skills: ['Java:ADVANCED:4', 'Spring Boot:ADVANCED:4', 'PostgreSQL:INTERMEDIATE:3', 'Docker:INTERMEDIATE:2', 'REST:ADVANCED:4', 'Git:ADVANCED:5', 'JUnit:INTERMEDIATE:3', 'Maven:INTERMEDIATE:3', 'Python:BEGINNER:1', 'SQL'],
       experiences: [
         { title: 'Développeuse backend', company: 'Medina Soft', startDate: '2022-01', endDate: null, description: 'API Spring Boot pour la facturation de 40 agences, migration vers PostgreSQL 15.' },
         { title: 'Stagiaire Java', company: 'Byrsa Lab', startDate: '2021-02', endDate: '2021-08', description: 'Outil interne de suivi des tickets, tests JUnit.' },
       ],
       education: [{ degree: 'Diplôme d’ingénieur en informatique', institution: 'ESPRIT', year: 2021 }],
-      languages: ['Arabe', 'Français', 'Anglais'],
+      languages: ['Arabe:NATIVE', 'Français:C1', 'Anglais:B2'],
       preferences: {
         targetTitles: ['Développeuse backend', 'Ingénieure Java'],
         contractTypes: ['CDI'],
@@ -173,13 +198,13 @@ export function createSeed(): MockDb {
       email: 'skander.jaziri@demo.tn',
       phone: '+216 98 102 554',
       location: 'Tunis',
-      skills: ['Java', 'Spring Boot', 'PostgreSQL', 'Docker', 'REST', 'Git', 'JUnit', 'Maven', 'Kubernetes', 'Kafka'],
+      skills: ['Java:EXPERT:7', 'Spring Boot:EXPERT:6', 'PostgreSQL:ADVANCED:5', 'Docker:ADVANCED:4', 'REST:EXPERT:7', 'Git:ADVANCED:7', 'JUnit:ADVANCED:5', 'Maven:ADVANCED:5', 'Kubernetes:INTERMEDIATE:2', 'Kafka:ADVANCED:3'],
       experiences: [
         { title: 'Ingénieur backend', company: 'Cap Bon Logistics', startDate: '2020-03', endDate: null, description: 'Suivi des conteneurs en temps réel, 2 millions d’événements par jour.' },
         { title: 'Développeur Java', company: 'Sfax Telecom', startDate: '2019-01', endDate: '2020-02', description: '' },
       ],
       education: [{ degree: 'Master Génie Logiciel', institution: 'INSAT', year: 2018 }],
-      languages: ['Arabe', 'Français', 'Anglais', 'Allemand'],
+      languages: ['Arabe:NATIVE', 'Français:C2', 'Anglais:C1', 'Allemand:A2'],
       preferences: {
         targetTitles: ['Ingénieur backend', 'Tech lead'],
         contractTypes: ['CDI', 'FREELANCE'],
@@ -200,12 +225,12 @@ export function createSeed(): MockDb {
       email: 'nour.benamor@demo.tn',
       phone: null,
       location: 'Ariana',
-      skills: ['Java', 'Spring Boot', 'PostgreSQL', 'Docker', 'REST', 'Git', 'JUnit', 'Maven', 'Kubernetes', 'React'],
+      skills: ['Java:ADVANCED:5', 'Spring Boot:ADVANCED:4', 'PostgreSQL:INTERMEDIATE:3', 'Docker:INTERMEDIATE:3', 'REST:ADVANCED:5', 'Git:ADVANCED:5', 'JUnit:INTERMEDIATE:3', 'Maven', 'Kubernetes:BEGINNER:1', 'React:ADVANCED:4'],
       experiences: [
         { title: 'Développeuse full-stack', company: 'Hannibal Systems', startDate: '2021-09', endDate: null, description: 'Portail client React + Spring Boot.' },
       ],
       education: [{ degree: 'Master Génie Logiciel', institution: 'ESPRIT', year: 2021 }],
-      languages: ['Arabe', 'Français'],
+      languages: ['Arabe:NATIVE', 'Français:B2'],
       preferences: {
         ...EMPTY_PREFERENCES,
         targetTitles: ['Développeuse full-stack'],
@@ -223,12 +248,12 @@ export function createSeed(): MockDb {
       email: 'malek.gharbi@demo.tn',
       phone: '+216 55 870 213',
       location: 'Sousse',
-      skills: ['Java', 'Spring Boot', 'MySQL', 'Docker', 'REST', 'Git', 'JUnit'],
+      skills: ['Java:INTERMEDIATE:2', 'Spring Boot:BEGINNER:1', 'MySQL:INTERMEDIATE:2', 'Docker', 'REST:INTERMEDIATE:2', 'Git:INTERMEDIATE:2', 'JUnit'],
       experiences: [
         { title: 'Développeur Java junior', company: 'Sahel Info', startDate: '2024-06', endDate: null, description: 'Maintenance d’une application de gestion des stocks.' },
       ],
       education: [{ degree: 'Licence en informatique de gestion', institution: 'ISG Sousse', year: 2023 }],
-      languages: ['Arabe', 'Français', 'Anglais'],
+      languages: ['Arabe:NATIVE', 'Français:B2', 'Anglais:B1'],
       since: '2026-09-14',
     }),
     profile({
@@ -238,12 +263,12 @@ export function createSeed(): MockDb {
       email: 'ines.chaabane@demo.tn',
       phone: null,
       location: 'Tunis',
-      skills: ['React', 'TypeScript', 'CSS', 'Git', 'REST', 'Java', 'Docker'],
+      skills: ['React:EXPERT:4', 'TypeScript:ADVANCED:3', 'CSS:EXPERT:4', 'Git:ADVANCED:4', 'REST:INTERMEDIATE:3', 'Java:BEGINNER:1', 'Docker'],
       experiences: [
         { title: 'Développeuse front-end', company: 'Atlas Mobile', startDate: '2023-02', endDate: null, description: 'Interfaces React pour une application bancaire.' },
       ],
       education: [{ degree: 'Diplôme d’ingénieur en informatique', institution: 'ENSI', year: 2022 }],
-      languages: ['Arabe', 'Français'],
+      languages: ['Arabe:NATIVE', 'Français:C1'],
       since: '2026-09-18',
     }),
     profile({
@@ -253,12 +278,12 @@ export function createSeed(): MockDb {
       email: 'yassine.mabrouk@demo.tn',
       phone: '+216 20 334 981',
       location: 'Tunis',
-      skills: ['Java', 'Spring Boot', 'PostgreSQL', 'Docker', 'REST', 'Git', 'JUnit', 'Maven', 'GraphQL'],
+      skills: ['Java:ADVANCED:5', 'Spring Boot:ADVANCED:5', 'PostgreSQL:ADVANCED:5', 'Docker:INTERMEDIATE:3', 'REST:ADVANCED:5', 'Git', 'JUnit', 'Maven', 'GraphQL:BEGINNER:1'],
       experiences: [
         { title: 'Développeur backend', company: 'Zitouna Pay', startDate: '2021-04', endDate: null, description: 'Paiement mobile, Spring Boot + PostgreSQL en production.' },
       ],
       education: [{ degree: 'Licence fondamentale en informatique', institution: 'FST', year: 2020 }],
-      languages: ['Arabe', 'Français', 'Anglais'],
+      languages: ['Arabe:NATIVE', 'Français', 'Anglais:B2'],
       since: '2026-09-03',
     }),
   ];

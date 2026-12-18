@@ -20,7 +20,8 @@ export function RecommendationsPage() {
         <div>
           <h1 className="page-head__title">Offres recommandées</h1>
           <p className="page-head__text">
-            Classées par compatibilité estimée avec votre profil. Ouvrez une offre pour lire ce qui compose le score.
+            Classées par compatibilité estimée avec votre profil et filtrées selon ce que vous recherchez (contrat, mode de
+            travail, villes, salaire). Ouvrez une offre pour lire ce qui compose le score.
           </p>
         </div>
       </header>
@@ -47,6 +48,16 @@ export function RecommendationsPage() {
                   experienceLevel={job.experienceLevel}
                 />
               </Link>
+              {job.preferenceNotes && job.preferenceNotes.length > 0 && (
+                <ul className="preference-notes" aria-label={`Vos préférences pour ${job.title}`}>
+                  {job.preferenceNotes.map((note) => (
+                    <li key={note} className={note.startsWith('Correspond') ? 'muted' : undefined}>
+                      {note.startsWith('Correspond') ? '✓ ' : '! '}
+                      {note}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
         </ol>

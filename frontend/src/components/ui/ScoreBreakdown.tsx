@@ -13,6 +13,7 @@ export function ScoreBreakdown({ match, compact = false, showExplanations = true
 }) {
   return (
     <div className={`score-breakdown${compact ? ' score-breakdown--compact' : ''}`}>
+      <ScoreCap match={match} compact={compact} />
       {match.criteria.map((c, i) => {
         const max = c.weight * 100;
         const ratio = max > 0 ? Math.min(1, c.contribution / max) : 0;
@@ -41,6 +42,31 @@ export function ScoreBreakdown({ match, compact = false, showExplanations = true
         );
       })}
     </div>
+  );
+}
+
+/**
+ * AI-MATCH-05 — une compétence obligatoire de l'offre manque : le score est plafonné (49/100) et la ou les
+ * compétences sont nommées. Rien n'est affiché sinon.
+ */
+export function ScoreCap({ match, compact = false }: { match: MatchScore; compact?: boolean }) {
+  const missing = match.missingMandatorySkills ?? [];
+  if (!missing.length) return null;
+  const capped = match.uncappedScore !== undefined && match.uncappedScore > match.score;
+  const skills = missing.join(', ');
+  const plural = missing.length > 1;
+  return (
+    <p className="score-cap alert alert--warning" role="note">
+      <span className="score-cap__badge">
+        {capped ? `Plafonné à ${formatScore(match.cappedAt ?? match.score)}/100` : 'Compétence obligatoire manquante'}
+      </span>
+      <span>
+        {compact
+          ? `${plural ? 'Obligatoires manquantes' : 'Obligatoire manquante'} : ${skills}`
+          : `${plural ? 'Compétences obligatoires absentes' : 'Compétence obligatoire absente'} de votre profil : ${skills}.` +
+            (capped ? ` Sans ce plafond, le score serait de ${formatScore(match.uncappedScore ?? match.score)}.` : '')}
+      </span>
+    </p>
   );
 }
 

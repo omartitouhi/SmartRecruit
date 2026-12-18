@@ -1,4 +1,5 @@
 import type { CandidateProfileRequest } from '../../../api/candidates';
+import { languageNames, skillNames, toLanguage, toSkill } from '../../../lib/skills';
 import type { CandidateProfile, CVParsingResult, Education, Experience } from '../../../types';
 
 export const EMPTY: CandidateProfileRequest = {
@@ -19,10 +20,10 @@ export const toForm = (p: CandidateProfile): CandidateProfileRequest => ({
   email: p.email,
   phone: p.phone,
   location: p.location,
-  skills: p.skills,
+  skills: p.skills.map(toSkill),
   experiences: p.experiences,
   education: p.education,
-  languages: p.languages,
+  languages: p.languages.map(toLanguage),
 });
 
 export function validate(form: CandidateProfileRequest) {
@@ -54,19 +55,22 @@ export function newSuggestions(form: CandidateProfileRequest, found: CVParsingRe
   const unique = (items: string[], known: string[]) =>
     items.filter((v, i) => !known.some((k) => same(k, v)) && items.findIndex((x) => same(x, v)) === i);
   return {
-    skills: unique(found.skills, form.skills),
-    languages: unique(found.languages, form.languages),
+    skills: unique(found.skills, skillNames(form.skills)),
+    languages: unique(found.languages, languageNames(form.languages)),
     experiences: found.experiences.filter((x) => !form.experiences.some((y) => experienceKey(y) === experienceKey(x))),
     education: found.education.filter((x) => !form.education.some((y) => educationKey(y) === educationKey(x))),
   };
 }
 
-/** Appends the parts the candidate accepted; the form keeps everything they already had. */
+/**
+ * Appends the parts the candidate accepted; the form keeps everything they already had. Skills and
+ * languages read from the CV come without a level: « à confirmer » until the candidate sets it (BE-USER-10).
+ */
 export function applySuggestions(form: CandidateProfileRequest, picked: CVParsingResult): CandidateProfileRequest {
   return {
     ...form,
-    skills: [...form.skills, ...picked.skills],
-    languages: [...form.languages, ...picked.languages],
+    skills: [...form.skills, ...picked.skills.map(toSkill)],
+    languages: [...form.languages, ...picked.languages.map(toLanguage)],
     experiences: [...form.experiences, ...picked.experiences],
     education: [...form.education, ...picked.education],
   };
