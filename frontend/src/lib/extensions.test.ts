@@ -3,7 +3,7 @@ import { buildRankingCsv } from '../pages/recruiter/rankingCsv';
 import { makeApplication, makeMatch, makeProfile } from '../test/fixtures';
 import { CSV_BOM, toCsv } from './csv';
 import { deadlineLabel, formatDays, formatDuration, formatSalary, isoDay } from './format';
-import { draftErrors, draftToRequest, interviewDraft, isLink, validateInterview } from './interview';
+import { draftErrors, draftToRequest, interviewDraft, interviewState, isLink, nextSlot, validateInterview, validateProposal } from './interview';
 import { EMPTY_JOB, skillOf, toFormState, validateJobForm } from './jobForm';
 import { boardColumns, canMove, movesFrom } from './kanban';
 import { noteStats } from './notes';
@@ -80,16 +80,46 @@ describe('EXT-APP-02 interview rules', () => {
     expect(validateInterview({ scheduledAt: at, mode: 'ON_SITE', location: 'x'.repeat(501) }, NOW).location).toBeDefined();
   });
 
-  it('converts a draft both ways and validates it', () => {
+  it('converts a slot draft both ways and validates it (BE-INT-01)', () => {
     const fresh = interviewDraft(null, NOW);
     expect(fresh).toMatchObject({ duration: '60', mode: 'VIDEO', location: '' });
+    expect(fresh.slots).toHaveLength(1);
     expect(draftErrors(fresh, NOW)).toEqual({});
-    const request = draftToRequest({ ...fresh, location: '  https://meet.demo.tn/x  ' });
+    const two = { ...fresh, slots: [...fresh.slots, nextSlot(fresh, NOW)], location: '  https://meet.demo.tn/x  ' };
+    const request = draftToRequest(two);
     expect(request).toMatchObject({ durationMinutes: 60, mode: 'VIDEO', location: 'https://meet.demo.tn/x' });
-    expect(new Date(request.scheduledAt).getTime()).toBeGreaterThan(NOW.getTime());
-    const again = interviewDraft({ scheduledAt: request.scheduledAt, durationMinutes: 45, mode: 'PHONE', location: null });
-    expect(draftToRequest(again)).toEqual({ scheduledAt: request.scheduledAt, durationMinutes: 45, mode: 'PHONE', location: null });
-    expect(draftErrors({ ...fresh, at: '' }, NOW).scheduledAt).toBeDefined();
+    expect(request.slots).toHaveLength(2);
+    expect(new Date(request.slots[1]).getTime() - new Date(request.slots[0]).getTime()).toBeGreaterThanOrEqual(23 * 3600_000);
+    const again = interviewDraft({
+      scheduledAt: null,
+      durationMinutes: 45,
+      mode: 'PHONE',
+      location: null,
+      status: 'PROPOSED',
+      slots: request.slots.map((startsAt, i) => ({ id: String(i), startsAt })),
+    });
+    expect(draftToRequest(again)).toEqual({ slots: request.slots, durationMinutes: 45, mode: 'PHONE', location: null });
+    const confirmed = interviewDraft({ scheduledAt: request.slots[0], durationMinutes: 30, mode: 'ON_SITE', location: 'Salle B' });
+    expect(draftToRequest(confirmed).slots).toEqual([request.slots[0]]);
+    expect(draftErrors({ ...fresh, slots: [''] }, NOW)['slots.0']).toBeDefined();
+    expect(draftErrors({ ...fresh, slots: [fresh.slots[0], fresh.slots[0]] }, NOW)['slots.1']).toBe('Ce créneau est déjà proposé.');
+    expect(draftErrors({ ...fresh, slots: [] }, NOW).slots).toBeDefined();
+    expect(draftErrors({ ...fresh, slots: Array.from({ length: 6 }, () => fresh.slots[0]) }, NOW).slots).toBeDefined();
+    expect(validateProposal({ slots: ['2026-11-08T09:00:00Z'], mode: 'PHONE', durationMinutes: 10, location: 'x'.repeat(501) }, NOW)).toEqual({
+      'slots.0': 'Le créneau doit être dans le futur.',
+      durationMinutes: 'Entre 15 et 480 minutes.',
+      location: '500 caractères maximum.',
+    });
+    expect(validateProposal({ slots: [at] }, NOW).mode).toBeDefined();
+    expect(nextSlot({ ...fresh, slots: ['nope'] }, NOW)).toBe(interviewDraft(null, NOW).slots[0]);
+  });
+
+  it('reads the state of an interview, a legacy planned one counting as confirmed (BE-INT-02)', () => {
+    const base = { durationMinutes: 60, mode: 'VIDEO' as const, location: null };
+    expect(interviewState(null)).toBeNull();
+    expect(interviewState({ ...base, scheduledAt: at })).toBe('CONFIRMED');
+    expect(interviewState({ ...base, scheduledAt: null })).toBeNull();
+    expect(interviewState({ ...base, scheduledAt: null, status: 'CANCELLED' })).toBe('CANCELLED');
   });
 
   it('tells a visio link from an address', () => {

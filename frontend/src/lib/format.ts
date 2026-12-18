@@ -5,6 +5,7 @@ import type {
   ContractType,
   ExperienceLevel,
   InterviewMode,
+  InterviewStatus,
   InvitationStatus,
   JobStatus,
   Role,
@@ -44,6 +45,13 @@ export const INTERVIEW_MODE_LABEL: Record<InterviewMode, string> = {
   VIDEO: 'Visioconférence',
   ON_SITE: 'Sur place',
   PHONE: 'Téléphone',
+};
+
+/** État d'un entretien (BE-INT-01/02). */
+export const INTERVIEW_STATUS: Record<InterviewStatus, { label: string; tone: Tone }> = {
+  PROPOSED: { label: 'Proposé', tone: 'yellow' },
+  CONFIRMED: { label: 'Confirmé', tone: 'green' },
+  CANCELLED: { label: 'Annulé', tone: 'red' },
 };
 
 export const APPLICATION_STATUS: Record<ApplicationStatus, { label: string; tone: Tone }> = {

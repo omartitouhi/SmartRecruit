@@ -13,10 +13,10 @@ import { Button, ButtonLink } from '../../components/ui/Button';
 import { TextAreaField } from '../../components/ui/Field';
 import { ScoreBreakdown, ScoreChip } from '../../components/ui/ScoreBreakdown';
 import { Alert, EmptyState, ErrorState, PageSkeleton, SkeletonRows } from '../../components/ui/States';
-import { ApplicationStatusTag, JobStatusTag, ScoreBandTag, Tag } from '../../components/ui/Tag';
+import { ApplicationStatusTag, InterviewStatusTag, JobStatusTag, ScoreBandTag, Tag } from '../../components/ui/Tag';
 import { languageLabel, skillLabel } from '../../lib/skills';
 import { useToast } from '../../components/ui/toast';
-import { downloadCsv, slugify } from '../../lib/csv';
+import { downloadBlob, downloadCsv, slugify } from '../../lib/csv';
 import { toUiError } from '../../lib/errors';
 import {
   APPLICATION_STATUS,
@@ -31,7 +31,8 @@ import {
   pluralize,
   STATUS_ACTION,
 } from '../../lib/format';
-import { draftErrors, draftToRequest, interviewDraft, STATUS_MESSAGE_MAX, type InterviewDraft } from '../../lib/interview';
+import { icsFilename } from '../../lib/ics';
+import { draftErrors, draftToRequest, interviewDraft, interviewState, STATUS_MESSAGE_MAX, type InterviewDraft } from '../../lib/interview';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 import { APPLICATION_STATUS_TRANSITIONS, type Application, type ApplicationStatus, type CandidatePreferences } from '../../types';
 import { buildRankingCsv, type RankingRow } from './rankingCsv';
@@ -259,6 +260,9 @@ export function CandidateRankingPage() {
                       </td>
                       <td>
                         <ApplicationStatusTag status={application.status} />
+                        {application.status === 'INTERVIEW' && interviewState(application.interview) && (
+                          <> <InterviewStatusTag status={interviewState(application.interview)!} /></>
+                        )}
                       </td>
                       <td>
                         <TeamRating application={application} />
@@ -295,7 +299,7 @@ function CandidateDetail({ row, requestedStatus, onUpdated }: {
 }) {
   const notify = useToast();
   const { application, candidate } = row;
-  const [busy, setBusy] = useState<ApplicationStatus | 'cv' | 'interview' | null>(null);
+  const [busy, setBusy] = useState<ApplicationStatus | 'cv' | 'interview' | 'ics' | 'cancel' | null>(null);
   // A status change is confirmed before it is sent: decisions cannot be undone.
   const [pending, setPending] = useState<ApplicationStatus | null>(requestedStatus);
   const [message, setMessage] = useState('');
@@ -303,6 +307,9 @@ function CandidateDetail({ row, requestedStatus, onUpdated }: {
   const [draft, setDraft] = useState<InterviewDraft>(() => interviewDraft(application.interview));
   const [draftIssues, setDraftIssues] = useState<Record<string, string>>({});
   const [rescheduling, setRescheduling] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const interview = interviewState(application.interview);
+  const activeInterview = interview === 'PROPOSED' || interview === 'CONFIRMED';
   const [error, setError] = useState<string | null>(null);
   // Recruiters move applications forward; only the candidate may withdraw.
   const transitions = APPLICATION_STATUS_TRANSITIONS[application.status].filter((s) => s !== 'WITHDRAWN');
@@ -317,22 +324,60 @@ function CandidateDetail({ row, requestedStatus, onUpdated }: {
   async function move(status: ApplicationStatus) {
     const options: StatusChangeOptions = {};
     if (message.trim()) options.message = message.trim();
-    if (status === 'INTERVIEW' && planNow) {
+    // BE-INT-01: moving to INTERVIEW can propose slots right away (status first, then the proposal).
+    const proposeNow = status === 'INTERVIEW' && planNow;
+    if (proposeNow) {
       const issues = draftErrors(draft);
       setDraftIssues(issues);
       if (Object.keys(issues).length) return;
-      options.interview = draftToRequest(draft);
     }
     setBusy(status);
     setError(null);
+    let moved: Application | null = null;
     try {
-      const updated = Object.keys(options).length
+      moved = Object.keys(options).length
         ? await applicationsApi.updateStatus(application.id, status, options)
         : await applicationsApi.updateStatus(application.id, status);
-      onUpdated({ ...application, ...updated, notesCount: updated.notesCount ?? application.notesCount, averageRating: updated.averageRating ?? application.averageRating });
+      const updated = proposeNow ? await applicationsApi.proposeInterview(application.id, draftToRequest(draft)) : moved;
+      applyUpdate(updated);
       setPending(null);
       setMessage('');
-      notify(`Candidature passée à « ${APPLICATION_STATUS[status].label} ».`);
+      notify(
+        proposeNow
+          ? 'Candidature passée à « Entretien » : les créneaux sont envoyés au candidat.'
+          : `Candidature passée à « ${APPLICATION_STATUS[status].label} ».`,
+      );
+    } catch (err) {
+      // The status may have changed even if the proposal failed: show it, the slots can be proposed again.
+      if (moved) {
+        applyUpdate(moved);
+        setPending(null);
+      }
+      setError(toUiError(err).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function applyUpdate(updated: Application) {
+    onUpdated({
+      ...application,
+      ...updated,
+      notesCount: updated.notesCount ?? application.notesCount,
+      averageRating: updated.averageRating ?? application.averageRating,
+    });
+  }
+
+  async function propose() {
+    const issues = draftErrors(draft);
+    setDraftIssues(issues);
+    if (Object.keys(issues).length) return;
+    setBusy('interview');
+    setError(null);
+    try {
+      applyUpdate(await applicationsApi.proposeInterview(application.id, draftToRequest(draft)));
+      setRescheduling(false);
+      notify('Créneaux envoyés : le candidat choisit le sien dans son espace.');
     } catch (err) {
       setError(toUiError(err).message);
     } finally {
@@ -340,17 +385,25 @@ function CandidateDetail({ row, requestedStatus, onUpdated }: {
     }
   }
 
-  async function schedule() {
-    const issues = draftErrors(draft);
-    setDraftIssues(issues);
-    if (Object.keys(issues).length) return;
-    setBusy('interview');
+  async function cancelInterview() {
+    setBusy('cancel');
     setError(null);
     try {
-      const updated = await applicationsApi.scheduleInterview(application.id, draftToRequest(draft));
-      onUpdated({ ...application, ...updated, notesCount: updated.notesCount ?? application.notesCount, averageRating: updated.averageRating ?? application.averageRating });
-      setRescheduling(false);
-      notify('Entretien enregistré : le candidat le voit dans son espace.');
+      applyUpdate(await applicationsApi.cancelInterview(application.id));
+      setConfirmCancel(false);
+      notify('Entretien annulé : le candidat est prévenu.');
+    } catch (err) {
+      setError(toUiError(err).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function downloadCalendar() {
+    setBusy('ics');
+    setError(null);
+    try {
+      downloadBlob(icsFilename(application.id), await applicationsApi.interviewCalendar(application.id));
     } catch (err) {
       setError(toUiError(err).message);
     } finally {
@@ -443,9 +496,12 @@ function CandidateDetail({ row, requestedStatus, onUpdated }: {
           {rescheduling ? (
             <div className="stack">
               <InterviewFields value={draft} onChange={setDraft} errors={draftIssues} />
+              {activeInterview && (
+                <p className="field__hint">Les nouveaux créneaux remplacent l’entretien actuel ; le candidat choisit à nouveau.</p>
+              )}
               <span className="detail-actions">
-                <Button loading={busy === 'interview'} onClick={schedule}>
-                  Enregistrer l’entretien
+                <Button loading={busy === 'interview'} onClick={propose}>
+                  Envoyer les créneaux
                 </Button>
                 <Button variant="ghost" disabled={busy !== null} onClick={() => setRescheduling(false)}>
                   Annuler
@@ -454,22 +510,47 @@ function CandidateDetail({ row, requestedStatus, onUpdated }: {
             </div>
           ) : (
             <>
-              {application.interview ? (
+              {application.interview && interview ? (
                 <InterviewSummary interview={application.interview} />
               ) : (
-                <p className="muted">Aucun entretien planifié pour l’instant.</p>
+                <p className="muted">Aucun créneau proposé pour l’instant.</p>
               )}
-              <Button
-                variant="ghost"
-                disabled={busy !== null || pending !== null}
-                onClick={() => {
-                  setDraft(interviewDraft(application.interview));
-                  setDraftIssues({});
-                  setRescheduling(true);
-                }}
-              >
-                {application.interview ? 'Replanifier' : 'Planifier l’entretien'}
-              </Button>
+              {interview === 'PROPOSED' && <p className="field__hint">En attente du choix du candidat.</p>}
+              <span className="detail-actions">
+                <Button
+                  variant="ghost"
+                  disabled={busy !== null || pending !== null}
+                  onClick={() => {
+                    setDraft(interviewDraft(interview === 'CANCELLED' ? null : application.interview));
+                    setDraftIssues({});
+                    setConfirmCancel(false);
+                    setRescheduling(true);
+                  }}
+                >
+                  {activeInterview ? 'Re-proposer des créneaux' : 'Proposer des créneaux'}
+                </Button>
+                {interview === 'CONFIRMED' && (
+                  <Button variant="ghost" loading={busy === 'ics'} disabled={busy !== null} onClick={downloadCalendar}>
+                    Ajouter à mon agenda
+                  </Button>
+                )}
+                {activeInterview &&
+                  (confirmCancel ? (
+                    <span className="confirm-inline">
+                      <span>Annuler l’entretien ?</span>
+                      <Button variant="danger" loading={busy === 'cancel'} onClick={cancelInterview}>
+                        Oui, annuler l’entretien
+                      </Button>
+                      <Button variant="ghost" disabled={busy !== null} onClick={() => setConfirmCancel(false)}>
+                        Garder
+                      </Button>
+                    </span>
+                  ) : (
+                    <Button variant="quiet" disabled={busy !== null || pending !== null} onClick={() => setConfirmCancel(true)}>
+                      Annuler l’entretien
+                    </Button>
+                  ))}
+              </span>
             </>
           )}
         </>
@@ -521,7 +602,7 @@ function CandidateDetail({ row, requestedStatus, onUpdated }: {
               <>
                 <label className="check">
                   <input type="checkbox" checked={planNow} onChange={(e) => setPlanNow(e.target.checked)} />
-                  Planifier l’entretien maintenant
+                  Proposer des créneaux maintenant
                 </label>
                 {planNow && <InterviewFields value={draft} onChange={setDraft} errors={draftIssues} />}
               </>

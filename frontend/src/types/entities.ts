@@ -10,6 +10,7 @@ import type {
   ExperienceLevel,
   FunnelStatus,
   InterviewMode,
+  InterviewStatus,
   InvitationStatus,
   JobStatus,
   LanguageLevel,
@@ -199,12 +200,33 @@ export interface StatusHistoryEntry {
   message?: string | null;
 }
 
-/** Entretien planifié (EXT-APP-02). `location` = adresse ou lien de visio. */
+/** Créneau proposé au candidat (BE-INT-01) ; il le confirme par son `id` (BE-INT-02). */
+export interface InterviewSlot {
+  id: string;
+  startsAt: string;
+}
+
+/**
+ * Entretien (EXT-APP-02, BE-INT-01/02). `location` = adresse ou lien de visio. `scheduledAt` est null tant que le
+ * candidat n'a pas confirmé un des `slots` ; un entretien planifié avant les créneaux n'a pas de `status` et compte
+ * comme confirmé (voir `interviewState`).
+ */
 export interface Interview {
-  scheduledAt: string;
+  scheduledAt: string | null;
   durationMinutes: number;
   mode: InterviewMode;
   location: string | null;
+  status?: InterviewStatus | null;
+  slots?: InterviewSlot[] | null;
+  proposedBy?: string | null;
+}
+
+/** Créneaux proposés par le recruteur (BE-INT-01) : 1 à 5 instants futurs, même durée, format et lieu. */
+export interface InterviewProposalRequest {
+  slots: string[];
+  durationMinutes?: number;
+  mode: InterviewMode;
+  location?: string | null;
 }
 
 /** Corps de planification d'un entretien ; `durationMinutes` vaut 60 par défaut. */
@@ -216,7 +238,11 @@ export interface InterviewRequest {
 }
 
 /** GET /applications/interviews/upcoming (recruteur). */
-export interface UpcomingInterview extends Interview {
+export interface UpcomingInterview {
+  scheduledAt: string;
+  durationMinutes: number;
+  mode: InterviewMode;
+  location: string | null;
   applicationId: string;
   jobId: string;
   candidateId: string;

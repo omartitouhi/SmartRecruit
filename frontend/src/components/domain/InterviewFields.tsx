@@ -1,6 +1,14 @@
 import { INTERVIEW_MODE_LABEL } from '../../lib/format';
-import { INTERVIEW_LOCATION_MAX, INTERVIEW_MAX_MINUTES, INTERVIEW_MIN_MINUTES, type InterviewDraft } from '../../lib/interview';
+import {
+  INTERVIEW_LOCATION_MAX,
+  INTERVIEW_MAX_MINUTES,
+  INTERVIEW_MAX_SLOTS,
+  INTERVIEW_MIN_MINUTES,
+  nextSlot,
+  type InterviewDraft,
+} from '../../lib/interview';
 import type { InterviewMode } from '../../types';
+import { Button } from '../ui/Button';
 import { SelectField, TextField } from '../ui/Field';
 
 const LOCATION_HINT: Record<InterviewMode, string> = {
@@ -9,24 +17,52 @@ const LOCATION_HINT: Record<InterviewMode, string> = {
   PHONE: 'Facultatif : qui appelle qui.',
 };
 
-/** Date, durée, format et lieu d'un entretien (EXT-APP-02) ; les règles sont dans `lib/interview`. */
+/**
+ * Créneaux proposés au candidat (BE-INT-01) : 1 à 5 dates et heures, puis durée, format et lieu communs. Les règles
+ * sont dans `lib/interview` (`draftErrors`) ; les erreurs de créneau arrivent sous `slots` et `slots.i`.
+ */
 export function InterviewFields({ value, onChange, errors = {} }: {
   value: InterviewDraft;
   onChange: (next: InterviewDraft) => void;
   errors?: Record<string, string>;
 }) {
+  const setSlot = (index: number, at: string) => onChange({ ...value, slots: value.slots.map((s, i) => (i === index ? at : s)) });
+  const removeSlot = (index: number) => onChange({ ...value, slots: value.slots.filter((_, i) => i !== index) });
   return (
     <fieldset className="fieldset interview-fields">
-      <legend className="field__label">Entretien</legend>
+      <legend className="field__label">Créneaux proposés</legend>
+      <ol className="slot-inputs">
+        {value.slots.map((at, i) => (
+          <li key={i} className="slot-inputs__row">
+            <TextField
+              label={`Créneau ${i + 1}`}
+              type="datetime-local"
+              value={at}
+              onChange={(e) => setSlot(i, e.target.value)}
+              error={errors[`slots.${i}`]}
+              required
+            />
+            {value.slots.length > 1 && (
+              <Button variant="quiet" onClick={() => removeSlot(i)} aria-label={`Retirer le créneau ${i + 1}`}>
+                Retirer
+              </Button>
+            )}
+          </li>
+        ))}
+      </ol>
+      {errors.slots && (
+        <span className="field__error" role="alert">
+          {errors.slots}
+        </span>
+      )}
+      {value.slots.length < INTERVIEW_MAX_SLOTS && (
+        <span>
+          <Button variant="quiet" onClick={() => onChange({ ...value, slots: [...value.slots, nextSlot(value)] })}>
+            Ajouter un créneau
+          </Button>
+        </span>
+      )}
       <div className="form-row">
-        <TextField
-          label="Date et heure"
-          type="datetime-local"
-          value={value.at}
-          onChange={(e) => onChange({ ...value, at: e.target.value })}
-          error={errors.scheduledAt}
-          required
-        />
         <TextField
           label="Durée (minutes)"
           type="number"

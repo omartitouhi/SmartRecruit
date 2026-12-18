@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { APPLICATION_STATUS, JOB_STATUS, scoreBand, type Tone } from '../../lib/format';
-import type { ApplicationStatus, JobStatus } from '../../types';
+import { APPLICATION_STATUS, INTERVIEW_STATUS, JOB_STATUS, scoreBand, type Tone } from '../../lib/format';
+import type { ApplicationStatus, InterviewStatus, JobStatus } from '../../types';
 
 export function Tag({ tone = 'grey', children, onRemove, removeLabel }: {
   tone?: Tone;
@@ -24,6 +24,12 @@ export function Tag({ tone = 'grey', children, onRemove, removeLabel }: {
 
 export function ApplicationStatusTag({ status }: { status: ApplicationStatus }) {
   const s = APPLICATION_STATUS[status];
+  return <Tag tone={s.tone}>{s.label}</Tag>;
+}
+
+/** Proposé, Confirmé ou Annulé (BE-INT-01/02). */
+export function InterviewStatusTag({ status }: { status: InterviewStatus }) {
+  const s = INTERVIEW_STATUS[status];
   return <Tag tone={s.tone}>{s.label}</Tag>;
 }
 

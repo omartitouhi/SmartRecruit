@@ -92,7 +92,7 @@ export const mockDashboardApi: DashboardApi = {
       applicationsByStatus: byStatus(received),
       averageDecisionDays: averageDecisionDays(received),
       upcomingInterviews: received.filter(
-        (a) => a.status === 'INTERVIEW' && a.interview && new Date(a.interview.scheduledAt).getTime() >= Date.now(),
+        (a) => a.status === 'INTERVIEW' && a.interview?.scheduledAt && new Date(a.interview.scheduledAt).getTime() >= Date.now(),
       ).length,
       jobsClosingSoon: closingSoon(db.jobs.filter((j) => j.companyId === companyId)),
     };

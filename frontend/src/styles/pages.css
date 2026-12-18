@@ -1662,3 +1662,38 @@ aside .alert {
     flex-direction: column;
   }
 }
+
+/* Interview slots (BE-INT-01/02) */
+.slot-inputs {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.slot-inputs__row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-end;
+}
+
+.slot-inputs__row .field {
+  flex: 1;
+}
+
+.slot-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.slot-picker {
+  grid-template-columns: 1fr;
+}
+
+.slot-picker .choice {
+  padding: var(--space-2) var(--space-3);
+}

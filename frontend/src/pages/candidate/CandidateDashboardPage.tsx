@@ -8,7 +8,7 @@ import { ScoreChip } from '../../components/ui/ScoreBreakdown';
 import { Alert, EmptyState, ErrorState, Skeleton, SkeletonRows } from '../../components/ui/States';
 import { toUiError } from '../../lib/errors';
 import { formatDateTimeLong, formatDuration, formatInt, formatScore, INTERVIEW_MODE_LABEL } from '../../lib/format';
-import { isLink } from '../../lib/interview';
+import { interviewState, isLink } from '../../lib/interview';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 import type { Application, Interview } from '../../types';
 
@@ -17,7 +17,7 @@ const RECOMMENDED_SHOWN = 3;
 
 interface UpcomingRow {
   application: Application;
-  interview: Interview;
+  interview: Interview & { scheduledAt: string };
   title: string | null;
   companyName: string | null;
 }
@@ -26,12 +26,18 @@ interface UpcomingRow {
 async function loadUpcoming(applications: Application[]): Promise<UpcomingRow[]> {
   const now = Date.now();
   const upcoming = applications
-    .filter((a) => a.status === 'INTERVIEW' && a.interview && new Date(a.interview.scheduledAt).getTime() >= now)
-    .sort((a, b) => a.interview!.scheduledAt.localeCompare(b.interview!.scheduledAt));
+    // Only confirmed interviews have a date; proposed slots are chosen in « Mes candidatures » (BE-INT-02).
+    .filter(
+      (a) =>
+        a.status === 'INTERVIEW' &&
+        interviewState(a.interview) === 'CONFIRMED' &&
+        new Date(a.interview!.scheduledAt!).getTime() >= now,
+    )
+    .sort((a, b) => a.interview!.scheduledAt!.localeCompare(b.interview!.scheduledAt!));
   const jobs = await Promise.all(upcoming.map((a) => jobsApi.get(a.jobId).catch(() => null)));
   return upcoming.map((application, i) => ({
     application,
-    interview: application.interview!,
+    interview: application.interview as Interview & { scheduledAt: string },
     title: jobs[i]?.title ?? null,
     companyName: jobs[i]?.companyName ?? null,
   }));

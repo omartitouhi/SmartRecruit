@@ -152,6 +152,72 @@ describe('EXT-APP-01/02 cover letters, messages and interviews (mock)', () => {
   });
 });
 
+describe('BE-INT-01/02 interview slots, confirmation and iCalendar (mock)', () => {
+  const proposedToDemoCandidate = () => db.applications.find((a) => a.interview?.status === 'PROPOSED')!;
+
+  it('seeds a proposal for the demo candidate, who confirms a slot once and downloads the .ics', async () => {
+    const candidate = loginAs(EMAIL.candidate);
+    const application = proposedToDemoCandidate();
+    expect(application.candidateId).toBe(candidate.id);
+    const slot = application.interview!.slots![1];
+    expect(await statusOf(applications.interviewCalendar(application.id))).toBe(409);
+    expect(await statusOf(applications.confirmInterview(application.id, 'unknown'))).toBe(409);
+
+    const confirmed = await applications.confirmInterview(application.id, slot.id);
+    expect(confirmed.interview).toMatchObject({ status: 'CONFIRMED', scheduledAt: slot.startsAt });
+    expect(db.audit[0]).toMatchObject({ action: 'INTERVIEW_CONFIRMED', resourceId: application.id });
+    expect(await statusOf(applications.confirmInterview(application.id, slot.id))).toBe(409);
+
+    const ics = await (await applications.interviewCalendar(application.id)).text();
+    expect(ics).toContain('BEGIN:VCALENDAR\r\n');
+    expect(ics).toContain(`DTSTART:${slot.startsAt.replace(/[-:]/g, '').replace(/\.\d{3}/, '')}`);
+    expect(ics).toContain('SUMMARY:Entretien – Data engineer');
+
+    loginAs(EMAIL.otherRecruiter);
+    expect(await applications.interviewCalendar(application.id)).toBeInstanceOf(Blob);
+    loginAs(EMAIL.recruiter);
+    expect(await statusOf(applications.interviewCalendar(application.id))).toBe(403);
+    loginAs(EMAIL.skander);
+    expect(await statusOf(applications.confirmInterview(application.id, slot.id))).toBe(403);
+    expect(await statusOf(applications.interviewCalendar(application.id))).toBe(403);
+  });
+
+  it('lets the recruiter propose 1 to 5 future slots and cancel, with the same errors as the API', async () => {
+    const recruiter = loginAs(EMAIL.recruiter);
+    const backend = jobByTitle('Développeur·se backend').id;
+    const interview = db.applications.find((a) => a.status === 'INTERVIEW' && a.jobId === backend)!;
+    const received = db.applications.find((a) => a.status === 'RECEIVED' && a.jobId === backend)!;
+    expect(await statusOf(applications.proposeInterview(received.id, { slots: [inDays(2)], mode: 'PHONE' }))).toBe(409);
+    expect(await statusOf(applications.proposeInterview(interview.id, { slots: [inDays(-1)], mode: 'PHONE' }))).toBe(400);
+    expect(await statusOf(applications.proposeInterview(interview.id, { slots: [], mode: 'PHONE' }))).toBe(400);
+    expect(await statusOf(applications.proposeInterview(proposedToDemoCandidate().id, { slots: [inDays(2)], mode: 'PHONE' }))).toBe(403);
+
+    const [later, sooner] = [inDays(3), inDays(2)];
+    const proposed = await applications.proposeInterview(interview.id, { slots: [later, sooner], mode: 'PHONE', durationMinutes: 30 });
+    expect(proposed.interview).toMatchObject({ status: 'PROPOSED', scheduledAt: null, durationMinutes: 30, proposedBy: recruiter.id });
+    expect(proposed.interview!.slots!.map((s) => s.startsAt)).toEqual([sooner, later]);
+    expect((await applications.upcomingInterviews()).some((i) => i.applicationId === interview.id)).toBe(false);
+
+    const cancelled = await applications.cancelInterview(interview.id);
+    expect(cancelled.interview).toMatchObject({ status: 'CANCELLED', scheduledAt: null });
+    expect(await statusOf(applications.cancelInterview(interview.id))).toBe(409);
+    loginAs(EMAIL.skander);
+    expect(await statusOf(applications.confirmInterview(interview.id, proposed.interview!.slots![0].id))).toBe(409);
+  });
+
+  it('refuses a past slot and lets the recruiter export a legacy interview planned without slots', async () => {
+    loginAs(EMAIL.candidate);
+    const application = proposedToDemoCandidate();
+    application.interview!.slots![0].startsAt = inDays(-1);
+    expect(await statusOf(applications.confirmInterview(application.id, application.interview!.slots![0].id))).toBe(409);
+
+    loginAs(EMAIL.recruiter);
+    const legacy = db.applications.find((a) => a.status === 'INTERVIEW' && a.jobId === jobByTitle('Développeur·se backend').id)!;
+    legacy.interview = { scheduledAt: inDays(2), durationMinutes: 60, mode: 'ON_SITE', location: 'Les Berges du Lac' };
+    expect(await (await applications.interviewCalendar(legacy.id)).text()).toContain('LOCATION:Les Berges du Lac');
+  });
+});
+
 describe('EXT-APP-03 team notes (mock)', () => {
   const skanderOnBackend = () => db.applications.find((a) => a.status === 'INTERVIEW' && a.jobId === jobByTitle('Développeur·se backend').id)!;
 

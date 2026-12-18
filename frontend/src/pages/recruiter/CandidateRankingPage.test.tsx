@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applicationsApi } from '../../api/applications';
 import { candidatesApi } from '../../api/candidates';
 import { jobsApi } from '../../api/jobs';
-import { downloadCsv } from '../../lib/csv';
+import { downloadBlob, downloadCsv } from '../../lib/csv';
 import { HttpError } from '../../lib/errors';
 import { makeAccount, makeApplication, makeJob, makeMatch, makeNote, makeProfile } from '../../test/fixtures';
 import { renderAt } from '../../test/render';
@@ -13,6 +13,7 @@ import { CandidateRankingPage } from './CandidateRankingPage';
 vi.mock('../../lib/csv', async (original) => ({
   ...(await original<typeof import('../../lib/csv')>()),
   downloadCsv: vi.fn(),
+  downloadBlob: vi.fn(),
 }));
 vi.mock('../../api/jobs', async (original) => ({
   ...(await original<typeof import('../../api/jobs')>()),
@@ -24,6 +25,9 @@ vi.mock('../../api/applications', async (original) => ({
     forJob: vi.fn(),
     updateStatus: vi.fn(),
     scheduleInterview: vi.fn(),
+    proposeInterview: vi.fn(),
+    cancelInterview: vi.fn(),
+    interviewCalendar: vi.fn(),
     notes: vi.fn(),
     addNote: vi.fn(),
     deleteNote: vi.fn(),
@@ -253,38 +257,71 @@ describe('interviews and explained decisions (EXT-APP-01/02)', () => {
     return screen.getByRole('complementary', { name: 'Détail du candidat' });
   }
 
-  it('plans the interview with the status change and sends the message to the candidate', async () => {
+  it('proposes slots right after the status change and sends the message to the candidate (BE-INT-01)', async () => {
     const user = userEvent.setup();
     applications.updateStatus.mockResolvedValue({ ...unscored, status: 'INTERVIEW' });
+    applications.proposeInterview.mockImplementation(async (_id, proposal) => ({
+      ...unscored,
+      status: 'INTERVIEW',
+      interview: {
+        scheduledAt: null,
+        durationMinutes: 60,
+        mode: proposal.mode,
+        location: proposal.location ?? null,
+        status: 'PROPOSED',
+        slots: proposal.slots.map((startsAt, i) => ({ id: `s${i}`, startsAt })),
+      },
+    }));
     show();
     const detail = await select(user, 'Nora None');
     await user.click(within(detail).getByRole('button', { name: 'Proposer un entretien' }));
-    fireEvent.change(within(detail).getByLabelText('Date et heure'), { target: { value: '2099-03-15T10:30' } });
+    fireEvent.change(within(detail).getByLabelText('Créneau 1'), { target: { value: '2099-03-15T10:30' } });
+    await user.click(within(detail).getByRole('button', { name: 'Ajouter un créneau' }));
+    expect(within(detail).getByLabelText('Créneau 2')).toHaveValue('2099-03-16T10:30');
     await user.selectOptions(within(detail).getByLabelText('Format'), 'ON_SITE');
     await user.type(within(detail).getByLabelText('Adresse'), 'Les Berges du Lac');
     await user.type(within(detail).getByLabelText('Message au candidat (facultatif)'), 'Rencontrons-nous.');
     await user.click(within(detail).getByRole('button', { name: 'Confirmer' }));
 
-    expect(applications.updateStatus).toHaveBeenCalledWith('none', 'INTERVIEW', {
-      message: 'Rencontrons-nous.',
-      interview: { scheduledAt: new Date('2099-03-15T10:30').toISOString(), durationMinutes: 60, mode: 'ON_SITE', location: 'Les Berges du Lac' },
+    expect(applications.updateStatus).toHaveBeenCalledWith('none', 'INTERVIEW', { message: 'Rencontrons-nous.' });
+    expect(applications.proposeInterview).toHaveBeenCalledWith('none', {
+      slots: [new Date('2099-03-15T10:30').toISOString(), new Date('2099-03-16T10:30').toISOString()],
+      durationMinutes: 60,
+      mode: 'ON_SITE',
+      location: 'Les Berges du Lac',
     });
+    expect(await within(detail).findByText('En attente du choix du candidat.')).toBeInTheDocument();
+    expect(within(detail).getAllByText('Proposé').length).toBeGreaterThan(0);
   });
 
-  it('refuses an interview in the past without calling the API, and can skip planning', async () => {
+  it('refuses a slot in the past without calling the API, and can skip proposing', async () => {
     const user = userEvent.setup();
     applications.updateStatus.mockResolvedValue({ ...unscored, status: 'INTERVIEW' });
     show();
     const detail = await select(user, 'Nora None');
     await user.click(within(detail).getByRole('button', { name: 'Proposer un entretien' }));
-    fireEvent.change(within(detail).getByLabelText('Date et heure'), { target: { value: '2020-01-01T10:00' } });
+    fireEvent.change(within(detail).getByLabelText('Créneau 1'), { target: { value: '2020-01-01T10:00' } });
     await user.click(within(detail).getByRole('button', { name: 'Confirmer' }));
-    expect(within(detail).getByText('L’entretien doit avoir lieu dans le futur.')).toBeInTheDocument();
+    expect(within(detail).getByText('Le créneau doit être dans le futur.')).toBeInTheDocument();
     expect(applications.updateStatus).not.toHaveBeenCalled();
 
-    await user.click(within(detail).getByLabelText('Planifier l’entretien maintenant'));
+    await user.click(within(detail).getByLabelText('Proposer des créneaux maintenant'));
     await user.click(within(detail).getByRole('button', { name: 'Confirmer' }));
     expect(applications.updateStatus).toHaveBeenCalledWith('none', 'INTERVIEW');
+    expect(applications.proposeInterview).not.toHaveBeenCalled();
+  });
+
+  it('keeps the new status when the proposal fails after it', async () => {
+    const user = userEvent.setup();
+    applications.updateStatus.mockResolvedValue({ ...unscored, status: 'INTERVIEW' });
+    applications.proposeInterview.mockRejectedValue(new HttpError(400, 'Les créneaux doivent être dans le futur'));
+    show();
+    const detail = await select(user, 'Nora None');
+    await user.click(within(detail).getByRole('button', { name: 'Proposer un entretien' }));
+    fireEvent.change(within(detail).getByLabelText('Créneau 1'), { target: { value: '2099-03-15T10:30' } });
+    await user.click(within(detail).getByRole('button', { name: 'Confirmer' }));
+    expect(await within(detail).findByText('Les créneaux doivent être dans le futur')).toBeInTheDocument();
+    expect(within(detail).getByRole('button', { name: 'Proposer des créneaux' })).toBeInTheDocument();
   });
 
   it('explains a rejection to the candidate', async () => {
@@ -299,31 +336,59 @@ describe('interviews and explained decisions (EXT-APP-01/02)', () => {
     expect(applications.updateStatus).toHaveBeenCalledWith('iv', 'REJECTED', { message: 'Profil plus senior retenu.' });
   });
 
-  it('shows and reschedules the planned interview', async () => {
+  it('shows a confirmed interview, re-proposes slots from it, exports it and cancels it (BE-INT-01/02)', async () => {
     const user = userEvent.setup();
     const planned = {
       ...interview,
-      interview: { scheduledAt: '2099-01-10T09:00:00Z', durationMinutes: 45, mode: 'VIDEO' as const, location: 'https://meet.demo.tn/x' },
+      interview: {
+        scheduledAt: '2099-01-10T09:00:00Z',
+        durationMinutes: 45,
+        mode: 'VIDEO' as const,
+        location: 'https://meet.demo.tn/x',
+        status: 'CONFIRMED' as const,
+        slots: [{ id: 's1', startsAt: '2099-01-10T09:00:00Z' }],
+      },
     };
     applications.forJob.mockResolvedValue([high, planned]);
-    applications.scheduleInterview.mockResolvedValue({ ...planned, interview: { ...planned.interview, durationMinutes: 30 } });
+    applications.proposeInterview.mockResolvedValue({
+      ...planned,
+      interview: { ...planned.interview, scheduledAt: null, durationMinutes: 30, status: 'PROPOSED' },
+    });
+    const ics = new Blob(['BEGIN:VCALENDAR'], { type: 'text/calendar' });
+    applications.interviewCalendar.mockResolvedValue(ics);
+    applications.cancelInterview.mockResolvedValue({ ...planned, interview: { ...planned.interview, scheduledAt: null, status: 'CANCELLED' } });
     show();
     const detail = await select(user, 'Ines Iv');
     expect(within(detail).getByRole('link', { name: 'https://meet.demo.tn/x' })).toHaveAttribute('href', 'https://meet.demo.tn/x');
     expect(within(detail).getByText('45 min')).toBeInTheDocument();
-    await user.click(within(detail).getByRole('button', { name: 'Replanifier' }));
+    expect(within(detail).getByText('Confirmé')).toBeInTheDocument();
+
+    await user.click(within(detail).getByRole('button', { name: 'Ajouter à mon agenda' }));
+    expect(applications.interviewCalendar).toHaveBeenCalledWith('iv');
+    expect(downloadBlob).toHaveBeenCalledWith('entretien-iv.ics', ics);
+
+    await user.click(within(detail).getByRole('button', { name: 'Re-proposer des créneaux' }));
+    expect(within(detail).getByLabelText('Créneau 1')).toHaveValue(
+      new Date('2099-01-10T09:00:00Z').toLocaleString('sv-SE', { hour12: false }).slice(0, 16).replace(' ', 'T'),
+    );
     const duration = within(detail).getByLabelText('Durée (minutes)');
     await user.clear(duration);
     await user.type(duration, '30');
-    await user.click(within(detail).getByRole('button', { name: 'Enregistrer l’entretien' }));
-
-    expect(applications.scheduleInterview).toHaveBeenCalledWith('iv', {
-      scheduledAt: '2099-01-10T09:00:00.000Z',
+    await user.click(within(detail).getByRole('button', { name: 'Envoyer les créneaux' }));
+    expect(applications.proposeInterview).toHaveBeenCalledWith('iv', {
+      slots: ['2099-01-10T09:00:00.000Z'],
       durationMinutes: 30,
       mode: 'VIDEO',
       location: 'https://meet.demo.tn/x',
     });
     expect(await within(detail).findByText('30 min')).toBeInTheDocument();
+    expect(within(detail).getByText('Proposé')).toBeInTheDocument();
+
+    await user.click(within(detail).getByRole('button', { name: 'Annuler l’entretien' }));
+    await user.click(within(detail).getByRole('button', { name: 'Oui, annuler l’entretien' }));
+    expect(applications.cancelInterview).toHaveBeenCalledWith('iv');
+    expect(await within(detail).findByText('Annulé')).toBeInTheDocument();
+    expect(within(detail).getByRole('button', { name: 'Proposer des créneaux' })).toBeInTheDocument();
   });
 
   it('shows the cover letter and the messages of the history', async () => {

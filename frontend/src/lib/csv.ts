@@ -20,7 +20,12 @@ export function toCsv(rows: Cell[][]) {
 
 /** Propose le fichier au téléchargement depuis le navigateur. */
 export function downloadCsv(filename: string, content: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }));
+  downloadBlob(filename, new Blob([content], { type: 'text/csv;charset=utf-8' }));
+}
+
+/** Propose un fichier (CSV, iCalendar…) au téléchargement depuis le navigateur. */
+export function downloadBlob(filename: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;

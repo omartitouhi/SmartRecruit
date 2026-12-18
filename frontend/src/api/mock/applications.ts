@@ -1,5 +1,6 @@
 import { HttpError } from '../../lib/errors';
-import { STATUS_MESSAGE_MAX, validateInterview } from '../../lib/interview';
+import { buildInterviewIcs } from '../../lib/ics';
+import { interviewState, STATUS_MESSAGE_MAX, validateInterview, validateProposal } from '../../lib/interview';
 import {
   APPLICATION_STATUS_TRANSITIONS,
   type Application,
@@ -67,6 +68,9 @@ function toInterview(request: InterviewRequest): Interview {
     durationMinutes: request.durationMinutes ?? 60,
     mode: request.mode,
     location: request.location?.trim() || null,
+    status: 'CONFIRMED',
+    slots: null,
+    proposedBy: null,
   };
 }
 
@@ -192,10 +196,97 @@ export const mockApplicationsApi: ApplicationsApi = {
     const jobIds = new Set(db.jobs.filter((j) => j.companyId === company.id).map((j) => j.id));
     const from = Date.now();
     return db.applications
-      .filter((a) => jobIds.has(a.jobId) && a.status === 'INTERVIEW' && a.interview && new Date(a.interview.scheduledAt).getTime() >= from)
-      .sort((a, b) => a.interview!.scheduledAt.localeCompare(b.interview!.scheduledAt))
+      .filter((a) => jobIds.has(a.jobId) && a.status === 'INTERVIEW' && a.interview?.scheduledAt && new Date(a.interview.scheduledAt).getTime() >= from)
+      .sort((a, b) => a.interview!.scheduledAt!.localeCompare(b.interview!.scheduledAt!))
       .slice(0, UPCOMING_MAX)
-      .map<UpcomingInterview>((a) => ({ applicationId: a.id, jobId: a.jobId, candidateId: a.candidateId, ...clone(a.interview!) }));
+      .map<UpcomingInterview>((a) => {
+        const { scheduledAt, durationMinutes, mode, location } = a.interview!;
+        return { applicationId: a.id, jobId: a.jobId, candidateId: a.candidateId, scheduledAt: scheduledAt!, durationMinutes, mode, location };
+      });
+  },
+
+  // BE-INT-01 / BE-INT-02 — same rules as application-service (API_CONTRACTS.md §7.3).
+  async proposeInterview(applicationId, proposal) {
+    await delay();
+    const account = requireRole('RECRUITER');
+    const application = findApplication(applicationId);
+    assertOwnsJob(account.id, application.jobId);
+    if (application.status !== 'INTERVIEW') {
+      throw new HttpError(409, 'La candidature doit être au stade « Entretien » pour proposer des créneaux.');
+    }
+    const errors = validateProposal(proposal);
+    if (Object.keys(errors).length) throw new HttpError(400, 'Requête invalide', errors);
+    application.interview = {
+      scheduledAt: null,
+      durationMinutes: proposal.durationMinutes ?? 60,
+      mode: proposal.mode,
+      location: proposal.location?.trim() || null,
+      status: 'PROPOSED',
+      slots: [...proposal.slots]
+        .map((at) => new Date(at).toISOString())
+        .sort()
+        .map((startsAt) => ({ id: uuid(), startsAt })),
+      proposedBy: account.id,
+    };
+    audit('INTERVIEW_SCHEDULED', 'Application', application.id, account.id);
+    save();
+    return forRecruiter(application);
+  },
+
+  async cancelInterview(applicationId) {
+    await delay();
+    const account = requireRole('RECRUITER');
+    const application = findApplication(applicationId);
+    assertOwnsJob(account.id, application.jobId);
+    if (!application.interview || interviewState(application.interview) === 'CANCELLED') {
+      throw new HttpError(409, 'Aucun entretien à annuler.');
+    }
+    application.interview.status = 'CANCELLED';
+    application.interview.scheduledAt = null;
+    save();
+    return forRecruiter(application);
+  },
+
+  async confirmInterview(applicationId, slotId) {
+    await delay();
+    const account = requireRole('CANDIDATE');
+    const application = findApplication(applicationId);
+    if (application.candidateId !== account.id) throw new HttpError(403, 'Cette candidature ne vous appartient pas.');
+    const interview = application.interview;
+    if (interview?.status === 'CONFIRMED') throw new HttpError(409, 'L’entretien est déjà confirmé.');
+    if (!interview || interview.status !== 'PROPOSED' || application.status !== 'INTERVIEW') {
+      throw new HttpError(409, 'Aucun créneau d’entretien à confirmer.');
+    }
+    const slot = interview.slots?.find((s) => s.id === slotId);
+    if (!slot) throw new HttpError(409, 'Ce créneau ne fait pas partie de la proposition.');
+    if (new Date(slot.startsAt).getTime() <= Date.now()) throw new HttpError(409, 'Ce créneau est déjà passé.');
+    interview.status = 'CONFIRMED';
+    interview.scheduledAt = slot.startsAt;
+    audit('INTERVIEW_CONFIRMED', 'Application', application.id, account.id);
+    save();
+    return forCandidate(application);
+  },
+
+  async interviewCalendar(applicationId) {
+    await delay(150);
+    const account = requireRole('CANDIDATE', 'RECRUITER');
+    const application = findApplication(applicationId);
+    if (account.role === 'CANDIDATE' && application.candidateId !== account.id) throw new HttpError(403);
+    if (account.role === 'RECRUITER') assertOwnsJob(account.id, application.jobId);
+    const interview = application.interview;
+    if (!interview?.scheduledAt || interviewState(interview) !== 'CONFIRMED') {
+      throw new HttpError(409, 'Aucun entretien confirmé pour cette candidature.');
+    }
+    const jobTitle = db.jobs.find((j) => j.id === application.jobId)?.title ?? null;
+    const ics = buildInterviewIcs({
+      applicationId: application.id,
+      startsAt: interview.scheduledAt,
+      durationMinutes: interview.durationMinutes,
+      mode: interview.mode,
+      location: interview.location,
+      jobTitle,
+    });
+    return new Blob([ics], { type: 'text/calendar;charset=utf-8' });
   },
 
   async notes(applicationId) {
