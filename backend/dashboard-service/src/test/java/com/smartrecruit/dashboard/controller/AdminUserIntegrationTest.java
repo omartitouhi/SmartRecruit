@@ -35,8 +35,8 @@ class AdminUserIntegrationTest extends AbstractUpstreamIntegrationTest {
 
     private String account(UUID id, String status) {
         return """
-                {"id": "%s", "email": "bob@example.com", "role": "CANDIDATE", "status": "%s",
-                 "createdAt": "2026-01-01T10:00:00Z", "updatedAt": "2026-01-02T10:00:00Z"}
+                {"id": "%s", "email": "bob@example.com", "role": "CANDIDATE", "status": "%s", "emailVerified": false,
+                 "createdAt": "2026-01-01T10:00:00Z", "updatedAt": "2026-01-02T10:00:00Z", "futureField": 1}
                 """.formatted(id, status);
     }
 
@@ -51,6 +51,7 @@ class AdminUserIntegrationTest extends AbstractUpstreamIntegrationTest {
                 .andExpect(jsonPath("$.content[0].email").value("bob@example.com"))
                 .andExpect(jsonPath("$.content[0].status").value("ACTIVE"))
                 .andExpect(jsonPath("$.content[0].createdAt").value("2026-01-01T10:00:00Z"))
+                .andExpect(jsonPath("$.content[0].emailVerified").value(false))
                 .andExpect(jsonPath("$.totalElements").value(6))
                 .andExpect(jsonPath("$.totalPages").value(2));
 

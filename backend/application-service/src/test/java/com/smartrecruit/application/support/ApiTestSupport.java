@@ -30,6 +30,7 @@ public abstract class ApiTestSupport {
         registry.add("services.user-service-uri", FakeServices::uri);
         registry.add("services.ai-service-uri", FakeServices::uri);
         registry.add("services.dashboard-service-uri", FakeServices::uri);
+        registry.add("services.auth-service-uri", FakeServices::uri);
     }
 
     @Autowired
@@ -66,6 +67,20 @@ public abstract class ApiTestSupport {
                 .header(InternalIdentityVerifier.USER_ROLE, role)
                 .header(InternalIdentityVerifier.TIMESTAMP, Long.toString(now))
                 .header(InternalIdentityVerifier.SIGNATURE, verifier.sign(userId.toString(), role, now));
+    }
+
+    /** Identity with the {@code emailVerified} flag forwarded by the gateway (BE-AUTH-08). */
+    protected MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder request, UUID userId, String role,
+                                               boolean emailVerified) {
+        long now = Instant.now().getEpochSecond();
+        return request
+                .header(InternalIdentityVerifier.USER_ID, userId.toString())
+                .header(InternalIdentityVerifier.USER_ROLE, role)
+                .header(InternalIdentityVerifier.TIMESTAMP, Long.toString(now))
+                .header(InternalIdentityVerifier.SIGNATURE, verifier.sign(userId.toString(), role, now))
+                .header(InternalIdentityVerifier.EMAIL_VERIFIED, Boolean.toString(emailVerified))
+                .header(InternalIdentityVerifier.EMAIL_VERIFIED_SIGNATURE,
+                        verifier.signEmailVerified(userId.toString(), role, now, emailVerified));
     }
 
     protected static void stubJob(UUID jobId, UUID companyId, String status, Instant updatedAt) {

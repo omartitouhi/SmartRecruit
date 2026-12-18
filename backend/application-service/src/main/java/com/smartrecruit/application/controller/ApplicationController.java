@@ -16,6 +16,7 @@ import com.smartrecruit.application.service.ApplicationNoteService;
 import com.smartrecruit.application.service.ApplicationService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import com.smartrecruit.application.exception.ApiException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -43,11 +44,14 @@ public class ApplicationController {
     private final ApplicationService applicationService;
     private final ApplicationNoteService noteService;
 
-    /** BE-APP-01, with an optional cover letter (EXT-APP-01). */
+    /** BE-APP-01, with an optional cover letter (EXT-APP-01); 403 until the email is verified (BE-AUTH-08). */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('CANDIDATE')")
     public ApplicationResponse apply(@AuthenticationPrincipal AuthenticatedUser user, @Valid @RequestBody ApplyRequest request) {
+        if (!user.emailVerified()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, AuthenticatedUser.EMAIL_NOT_VERIFIED);
+        }
         return ApplicationResponse.from(applicationService.apply(user.id(), request.jobId(), request.coverLetter()));
     }
 
