@@ -46,6 +46,7 @@ docker compose up --build
 | http://localhost:5173 | Interface (ou `FRONTEND_HOST_PORT`) |
 | http://localhost:8080 | API (gateway) |
 | http://localhost:8000/docs | Service IA (Swagger) |
+| http://localhost:8025 | MailHog : e-mails envoyés en local (vérification d'adresse, mot de passe, invitations) |
 
 Un compte administrateur de développement est créé au démarrage (`ADMIN_EMAIL` / `ADMIN_PASSWORD` dans `.env`). Par
 défaut le service IA utilise un moteur à règles ; renseigner `OPENROUTER_API_KEY` et `AI_ENGINE=llm` pour passer par
