@@ -49,6 +49,7 @@ class RecommendationIntegrationTest {
     private static final HttpServer SERVICES;
     private static final Map<String, Response> RESPONSES = new ConcurrentHashMap<>();
     private static final List<String> CALLS = new CopyOnWriteArrayList<>();
+    private static final List<String> AI_BODIES = new CopyOnWriteArrayList<>();
     private static final Map<String, String> LAST_ROLE_BY_PREFIX = new ConcurrentHashMap<>();
     /** Requests carrying h2c upgrade headers: uvicorn (the real ai-service) cannot handle them. */
     private static final List<String> H2C_UPGRADES = new CopyOnWriteArrayList<>();
@@ -67,11 +68,15 @@ class RecommendationIntegrationTest {
         String path = exchange.getRequestURI().getPath();
         String query = exchange.getRequestURI().getQuery();
         CALLS.add(path + (query == null ? "" : "?" + query));
+        String requestBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        if (path.startsWith("/api/v1/ai/")) {
+            AI_BODIES.add(requestBody);
+        }
         if (exchange.getRequestHeaders().containsKey("Upgrade")
                 || exchange.getRequestHeaders().containsKey("HTTP2-Settings")) {
             H2C_UPGRADES.add(path);
         }
-        String prefix = path.startsWith("/internal/") ? "user" : "ai";
+        String prefix = path.endsWith("/preferences") ? "prefs" : path.startsWith("/internal/") ? "user" : "ai";
         LAST_ROLE_BY_PREFIX.put(prefix, String.valueOf(exchange.getRequestHeaders().getFirst("X-Auth-User-Role")));
         Response response = RESPONSES.getOrDefault(prefix, new Response(404, ""));
         byte[] body = response.body().getBytes(StandardCharsets.UTF_8);
@@ -118,6 +123,7 @@ class RecommendationIntegrationTest {
     void setUp() {
         RESPONSES.clear();
         CALLS.clear();
+        AI_BODIES.clear();
         LAST_ROLE_BY_PREFIX.clear();
         H2C_UPGRADES.clear();
         jobRepository.deleteAll();
@@ -219,7 +225,7 @@ class RecommendationIntegrationTest {
         aiReturns("[]");
 
         recommendations("").andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
-        assertThat(CALLS).noneMatch(call -> call.startsWith("/internal/"));
+        assertThat(CALLS).noneMatch(call -> call.startsWith("/internal/v1/companies"));
     }
 
     @Test
@@ -243,6 +249,41 @@ class RecommendationIntegrationTest {
                 .andExpect(jsonPath("$[0].title").value("Développeur Java"))
                 .andExpect(jsonPath("$[0].companyId").value(acme.toString()))
                 .andExpect(jsonPath("$[0].companyName").doesNotExist());
+    }
+
+    @Test
+    void candidatePreferencesAreSentToTheAiAndItsReasonsReturned() throws Exception {
+        RESPONSES.put("prefs", new Response(200, """
+                {"targetTitles": [], "contractTypes": ["CDI"], "expectedSalary": 4000, "remote": ["HYBRID"],
+                 "locations": ["Tunis"], "willingToRelocate": false, "availability": null}
+                """));
+        aiReturns("""
+                [{"jobId": "%s", "score": 72.5, "preferenceNotes": ["Correspond à vos critères : CDI"]},
+                 {"jobId": "%s", "score": 40.0}]
+                """.formatted(javaJob, dataJob));
+
+        recommendations("")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].preferenceNotes[0]").value("Correspond à vos critères : CDI"))
+                .andExpect(jsonPath("$[1].preferenceNotes.length()").value(0));
+
+        assertThat(CALLS).contains("/internal/v1/candidates/" + candidateId + "/preferences");
+        assertThat(AI_BODIES).singleElement().satisfies(body ->
+                assertThat(body).contains("\"contractTypes\":[\"CDI\"]", "\"expectedSalary\":4000"));
+    }
+
+    @Test
+    void withoutPreferencesOrUserServiceTheAiGetsNone() throws Exception {
+        aiReturns("""
+                [{"jobId": "%s", "score": 72.5}]
+                """.formatted(javaJob));
+        RESPONSES.put("prefs", new Response(404, ""));
+        recommendations("").andExpect(status().isOk()).andExpect(jsonPath("$[0].score").value(72.5));
+
+        RESPONSES.put("prefs", new Response(500, ""));
+        recommendations("").andExpect(status().isOk()).andExpect(jsonPath("$[0].score").value(72.5));
+
+        assertThat(AI_BODIES).hasSize(2).allSatisfy(body -> assertThat(body).isEqualTo("{\"preferences\":null}"));
     }
 
     @Test

@@ -24,17 +24,17 @@ class JobAnalysisListenerTest {
 
     @Test
     void failedAnalysisIsRetriedUntilTheAiAnswers() {
-        doThrow(new ResourceAccessException("ai-service down")).when(ai).analyze(event.jobId(), event.title(), event.sections());
+        doThrow(new ResourceAccessException("ai-service down")).when(ai).analyze(event);
         listener.analyze(event);
         listener.retryPending();
         assertThat(listener.pendingCount()).isEqualTo(1);
 
-        doNothing().when(ai).analyze(event.jobId(), event.title(), event.sections());
+        doNothing().when(ai).analyze(event);
         listener.retryPending();
         assertThat(listener.pendingCount()).isZero();
 
         listener.retryPending();
-        verify(ai, times(3)).analyze(event.jobId(), event.title(), event.sections());
+        verify(ai, times(3)).analyze(event);
     }
 
     @Test

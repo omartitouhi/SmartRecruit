@@ -120,12 +120,23 @@ class JobUpdateIntegrationTest extends JobApiTest {
     }
 
     @Test
+    void changingAFactComparedWithCandidatePreferencesAsksForANewAnalysis() throws Exception {
+        patchJob("{\"location\": \"Sfax\", \"salaryMax\": 4000, \"workMode\": \"HYBRID\"}").andExpect(status().isOk());
+
+        String thisJob = "\"jobId\":\"" + job.getId() + "\"";
+        await().atMost(Duration.ofSeconds(5)).until(() -> BACKENDS.callsTo(ANALYZE).stream().anyMatch(c -> c.body().contains(thisJob)));
+        assertThat(BACKENDS.callsTo(ANALYZE)).anySatisfy(call -> assertThat(call.body()).contains(thisJob,
+                "\"location\":\"Sfax\"", "\"salaryMax\":4000", "\"workMode\":\"HYBRID\"",
+                "\"requiredSkills\":[{\"name\":\"Java\",\"mandatory\":true,\"weight\":3,\"minLevel\":null}"));
+    }
+
+    @Test
     void otherChangesOrIdenticalValuesDoNotTriggerAnalysisNorTouchUpdatedAt() throws Exception {
-        patchJob("{\"location\": \"Sfax\", \"experienceLevel\": \"JUNIOR\"}").andExpect(status().isOk());
+        patchJob("{\"experienceLevel\": \"JUNIOR\"}").andExpect(status().isOk());
         Instant afterDetails = reload().getUpdatedAt();
         assertThat(afterDetails).isAfter(Instant.parse("2026-10-01T09:00:00Z"));
 
-        patchJob("{\"title\": \"Développeur Java\", \"requiredSkills\": [\"Java\", \"Spring\"], \"location\": \"Sfax\"}")
+        patchJob("{\"title\": \"Développeur Java\", \"requiredSkills\": [\"Java\", \"Spring\"], \"experienceLevel\": \"JUNIOR\"}")
                 .andExpect(status().isOk());
         patchJob("{}").andExpect(status().isOk());
 
