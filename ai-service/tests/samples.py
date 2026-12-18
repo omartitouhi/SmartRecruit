@@ -3,7 +3,9 @@
 import uuid
 from datetime import date
 
-from app.schemas.common import CVParsingResult, JobAnalysisResult, ParsedEducation, ParsedExperience
+from app.schemas.common import (
+    CVParsingResult, JobAnalysisResult, JobFacts, JobSkillSpec, ParsedEducation, ParsedExperience,
+)
 from app.schemas.enums import ExperienceLevel
 from app.services.job_analysis_service import AnalyzedJob
 
@@ -19,12 +21,19 @@ CV = CVParsingResult(
 
 
 def job(required_skills=("Java", "Spring Boot", "PostgreSQL", "Kubernetes"), title="Développeur Backend",
-        level=ExperienceLevel.SENIOR, job_id=None) -> AnalyzedJob:
+        level=ExperienceLevel.SENIOR, job_id=None, declared=None, facts=None) -> AnalyzedJob:
+    """`declared` : compétences structurées (AI-MATCH-05), dicts JobSkillSpec ; elles remplacent alors
+    `required_skills`, comme à l'analyse. `facts` : dict JobFacts (AI-REC-05)."""
+    specs = [JobSkillSpec.model_validate(d) for d in declared or []]
+    if specs:
+        required_skills = tuple(spec.name for spec in specs)
     return AnalyzedJob(
         job_id=job_id or uuid.uuid4(),
         title=title,
         description=f"{title} maîtrisant {', '.join(required_skills)}.",
         analysis=JobAnalysisResult(required_skills=list(required_skills), experience_level=level, seniority=level),
+        declared_skills=specs,
+        facts=JobFacts.model_validate(facts) if facts else None,
     )
 
 

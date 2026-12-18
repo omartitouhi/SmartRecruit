@@ -4,10 +4,11 @@ import logging
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import settings
-from app.schemas.common import CVParsingResult, Recommendation, RecommendationResult
+from app.schemas.common import CandidatePreferences, CVParsingResult, Recommendation, RecommendationResult
 from app.services.grounding import normalize
 from app.services.job_analysis_service import AnalyzedJob
 from app.services.llm_client import OpenRouterClient
+from app.services.preferences import PreferenceFilter
 from app.services.rules_match import recommend_rules
 
 log = logging.getLogger(__name__)
@@ -86,13 +87,22 @@ def keep_known_jobs(output: LLMRecommendations, jobs: list[AnalyzedJob]) -> list
 
 
 async def recommend_jobs(
-    cv: CVParsingResult, jobs: list[AnalyzedJob], llm: OpenRouterClient
+    cv: CVParsingResult, jobs: list[AnalyzedJob], llm: OpenRouterClient,
+    preferences: CandidatePreferences | None = None,
 ) -> RecommendationResult:
-    """Offres classées par le LLM pour un candidat (AI-REC-01)."""
+    """Offres classées par le LLM pour un candidat (AI-REC-01).
+
+    AI-REC-05 : les offres contraires aux préférences (contrat, mode de travail, ville) sont écartées
+    avant le classement, les autres pénalisées (salaire, mobilité) avec la raison. Sans préférence : inchangé.
+    """
+    rules = PreferenceFilter.of(preferences)
+    if rules:
+        jobs = [job for job in jobs if not rules.excludes(job)]
     if not jobs:
         return RecommendationResult(recommendations=[])
     if settings.ai_engine == "rules":
-        return recommend_rules(cv, jobs)
+        return recommend_rules(cv, jobs, rules)
     candidates = shortlist(cv, jobs)
     output = await llm.complete_json(SYSTEM_PROMPT, _prompt(cv, candidates), LLMRecommendations)
-    return RecommendationResult(recommendations=keep_known_jobs(output, candidates))
+    recommendations = keep_known_jobs(output, candidates)
+    return RecommendationResult(recommendations=rules.apply(recommendations, candidates) if rules else recommendations)
