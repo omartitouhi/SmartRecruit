@@ -111,6 +111,7 @@ Appels sortants : job-service (`/internal/v1/jobs/{id}`), user-service (`/intern
 - `GET /internal/v1/accounts?role=&status=&page=0&size=20` → `Page<AccountResponse>`.
 - `PATCH /internal/v1/accounts/{id}/status` `{status: ACTIVE|DISABLED}` → `AccountResponse` ; `DISABLED` révoque les refresh tokens ; **le login et le refresh refusent un compte non `ACTIVE`** (401/403 avec message clair) ; 404 inconnu.
 - `GET /internal/v1/accounts/stats` → `{total, byRole{CANDIDATE,RECRUITER,ADMIN}, byStatus{ACTIVE,DISABLED,DELETED}}`.
+- `GET /internal/v1/accounts/{id}` → `AccountResponse` (404 inconnu) : e-mail du candidat à prévenir d'un changement de statut (BE-NOTIF-02).
 - Création d'un administrateur de démarrage : si `ADMIN_EMAIL` et `ADMIN_PASSWORD` sont définis et qu'aucun compte n'a cet email,
   il est créé avec le rôle `ADMIN` au démarrage (propriété `auth.bootstrap-admin.*`). `/register` continue de refuser `ADMIN`.
 
@@ -251,3 +252,37 @@ Nouvelle action d'audit : `INTERVIEW_SCHEDULED`.
 Un badge est attribué (ou rafraîchi : un par compétence) quand un test technique (BE-JOB-11) est corrigé avec `score >= minScore` :
 le code de correction publie l'événement Spring `TestGraded(candidateId, skill, score, minScore)`. Niveau : ≥ 90 EXPERT, ≥ 75 ADVANCED, sinon INTERMEDIATE.
 `DELETE /internal/v1/candidates/{id}/saved-jobs` (droit à l'oubli) supprime aussi les badges.
+
+### Vérification de l'adresse e-mail et e-mails transactionnels (`BE-AUTH-08`, `BE-NOTIF-02`, `FE-AUTH-07`)
+
+| Endpoint | Accès | Réponse |
+|---|---|---|
+| `POST /api/v1/auth/verify-email` `{token}` | public | 204 : compte vérifié ; 400 jeton inconnu ou compte inactif ; **410** lien expiré (24 h), déjà utilisé ou remplacé par un plus récent |
+| `POST /api/v1/auth/verify-email/resend` `{email?}` | public (limité par le gateway comme `/auth/login`) | Connecté : nouveau lien pour son compte, 202 ; 409 si déjà vérifié. Anonyme : `email` obligatoire (400 sinon), **toujours 202** (rien n'est envoyé pour un compte inconnu, inactif ou déjà vérifié) |
+
+- À l'inscription, le compte est créé avec `emailVerified=false` et un lien `<FRONTEND_BASE_URL>/verify-email?token=…`
+  (usage unique, 24 h, haché en base) est envoyé par e-mail ; chaque renvoi invalide les liens précédents.
+  `EMAIL_VERIFICATION_REQUIRED=false` (environnement sans SMTP) crée les comptes déjà vérifiés. Les comptes existants
+  avant la fonctionnalité et l'administrateur de démarrage sont vérifiés.
+- `AccountResponse` (`/auth/me`, listes d'administration) expose `emailVerified`. L'access token porte le claim
+  booléen `emailVerified` ; le gateway le transmet dans `X-Auth-Email-Verified` (`true`/`false`) signé à part dans
+  `X-Auth-Email-Verified-Signature` = `base64url(HMAC-SHA256(secret, userId|role|timestamp|emailVerified))`.
+  Jeton sans claim (émis avant la fonctionnalité) ou appel interne sans l'en-tête : compte considéré vérifié ;
+  signature invalide : non vérifié.
+- Un compte non vérifié reçoit **403** `« Veuillez d'abord confirmer votre adresse e-mail… »` sur `POST /api/v1/applications`
+  (application-service), `POST /api/v1/jobs` et `PATCH /api/v1/jobs/{id}/status` vers `PUBLISHED` (job-service). Il peut se
+  connecter, compléter son profil, fermer une offre. Après vérification, le client renouvelle son jeton (`/auth/refresh`)
+  pour obtenir `emailVerified=true`.
+- E-mails envoyés (texte brut, français, expéditeur `MAIL_FROM`), toujours en arrière-plan après le commit : un SMTP en
+  panne est journalisé (`warn`, sans le contenu) et ne fait jamais échouer l'action métier.
+
+| E-mail | Service | Déclencheur | Lien |
+|---|---|---|---|
+| Confirmation de l'adresse | auth-service | inscription, renvoi | `/verify-email?token=` |
+| Réinitialisation du mot de passe | auth-service | `POST /auth/forgot-password` | `/reset-password?token=` (30 min) |
+| Invitation dans une équipe | user-service | `POST /users/companies/{id}/invitations` | `/accept-invitation?token=` (7 jours) |
+| Changement de statut d'une candidature | application-service | `PATCH /applications/{id}/status` (à côté de la notification in-app) | `/candidate/applications` |
+
+Frontend : bandeau dans l'en-tête de l'espace tant que `emailVerified === false` (renvoi du lien, « J'ai confirmé ») ;
+page publique `/verify-email` (succès ; lien expiré / utilisé / invalide → message et renvoi). Mode démo : comptes de
+démonstration vérifiés, lien affiché dans le bandeau à la place de l'e-mail.

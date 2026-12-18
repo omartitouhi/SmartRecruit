@@ -8,6 +8,8 @@ Rejouable : un compte, une entreprise ou une offre déjà présents est réutili
     GATEWAY=http://localhost:8080 python backend/seed/seed_demo.py
 
 Tous les comptes ont le mot de passe `Motdepasse123`.
+Les adresses sont vérifiées (BE-AUTH-08) avec le lien reçu dans MailHog (http://localhost:8025, variable MAILHOG_URL),
+démarré par docker compose ; sans MailHog, lancer la stack avec EMAIL_VERIFICATION_REQUIRED=false.
 """
 
 import datetime as dt
@@ -19,6 +21,9 @@ import time
 
 import httpx
 from reportlab.pdfgen import canvas
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "e2e"))
+import mailhog  # noqa: E402  (backend/e2e/mailhog.py)
 
 GW = os.environ.get("GATEWAY", "http://localhost:8080") + "/api/v1"
 ADMIN = (os.environ.get("ADMIN_EMAIL", "admin@smartrecruit.local"), os.environ.get("ADMIN_PASSWORD", "Admin-Dev-2026!"))
@@ -42,14 +47,33 @@ def login(email, password=PASSWORD):
     return {"Authorization": "Bearer " + response.json()["accessToken"]} if response.status_code == 200 else None
 
 
+def verify_email(email, headers):
+    """BE-AUTH-08 : ouvre le lien de vérification reçu dans MailHog ; s'il n'est plus valable, en redemande un."""
+    if not mailhog.available():
+        sys.exit(f"vérification de {email} impossible : MailHog injoignable ({mailhog.MAILHOG}). "
+                 "Démarrer la stack avec docker compose, ou avec EMAIL_VERIFICATION_REQUIRED=false.")
+    message = mailhog.wait_for(email, mailhog.VERIFY_SUBJECT, timeout=15)
+    for _ in range(2):
+        token = mailhog.token_in(message, "verify-email")
+        if token and call("POST", "/auth/verify-email", json={"token": token}).status_code == 204:
+            return
+        received = mailhog.count(email, mailhog.VERIFY_SUBJECT)
+        call("POST", "/auth/verify-email/resend", headers=headers, json={})
+        message = mailhog.wait_for(email, mailhog.VERIFY_SUBJECT, newer_than=received)
+    sys.exit(f"vérification de {email} impossible : aucun lien valable reçu dans MailHog.")
+
+
 def account(email, role):
-    """Crée le compte (ou le retrouve) et renvoie ses en-têtes d'authentification."""
+    """Crée le compte (ou le retrouve), vérifie son adresse et renvoie ses en-têtes d'authentification."""
     response = call("POST", "/auth/register", json={"email": email, "password": PASSWORD, "role": role})
     if response.status_code not in (201, 409):
         sys.exit(f"inscription de {email} refusée : {response.status_code} {response.text[:200]}")
     headers = login(email)
     if headers is None:
         sys.exit(f"connexion de {email} impossible")
+    if call("GET", "/auth/me", headers=headers).json().get("emailVerified") is False:
+        verify_email(email, headers)
+        headers = login(email)  # nouveau jeton : emailVerified=true
     return headers
 
 

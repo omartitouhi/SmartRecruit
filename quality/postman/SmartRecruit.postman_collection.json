@@ -187,7 +187,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', () => pm.response.to.have.status(200));",
-                  "pm.collectionVariables.set('candidateId', pm.response.json().id);"
+                  "pm.collectionVariables.set('candidateId', pm.response.json().id);",
+                  "pm.test('compte de démonstration vérifié', () => pm.expect(pm.response.json().emailVerified).to.eql(true));"
                 ]
               }
             }
@@ -213,7 +214,7 @@
                 "register"
               ]
             },
-            "description": "Rôles acceptés : CANDIDATE, RECRUITER (jamais ADMIN).",
+            "description": "Rôles acceptés : CANDIDATE, RECRUITER (jamais ADMIN). Le compte est créé non vérifié (BE-AUTH-08) : un lien de confirmation part par e-mail ; postuler ou publier renvoie 403 d'ici là.",
             "auth": {
               "type": "noauth"
             },
@@ -233,7 +234,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('statut [201]', () => pm.expect([201]).to.include(pm.response.code));"
+                  "pm.test('statut [201]', () => pm.expect([201]).to.include(pm.response.code));",
+                  "pm.test('adresse à confirmer (emailVerified=false)', () => pm.expect(pm.response.json().emailVerified).to.eql(false));"
                 ]
               }
             }
@@ -352,7 +354,7 @@
                 "reset-password"
               ]
             },
-            "description": "Le jeton n'est pas renvoyé par l'API : il est journalisé côté serveur.",
+            "description": "Le jeton n'est pas renvoyé par l'API : il arrive par e-mail (MailHog en local : http://localhost:8025).",
             "auth": {
               "type": "noauth"
             },
@@ -373,6 +375,99 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('statut [204, 400, 410]', () => pm.expect([204, 400, 410]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vérifier l’adresse e-mail",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "verify-email"
+              ]
+            },
+            "description": "BE-AUTH-08. Le jeton arrive par e-mail à l'inscription (MailHog en local : http://localhost:8025). 204 vérifié ; 400 lien inconnu ; 410 lien expiré, déjà utilisé ou remplacé.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"TOKEN_RECU\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [204, 400, 410]', () => pm.expect([204, 400, 410]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Renvoyer le lien de vérification",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/verify-email/resend",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "verify-email",
+                "resend"
+              ]
+            },
+            "description": "BE-AUTH-08. Sans jeton : toujours 202 (anti-énumération), rien n'est envoyé pour un compte inconnu ou déjà vérifié. Avec un jeton : lien pour son propre compte, 409 s'il est déjà vérifié.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{candidateEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [202]', () => pm.expect([202]).to.include(pm.response.code));"
                 ]
               }
             }

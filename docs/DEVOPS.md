@@ -87,6 +87,33 @@ Avec Terraform ou Ansible, ajouter au fichier hosts (`/etc/hosts` ou `C:\Windows
 | http://grafana.smartrecruit.local | Grafana (utilisateur `admin`, mot de passe : `terraform output grafana_admin_password_command`) |
 | http://kibana.smartrecruit.local | Kibana (Discover, data view `smartrecruit-*`) |
 
+## E-mails : MailHog et SMTP (BE-NOTIF-02, BE-AUTH-08)
+
+auth-service (vérification d'adresse, mot de passe oublié), user-service (invitations) et application-service
+(changement de statut) envoient leurs e-mails avec Spring Mail, en arrière-plan après le commit : un serveur SMTP
+indisponible est journalisé et ne bloque jamais l'action. La sonde `/actuator/health` ignore le SMTP.
+
+Avec `docker compose`, le service `mailhog` capture tous les e-mails sans les délivrer : boîte de réception sur
+**http://localhost:8025** (API `GET /api/v2/messages`, lue par `backend/e2e/e2e_full.py` et `backend/seed/seed_demo.py`
+pour ouvrir les liens de vérification ; le job CI « e2e » attend aussi cette URL).
+
+| Variable | Services | Défaut | Rôle |
+|---|---|---|---|
+| `SMTP_HOST` / `SMTP_PORT` | auth, user, application | `localhost` / `1025` (compose : `mailhog`) | Serveur SMTP (`spring.mail.*`) |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | idem | vides | Identifiants d'un SMTP réel |
+| `SMTP_AUTH` / `SMTP_STARTTLS` | idem | `false` / `false` | Authentification et STARTTLS |
+| `MAIL_ENABLED` | idem | `true` | `false` : l'e-mail est écrit dans les logs au lieu d'être envoyé |
+| `MAIL_FROM` | idem | `SmartRecruit <no-reply@smartrecruit.local>` | Expéditeur |
+| `FRONTEND_BASE_URL` | idem | `http://localhost:5173` | Adresse publique du frontend, base des liens des e-mails |
+| `EMAIL_VERIFICATION_REQUIRED` | auth | `true` | `false` : comptes créés déjà vérifiés (pas de SMTP) |
+| `AUTH_SERVICE_URI` | application | `http://localhost:8081` | Lecture de l'e-mail du candidat à prévenir |
+| `MAILHOG_SMTP_HOST_PORT` / `MAILHOG_UI_HOST_PORT` | compose | `1025` / `8025` | Ports publiés de MailHog |
+
+Les liens précis restent surchargeables (`PASSWORD_RESET_LINK_BASE_URL`, `EMAIL_VERIFICATION_LINK_BASE_URL`,
+`COMPANY_INVITATION_LINK_BASE_URL`). Sur Kubernetes (Kustomize et Helm), sans serveur SMTP dans le cluster, la
+ConfigMap fixe `MAIL_ENABLED=false` et `EMAIL_VERIFICATION_REQUIRED=false` : pour activer les e-mails, renseigner
+`SMTP_HOST`, `SMTP_PORT`, `FRONTEND_BASE_URL` et repasser les deux à `true`.
+
 ## Déployer sur une VM cloud (Azure for Students)
 
 `deploy/scripts/deploy-vm.sh` déploie tout depuis ce poste (Git Bash, WSL, Linux, macOS), sans jeton GitHub :

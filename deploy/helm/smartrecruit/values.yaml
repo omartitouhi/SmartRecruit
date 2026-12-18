@@ -46,6 +46,10 @@ config:
   AI_ENGINE: rules
   OPENROUTER_MODEL: anthropic/claude-haiku-5.5
   RATE_LIMIT_MAX_REQUESTS: "10"
+  # BE-NOTIF-02 / BE-AUTH-08 : pas de serveur SMTP dans le cluster, les e-mails sont écrits dans les logs et
+  # les comptes sont créés vérifiés. Avec un SMTP : SMTP_HOST, SMTP_PORT, FRONTEND_BASE_URL, puis "true" pour les deux.
+  MAIL_ENABLED: "false"
+  EMAIL_VERIFICATION_REQUIRED: "false"
   SERVER_SHUTDOWN: graceful
   SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE: 20s
 

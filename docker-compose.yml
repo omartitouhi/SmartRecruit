@@ -33,9 +33,18 @@ services:
       # Administrateur de démarrage (développement uniquement : surcharger dans .env).
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@smartrecruit.local}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin-Dev-2026!}
+      # BE-AUTH-08 : false = comptes créés déjà vérifiés (environnement sans serveur SMTP).
+      EMAIL_VERIFICATION_REQUIRED: ${EMAIL_VERIFICATION_REQUIRED:-true}
+      # BE-NOTIF-02: e-mails transactionnels vers MailHog (interface http://localhost:8025).
+      SMTP_HOST: ${SMTP_HOST:-mailhog}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      MAIL_FROM: ${MAIL_FROM:-SmartRecruit <no-reply@smartrecruit.local>}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:5173}
     depends_on:
       postgres:
         condition: service_healthy
+      mailhog:
+        condition: service_started
 
   user-service:
     build: ./backend/user-service
@@ -55,11 +64,18 @@ services:
       JOB_SERVICE_URI: http://job-service:8083
       APPLICATION_SERVICE_URI: http://application-service:8084
       CV_ENCRYPTION_KEY: c21hcnRyZWNydWl0LWRldi1vbmx5LWN2LWtleS0zMmI=
+      # BE-NOTIF-02: e-mails transactionnels vers MailHog (interface http://localhost:8025).
+      SMTP_HOST: ${SMTP_HOST:-mailhog}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      MAIL_FROM: ${MAIL_FROM:-SmartRecruit <no-reply@smartrecruit.local>}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:5173}
     volumes:
       - cv_data:/data/cvs
     depends_on:
       postgres:
         condition: service_healthy
+      mailhog:
+        condition: service_started
 
   job-service:
     build: ./backend/job-service
@@ -92,9 +108,17 @@ services:
       USER_SERVICE_URI: http://user-service:8082
       AI_SERVICE_URI: http://ai-service:8000
       DASHBOARD_SERVICE_URI: http://dashboard-service:8085
+      AUTH_SERVICE_URI: http://auth-service:8081
+      # BE-NOTIF-02: e-mails transactionnels vers MailHog (interface http://localhost:8025).
+      SMTP_HOST: ${SMTP_HOST:-mailhog}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      MAIL_FROM: ${MAIL_FROM:-SmartRecruit <no-reply@smartrecruit.local>}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:5173}
     depends_on:
       postgres:
         condition: service_healthy
+      mailhog:
+        condition: service_started
 
   dashboard-service:
     build: ./backend/dashboard-service
@@ -151,6 +175,14 @@ services:
       - application-service
       - dashboard-service
       - ai-service
+
+  # BE-NOTIF-02 : serveur SMTP de développement, capture tous les e-mails sans les délivrer.
+  # Interface et API (lue par backend/e2e et backend/seed) : http://localhost:8025 ; SMTP : port 1025.
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    ports:
+      - "${MAILHOG_SMTP_HOST_PORT:-1025}:1025"
+      - "${MAILHOG_UI_HOST_PORT:-8025}:8025"
 
   frontend:
     build: ./frontend
