@@ -60,6 +60,7 @@ Doublons (casse ignorée) : la première entrée gagne. Niveau inconnu → **400
 
 Internes :
 - `GET /internal/v1/companies/by-member/{accountId}` → `{id,name,logoUrl}` (existant `CompanySummaryResponse`) ou 404.
+- `GET /internal/v1/companies/{id}/members` → `UUID[]` (comptes recruteurs membres) ou 404 ; utilisé par application-service pour notifier l'équipe d'une confirmation d'entretien (`BE-INT-02`).
 - `GET /internal/v1/candidates/{id}/readiness` → `{profileComplete, hasCv, cvAnalysisStatus, cvParsedAt|null, skills[CandidateSkill]}` ;
   `profileComplete` = prénom, nom, email renseignés ; `skills` = compétences du profil avec niveau (AI-MATCH-05, lues par
   application-service pour le score) ; 404 si pas de profil.
@@ -221,6 +222,18 @@ Interne (RGPD) : `DELETE /internal/v1/candidates/{candidateId}/saved-jobs` → 2
   créneau passé ou nombre de créneaux hors 1..5 → 400. Le candidat est notifié (`INTERVIEW_PROPOSED`).
 - `DELETE /api/v1/applications/{id}/interview` (RECRUITER, `BE-INT-01`) : entretien → `CANCELLED` (200 `Application`), candidat notifié
   (`INTERVIEW_CANCELLED`) ; aucun entretien ou déjà annulé → 409.
+- `POST /api/v1/applications/{id}/interview/confirm` (CANDIDATE propriétaire, `BE-INT-02`) : `{slotId}` → 200 `Application` (vue candidat)
+  avec l'entretien `CONFIRMED` et `scheduledAt` = début du créneau choisi (les `slots` restent pour l'affichage). Candidature d'un autre
+  candidat → 403, inconnue → 404, `slotId` absent → 400 ; aucune proposition en cours (aucun entretien, annulé, déjà confirmé),
+  créneau inconnu ou passé, candidature hors `INTERVIEW` → 409. Les recruteurs de l'entreprise (membres lus via
+  `GET /internal/v1/companies/{id}/members` de user-service, à défaut le recruteur auteur de la proposition) reçoivent une notification
+  `INTERVIEW_CONFIRMED` et un e-mail (au mieux). Audit `INTERVIEW_CONFIRMED`.
+- `GET /api/v1/applications/{id}/interview.ics` (CANDIDATE propriétaire ou RECRUITER de l'entreprise, `BE-INT-02`) : entretien confirmé
+  au format iCalendar (RFC 5545) — `Content-Type: text/calendar;charset=UTF-8`, `Content-Disposition: attachment; filename="entretien-{id}.ics"`.
+  Un `VCALENDAR` / `VEVENT` avec `UID`, `DTSTAMP`, `DTSTART`/`DTEND` en UTC (durée de l'entretien), `SUMMARY` « Entretien – {titre de l'offre} »,
+  `DESCRIPTION`, `URL` (lien de visio) ou `LOCATION` (adresse) ; fins de ligne CRLF, textes échappés, lignes repliées à 75 octets.
+  Aucun entretien confirmé → 409 (un entretien planifié avant les créneaux, sans statut mais daté, compte comme confirmé) ;
+  autre candidat ou autre entreprise → 403. Routé par l'api-gateway comme le reste de `/api/v1/applications/**`.
 
 `Interview` gagne `status` (`PROPOSED | CONFIRMED | CANCELLED` ; un entretien planifié directement est `CONFIRMED`),
 `slots|null` (`{id, startsAt}[]`) et `proposedBy|null` ; `scheduledAt` est null tant qu'aucun créneau n'est confirmé.
@@ -256,7 +269,7 @@ de job-service, dans la propagation du droit à l'oubli (BE-SEC-02), avec les m�
 - `GET /api/v1/dashboard/stats/global` gagne `applicationsByStatus`, `averageDecisionDays` et `jobsClosingSoon`.
 - Comme au §5, chaque valeur est `null` quand son service source est indisponible.
 
-Nouvelle action d'audit : `INTERVIEW_SCHEDULED`.
+Nouvelles actions d'audit : `INTERVIEW_SCHEDULED`, `INTERVIEW_CONFIRMED` (`BE-INT-02`).
 
 ### 7.6 Frontend (`EXT-FE-*`)
 

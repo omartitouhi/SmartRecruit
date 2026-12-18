@@ -5,9 +5,11 @@ import { applicationsApi } from '../../api/applications';
 import { candidatesApi } from '../../api/candidates';
 import { companiesApi } from '../../api/companies';
 import { jobsApi } from '../../api/jobs';
+import { downloadBlob } from '../../lib/csv';
 import { HttpError } from '../../lib/errors';
 import { makeAccount, makeApplication, makeCompany, makeJob, makeProfile, page } from '../../test/fixtures';
 import { renderAt } from '../../test/render';
+import type { Interview } from '../../types';
 import { ApplicationsPage } from './ApplicationsPage';
 import { CandidateDashboardPage } from './CandidateDashboardPage';
 import { CompanyPage } from './CompanyPage';
@@ -21,7 +23,11 @@ vi.mock('../../api/jobs', async (original) => ({
 }));
 vi.mock('../../api/applications', async (original) => ({
   ...(await original<typeof import('../../api/applications')>()),
-  applicationsApi: { mine: vi.fn(), apply: vi.fn(), withdraw: vi.fn() },
+  applicationsApi: { mine: vi.fn(), apply: vi.fn(), withdraw: vi.fn(), confirmInterview: vi.fn(), interviewCalendar: vi.fn() },
+}));
+vi.mock('../../lib/csv', async (original) => ({
+  ...(await original<typeof import('../../lib/csv')>()),
+  downloadBlob: vi.fn(),
 }));
 vi.mock('../../api/candidates', async (original) => ({
   ...(await original<typeof import('../../api/candidates')>()),
@@ -142,11 +148,12 @@ describe('public company page', () => {
 });
 
 describe('candidate follow-up (EXT-APP-01/02)', () => {
+  const plannedInterview: Interview = { scheduledAt: future(2), durationMinutes: 45, mode: 'VIDEO', location: 'https://meet.demo.tn/abc' };
   const planned = makeApplication({
     id: 'app-iv',
     status: 'INTERVIEW',
     coverLetter: 'Ma lettre.',
-    interview: { scheduledAt: future(2), durationMinutes: 45, mode: 'VIDEO', location: 'https://meet.demo.tn/abc' },
+    interview: plannedInterview,
     statusHistory: [
       { status: 'RECEIVED', changedAt: '2026-10-05T09:00:00Z', changedBy: 'candidate-id' },
       { status: 'IN_REVIEW', changedAt: '2026-10-06T09:00:00Z', changedBy: 'recruiter-id', message: null },
@@ -163,6 +170,62 @@ describe('candidate follow-up (EXT-APP-01/02)', () => {
     expect(within(detail).getByRole('link', { name: 'https://meet.demo.tn/abc' })).toBeInTheDocument();
     expect(within(detail).getByText('Entretien avec le lead.')).toBeInTheDocument();
     expect(within(detail).getByText('Ma lettre de motivation')).toBeInTheDocument();
+  });
+
+  it('lets the candidate confirm one of the proposed slots, then add it to their calendar (BE-INT-02)', async () => {
+    const user = userEvent.setup();
+    const slots = [
+      { id: 's1', startsAt: future(3) },
+      { id: 's2', startsAt: future(4) },
+    ];
+    const proposed = { ...planned, interview: { ...plannedInterview, scheduledAt: null, status: 'PROPOSED' as const, slots } };
+    applications.mine.mockResolvedValue([proposed]);
+    applications.confirmInterview.mockResolvedValue({
+      ...proposed,
+      interview: { ...proposed.interview, status: 'CONFIRMED', scheduledAt: slots[1].startsAt },
+    });
+    const ics = new Blob(['BEGIN:VCALENDAR'], { type: 'text/calendar' });
+    applications.interviewCalendar.mockResolvedValue(ics);
+    renderAt(<ApplicationsPage />, { route: '/candidate/applications', account });
+    const detail = await screen.findByRole('complementary', { name: 'Détail de la candidature' });
+    expect(within(detail).getByText('Proposé')).toBeInTheDocument();
+    const confirm = within(detail).getByRole('button', { name: 'Confirmer ce créneau' });
+    expect(confirm).toBeDisabled();
+    const radios = within(detail).getAllByRole('radio');
+    expect(radios).toHaveLength(2);
+    await user.click(radios[1]);
+    await user.click(confirm);
+
+    expect(applications.confirmInterview).toHaveBeenCalledWith('app-iv', 's2');
+    expect(await within(detail).findByText('Confirmé')).toBeInTheDocument();
+    expect(within(detail).queryAllByRole('radio')).toHaveLength(0);
+    await user.click(within(detail).getByRole('button', { name: 'Ajouter à mon agenda' }));
+    expect(downloadBlob).toHaveBeenCalledWith('entretien-app-iv.ics', ics);
+  });
+
+  it('explains a slot that cannot be confirmed any more, and a cancelled interview', async () => {
+    const user = userEvent.setup();
+    const proposed = {
+      ...planned,
+      interview: { ...plannedInterview, scheduledAt: null, status: 'PROPOSED' as const, slots: [{ id: 's1', startsAt: future(3) }] },
+    };
+    const cancelled = makeApplication({
+      id: 'app-x',
+      status: 'INTERVIEW',
+      interview: { scheduledAt: null, durationMinutes: 60, mode: 'PHONE', location: null, status: 'CANCELLED' },
+    });
+    applications.mine.mockResolvedValue([proposed, cancelled]);
+    applications.confirmInterview.mockRejectedValue(new HttpError(409, 'L’entretien est déjà confirmé'));
+    renderAt(<ApplicationsPage />, { route: '/candidate/applications', account });
+    const detail = await screen.findByRole('complementary', { name: 'Détail de la candidature' });
+    await user.click(within(detail).getByRole('radio'));
+    await user.click(within(detail).getByRole('button', { name: 'Confirmer ce créneau' }));
+    expect(await within(detail).findByText('L’entretien est déjà confirmé')).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole('row')[2]);
+    const other = await screen.findByRole('complementary', { name: 'Détail de la candidature' });
+    expect(await within(other).findByText(/Le recruteur a annulé cet entretien/)).toBeInTheDocument();
+    expect(within(other).getByText('Annulé')).toBeInTheDocument();
   });
 
   it('lists upcoming interviews and counts favourites on the dashboard', async () => {

@@ -2,6 +2,7 @@ import type {
   Application,
   ApplicationNote,
   ApplicationStatus,
+  InterviewProposalRequest,
   InterviewRequest,
   MatchScore,
   SkillGapResult,
@@ -35,6 +36,14 @@ export interface ApplicationsApi {
   scheduleInterview(applicationId: string, interview: InterviewRequest): Promise<Application>;
   /** Recruteur : entretiens à venir de son entreprise, plus proches d'abord (50 au plus). */
   upcomingInterviews(): Promise<UpcomingInterview[]>;
+  /** BE-INT-01 — propose 1 à 5 créneaux (remplace la proposition en cours) ; 409 hors INTERVIEW, 400 créneau passé. */
+  proposeInterview(applicationId: string, proposal: InterviewProposalRequest): Promise<Application>;
+  /** BE-INT-01 — annule l'entretien ; 409 si aucun ou déjà annulé. */
+  cancelInterview(applicationId: string): Promise<Application>;
+  /** BE-INT-02 — le candidat confirme un créneau ; 409 si créneau inconnu ou passé, ou entretien déjà confirmé. */
+  confirmInterview(applicationId: string, slotId: string): Promise<Application>;
+  /** BE-INT-02 — fichier iCalendar de l'entretien confirmé (candidat ou recruteurs de l'entreprise) ; 409 sinon. */
+  interviewCalendar(applicationId: string): Promise<Blob>;
   /** Notes d'équipe, de la plus ancienne à la plus récente (recruteur membre ou admin). */
   notes(applicationId: string): Promise<ApplicationNote[]>;
   addNote(applicationId: string, note: NoteRequest): Promise<ApplicationNote>;
@@ -76,6 +85,19 @@ export const httpApplicationsApi: ApplicationsApi = {
   },
   async upcomingInterviews() {
     return (await apiClient.get<UpcomingInterview[]>('/applications/interviews/upcoming')).data;
+  },
+  // BE-INT-01 / BE-INT-02 — API_CONTRACTS.md §7.3.
+  async proposeInterview(applicationId, proposal) {
+    return (await apiClient.post<Application>(`/applications/${applicationId}/interview`, proposal)).data;
+  },
+  async cancelInterview(applicationId) {
+    return (await apiClient.delete<Application>(`/applications/${applicationId}/interview`)).data;
+  },
+  async confirmInterview(applicationId, slotId) {
+    return (await apiClient.post<Application>(`/applications/${applicationId}/interview/confirm`, { slotId })).data;
+  },
+  async interviewCalendar(applicationId) {
+    return (await apiClient.get<Blob>(`/applications/${applicationId}/interview.ics`, { responseType: 'blob' })).data;
   },
   async notes(applicationId) {
     return (await apiClient.get<ApplicationNote[]>(`/applications/${applicationId}/notes`)).data;

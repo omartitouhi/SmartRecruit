@@ -48,4 +48,12 @@ public class InternalCompanyController {
         return companyRepository.findByMember(accountId).map(CompanySummaryResponse::from)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Aucune entreprise pour ce compte"));
     }
+
+    /** Recruiter accounts of a company, notified by application-service when a candidate confirms an interview (BE-INT-02). */
+    @GetMapping("/{id}/members")
+    @Transactional(readOnly = true)
+    public List<UUID> members(@PathVariable UUID id) {
+        return companyRepository.findById(id).map(company -> List.copyOf(company.getMembers()))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Entreprise introuvable"));
+    }
 }

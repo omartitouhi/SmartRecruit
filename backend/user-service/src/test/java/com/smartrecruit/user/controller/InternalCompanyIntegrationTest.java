@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static com.smartrecruit.user.support.GatewayIdentity.as;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -107,5 +108,25 @@ class InternalCompanyIntegrationTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/internal/v1/companies/by-member/" + UUID.randomUUID()))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void listsTheMembersOfACompany() throws Exception {
+        UUID recruiter = UUID.randomUUID();
+        UUID teammate = UUID.randomUUID();
+        UUID initech = UUID.randomUUID();
+        companyRepository.save(Company.builder().id(initech).name("Initech").sector("IT")
+                .members(new ArrayList<>(List.of(recruiter, teammate))).build());
+
+        mockMvc.perform(get("/internal/v1/companies/" + initech + "/members").with(as(verifier, SERVICE_ID, "SERVICE")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$", containsInAnyOrder(recruiter.toString(), teammate.toString())));
+        mockMvc.perform(get("/internal/v1/companies/" + UUID.randomUUID() + "/members")
+                        .with(as(verifier, SERVICE_ID, "SERVICE")))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/internal/v1/companies/" + initech + "/members")
+                        .with(as(verifier, UUID.randomUUID(), "RECRUITER")))
+                .andExpect(status().isForbidden());
     }
 }

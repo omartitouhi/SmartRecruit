@@ -10,12 +10,18 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
  * Emails the candidate when a recruiter changes the status of an application (BE-NOTIF-02), next to the
  * in-app notification. Runs in the background and never fails the status change: the candidate's email
  * (auth-service) and the job title (job-service) are looked up here, any failure is only logged.
+ * Also tells the hiring team that a candidate confirmed an interview slot (BE-INT-02).
  */
 @Slf4j
 @Component
@@ -36,6 +42,40 @@ public class ApplicationStatusMailer {
         } catch (RuntimeException e) {
             log.warn("E-mail de changement de statut non envoyé au compte {} : {}", candidateId, e.getMessage());
         }
+    }
+
+    static final DateTimeFormatter INTERVIEW_TIME = DateTimeFormatter
+            .ofPattern("EEEE d MMMM yyyy 'à' HH:mm '(heure de Paris)'", Locale.FRENCH)
+            .withZone(ZoneId.of("Europe/Paris"));
+
+    /** BE-INT-02: one email per active recruiter account; failures are only logged. */
+    @Async
+    public void interviewConfirmed(List<UUID> recruiterIds, UUID jobId, Instant startsAt) {
+        String title = jobTitle(jobId);
+        for (UUID recruiterId : recruiterIds) {
+            try {
+                accounts.activeEmail(recruiterId).ifPresent(email -> emailSender.send(email,
+                        "Entretien confirmé par le candidat", interviewConfirmedBody(title, jobId, startsAt)));
+            } catch (RuntimeException e) {
+                log.warn("E-mail de confirmation d'entretien non envoyé au compte {} : {}", recruiterId, e.getMessage());
+            }
+        }
+    }
+
+    String interviewConfirmedBody(String jobTitle, UUID jobId, Instant startsAt) {
+        String offer = jobTitle == null ? "une offre" : "l'offre « " + jobTitle + " »";
+        return """
+                Bonjour,
+
+                Un candidat à %s a confirmé son entretien : %s.
+
+                Retrouvez la candidature et le fichier agenda : %s
+
+                L'équipe SmartRecruit
+
+                --
+                Cet e-mail a été envoyé automatiquement, merci de ne pas y répondre.
+                """.formatted(offer, INTERVIEW_TIME.format(startsAt), mail.link("/recruiter/jobs/" + jobId + "/candidates"));
     }
 
     private String jobTitle(UUID jobId) {

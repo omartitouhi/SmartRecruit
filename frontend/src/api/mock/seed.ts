@@ -54,7 +54,7 @@ export interface MockDb {
   emailVerifications: { token: string; accountId: string; expiresAt: string; usedAt: string | null }[];
 }
 
-export const DB_VERSION = 8;
+export const DB_VERSION = 9;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -473,12 +473,36 @@ export function createSeed(): MockDb {
   const byNumber = (n: number) => apps[n - 1];
   byNumber(1).coverLetter =
     'Je suis le suivi de conteneurs en temps réel depuis cinq ans chez Cap Bon Logistics : votre projet de découpage en services sur Kubernetes est exactement ce que je veux faire ensuite.';
-  byNumber(1).interview = { scheduledAt: atFromNow(2, 9), durationMinutes: 60, mode: 'ON_SITE', location: 'Carthage Fret, Les Berges du Lac, 3e étage' };
+  byNumber(1).interview = {
+    scheduledAt: atFromNow(2, 9),
+    durationMinutes: 60,
+    mode: 'ON_SITE',
+    location: 'Carthage Fret, Les Berges du Lac, 3e étage',
+    status: 'CONFIRMED',
+    slots: [
+      { id: '7c1e0b2a-3d4f-4a5b-8c6d-000000000101', startsAt: atFromNow(2, 9) },
+      { id: '7c1e0b2a-3d4f-4a5b-8c6d-000000000102', startsAt: atFromNow(3, 14) },
+    ],
+    proposedBy: recruiter.id,
+  };
   byNumber(1).statusHistory[2].message = 'Votre expérience Kafka nous intéresse : rencontrons-nous avec l’équipe technique.';
   byNumber(2).coverLetter = 'Développeuse full-stack, je souhaite me concentrer sur le backend Spring Boot.';
   byNumber(5).statusHistory[3].message = 'Bienvenue dans l’équipe ! Les RH vous contactent pour la suite.';
   byNumber(9).coverLetter = 'Mon expérience PostgreSQL et Python me prépare aux pipelines de vos clients industriels.';
-  byNumber(9).interview = { scheduledAt: atFromNow(4, 13), durationMinutes: 45, mode: 'VIDEO', location: 'https://meet.demo.tn/kerkennah-data-engineer' };
+  // BE-INT-01/02: slots proposed to the demo candidate, who can confirm one and download the .ics.
+  byNumber(9).interview = {
+    scheduledAt: null,
+    durationMinutes: 45,
+    mode: 'VIDEO',
+    location: 'https://meet.demo.tn/kerkennah-data-engineer',
+    status: 'PROPOSED',
+    slots: [
+      { id: '7c1e0b2a-3d4f-4a5b-8c6d-000000000901', startsAt: atFromNow(4, 13) },
+      { id: '7c1e0b2a-3d4f-4a5b-8c6d-000000000902', startsAt: atFromNow(5, 9) },
+      { id: '7c1e0b2a-3d4f-4a5b-8c6d-000000000903', startsAt: atFromNow(6, 15) },
+    ],
+    proposedBy: kerkennahRecruiter.id,
+  };
   byNumber(9).statusHistory[2].message = 'Entretien technique de 45 minutes avec notre lead data.';
   byNumber(11).statusHistory[3].message = 'Nous avons retenu un profil avec plus d’expérience Kotlin. Merci pour votre intérêt.';
 

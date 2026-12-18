@@ -2606,6 +2606,205 @@
           ]
         },
         {
+          "name": "Proposer des créneaux d'entretien",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationId}}/interview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "applications",
+                "{{applicationId}}",
+                "interview"
+              ]
+            },
+            "description": "BE-INT-01 — 1 à 5 créneaux futurs ; 409 si la candidature n'est pas au statut INTERVIEW.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{recruiterToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slots\": [\"2030-01-15T09:00:00Z\", \"2030-01-16T14:30:00Z\"],\n  \"durationMinutes\": 45,\n  \"mode\": \"VIDEO\",\n  \"location\": \"https://meet.example.test/abc\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200, 409]', () => pm.expect([200, 409]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  const slots = pm.response.json().interview.slots;",
+                  "  pm.test('entretien PROPOSED', () => pm.expect(pm.response.json().interview.status).to.eql('PROPOSED'));",
+                  "  pm.collectionVariables.set('slotId', slots[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirmer un créneau (candidat)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationId}}/interview/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "applications",
+                "{{applicationId}}",
+                "interview",
+                "confirm"
+              ]
+            },
+            "description": "BE-INT-02 — 409 si créneau inconnu ou passé, ou entretien déjà confirmé ; les recruteurs sont notifiés.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{candidateToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slotId\": \"{{slotId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200, 409]', () => pm.expect([200, 409]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) pm.test('entretien CONFIRMED', () => pm.expect(pm.response.json().interview.status).to.eql('CONFIRMED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ajouter à mon agenda (.ics)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationId}}/interview.ics",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "applications",
+                "{{applicationId}}",
+                "interview.ics"
+              ]
+            },
+            "description": "BE-INT-02 — iCalendar de l'entretien confirmé, pour le candidat ou les recruteurs de l'entreprise.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{candidateToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200, 409]', () => pm.expect([200, 409]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('text/calendar', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('text/calendar'));",
+                  "  pm.test('VCALENDAR', () => pm.expect(pm.response.text()).to.include('BEGIN:VCALENDAR'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Annuler l'entretien",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationId}}/interview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "applications",
+                "{{applicationId}}",
+                "interview"
+              ]
+            },
+            "description": "BE-INT-01 — l'entretien passe à CANCELLED, le candidat est notifié ; 409 si aucun ou déjà annulé.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{recruiterToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200, 409]', () => pm.expect([200, 409]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Retirer ma candidature",
           "request": {
             "method": "DELETE",
@@ -3490,6 +3689,10 @@
     },
     {
       "key": "recruiterId",
+      "value": ""
+    },
+    {
+      "key": "slotId",
       "value": ""
     }
   ]

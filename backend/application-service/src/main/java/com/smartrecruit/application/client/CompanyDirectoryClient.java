@@ -6,10 +6,11 @@ import org.springframework.web.client.RestClient;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** {@code GET /internal/v1/companies/by-member/{accountId}} of user-service. */
+/** {@code GET /internal/v1/companies/by-member/{accountId}} and {@code /{id}/members} of user-service. */
 @Component
 public class CompanyDirectoryClient {
 
@@ -26,5 +27,11 @@ public class CompanyDirectoryClient {
     public Optional<CompanySummary> findByMember(UUID accountId) {
         return ServiceRestClients.find(client, CompanySummary.class, "user-service",
                 "/internal/v1/companies/by-member/{accountId}", accountId);
+    }
+
+    /** Recruiter accounts of a company (BE-INT-02), empty if unknown; @throws ApiException 503 if user-service fails */
+    public List<UUID> members(UUID companyId) {
+        return ServiceRestClients.find(client, UUID[].class, "user-service", "/internal/v1/companies/{id}/members", companyId)
+                .map(List::of).orElse(List.of());
     }
 }

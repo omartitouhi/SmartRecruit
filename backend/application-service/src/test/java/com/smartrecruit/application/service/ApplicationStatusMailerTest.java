@@ -29,4 +29,14 @@ class ApplicationStatusMailerTest {
                 "Message du recruteur :\nEntretien mardi à 10 h\n", "https://app.test/candidate/applications");
         assertThat(mailer.body(null, ApplicationStatus.REJECTED, " ")).contains("une offre").doesNotContain("Message du recruteur");
     }
+
+    @Test
+    void interviewConfirmedBodyGivesTheParisTimeAndLinksToTheRanking() {
+        java.util.UUID jobId = java.util.UUID.randomUUID();
+        java.time.Instant at = java.time.Instant.parse("2027-03-04T09:30:00Z");
+
+        assertThat(mailer.interviewConfirmedBody("Data Engineer", jobId, at)).contains("l'offre « Data Engineer »",
+                "jeudi 4 mars 2027 à 10:30 (heure de Paris)", "https://app.test/recruiter/jobs/" + jobId + "/candidates");
+        assertThat(mailer.interviewConfirmedBody(null, jobId, at)).contains("une offre");
+    }
 }

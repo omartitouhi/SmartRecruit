@@ -7,10 +7,13 @@ import { StatusTimeline } from '../../components/domain/StatusTimeline';
 import { Button, ButtonLink } from '../../components/ui/Button';
 import { ScoreBreakdown, ScoreChip } from '../../components/ui/ScoreBreakdown';
 import { Alert, EmptyState, ErrorState, SkeletonRows } from '../../components/ui/States';
-import { ApplicationStatusTag } from '../../components/ui/Tag';
+import { ApplicationStatusTag, InterviewStatusTag } from '../../components/ui/Tag';
 import { useToast } from '../../components/ui/toast';
 import { toUiError } from '../../lib/errors';
-import { formatDateShort, formatScore } from '../../lib/format';
+import { downloadBlob } from '../../lib/csv';
+import { formatDateShort, formatDateTimeLong, formatScore } from '../../lib/format';
+import { icsFilename } from '../../lib/ics';
+import { interviewState } from '../../lib/interview';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 import { APPLICATION_STATUS_TRANSITIONS, type Application } from '../../types';
 
@@ -36,6 +39,8 @@ export function ApplicationsPage() {
   const [withdrawing, setWithdrawing] = useState(false);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [chosenSlot, setChosenSlot] = useState<string | null>(null);
+  const [interviewBusy, setInterviewBusy] = useState<'confirm' | 'ics' | null>(null);
 
   const list = rows.data ?? [];
 
@@ -62,6 +67,38 @@ export function ApplicationsPage() {
     setParams({ id }, { replace: true });
     setConfirmWithdraw(false);
     setActionError(null);
+    setChosenSlot(null);
+  }
+
+  function replace(updated: Application) {
+    rows.setData((prev) => (prev ?? []).map((r) => (r.application.id === updated.id ? { ...r, application: updated } : r)));
+  }
+
+  /** BE-INT-02: the candidate picks one of the proposed slots; the recruiters are notified. */
+  async function confirmSlot(application: Application, slotId: string) {
+    setInterviewBusy('confirm');
+    setActionError(null);
+    try {
+      replace(await applicationsApi.confirmInterview(application.id, slotId));
+      setChosenSlot(null);
+      notify('Créneau confirmé : le recruteur est prévenu.');
+    } catch (err) {
+      setActionError(toUiError(err).message);
+    } finally {
+      setInterviewBusy(null);
+    }
+  }
+
+  async function downloadCalendar(application: Application) {
+    setInterviewBusy('ics');
+    setActionError(null);
+    try {
+      downloadBlob(icsFilename(application.id), await applicationsApi.interviewCalendar(application.id));
+    } catch (err) {
+      setActionError(toUiError(err).message);
+    } finally {
+      setInterviewBusy(null);
+    }
   }
 
   async function withdraw(application: Application) {
@@ -140,8 +177,13 @@ export function ApplicationsPage() {
                       </td>
                       <td>
                         <ApplicationStatusTag status={application.status} />
-                        {application.status === 'INTERVIEW' && application.interview && (
-                          <div className="muted">Le {formatDateShort(application.interview.scheduledAt)}</div>
+                        {application.status === 'INTERVIEW' && interviewState(application.interview) && (
+                          <div className="muted">
+                            <InterviewStatusTag status={interviewState(application.interview)!} />
+                            {interviewState(application.interview) === 'CONFIRMED' && application.interview?.scheduledAt
+                              ? ` le ${formatDateShort(application.interview.scheduledAt)}`
+                              : ''}
+                          </div>
                         )}
                       </td>
                       <td className="muted">{formatDateShort(application.appliedAt)}</td>
@@ -180,10 +222,52 @@ export function ApplicationsPage() {
                 <Alert tone="info">Le score est en cours de calcul par le service d’analyse.</Alert>
               )}
 
-              {selected.application.interview && selected.application.status === 'INTERVIEW' && (
+              {selected.application.interview && selected.application.status === 'INTERVIEW' && interviewState(selected.application.interview) && (
                 <>
                   <h3 className="detail-sub">Votre entretien</h3>
-                  <InterviewSummary interview={selected.application.interview} />
+                  <InterviewSummary interview={selected.application.interview} hideSlots />
+                  {interviewState(selected.application.interview) === 'PROPOSED' && (
+                    <fieldset className="fieldset stack">
+                      <legend className="field__label">Choisissez un créneau</legend>
+                      <div className="choice-group slot-picker">
+                        {(selected.application.interview.slots ?? []).map((slot) => (
+                          <label key={slot.id} className="choice">
+                            <input
+                              type="radio"
+                              name="interview-slot"
+                              value={slot.id}
+                              checked={chosenSlot === slot.id}
+                              onChange={() => setChosenSlot(slot.id)}
+                            />
+                            <span className="choice__title">{formatDateTimeLong(slot.startsAt)}</span>
+                          </label>
+                        ))}
+                      </div>
+                      <span>
+                        <Button
+                          disabled={!chosenSlot}
+                          loading={interviewBusy === 'confirm'}
+                          onClick={() => chosenSlot && confirmSlot(selected.application, chosenSlot)}
+                        >
+                          Confirmer ce créneau
+                        </Button>
+                      </span>
+                    </fieldset>
+                  )}
+                  {interviewState(selected.application.interview) === 'CONFIRMED' && (
+                    <span>
+                      <Button
+                        variant="ghost"
+                        loading={interviewBusy === 'ics'}
+                        onClick={() => downloadCalendar(selected.application)}
+                      >
+                        Ajouter à mon agenda
+                      </Button>
+                    </span>
+                  )}
+                  {interviewState(selected.application.interview) === 'CANCELLED' && (
+                    <Alert tone="neutral">Le recruteur a annulé cet entretien. Il peut vous proposer de nouveaux créneaux.</Alert>
+                  )}
                 </>
               )}
 
