@@ -1,5 +1,6 @@
 package com.smartrecruit.application.service;
 
+import com.smartrecruit.application.calendar.InterviewCalendarSync;
 import com.smartrecruit.application.client.AuditClient;
 import com.smartrecruit.application.client.CandidateReadinessClient;
 import com.smartrecruit.application.client.CandidateReadinessClient.Readiness;
@@ -52,6 +53,7 @@ public class ApplicationService {
     private final ApplicationStatusMailer statusMailer;
     private final ApplicationScoring scoring;
     private final MatchScoreService matchScores;
+    private final InterviewCalendarSync calendarSync;
     private final Clock clock;
 
     /**
@@ -149,6 +151,7 @@ public class ApplicationService {
         statusMailer.statusChanged(saved.getCandidateId(), saved.getJobId(), target, blankToNull(message));
         if (planned != null) {
             audit.record(recruiterId, "INTERVIEW_SCHEDULED", "APPLICATION", saved.getId());
+            calendarSync.interviewChanged(saved.getId(), recruiterId);
         }
         return saved;
     }
@@ -159,6 +162,7 @@ public class ApplicationService {
         application.setInterview(toInterview(request));
         Application saved = applications.save(application);
         audit.record(recruiterId, "INTERVIEW_SCHEDULED", "APPLICATION", saved.getId());
+        calendarSync.interviewChanged(saved.getId(), recruiterId);
         return saved;
     }
 
@@ -234,6 +238,7 @@ public class ApplicationService {
         audit.record(recruiterId, "INTERVIEW_SCHEDULED", "APPLICATION", saved.getId());
         notificationService.notify(saved.getCandidateId(), "INTERVIEW_PROPOSED",
                 "Des créneaux d'entretien vous sont proposés", "/candidate/applications");
+        calendarSync.interviewChanged(saved.getId(), recruiterId);
         return saved;
     }
 
@@ -250,6 +255,7 @@ public class ApplicationService {
         Application saved = applications.save(application);
         notificationService.notify(saved.getCandidateId(), "INTERVIEW_CANCELLED",
                 "Votre entretien a été annulé", "/candidate/applications");
+        calendarSync.interviewChanged(saved.getId(), recruiterId);
         return saved;
     }
 
@@ -285,6 +291,7 @@ public class ApplicationService {
         recruiters.forEach(recruiter -> notificationService.notify(recruiter, "INTERVIEW_CONFIRMED",
                 "Un candidat a confirmé son créneau d'entretien", "/recruiter/jobs/" + saved.getJobId() + "/candidates"));
         statusMailer.interviewConfirmed(recruiters, saved.getJobId(), slot.startsAt());
+        calendarSync.interviewChanged(saved.getId(), null);
         return saved;
     }
 

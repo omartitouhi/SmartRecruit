@@ -23,3 +23,8 @@ mail-delivery:
   enabled: true
   from: SmartRecruit <no-reply@smartrecruit.test>
   frontend-base-url: http://frontend.test
+
+# BE-INT-04: providers unconfigured by default; CalendarIntegrationTest points them to FakeServices.
+calendar:
+  redirect-base-url: http://frontend.test
+  token-encryption-key: dGVzdC1vbmx5LWNhbGVuZGFyLXRva2VuLWtleS0zMmI=
