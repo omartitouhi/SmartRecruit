@@ -522,6 +522,37 @@ check("modification d'une note par son auteur (200)", r.status_code == 200 and r
 if token:
     check("modification de la note d'un collegue refusee (403)", c.put(f"{GW}/applications/{app_x.get('id')}/notes/{note.get('id')}", headers=H3, json={"content": "Hack"}).status_code == 403)
 check("suppression d'une note par son auteur (204)", c.delete(f"{GW}/applications/{app_x.get('id')}/notes/{note.get('id')}", headers=H1).status_code == 204)
+# BE-INT-01 / BE-INT-02 : creneaux proposes, confirmation par le candidat, fichier iCalendar
+x_id = app_x.get("id")
+slot_a = time.strftime("%Y-%m-%dT09:00:00Z", time.gmtime(time.time() + 6 * 86400))
+slot_b = time.strftime("%Y-%m-%dT14:30:00Z", time.gmtime(time.time() + 7 * 86400))
+proposal = {"slots": [slot_b, slot_a], "durationMinutes": 45, "mode": "VIDEO", "location": "https://meet.e2e.test/slots"}
+check("proposition de creneaux par une autre entreprise (403)", c.post(f"{GW}/applications/{x_id}/interview", headers=H2, json=proposal).status_code == 403)
+r = c.post(f"{GW}/applications/{x_id}/interview", headers=H1, json=proposal)
+iv = (r.json().get("interview") or {}) if r.status_code == 200 else {}
+check("creneaux proposes (200, PROPOSED, tries)", r.status_code == 200 and iv.get("status") == "PROPOSED"
+      and [s_["startsAt"].replace(".000", "") for s_ in iv.get("slots", [])] == [slot_a, slot_b], r.text[:250])
+check("ics refuse tant que rien n'est confirme (409)", c.get(f"{GW}/applications/{x_id}/interview.ics", headers=HC1).status_code == 409)
+chosen = next((s_["id"] for s_ in iv.get("slots", []) if s_["startsAt"].replace(".000", "") == slot_b), None)
+_, _, HINTRUDER = register("CANDIDATE", "intrus")
+check("confirmation par un autre candidat refusee (403/404)",
+      c.post(f"{GW}/applications/{x_id}/interview/confirm", headers=HINTRUDER, json={"slotId": chosen}).status_code in (403, 404))
+check("creneau inconnu (409)", c.post(f"{GW}/applications/{x_id}/interview/confirm", headers=HC1, json={"slotId": str(uuid.uuid4())}).status_code == 409)
+r = c.post(f"{GW}/applications/{x_id}/interview/confirm", headers=HC1, json={"slotId": chosen})
+check("le candidat confirme un creneau (200, CONFIRMED)", r.status_code == 200 and (r.json().get("interview") or {}).get("status") == "CONFIRMED"
+      and (r.json()["interview"].get("scheduledAt") or "").replace(".000", "") == slot_b, r.text[:250])
+check("reconfirmation refusee (409)", c.post(f"{GW}/applications/{x_id}/interview/confirm", headers=HC1, json={"slotId": chosen}).status_code == 409)
+r = c.get(f"{GW}/applications/{x_id}/interview.ics", headers=HC1)
+ics = r.text if r.status_code == 200 else ""
+dtstart = "DTSTART:" + slot_b.replace("-", "").replace(":", "")
+check("fichier .ics du candidat (text/calendar, VCALENDAR, horaire du creneau)", r.status_code == 200
+      and r.headers.get("content-type", "").startswith("text/calendar") and "attachment" in r.headers.get("content-disposition", "")
+      and ics.startswith("BEGIN:VCALENDAR\r\n") and dtstart in ics and "URL:https://meet.e2e.test/slots" in ics, (r.status_code, ics[:300]))
+check("fichier .ics accessible au recruteur de l'entreprise", c.get(f"{GW}/applications/{x_id}/interview.ics", headers=H1).status_code == 200)
+check("fichier .ics refuse a un autre candidat (403/404)", c.get(f"{GW}/applications/{x_id}/interview.ics", headers=HINTRUDER).status_code in (403, 404))
+check("fichier .ics refuse a une autre entreprise (403)", c.get(f"{GW}/applications/{x_id}/interview.ics", headers=H2).status_code == 403)
+r = c.get(f"{GW}/notifications", headers=H1, params={"size": 20})
+check("le recruteur est notifie de la confirmation", r.status_code == 200 and any(n.get("type") == "INTERVIEW_CONFIRMED" for n in r.json().get("content", [])), r.text[:200])
 r = c.patch(f"{GW}/applications/{app_x.get('id')}/status", headers=H1, json={"status": "REJECTED", "message": "Nous avons retenu un autre profil."})
 check("refus motive (200)", r.status_code == 200 and r.json()["statusHistory"][-1].get("message") == "Nous avons retenu un autre profil.", r.text[:200])
 
