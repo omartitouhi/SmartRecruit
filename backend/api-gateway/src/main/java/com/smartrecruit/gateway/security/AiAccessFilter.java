@@ -28,7 +28,8 @@ import java.util.regex.Pattern;
 /**
  * Deny-by-default authorization for {@code /api/v1/ai/**}: the ai-service does no auth itself and
  * backend services reach it directly on the internal network, so only a few read endpoints are exposed.
- * RECRUITER and ADMIN may read any candidate's data; a CANDIDATE only their own.
+ * RECRUITER and ADMIN may read any candidate's data; a CANDIDATE only their own. Interview questions
+ * (AI-INT-01) are for recruiters only.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
@@ -42,6 +43,7 @@ public class AiAccessFilter extends OncePerRequestFilter {
             Pattern.compile("/api/v1/ai/cv-parsing/candidates/" + UUID_RE)
     };
     private static final String MATCHING_SCORE = "/api/v1/ai/matching/score";
+    private static final String INTERVIEW_QUESTIONS = "/api/v1/ai/interview/questions";
     private static final int MAX_BODY_BYTES = 4096;
 
     private final ObjectMapper mapper = new ObjectMapper();
@@ -75,6 +77,13 @@ public class AiAccessFilter extends OncePerRequestFilter {
                     return;
                 }
             }
+        } else if ("POST".equals(request.getMethod()) && INTERVIEW_QUESTIONS.equals(uri)) {
+            if ("RECRUITER".equals(role)) {
+                chain.doFilter(request, response);
+            } else {
+                deny(request, response, "Accès refusé : réservé aux recruteurs");
+            }
+            return;
         } else if ("POST".equals(request.getMethod()) && MATCHING_SCORE.equals(uri)) {
             byte[] body = request.getInputStream().readNBytes(MAX_BODY_BYTES + 1);
             if (body.length > MAX_BODY_BYTES) {

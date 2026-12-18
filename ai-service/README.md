@@ -106,6 +106,9 @@ tests/
 - `GET /api/v1/ai/skill-gap/candidates/{id}/jobs/{job_id}` — IA-05 : `{ "missingSkills": [...] }`,
   compétences requises par l'offre absentes du profil, selon le LLM (équivalences prises en compte,
   ex. Postgres = PostgreSQL). Toute compétence qui ne figure pas dans l'offre est rejetée.
+- `POST /api/v1/ai/interview/questions` — AI-INT-01 : `{ "candidateId", "jobId" }` -> 8 à 10 questions
+  d'entretien groupées par catégorie, au moins une par compétence manquante (`DATA_MODEL.md` §4.9).
+  `422` sans CV analysé, `404` offre non analysée. Réservé aux recruteurs (filtre du gateway).
 
 Les erreurs suivent le format commun aux 3 composants (`DATA_MODEL.md` §1) :
 `{ "timestamp", "status", "error", "message", "path" }`.
