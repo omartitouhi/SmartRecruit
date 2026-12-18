@@ -2,6 +2,7 @@ package com.smartrecruit.auth.service;
 
 import com.smartrecruit.auth.model.AccountStatus;
 import com.smartrecruit.auth.repository.AccountRepository;
+import com.smartrecruit.auth.repository.EmailVerificationTokenRepository;
 import com.smartrecruit.auth.repository.PasswordResetTokenRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +24,7 @@ public class AccountErasureService {
 
     private final AccountRepository accountRepository;
     private final PasswordResetTokenRepository resetTokenRepository;
+    private final EmailVerificationTokenRepository verificationTokenRepository;
     private final RefreshTokenService refreshTokenService;
     private final PasswordEncoder passwordEncoder;
 
@@ -41,5 +43,6 @@ public class AccountErasureService {
         });
         refreshTokenService.revokeAll(accountId);
         resetTokenRepository.deleteAllByAccount(accountId);
+        verificationTokenRepository.deleteAllByAccount(accountId);
     }
 }

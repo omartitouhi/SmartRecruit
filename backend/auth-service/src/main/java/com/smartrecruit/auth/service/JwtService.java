@@ -16,12 +16,14 @@ import java.util.Date;
 
 /**
  * Issues and parses access JWTs. Claims follow {@code DATA_MODEL.md} §1: {@code sub} = account id,
- * {@code role}, {@code exp}.
+ * {@code role}, {@code emailVerified}, {@code exp}.
  */
 @Service
 public class JwtService {
 
     public static final String ROLE_CLAIM = "role";
+    /** BE-AUTH-08: read by the api-gateway and forwarded to the services as a signed header. */
+    public static final String EMAIL_VERIFIED_CLAIM = "emailVerified";
 
     private final SecretKey key;
     private final Duration accessTokenTtl;
@@ -38,6 +40,7 @@ public class JwtService {
         return Jwts.builder()
                 .subject(account.getId().toString())
                 .claim(ROLE_CLAIM, account.getRole().name())
+                .claim(EMAIL_VERIFIED_CLAIM, account.isEmailVerified())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(accessTokenTtl)))
                 .signWith(key)

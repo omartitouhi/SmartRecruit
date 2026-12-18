@@ -9,7 +9,13 @@ import java.time.Duration;
  */
 @ConfigurationProperties(prefix = "auth")
 public record AuthProperties(Jwt jwt, Lockout lockout, PasswordReset passwordReset,
-                             BootstrapAdmin bootstrapAdmin) {
+                             EmailVerification emailVerification, BootstrapAdmin bootstrapAdmin) {
+
+    public AuthProperties {
+        if (emailVerification == null) {
+            emailVerification = new EmailVerification(true, null, null);
+        }
+    }
 
     /**
      * @param secret              HMAC key used to sign access tokens (>= 32 bytes)
@@ -34,6 +40,21 @@ public record AuthProperties(Jwt jwt, Lockout lockout, PasswordReset passwordRes
      * @param linkBaseUrl frontend page receiving the token as {@code ?token=...}
      */
     public record PasswordReset(Duration tokenTtl, String linkBaseUrl) {
+    }
+
+    /**
+     * Email verification at sign-up (BE-AUTH-08).
+     *
+     * @param required    {@code false}: new accounts are created already verified (environments without SMTP)
+     * @param tokenTtl    validity of a verification link (24 hours by default)
+     * @param linkBaseUrl frontend page receiving the token as {@code ?token=...}
+     */
+    public record EmailVerification(boolean required, Duration tokenTtl, String linkBaseUrl) {
+
+        public EmailVerification {
+            tokenTtl = tokenTtl == null ? Duration.ofHours(24) : tokenTtl;
+            linkBaseUrl = linkBaseUrl == null ? "http://localhost:5173/verify-email" : linkBaseUrl;
+        }
     }
 
     /**

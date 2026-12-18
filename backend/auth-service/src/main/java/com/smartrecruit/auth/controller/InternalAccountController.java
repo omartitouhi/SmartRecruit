@@ -8,6 +8,7 @@ import com.smartrecruit.auth.model.AccountStatus;
 import com.smartrecruit.auth.model.Role;
 import com.smartrecruit.auth.service.AccountAdminService;
 import com.smartrecruit.auth.service.AccountErasureService;
+import com.smartrecruit.auth.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -36,6 +37,7 @@ public class InternalAccountController {
 
     private final AccountErasureService erasureService;
     private final AccountAdminService adminService;
+    private final AuthService authService;
 
     @GetMapping
     public PageResponse<AccountResponse> list(@RequestParam(required = false) Role role,
@@ -48,6 +50,12 @@ public class InternalAccountController {
     @GetMapping("/stats")
     public AccountStatsResponse stats() {
         return adminService.stats();
+    }
+
+    /** One account, e.g. the email of a candidate to notify (BE-NOTIF-02); 404 if unknown. */
+    @GetMapping("/{accountId}")
+    public AccountResponse get(@PathVariable UUID accountId) {
+        return authService.getAccount(accountId);
     }
 
     @PatchMapping("/{accountId}/status")

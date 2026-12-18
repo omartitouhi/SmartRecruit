@@ -25,6 +25,8 @@ public class AccountResponse {
     private String email;
     private Role role;
     private AccountStatus status;
+    /** BE-AUTH-08: {@code false} until the sign-up email link is opened. */
+    private boolean emailVerified;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -34,6 +36,7 @@ public class AccountResponse {
                 .email(account.getEmail())
                 .role(account.getRole())
                 .status(account.getStatus())
+                .emailVerified(account.isEmailVerified())
                 .createdAt(account.getCreatedAt())
                 .updatedAt(account.getUpdatedAt())
                 .build();

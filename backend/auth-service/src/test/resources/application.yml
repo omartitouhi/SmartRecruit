@@ -20,6 +20,16 @@ auth:
   password-reset:
     token-ttl: 30m
     link-base-url: http://localhost:5173/reset-password
+  email-verification:
+    required: true
+    token-ttl: 24h
+    link-base-url: http://localhost:5173/verify-email
+
+# No spring.mail.host in tests: no JavaMailSender, emails are logged (EmailSenderTest covers the SMTP path).
+mail-delivery:
+  enabled: true
+  from: SmartRecruit <no-reply@smartrecruit.test>
+  frontend-base-url: http://localhost:5173
 
 internal-auth:
   secret: test-only-internal-auth-secret
