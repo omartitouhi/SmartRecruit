@@ -5,10 +5,14 @@ import com.smartrecruit.auth.dto.ForgotPasswordRequest;
 import com.smartrecruit.auth.dto.LoginRequest;
 import com.smartrecruit.auth.dto.RefreshTokenRequest;
 import com.smartrecruit.auth.dto.RegisterRequest;
+import com.smartrecruit.auth.dto.ResendVerificationRequest;
 import com.smartrecruit.auth.dto.ResetPasswordRequest;
 import com.smartrecruit.auth.dto.TokenResponse;
+import com.smartrecruit.auth.dto.VerifyEmailRequest;
+import com.smartrecruit.auth.exception.ApiException;
 import com.smartrecruit.auth.security.AuthenticatedUser;
 import com.smartrecruit.auth.service.AuthService;
+import com.smartrecruit.auth.service.EmailVerificationService;
 import com.smartrecruit.auth.service.PasswordResetService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +32,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final PasswordResetService passwordResetService;
+    private final EmailVerificationService emailVerificationService;
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
@@ -69,5 +74,29 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         passwordResetService.resetPassword(request);
+    }
+
+    /** BE-AUTH-08: 204 once verified; 400 unknown token; 410 expired, used or superseded link. */
+    @PostMapping("/verify-email")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+        emailVerificationService.verify(request.token());
+    }
+
+    /**
+     * BE-AUTH-08: new verification link. Signed in: for the caller's account (409 if already verified).
+     * Anonymous: for {@code email}, always 202 (anti-enumeration).
+     */
+    @PostMapping("/verify-email/resend")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void resendVerification(@AuthenticationPrincipal AuthenticatedUser user,
+                                   @Valid @RequestBody(required = false) ResendVerificationRequest request) {
+        if (user != null) {
+            emailVerificationService.resendFor(user.id());
+        } else if (request != null && request.email() != null && !request.email().isBlank()) {
+            emailVerificationService.resendTo(request.email());
+        } else {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "L'email est obligatoire");
+        }
     }
 }

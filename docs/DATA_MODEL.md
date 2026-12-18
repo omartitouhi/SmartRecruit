@@ -21,7 +21,7 @@ la **forme JSON exposée par ses endpoints REST doit respecter ce document**.
 | Casse JSON | `camelCase` partout (requêtes et réponses), y compris pour les réponses du service IA (Python/FastAPI doit sérialiser en camelCase, pas en snake_case). |
 | Pagination | `{ "content": [...], "page": 0, "size": 20, "totalElements": 137, "totalPages": 7 }` |
 | Erreurs | `{ "timestamp": "...", "status": 400, "error": "Bad Request", "message": "...", "path": "/api/v1/..." }` (format Spring Boot par défaut, à répliquer côté `ai-service`) |
-| Auth | Header `Authorization: Bearer <jwt>` sur tous les endpoints protégés. Le JWT contient `sub` (userId), `role`, `exp`. |
+| Auth | Header `Authorization: Bearer <jwt>` sur tous les endpoints protégés. Le JWT contient `sub` (userId), `role`, `emailVerified` (BE-AUTH-08), `exp`. |
 | Base path | `/api/v1/<domaine>` partout, y compris `ai-service` (`/api/v1/ai/<module>`) — cf. table de routage dans `backend/README.md`. |
 | Fichiers | Upload en `multipart/form-data`, champ `file`. Taille max CV : 5 Mo, type : `application/pdf` uniquement. |
 
@@ -60,7 +60,18 @@ Transitions autorisées pour `ApplicationStatus` (cf. `BE-APP-04`) :
 | passwordHash | string | jamais exposé dans l'API |
 | role | Role | |
 | status | AccountStatus | |
+| emailVerified | boolean | `BE-AUTH-08` : `false` à l'inscription jusqu'à l'ouverture du lien reçu par e-mail ; colonne `default true` (comptes antérieurs et administrateur vérifiés) |
 | createdAt / updatedAt | datetime | |
+
+**EmailVerificationToken** (`BE-AUTH-08`, interne, jamais exposé)
+| Champ | Type | Notes |
+|---|---|---|
+| id | UUID | |
+| tokenHash | string | SHA-256 du jeton envoyé par e-mail (le jeton brut n'est jamais stocké) |
+| accountId | UUID | |
+| expiresAt | datetime | création + 24 h |
+| usedAt | datetime? | renseigné à l'usage ou quand un nouveau lien le remplace |
+| createdAt | datetime | |
 
 ### 3.2 `user-service` (Wael pour Candidate, Kadhem pour Company) — base `user_db`
 
@@ -283,7 +294,7 @@ préférences (§4.7).
   "expiresIn": 3600
 }
 ```
-- `accessToken` : JWT HS256 (`sub` = accountId, `role`, `iat`, `exp`), valide 1 h.
+- `accessToken` : JWT HS256 (`sub` = accountId, `role`, `emailVerified`, `iat`, `exp`), valide 1 h.
 - `refreshToken` : jeton opaque (pas un JWT), valide 7 jours, stocké haché (SHA-256) côté `auth-service`.
   Usage unique : `/refresh` le révoque et renvoie une nouvelle paire (rotation). Expiré / révoqué → `401`.
 - `expiresIn` : durée de vie de l'`accessToken` en secondes.

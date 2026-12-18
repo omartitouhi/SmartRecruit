@@ -25,6 +25,8 @@ export interface Account {
   email: string;
   role: Role;
   status: AccountStatus;
+  /** BE-AUTH-08 : false tant que le lien reçu à l'inscription n'a pas été ouvert (absent = vérifié). */
+  emailVerified?: boolean;
   createdAt: string;
   updatedAt: string;
 }

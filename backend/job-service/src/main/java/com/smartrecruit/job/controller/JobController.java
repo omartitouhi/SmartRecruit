@@ -3,6 +3,7 @@ package com.smartrecruit.job.controller;
 import com.smartrecruit.job.dto.JobCreateRequest;
 import com.smartrecruit.job.dto.JobResponse;
 import com.smartrecruit.job.dto.JobStatusRequest;
+import com.smartrecruit.job.exception.ApiException;
 import com.smartrecruit.job.dto.JobSummaryResponse;
 import com.smartrecruit.job.dto.PageResponse;
 import com.smartrecruit.job.model.ContractType;
@@ -80,12 +81,13 @@ public class JobController {
         return queryService.get(user, id);
     }
 
-    /** Publishes an offer for the recruiter's company — BE-JOB-01. */
+    /** Publishes an offer for the recruiter's company — BE-JOB-01; 403 until the email is verified (BE-AUTH-08). */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('RECRUITER')")
     public JobResponse publish(@AuthenticationPrincipal AuthenticatedUser user,
                                @Valid @RequestBody JobCreateRequest request) {
+        requireVerifiedEmail(user);
         return jobService.publish(user.id(), request);
     }
 
@@ -113,11 +115,20 @@ public class JobController {
         return jobService.duplicate(user.id(), id);
     }
 
-    /** Publishes, closes or reopens an offer — BE-JOB-03. */
+    /** Publishes, closes or reopens an offer — BE-JOB-03; publishing needs a verified email (BE-AUTH-08). */
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasRole('RECRUITER')")
     public JobResponse changeStatus(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
                                     @Valid @RequestBody JobStatusRequest request) {
+        if (request.status() == JobStatus.PUBLISHED) {
+            requireVerifiedEmail(user);
+        }
         return jobService.changeStatus(user.id(), id, request.status());
+    }
+
+    private static void requireVerifiedEmail(AuthenticatedUser user) {
+        if (!user.emailVerified()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, AuthenticatedUser.EMAIL_NOT_VERIFIED);
+        }
     }
 }

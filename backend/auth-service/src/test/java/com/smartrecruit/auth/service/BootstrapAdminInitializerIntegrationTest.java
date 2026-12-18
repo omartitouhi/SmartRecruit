@@ -92,7 +92,7 @@ class BootstrapAdminInitializerIntegrationTest {
                 null, new AuthProperties.BootstrapAdmin("", ""),
                 new AuthProperties.BootstrapAdmin(EMAIL, " "), new AuthProperties.BootstrapAdmin(null, "Adm1nPass!")}) {
             new BootstrapAdminInitializer(accountRepository, passwordEncoder,
-                    new AuthProperties(null, null, null, missing)).run(null);
+                    new AuthProperties(null, null, null, null, missing)).run(null);
         }
 
         assertThat(accountRepository.count()).isZero();

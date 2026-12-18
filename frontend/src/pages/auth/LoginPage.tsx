@@ -72,7 +72,8 @@ export function LoginPage() {
         <form className="form" onSubmit={onSubmit} noValidate>
           {params.get('registered') && !error && (
             <Alert tone="success" title="Compte créé">
-              Connectez-vous avec votre email et votre mot de passe pour commencer.
+              Un lien de confirmation vous a été envoyé par e-mail : ouvrez-le pour pouvoir postuler ou publier des offres.
+              Connectez-vous dès maintenant avec votre email et votre mot de passe.
             </Alert>
           )}
           {error && <Alert tone="error">{error}</Alert>}

@@ -28,6 +28,7 @@ export function renderAt(ui: ReactElement, { route = '/', path, account = null, 
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),
+    reloadAccount: vi.fn().mockResolvedValue(null),
   };
   const view = render(
     <MemoryRouter initialEntries={[route]}>

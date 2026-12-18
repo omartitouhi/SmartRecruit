@@ -4,10 +4,13 @@
 Usage : python backend/e2e/e2e_full.py                   (docker compose, ports par défaut)
         E2E_TARGET=k8s python backend/e2e/e2e_full.py    (kind : les logs sont lus avec kubectl)
 Prérequis : pip install -r backend/e2e/requirements.txt, et la stack démarrée avec OPENROUTER_API_KEY.
+Les e-mails (vérification d'adresse, mot de passe, invitation, statut) sont lus dans MailHog (http://localhost:8025,
+variable MAILHOG_URL) ; sans MailHog (kind), les comptes doivent être créés vérifiés (EMAIL_VERIFICATION_REQUIRED=false).
 """
 import io, os, re, subprocess, sys, time, uuid
 import httpx
 from reportlab.pdfgen import canvas
+import mailhog
 
 GW = os.environ.get("E2E_GATEWAY", "http://localhost:8080") + "/api/v1"
 WEB = os.environ.get("E2E_WEB", "http://localhost:5173") + "/api/v1"
@@ -44,6 +47,7 @@ def user_service_logs():
 
 
 c = httpx.Client(timeout=90)
+MAIL = mailhog.available()
 ok = fail = 0
 failures = []
 
@@ -67,10 +71,21 @@ def tag():
     return uuid.uuid4().hex[:6]
 
 
-def register(role, label):
+def verify_email(email):
+    """BE-AUTH-08 : ouvre le lien reçu dans MailHog (le compte peut ensuite postuler ou publier)."""
+    token = mailhog.token_in(mailhog.wait_for(email, mailhog.VERIFY_SUBJECT), "verify-email")
+    assert token, f"aucun e-mail de verification pour {email} dans MailHog ({mailhog.MAILHOG})"
+    r = c.post(f"{GW}/auth/verify-email", json={"token": token})
+    assert r.status_code == 204, (email, r.status_code, r.text)
+    return token
+
+
+def register(role, label, verified=True):
     email = f"{label}-{tag()}@e2e.test"
     r = c.post(f"{GW}/auth/register", json={"email": email, "password": PW, "role": role})
     assert r.status_code == 201, (label, r.status_code, r.text)
+    if verified and r.json().get("emailVerified") is False:
+        verify_email(email)
     return email, r.json()["id"], login(email)
 
 
@@ -138,10 +153,17 @@ check("le jeton n'est pas expose par l'API", "token" not in r.text.lower() or r.
 check("invitation en doublon (409)", c.post(f"{GW}/users/companies/{co1.get('id')}/invitations", headers=H1, json={"email": r3_email}).status_code == 409)
 check("invitation par un non-membre (403)", c.post(f"{GW}/users/companies/{co1.get('id')}/invitations", headers=H2, json={"email": "x@e2e.test"}).status_code == 403)
 check("liste des invitations (200)", c.get(f"{GW}/users/companies/{co1.get('id')}/invitations", headers=H1).status_code == 200)
-logs = user_service_logs()
-m = re.findall(r"[Tt]oken[=: ]+([A-Za-z0-9_\-]{20,})", logs)
-token = m[-1] if m else None
-check("jeton d'invitation retrouve dans les logs (mode dev)", token is not None)
+if MAIL:  # BE-NOTIF-02 : le lien d'acceptation arrive par e-mail
+    invitation_mail = mailhog.wait_for(r3_email, mailhog.INVITATION_SUBJECT)
+    check("e-mail d'invitation recu (MailHog) avec le nom de l'entreprise",
+          invitation_mail is not None and "Acme Tech" in invitation_mail["subject"], invitation_mail and invitation_mail["subject"])
+    token = mailhog.token_in(invitation_mail, "accept-invitation")
+    check("jeton d'invitation dans le lien /accept-invitation de l'e-mail", token is not None)
+else:  # kind : MAIL_ENABLED=false, l'e-mail est ecrit dans les logs
+    logs = user_service_logs()
+    m = re.findall(r"[Tt]oken[=: ]+([A-Za-z0-9_\-]{20,})", logs)
+    token = m[-1] if m else None
+    check("jeton d'invitation retrouve dans les logs (mode dev)", token is not None)
 if token:
     check("acceptation avec un faux jeton (400/404/410)", c.post(f"{GW}/users/companies/invitations/accept", headers=H3, json={"token": "x" * 40}).status_code in (400, 404, 410))
     r = c.post(f"{GW}/users/companies/invitations/accept", headers=H3, json={"token": token})
@@ -309,6 +331,52 @@ r = c.get(f"{GW}/jobs/recommendations", headers=HL, params={"limit": 50})
 by_id = {x["jobId"]: x for x in r.json()} if r.status_code == 200 else {}
 check("contrat non souhaite exclu des recommandations (AI-REC-05)", r.status_code == 200 and stage_job not in by_id and cdi_job in by_id, list(by_id)[:10])
 check("raison de preference affichee", "Correspond à vos critères : CDI" in by_id.get(cdi_job, {}).get("preferenceNotes", []), by_id.get(cdi_job))
+
+# ---------------------------------------------------------------- e-mails transactionnels et verification
+section("E-mails et verification de l'adresse (BE-NOTIF-02, BE-AUTH-08)")
+if MAIL:
+    u_email, u_id, HU = register("CANDIDATE", "unverified", verified=False)
+    ur_email, ur_id, HUR = register("RECRUITER", "unverified-rec", verified=False)
+    me = c.get(f"{GW}/auth/me", headers=HU).json()
+    check("compte cree non verifie (emailVerified=false)", me.get("emailVerified") is False, me)
+    r = c.post(f"{GW}/applications", headers=HU, json={"jobId": job_id})
+    check("candidature refusee tant que l'e-mail n'est pas verifie (403)",
+          r.status_code == 403 and "adresse e-mail" in r.json().get("message", ""), r.text[:150])
+    r = c.post(f"{GW}/jobs", headers=HUR, json=JOB)
+    check("publication refusee tant que l'e-mail n'est pas verifie (403)",
+          r.status_code == 403 and "adresse e-mail" in r.json().get("message", ""), r.text[:150])
+    first = mailhog.wait_for(u_email, mailhog.VERIFY_SUBJECT)
+    check("e-mail de verification recu a l'inscription (lien /verify-email)", mailhog.token_in(first, "verify-email") is not None,
+          first and first["subject"])
+    r = c.post(f"{GW}/auth/verify-email/resend", json={"email": u_email})
+    check("renvoi du lien (202)", r.status_code == 202, r.text[:150])
+    second = mailhog.wait_for(u_email, mailhog.VERIFY_SUBJECT, newer_than=1)
+    check("second e-mail de verification recu", second is not None)
+    check("le premier lien est remplace (410)",
+          c.post(f"{GW}/auth/verify-email", json={"token": mailhog.token_in(first, "verify-email")}).status_code == 410)
+    check("lien inconnu (400)", c.post(f"{GW}/auth/verify-email", json={"token": "x" * 43}).status_code == 400)
+    fresh = mailhog.token_in(second, "verify-email")
+    check("verification par le lien recu (204)", c.post(f"{GW}/auth/verify-email", json={"token": fresh}).status_code == 204)
+    check("lien deja utilise (410)", c.post(f"{GW}/auth/verify-email", json={"token": fresh}).status_code == 410)
+    HU = login(u_email)
+    check("le nouveau jeton porte emailVerified=true", c.get(f"{GW}/auth/me", headers=HU).json().get("emailVerified") is True)
+    r = c.post(f"{GW}/applications", headers=HU, json={"jobId": job_id})
+    check("apres verification, la candidature passe le controle d'e-mail (422 sans CV)", r.status_code == 422, r.text[:150])
+    check("renvoi pour un compte deja verifie (409)", c.post(f"{GW}/auth/verify-email/resend", headers=HU, json={}).status_code == 409)
+    status_mail = mailhog.wait_for(c1_email, mailhog.STATUS_SUBJECT)
+    check("e-mail de changement de statut recu par le candidat", status_mail is not None and "/candidate/applications" in status_mail["body"],
+          status_mail and status_mail["subject"])
+    r = c.post(f"{GW}/auth/forgot-password", json={"email": u_email})
+    reset_mail = mailhog.wait_for(u_email, mailhog.RESET_SUBJECT)
+    reset_token = mailhog.token_in(reset_mail, "reset-password")
+    check("mot de passe oublie : e-mail de reinitialisation recu", r.status_code == 202 and reset_token is not None,
+          reset_mail and reset_mail["subject"])
+    if reset_token:
+        check("reinitialisation par le lien recu (204)",
+              c.post(f"{GW}/auth/reset-password", json={"token": reset_token, "newPassword": "Nouveau-Motdepasse1"}).status_code == 204)
+        check("connexion avec le nouveau mot de passe", login(u_email, "Nouveau-Motdepasse1") is not None)
+else:
+    print("  (MailHog indisponible : verification d'adresse desactivee sur cette cible, controles e-mail ignores)")
 
 # ---------------------------------------------------------------- cloture d'offre
 section("Cloture d'une offre")

@@ -31,7 +31,9 @@ import java.util.UUID;
  *     <li>public paths and CORS preflights go through untouched;</li>
  *     <li>any other {@code /api/**} request without a valid token is answered 401 here and never
  *     reaches a microservice;</li>
- *     <li>for a valid token, the identity (id, role) is forwarded in signed internal headers.</li>
+ *     <li>for a valid token, the identity (id, role, email verified) is forwarded in signed internal
+ *     headers. A token without the {@code emailVerified} claim predates BE-AUTH-08 and its account is
+ *     verified.</li>
  * </ul>
  */
 @Component
@@ -87,7 +89,9 @@ public class JwtAuthenticationGatewayFilter extends OncePerRequestFilter {
             if (claims.getSubject() == null || !ROLES.contains(role)) {
                 return Optional.empty();
             }
-            return Optional.of(new Identity(UUID.fromString(claims.getSubject()).toString(), role));
+            Boolean emailVerified = claims.get("emailVerified", Boolean.class);
+            return Optional.of(new Identity(UUID.fromString(claims.getSubject()).toString(), role,
+                    emailVerified == null || emailVerified));
         } catch (JwtException | IllegalArgumentException e) {
             return Optional.empty();
         }
@@ -100,9 +104,13 @@ public class JwtAuthenticationGatewayFilter extends OncePerRequestFilter {
                 InternalIdentityHeaders.USER_ROLE, identity.role(),
                 InternalIdentityHeaders.TIMESTAMP, Long.toString(timestamp),
                 InternalIdentityHeaders.SIGNATURE,
-                InternalIdentityHeaders.sign(internalSecret, identity.userId(), identity.role(), timestamp));
+                InternalIdentityHeaders.sign(internalSecret, identity.userId(), identity.role(), timestamp),
+                InternalIdentityHeaders.EMAIL_VERIFIED, Boolean.toString(identity.emailVerified()),
+                InternalIdentityHeaders.EMAIL_VERIFIED_SIGNATURE,
+                InternalIdentityHeaders.signEmailVerified(internalSecret, identity.userId(), identity.role(), timestamp,
+                        identity.emailVerified()));
     }
 
-    private record Identity(String userId, String role) {
+    private record Identity(String userId, String role, boolean emailVerified) {
     }
 }

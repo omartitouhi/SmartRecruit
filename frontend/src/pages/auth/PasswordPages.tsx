@@ -46,7 +46,7 @@ export function ForgotPasswordPage() {
       {sent ? (
         // Same message whether or not the account exists (the backend never says).
         <Alert tone="success" title="Vérifiez votre boîte mail">
-          Si un compte existe pour {email.trim()}, un lien de réinitialisation vient d’y être envoyé. Il est valable une heure.
+          Si un compte existe pour {email.trim()}, un lien de réinitialisation vient d’y être envoyé. Il est valable 30 minutes.
         </Alert>
       ) : (
         <form className="form" onSubmit={onSubmit} noValidate>

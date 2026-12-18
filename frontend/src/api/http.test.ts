@@ -34,6 +34,20 @@ describe('auth-service calls', () => {
   });
 });
 
+describe('email verification calls (BE-AUTH-08)', () => {
+  it('verifies a token and resends the link, with the email only when given', async () => {
+    const calls = mockHttp();
+    await httpAuthApi.verifyEmail('tok');
+    await httpAuthApi.resendVerification('a@b.tn');
+    await httpAuthApi.resendVerification();
+
+    expect(summary(calls)).toEqual(['post /auth/verify-email', 'post /auth/verify-email/resend', 'post /auth/verify-email/resend']);
+    expect(sentBody(calls[0])).toEqual({ token: 'tok' });
+    expect(sentBody(calls[1])).toEqual({ email: 'a@b.tn' });
+    expect(sentBody(calls[2])).toEqual({});
+  });
+});
+
 describe('user-service candidate calls', () => {
   it('reads and saves the profile and fetches the CV suggestions', async () => {
     const calls = mockHttp(() => ({ data: { skills: ['Java'], experiences: [], education: [], languages: [] } }));

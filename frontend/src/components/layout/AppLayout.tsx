@@ -5,6 +5,7 @@ import { isEnabled, loadFeatureFlags } from '../../lib/featureFlags';
 import { initials, ROLE_LABEL } from '../../lib/format';
 import type { Role } from '../../types';
 import { Brand, DemoBanner } from './Brand';
+import { EmailVerificationBanner } from './EmailVerificationBanner';
 import { NotificationBell } from './NotificationBell';
 import { ThemeToggle } from './ThemeToggle';
 
@@ -200,6 +201,7 @@ export function AppLayout() {
           </div>
         </aside>
         <main id="main" className="main">
+          <EmailVerificationBanner />
           <Outlet />
         </main>
       </div>

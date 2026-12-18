@@ -48,6 +48,14 @@ public class Account {
     @Column(nullable = false)
     private AccountStatus status;
 
+    /**
+     * BE-AUTH-08. The column defaults to {@code true} so accounts created before the feature stay usable;
+     * only a sign-up with verification required starts {@code false}.
+     */
+    @Builder.Default
+    @Column(nullable = false, columnDefinition = "boolean default true")
+    private boolean emailVerified = true;
+
     private Instant createdAt;
 
     private Instant updatedAt;

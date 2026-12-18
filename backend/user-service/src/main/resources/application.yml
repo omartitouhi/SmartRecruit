@@ -16,6 +16,18 @@ spring:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:user_db}
     username: ${DB_USER:smartrecruit}
     password: ${DB_PASSWORD:smartrecruit}
+  # BE-NOTIF-02: SMTP server (MailHog in docker compose, UI on http://localhost:8025).
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${SMTP_STARTTLS:false}
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
   jpa:
     # Kept on (lazy @ElementCollection read in controllers); set explicitly to silence the startup warning.
     open-in-view: true
@@ -27,6 +39,10 @@ spring:
         format_sql: true
 
 management:
+  health:
+    # SMTP is best effort (BE-NOTIF-02): an unreachable mail server must not mark the service DOWN.
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -65,9 +81,15 @@ cv-analysis:
   enabled: ${CV_ANALYSIS_ENABLED:true}
 
 company-invitation:
-  # BE-COMP-03: invitations to join a company; the link is logged (no mail server in the MVP).
+  # BE-COMP-03: invitations to join a company, emailed since BE-NOTIF-02 (page /accept-invitation of the SPA).
   token-ttl: 7d
-  link-base-url: ${COMPANY_INVITATION_LINK_BASE_URL:http://localhost:5173/invitations/accept}
+  link-base-url: ${COMPANY_INVITATION_LINK_BASE_URL:${FRONTEND_BASE_URL:http://localhost:5173}/accept-invitation}
+
+mail-delivery:
+  # BE-NOTIF-02: false = emails are written to the logs instead of being sent.
+  enabled: ${MAIL_ENABLED:true}
+  from: ${MAIL_FROM:SmartRecruit <no-reply@smartrecruit.local>}
+  frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:5173}
 
 services:
   # Audit events of candidate data views (best effort, asynchronous).

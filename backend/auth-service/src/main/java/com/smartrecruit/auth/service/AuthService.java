@@ -34,17 +34,20 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
+    private final EmailVerificationService emailVerificationService;
     private final AuthProperties.Lockout lockout;
     private final Clock clock;
     // Compared against when the email is unknown so both failure paths cost one BCrypt check.
     private final String dummyPasswordHash;
 
     public AuthService(AccountRepository accountRepository, PasswordEncoder passwordEncoder, JwtService jwtService,
-                       RefreshTokenService refreshTokenService, AuthProperties properties, Clock clock) {
+                       RefreshTokenService refreshTokenService, EmailVerificationService emailVerificationService,
+                       AuthProperties properties, Clock clock) {
         this.accountRepository = accountRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.refreshTokenService = refreshTokenService;
+        this.emailVerificationService = emailVerificationService;
         this.lockout = properties.lockout();
         this.clock = clock;
         this.dummyPasswordHash = passwordEncoder.encode("dummy-password-for-timing");
@@ -64,8 +67,13 @@ public class AuthService {
                 .passwordHash(passwordEncoder.encode(request.password()))
                 .role(request.role())
                 .status(AccountStatus.ACTIVE)
+                .emailVerified(!emailVerificationService.isRequired())
                 .build();
-        return AccountResponse.from(accountRepository.save(account));
+        Account saved = accountRepository.save(account);
+        if (!saved.isEmailVerified()) {
+            emailVerificationService.sendLink(saved);
+        }
+        return AccountResponse.from(saved);
     }
 
     @Transactional(readOnly = true)

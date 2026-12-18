@@ -48,6 +48,7 @@ public class ApplicationService {
     private final CompanyDirectoryClient companies;
     private final AuditClient audit;
     private final NotificationService notificationService;
+    private final ApplicationStatusMailer statusMailer;
     private final ApplicationScoring scoring;
     private final MatchScoreService matchScores;
     private final Clock clock;
@@ -144,6 +145,7 @@ public class ApplicationService {
         audit.record(recruiterId, "APPLICATION_STATUS_CHANGED", "APPLICATION", saved.getId());
         notificationService.notify(saved.getCandidateId(), "APPLICATION_STATUS_CHANGED",
                 "Votre candidature est passée au statut " + target, "/candidate/applications");
+        statusMailer.statusChanged(saved.getCandidateId(), saved.getJobId(), target, blankToNull(message));
         if (planned != null) {
             audit.record(recruiterId, "INTERVIEW_SCHEDULED", "APPLICATION", saved.getId());
         }

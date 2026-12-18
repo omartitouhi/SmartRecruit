@@ -149,6 +149,26 @@ class GatewayAuthenticationIntegrationTest {
     }
 
     @Test
+    void emailVerifiedClaimIsForwardedSignedAndDefaultsToTrueForOlderTokens() throws Exception {
+        UUID userId = UUID.randomUUID();
+        String unverified = Jwts.builder().subject(userId.toString()).claim("role", "CANDIDATE")
+                .claim("emailVerified", false).expiration(Date.from(Instant.now().plusSeconds(3600)))
+                .signWith(Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8))).compact();
+
+        get("/api/v1/applications", Map.of("Authorization", "Bearer " + unverified,
+                "X-Auth-Email-Verified", "true", "X-Auth-Email-Verified-Signature", "forged"));
+
+        long timestamp = Long.parseLong(LAST_HEADERS.get("x-auth-timestamp"));
+        assertThat(LAST_HEADERS.get("x-auth-email-verified")).isEqualTo("false");
+        assertThat(LAST_HEADERS.get("x-auth-email-verified-signature")).isEqualTo(
+                InternalIdentityHeaders.signEmailVerified(internalSecret, userId.toString(), "CANDIDATE", timestamp, false));
+
+        get("/api/v1/applications", Map.of("Authorization", "Bearer "
+                + jwt(userId, "CANDIDATE", Instant.now().plusSeconds(3600), jwtSecret)));
+        assertThat(LAST_HEADERS.get("x-auth-email-verified")).isEqualTo("true");
+    }
+
+    @Test
     void spoofedIdentityHeadersAreReplacedByTheGateway() throws Exception {
         UUID realUser = UUID.randomUUID();
         String token = jwt(realUser, "CANDIDATE", Instant.now().plusSeconds(3600), jwtSecret);
