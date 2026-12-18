@@ -68,6 +68,18 @@ public abstract class JobApiTest {
         };
     }
 
+    /** Identity forwarded by the gateway with the {@code emailVerified} flag (BE-AUTH-08), signed or forged. */
+    protected RequestPostProcessor as(UUID accountId, String role, boolean emailVerified, boolean validSignature) {
+        return request -> {
+            as(accountId, role).postProcessRequest(request);
+            long now = Long.parseLong(request.getHeader(InternalIdentityVerifier.TIMESTAMP));
+            request.addHeader(InternalIdentityVerifier.EMAIL_VERIFIED, Boolean.toString(emailVerified));
+            request.addHeader(InternalIdentityVerifier.EMAIL_VERIFIED_SIGNATURE, validSignature
+                    ? verifier.signEmailVerified(accountId.toString(), role, now, emailVerified) : "forged");
+            return request;
+        };
+    }
+
     /** user-service knows {@code accountId} as a member of {@code companyId}. */
     protected void memberOf(UUID accountId, UUID companyId, String companyName) {
         BACKENDS.respond("/internal/v1/companies/by-member/" + accountId, 200,
