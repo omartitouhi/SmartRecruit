@@ -21,7 +21,7 @@ BE-COMP, BE-JOB, BE-APP, BE-CV-02, BE-MATCH, BE-DASH, BE-ADMIN ; le frontend s'a
 - Pas de migration : `ddl-auto: update`. Chaque module garde sa propre base.
 - Validation et assainissement des champs texte comme dans les contrôleurs existants (`@RawText`, sanitizer).
 
-## 1. user-service (BE-COMP-01..03, BE-COMP-08, BE-CV-02, BE-USER-10, BE-USER-11, BE-USER-13)
+## 1. user-service (BE-COMP-01..03, BE-COMP-08, BE-CV-02, BE-USER-05, BE-USER-10, BE-USER-11, BE-USER-13)
 
 `Company` = `{id, name, sector, description, logoUrl|null, members:[accountId]}` (réservé aux membres).
 `CompanyPublic` = `{id, name, sector, description, logoUrl|null}`.
@@ -40,6 +40,7 @@ BE-COMP, BE-JOB, BE-APP, BE-CV-02, BE-MATCH, BE-DASH, BE-ADMIN ; le frontend s'a
 | `GET /api/v1/users/recruiters/me` | RECRUITER | `RecruiterProfile` ou 404 |
 | `GET /api/v1/users/recruiters/{id}` | tout connecté | `RecruiterProfile` public ; **`phone` = null pour un CANDIDATE** ; 404 sans profil |
 | `DELETE /api/v1/users/recruiters/me?confirm=true` | RECRUITER | droit à l'oubli du recruteur : profil supprimé, retrait de l'entreprise, tombstone puis propagation (anonymisation auth-service) comme pour un candidat → 204 ; sans `confirm=true` → 400 |
+| `GET /api/v1/users/candidates/me/export` | CANDIDATE | droit d'accès et de portabilité (BE-USER-05) : archive JSON `PersonalDataExport` (voir ci-dessous) avec `Content-Disposition: attachment; filename="smartrecruit-export-AAAA-MM-JJ.json"` (date UTC) et `Cache-Control: no-store` ; **403** pour les autres rôles ; chaque export émet l'audit `PERSONAL_DATA_EXPORTED` (acteur = ressource = le candidat). Fonctionne aussi sans profil (`profile: null`) |
 | `GET /api/v1/users/candidates/me/cv-suggestions` | CANDIDATE | données extraites du dernier CV analysé, récupérées chez l'IA (`GET /api/v1/ai/cv-parsing/candidates/{id}`), dates converties `YYYY-MM-DD`→`YYYY-MM` : `{skills[],experiences[{title,company,startDate,endDate|null,description}],education[{degree,institution,year}],languages[]}` ; 404 si aucun CV analysé, 503 si l'IA est indisponible. Le candidat valide puis enregistre via `PUT/PATCH /candidates/me` (BE-CV-02) |
 
 `CandidateProfileResponse` gagne **`cvAnalysisStatus`** : `NONE` (pas de CV) | `PENDING` (upload fait, analyse en cours) |
@@ -57,6 +58,35 @@ Doublons (casse ignorée) : la première entrée gagne. Niveau inconnu → **400
 ```json
 {"skills": [{"name": "Java", "level": "EXPERT", "years": 6}, "Docker"], "languages": [{"language": "Anglais", "level": "B2"}, "Arabe"]}
 ```
+
+**Export des données personnelles (BE-USER-05).** user-service lit en parallèle (identité `SERVICE`, timeouts 3 s / 5 s)
+auth-service `GET /internal/v1/accounts/{id}`, ai-service `GET /api/v1/ai/candidates/{id}/data`, job-service et
+application-service `GET /internal/v1/candidates/{id}/export`. **Une section dont le service ne répond pas (erreur, non-2xx,
+délai dépassé) vaut `{"unavailable": true}`** ; l'export reste 200 et le candidat peut réessayer plus tard. Seules les données
+que le candidat voit déjà sont exportées : ni notes ni évaluations d'équipe (EXT-APP-03), ni identifiants des recruteurs
+(`changedBy`, `proposedBy`), ni empreinte ou octets du CV. La plateforme n'a pas d'alertes d'offres : pas de section dédiée.
+
+```json
+{
+  "exportedAt": "2026-12-19T10:00:00Z", "candidateId": "…",
+  "account": {"email": "amira@example.com", "role": "CANDIDATE", "emailVerified": true, "createdAt": "2026-09-01T08:00:00Z"},
+  "profile": {"…": "CandidateProfileResponse complet : skills et languages avec niveaux, experiences, education, preferences"},
+  "cv": {"uploaded": true, "analysisStatus": "DONE", "analysedAt": "2026-09-03T08:00:00Z",
+         "extractedData": {"skills": ["Java"], "experiences": [], "education": [], "languages": ["Anglais"]}},
+  "applications": [{"id": "…", "jobId": "…", "status": "INTERVIEW", "appliedAt": "…", "coverLetter": "…|null",
+                    "matchScore": {"score": 72.5, "criteria": []}, "statusHistory": [{"status": "RECEIVED", "changedAt": "…", "message": null}]}],
+  "messages": [{"applicationId": "…", "status": "INTERVIEW", "sentAt": "…", "message": "Votre profil nous intéresse"}],
+  "interviews": [{"applicationId": "…", "status": "PROPOSED|CONFIRMED|CANCELLED|null", "scheduledAt": "…|null", "durationMinutes": 60,
+                  "mode": "VIDEO", "location": "…|null", "proposedSlots": ["…"]}],
+  "notifications": [{"id": "…", "type": "STATUS_CHANGED", "message": "…", "link": "/candidate/applications", "read": false, "createdAt": "…"}],
+  "savedJobs": [{"jobId": "…", "title": "Développeur Java|null si l'offre n'existe plus", "savedAt": "…"}],
+  "skillBadges": [{"id": "…", "skill": "Java", "level": "EXPERT", "score": 95, "awardedAt": "…", "expired": false}]
+}
+```
+
+`cv.extractedData` vaut `null` sans CV analysé, `{"unavailable": true}` si ai-service ne répond pas. Un service indisponible
+marque toutes ses sections (`applications`, `messages`, `interviews`, `notifications` pour application-service ; `savedJobs`,
+`skillBadges` pour job-service ; `account` pour auth-service).
 
 Internes :
 - `GET /internal/v1/companies/by-member/{accountId}` → `{id,name,logoUrl}` (existant `CompanySummaryResponse`) ou 404.
@@ -126,6 +156,8 @@ Règles : DATA_MODEL §4.1.
 Internes :
 - `GET /internal/v1/applications/counts?jobIds=a,b` → `{ "<jobId>": n }` (hors `WITHDRAWN`).
 - `GET /internal/v1/applications/stats?companyId=` (optionnel) → `{total, byStatus{...}, averageMatchScore|null, accepted, decided, acceptanceRate|null}` (`decided` = `ACCEPTED`+`REJECTED`).
+- `GET /internal/v1/candidates/{candidateId}/export` (BE-USER-05) → `{applications, messages, interviews, notifications}` du candidat
+  (forme ci-dessus, §1 ; listes vides sans donnée), candidatures et notifications les plus récentes d'abord.
 - Audit best effort : changement de statut → `POST {dashboard}/internal/v1/audit-events`.
 Appels sortants : job-service (`/internal/v1/jobs/{id}`), user-service (`/internal/v1/candidates/{id}/readiness`), ai-service.
 
@@ -152,12 +184,15 @@ Appels sortants : job-service (`/internal/v1/jobs/{id}`), user-service (`/intern
 Filtre de période des deux statistiques : `from` / `to` facultatifs (dates ISO `AAAA-MM-JJ`, incluses, UTC) ; seuls les chiffres des candidatures (total, acceptées, taux, entonnoir, délai de décision, score moyen) sont limités aux candidatures déposées dans la période ; offres, utilisateurs et entretiens à venir restent des valeurs instantanées. `from` > `to` ou date invalide → 400. Transmis à `GET /internal/v1/applications/stats?companyId=&from=&to=`.
 
 Interne : `POST /internal/v1/audit-events` `{actorId, action, resourceType, resourceId}` → 201 (horodatage côté serveur).
-Actions : `CV_VIEWED`, `PROFILE_VIEWED`, `APPLICATION_STATUS_CHANGED`, `USER_STATUS_CHANGED`, `JOB_MODERATED`.
+Actions : `CV_VIEWED`, `PROFILE_VIEWED`, `APPLICATION_STATUS_CHANGED`, `USER_STATUS_CHANGED`, `JOB_MODERATED`,
+`PERSONAL_DATA_EXPORTED` (BE-USER-05, `resourceType` `CANDIDATE`).
 Un module source d'une statistique indisponible ne casse pas la réponse : la valeur concernée est `null` (compteurs : 0 documenté).
 
 ## 6. Frontend
 
-Chemins publics ci-dessus uniquement. `cvAnalysisStatus` remplace l'heuristique « cvUrl sans cvParsedAt ».
+Chemins publics ci-dessus uniquement. Profil candidat : bouton « Télécharger mes données » (FE-USER-04) qui enregistre l'archive
+`GET /users/candidates/me/export` sous le nom donné par `Content-Disposition` ; en mode démo l'archive est construite depuis la base simulée
+(sans notifications ni badges). `cvAnalysisStatus` remplace l'heuristique « cvUrl sans cvParsedAt ».
 `matchPreview` appelle `GET /applications/match-preview?jobId=` (et non plus l'IA directement). La forme de `DashboardStats`
 suit §5. Mode démo : un réglage par module (`VITE_MOCK_MODULES=jobs,applications,...`, `VITE_USE_MOCKS=true` = tous).
 
@@ -202,6 +237,8 @@ Nouveaux champs de `Job` / `JobResponse` / `JobSummary` :
 
 `JobSummary` gagne **`saved`** : `true`/`false` pour un CANDIDATE (recherche, détail, favoris), `null` pour les autres rôles.
 Interne (RGPD) : `DELETE /internal/v1/candidates/{candidateId}/saved-jobs` → 204, idempotent.
+Interne (export BE-USER-05) : `GET /internal/v1/candidates/{candidateId}/export` → `{savedJobs: [{jobId, title|null, savedAt}], skillBadges: SkillBadge[]}`,
+favoris les plus récents d'abord (`title` null si l'offre n'existe plus).
 
 ### 7.3 Candidature motivée, décision expliquée, entretiens — application-service (`EXT-APP-01`, `EXT-APP-02`)
 

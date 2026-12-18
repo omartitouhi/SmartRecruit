@@ -877,6 +877,49 @@
           ]
         },
         {
+          "name": "Télécharger mes données (RGPD, export JSON)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/candidates/me/export",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "candidates",
+                "me",
+                "export"
+              ]
+            },
+            "description": "Droit d'accès et de portabilité (BE-USER-05) : archive JSON en pièce jointe (smartrecruit-export-AAAA-MM-JJ.json) avec account, profile, cv, applications, messages, interviews, notifications, savedJobs et skillBadges. Une section dont le service est indisponible vaut {\"unavailable\": true}. Réservé au CANDIDATE (403 sinon) ; chaque export est journalisé (PERSONAL_DATA_EXPORTED).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{candidateToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('fichier en pièce jointe', () => pm.expect(pm.response.headers.get('Content-Disposition')).to.match(/^attachment; filename=\"smartrecruit-export-\\d{4}-\\d{2}-\\d{2}\\.json\"$/));",
+                  "pm.test('sections du compte et des candidatures', () => { const body = pm.response.json(); pm.expect(body).to.have.property('account'); pm.expect(body).to.have.property('profile'); pm.expect(body).to.have.property('applications'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Supprimer mon profil (RGPD) : garde de confirmation",
           "request": {
             "method": "DELETE",
