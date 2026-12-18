@@ -1,0 +1,57 @@
+import type { CVParsingResult } from '../../types';
+import { clone, db, findProfile, now } from './store';
+
+/**
+ * Archive de l'export RGPD (BE-USER-05) construite depuis la base de démonstration, avec la même forme que
+ * user-service : seulement ce que le candidat voit déjà (ni notes d'équipe, ni identifiants des recruteurs).
+ * La démo n'a ni notifications ni badges : ces sections sont vides.
+ */
+export function buildPersonalDataArchive(candidateId: string, extractedData: CVParsingResult | null) {
+  const account = db.accounts.find((a) => a.id === candidateId);
+  const profile = findProfile(candidateId) ?? null;
+  const applications = db.applications
+    .filter((a) => a.candidateId === candidateId)
+    .sort((a, b) => b.appliedAt.localeCompare(a.appliedAt));
+
+  return {
+    exportedAt: now(),
+    candidateId,
+    account: account
+      ? { email: account.email, role: account.role, emailVerified: account.emailVerified ?? true, createdAt: account.createdAt }
+      : { unavailable: true },
+    profile: profile ? clone(profile) : null,
+    cv: {
+      uploaded: Boolean(profile?.cvUrl),
+      analysisStatus: profile?.cvAnalysisStatus ?? null,
+      analysedAt: profile?.cvParsedAt ?? null,
+      extractedData,
+    },
+    applications: applications.map((a) => ({
+      id: a.id,
+      jobId: a.jobId,
+      status: a.status,
+      appliedAt: a.appliedAt,
+      coverLetter: a.coverLetter,
+      matchScore: clone(a.matchScore),
+      statusHistory: a.statusHistory.map((h) => ({ status: h.status, changedAt: h.changedAt, message: h.message ?? null })),
+    })),
+    messages: applications.flatMap((a) =>
+      a.statusHistory
+        .filter((h) => h.message)
+        .map((h) => ({ applicationId: a.id, status: h.status, sentAt: h.changedAt, message: h.message })),
+    ),
+    interviews: applications
+      .filter((a) => a.interview)
+      .map((a) => {
+        const interview: Record<string, unknown> = { ...clone(a.interview!) };
+        delete interview.proposedBy;
+        return { applicationId: a.id, ...interview };
+      }),
+    notifications: [],
+    savedJobs: db.savedJobs
+      .filter((s) => s.candidateId === candidateId)
+      .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
+      .map((s) => ({ jobId: s.jobId, title: db.jobs.find((j) => j.id === s.jobId)?.title ?? null, savedAt: s.savedAt })),
+    skillBadges: [],
+  };
+}

@@ -187,7 +187,7 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 |---|---|---|
 | id | UUID | |
 | actorId | UUID | qui a fait l'action |
-| action | string | ex. `CV_VIEWED`, `USER_DISABLED` |
+| action | string | ex. `CV_VIEWED`, `USER_DISABLED`, `PERSONAL_DATA_EXPORTED` (un candidat a téléchargé l'export de ses données, `BE-USER-05` : `actorId` = `resourceId` = le candidat) |
 | resourceType / resourceId | string / UUID | |
 | timestamp | datetime | |
 
@@ -317,6 +317,10 @@ embeddings `pgvector`, scores et recommandations en cache).
 
 L'équivalent côté `auth-service` est `DELETE /internal/v1/accounts/{accountId}` : le compte passe
 en `DELETED`, email et mot de passe sont remplacés, toutes les sessions sont révoquées.
+
+**Export RGPD (`BE-USER-05`).** `GET /api/v1/ai/candidates/{candidateId}/data` (même chemin, non routé par le gateway) renvoie
+`{"parsedCv": CVParsingResult | null, "parsedAt": datetime | null}` : le dernier CV analysé, jamais le fichier ni son empreinte ;
+200 même sans donnée. Lu par `user-service` pour `GET /api/v1/users/candidates/me/export` (API_CONTRACTS.md §1).
 
 ### 4.7 Recommandations (`AI-REC-01` → `BE-REC-01`)
 

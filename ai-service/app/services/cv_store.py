@@ -17,6 +17,18 @@ def find_parsed_cv(session: Session, candidate_id: uuid.UUID) -> CVParsingResult
     return CVParsingResult.model_validate(stored.result) if stored else None
 
 
+def export_candidate_data(session: Session, candidate_id: uuid.UUID) -> dict:
+    """Données IA du candidat pour l'export RGPD (BE-USER-05) : CV analysé et date d'analyse.
+
+    Le fichier lui-même n'est jamais conservé ici (seule son empreinte, non exportée).
+    """
+    stored = session.get(ParsedCV, candidate_id)
+    if stored is None:
+        return {"parsedCv": None, "parsedAt": None}
+    parsed = CVParsingResult.model_validate(stored.result).model_dump(mode="json", by_alias=True)
+    return {"parsedCv": parsed, "parsedAt": stored.parsed_at.isoformat()}
+
+
 def find_parsed_cvs(session: Session, candidate_ids: list[uuid.UUID]) -> dict[uuid.UUID, CVParsingResult]:
     """CV analysés des candidats demandés ; ceux sans CV analysé sont absents du résultat."""
     if not candidate_ids:

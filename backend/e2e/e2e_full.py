@@ -570,6 +570,24 @@ time.sleep(2)
 r = c.get(f"{GW}/dashboard/admin/audit-log", headers=HA, params={"action": "INTERVIEW_SCHEDULED"})
 check("evenement d'audit INTERVIEW_SCHEDULED journalise", r.status_code == 200 and len(r.json().get("content", [])) >= 1, r.text[:150])
 
+# ---------------------------------------------------------------- export RGPD
+section("Export des donnees personnelles (BE-USER-05)")
+r = c.get(f"{GW}/users/candidates/me/export", headers=HC1)
+archive = r.json() if r.status_code == 200 else {}
+check("export des donnees (200, piece jointe JSON)", r.status_code == 200
+      and re.fullmatch(r'attachment; filename="smartrecruit-export-\d{4}-\d{2}-\d{2}\.json"', r.headers.get("content-disposition", "")) is not None,
+      f"{r.status_code} {r.headers.get('content-disposition')}")
+check("export : compte et profil", archive.get("account", {}).get("email") == c1_email and archive.get("profile", {}).get("id") == c1_id, str(archive)[:200])
+check("export : candidatures avec historique", isinstance(archive.get("applications"), list) and len(archive["applications"]) >= 1
+      and "statusHistory" in archive["applications"][0], str(archive.get("applications"))[:200])
+check("export : toutes les sections disponibles", all(isinstance(archive.get(k), list) for k in
+      ("messages", "interviews", "notifications", "savedJobs", "skillBadges")), {k: type(v).__name__ for k, v in archive.items()})
+check("export : CV analyse sans le fichier", archive.get("cv", {}).get("uploaded") is True and "skills" in (archive.get("cv", {}).get("extractedData") or {}), str(archive.get("cv"))[:200])
+check("export refuse a un recruteur (403)", c.get(f"{GW}/users/candidates/me/export", headers=H1).status_code == 403)
+time.sleep(2)
+r = c.get(f"{GW}/dashboard/admin/audit-log", headers=HA, params={"action": "PERSONAL_DATA_EXPORTED", "actorId": c1_id})
+check("evenement d'audit PERSONAL_DATA_EXPORTED journalise", r.status_code == 200 and len(r.json().get("content", [])) >= 1, r.text[:150])
+
 # ---------------------------------------------------------------- droit a l'oubli
 section("Droit a l'oubli (BE-USER-04, BE-SEC-02)")
 del_email, del_id, HDEL, _ = candidate_with_cv("rgpd")

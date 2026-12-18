@@ -8,6 +8,7 @@ import type {
   Education,
   Experience,
 } from '../types';
+import { filenameFromDisposition } from '../lib/download';
 import { apiClient, isMocked } from './client';
 import { mockCandidatesApi } from './mock/candidates';
 
@@ -27,6 +28,15 @@ export interface CandidateProfileRequest {
 
 export const CV_MAX_BYTES = 5 * 1024 * 1024;
 
+/** Archive JSON de l'export RGPD (BE-USER-05) : une section dont le service est indisponible vaut `{ unavailable: true }`. */
+export interface PersonalDataExport {
+  file: Blob;
+  filename: string;
+}
+
+/** Nom par défaut de l'archive : `smartrecruit-export-AAAA-MM-JJ.json` (date UTC). */
+export const exportFilename = (date = new Date()) => `smartrecruit-export-${date.toISOString().slice(0, 10)}.json`;
+
 export interface CandidatesApi {
   /** 404 tant que le candidat n'a pas créé son profil. */
   getMyProfile(): Promise<CandidateProfile>;
@@ -39,6 +49,8 @@ export interface CandidatesApi {
   cvSuggestions(): Promise<CVParsingResult>;
   downloadCv(candidateId: string): Promise<Blob>;
   deleteMyAccount(): Promise<void>;
+  /** Droit d'accès et de portabilité (BE-USER-05) : archive JSON de toutes les données du candidat. */
+  exportMyData(): Promise<PersonalDataExport>;
   /** Vue recruteur / admin d'un candidat. */
   getCandidate(candidateId: string): Promise<CandidateView>;
 }
@@ -71,6 +83,11 @@ export const httpCandidatesApi: CandidatesApi = {
   },
   async deleteMyAccount() {
     await apiClient.delete('/users/candidates/me', { params: { confirm: true } });
+  },
+  async exportMyData() {
+    const response = await apiClient.get<Blob>('/users/candidates/me/export', { responseType: 'blob' });
+    const header = response.headers?.['content-disposition'] as string | undefined;
+    return { file: response.data, filename: filenameFromDisposition(header) ?? exportFilename() };
   },
   async getCandidate(candidateId) {
     return (await apiClient.get<CandidateView>(`/users/candidates/${candidateId}`)).data;

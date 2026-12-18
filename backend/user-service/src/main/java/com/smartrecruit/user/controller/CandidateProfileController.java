@@ -1,16 +1,23 @@
 package com.smartrecruit.user.controller;
 
+import com.smartrecruit.user.audit.AuditAction;
+import com.smartrecruit.user.audit.AuditEmitter;
 import com.smartrecruit.user.dto.CandidatePreferencesRequest;
 import com.smartrecruit.user.dto.CandidateProfileRequest;
 import com.smartrecruit.user.dto.CandidateProfileResponse;
 import com.smartrecruit.user.exception.ApiException;
+import com.smartrecruit.user.gdpr.PersonalDataExportService;
 import com.smartrecruit.user.security.AuthenticatedUser;
 import com.smartrecruit.user.service.CandidateAccountDeletionService;
 import com.smartrecruit.user.service.CandidateProfilePatchParser;
 import com.smartrecruit.user.service.CandidateProfileService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -23,6 +30,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.Map;
 
 /**
  * Profile of the connected candidate. The profile id is the account id from the access token,
@@ -37,6 +48,9 @@ public class CandidateProfileController {
     private final CandidateProfileService profileService;
     private final CandidateProfilePatchParser patchParser;
     private final CandidateAccountDeletionService deletionService;
+    private final PersonalDataExportService exportService;
+    private final AuditEmitter auditEmitter;
+    private final Clock clock;
 
     /** Current profile of the connected candidate — BE-USER-03. */
     @GetMapping
@@ -56,6 +70,23 @@ public class CandidateProfileController {
     public CandidateProfileResponse updatePreferences(@AuthenticationPrincipal AuthenticatedUser user,
                                                       @Valid @RequestBody CandidatePreferencesRequest request) {
         return profileService.updatePreferences(user.id(), request);
+    }
+
+    /**
+     * Right of access and portability — BE-USER-05: JSON archive of everything SmartRecruit holds about the
+     * candidate, downloaded as {@code smartrecruit-export-<date>.json}. Audited ({@code PERSONAL_DATA_EXPORTED}).
+     */
+    @GetMapping("/export")
+    public ResponseEntity<Map<String, Object>> export(@AuthenticationPrincipal AuthenticatedUser user) {
+        Map<String, Object> archive = exportService.export(user.id());
+        auditEmitter.emit(user.id(), AuditAction.PERSONAL_DATA_EXPORTED, user.id());
+        String filename = "smartrecruit-export-" + LocalDate.now(clock) + ".json";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(filename).build().toString())
+                .cacheControl(CacheControl.noStore())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(archive);
     }
 
     /**

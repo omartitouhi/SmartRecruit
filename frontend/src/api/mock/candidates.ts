@@ -2,7 +2,8 @@ import { HttpError } from '../../lib/errors';
 import type { CandidateProfile, CVParsingResult } from '../../types';
 import { EMPTY_PREFERENCES } from '../../lib/preferences';
 import { LANGUAGE_LEVELS, languageNames, SKILL_LEVELS, skillNames, toLanguage, toSkill } from '../../lib/skills';
-import type { CandidatesApi } from '../candidates';
+import { exportFilename, type CandidatesApi } from '../candidates';
+import { buildPersonalDataArchive } from './personalData';
 import { db, cvBlobs, CV_PARSE_DELAY_MS, save, delay, now, uuid, clone, currentAccount, requireRole, audit, findProfile } from './store';
 
 function withParsingState(profile: CandidateProfile) {
@@ -177,6 +178,20 @@ export const mockCandidatesApi: CandidatesApi = {
     cvBlobs.delete(account.id);
     delete db.cvFiles[account.id];
     save();
+  },
+
+  async exportMyData() {
+    await delay();
+    const account = requireRole('CANDIDATE');
+    const profile = findProfile(account.id);
+    const extracted = profile && withParsingState(profile).cvAnalysisStatus === 'DONE' ? demoSuggestions(profile) : null;
+    const archive = buildPersonalDataArchive(account.id, extracted);
+    audit('PERSONAL_DATA_EXPORTED', 'CANDIDATE', account.id, account.id);
+    save();
+    return {
+      file: new Blob([JSON.stringify(archive, null, 2)], { type: 'application/json' }),
+      filename: exportFilename(),
+    };
   },
 
   async getCandidate(candidateId) {
