@@ -98,6 +98,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   JOB_MODERATED: 'Offre modérée',
   INTERVIEW_SCHEDULED: 'Entretien planifié',
   PERSONAL_DATA_EXPORTED: 'Données personnelles exportées',
+  ACCOUNT_PURGED_INACTIVE: 'Compte supprimé pour inactivité',
 };
 
 /** Tranche de score pour le badge de classement (FE-MATCH-02). */

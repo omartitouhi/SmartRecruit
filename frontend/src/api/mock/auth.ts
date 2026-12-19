@@ -1,7 +1,7 @@
 import { HttpError } from '../../lib/errors';
 import type { AuthApi } from '../auth';
 import { tokenStore } from '../client';
-import { db, save, delay, now, uuid, currentAccount } from './store';
+import { db, save, delay, now, uuid, currentAccount, requireRole } from './store';
 
 const VERIFICATION_TTL_MS = 24 * 3600 * 1000;
 
@@ -121,5 +121,11 @@ export const mockAuthApi: AuthApi = {
 
   async refreshSession() {
     // Les jetons de démo ne portent aucun claim : `me()` relit directement l'état du compte.
+  },
+  async gdprRetention() {
+    await delay();
+    requireRole('ADMIN');
+    // Valeurs par défaut d'auth-service (GDPR_RETENTION_MONTHS, GDPR_PURGE_CRON, GDPR_PURGE_ENABLED).
+    return { retentionMonths: 24, warningMonths: 23, noticeDays: 30, purgeEnabled: true, purgeCron: '0 30 3 * * *' };
   },
 };

@@ -69,6 +69,15 @@ auth:
     email: ${ADMIN_EMAIL:}
     password: ${ADMIN_PASSWORD:}
 
+gdpr:
+  retention:
+    # BE-SEC-06: candidates inactive for retention-months are erased (warned by email one month earlier).
+    enabled: ${GDPR_PURGE_ENABLED:true}
+    retention-months: ${GDPR_RETENTION_MONTHS:24}
+    purge-cron: ${GDPR_PURGE_CRON:0 30 3 * * *}
+    notice: 30d
+    user-service-uri: ${USER_SERVICE_URI:http://localhost:8082}
+
 mail-delivery:
   # BE-NOTIF-02: false = emails are written to the logs instead of being sent.
   enabled: ${MAIL_ENABLED:true}

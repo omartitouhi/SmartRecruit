@@ -23,6 +23,9 @@ public class AuditEmitter {
 
     private static final String RESOURCE_TYPE = "CANDIDATE";
 
+    /** Actor of the actions taken by the platform itself, e.g. the inactivity purge (BE-SEC-06): the nil UUID. */
+    public static final UUID SYSTEM_ACTOR = new UUID(0, 0);
+
     private record AuditEvent(UUID actorId, AuditAction action, String resourceType, UUID resourceId) {
     }
 

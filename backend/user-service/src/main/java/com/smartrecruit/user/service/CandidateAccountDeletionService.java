@@ -43,11 +43,15 @@ public class CandidateAccountDeletionService {
     private final GdprErasureProperties erasureProperties;
     private final ApplicationEventPublisher eventPublisher;
 
-    /** Idempotent: deleting an already deleted account does nothing more. */
+    /**
+     * Idempotent: deleting an already deleted account does nothing more.
+     *
+     * @return {@code false} if the account was already deleted
+     */
     @Transactional
-    public void deleteAccount(UUID accountId) {
+    public boolean deleteAccount(UUID accountId) {
         if (deletedCandidateRepository.existsById(accountId)) {
-            return;
+            return false;
         }
         profileRepository.findById(accountId).ifPresent(profile -> {
             cvService.deleteFileAfterCommit(profile.getCvStorageKey());
@@ -64,6 +68,7 @@ public class CandidateAccountDeletionService {
         // Propagation to auth-service and ai-service (BE-SEC-02), once this transaction is committed.
         eventPublisher.publishEvent(new ErasureTriggers.AccountDeletedEvent(accountId));
         log.info("Données personnelles du compte {} supprimées de user-service (droit à l'oubli)", accountId);
+        return true;
     }
 
     /**

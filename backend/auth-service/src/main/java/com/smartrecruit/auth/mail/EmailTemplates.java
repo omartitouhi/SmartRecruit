@@ -51,4 +51,25 @@ public final class EmailTemplates {
                 Si vous n'avez pas créé de compte, ignorez cet e-mail.
                 """.formatted(link, validityHours) + SIGNATURE;
     }
+
+    public static String inactivityWarningSubject() {
+        return "Vos données SmartRecruit seront supprimées dans 30 jours";
+    }
+
+    /** BE-SEC-06: sent once, one month before an inactive candidate account is erased. */
+    public static String inactivityWarningBody(String loginLink, int inactiveMonths, long noticeDays) {
+        return """
+                Bonjour,
+
+                Vous ne vous êtes pas connecté à SmartRecruit depuis %d mois.
+                Conformément à notre politique de conservation des données (RGPD), vos données seront supprimées
+                dans %d jours : compte, profil, CV, candidatures et analyses.
+
+                Pour conserver votre compte, il vous suffit de vous connecter avant cette date :
+
+                %s
+
+                Si vous ne souhaitez plus utiliser SmartRecruit, vous n'avez rien à faire.
+                """.formatted(inactiveMonths, noticeDays, loginLink) + SIGNATURE;
+    }
 }

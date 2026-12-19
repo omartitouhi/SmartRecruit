@@ -35,6 +35,11 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin-Dev-2026!}
       # BE-AUTH-08 : false = comptes créés déjà vérifiés (environnement sans serveur SMTP).
       EMAIL_VERIFICATION_REQUIRED: ${EMAIL_VERIFICATION_REQUIRED:-true}
+      # BE-SEC-06 : purge RGPD des candidats inactifs (effacement via user-service).
+      USER_SERVICE_URI: http://user-service:8082
+      GDPR_RETENTION_MONTHS: ${GDPR_RETENTION_MONTHS:-24}
+      GDPR_PURGE_CRON: ${GDPR_PURGE_CRON:-0 30 3 * * *}
+      GDPR_PURGE_ENABLED: ${GDPR_PURGE_ENABLED:-true}
       # BE-NOTIF-02: e-mails transactionnels vers MailHog (interface http://localhost:8025).
       SMTP_HOST: ${SMTP_HOST:-mailhog}
       SMTP_PORT: ${SMTP_PORT:-1025}

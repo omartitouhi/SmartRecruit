@@ -32,6 +32,18 @@ export interface Account {
   updatedAt: string;
 }
 
+/** GET /auth/admin/gdpr/retention (BE-SEC-06) : purge automatique des candidats inactifs, en lecture seule. */
+export interface GdprRetention {
+  /** Mois sans connexion avant la suppression des données d'un candidat. */
+  retentionMonths: number;
+  /** Mois sans connexion avant l'e-mail d'avertissement. */
+  warningMonths: number;
+  /** Jours minimum entre l'avertissement et la suppression. */
+  noticeDays: number;
+  purgeEnabled: boolean;
+  purgeCron: string;
+}
+
 // 3.2 user-service
 export interface Experience {
   title: string;
@@ -284,6 +296,7 @@ export const AUDIT_ACTIONS = [
   'JOB_MODERATED',
   'INTERVIEW_SCHEDULED',
   'PERSONAL_DATA_EXPORTED',
+  'ACCOUNT_PURGED_INACTIVE',
 ] as const;
 
 /** Candidatures par statut, hors retirées : l'entonnoir (EXT-DASH-01). */

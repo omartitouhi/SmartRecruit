@@ -601,6 +601,17 @@ check("le compte supprime ne peut plus se connecter", login(del_email) is None)
 r = c.get(f"{GW}/users/candidates/{del_id}", headers=H1)  # contrat BE-USER-04 : 200 {"id", "deleted": true}
 check("le recruteur ne voit plus le profil supprime", r.status_code == 200 and r.json().get("deleted") is True and not r.json().get("email"), r.text[:150])
 
+# ---------------------------------------------------------------- purge RGPD des comptes inactifs
+section("Purge RGPD des comptes inactifs (BE-SEC-06)")
+# Le passage du temps (23/24 mois) n'est pas simulable ici : couvert par les tests d'integration d'auth-service.
+r = c.get(f"{GW}/auth/admin/gdpr/retention", headers=HA)
+retention = r.json() if r.status_code == 200 else {}
+expected_months = int(os.environ.get("GDPR_RETENTION_MONTHS", "24"))
+check("duree de conservation lue par l'admin (200)", r.status_code == 200
+      and retention.get("retentionMonths") == expected_months
+      and retention.get("warningMonths") == expected_months - 1 and retention.get("noticeDays") == 30, r.text[:150])
+check("duree de conservation refusee a un candidat (403)", c.get(f"{GW}/auth/admin/gdpr/retention", headers=HC1).status_code == 403)
+
 # ---------------------------------------------------------------- securite
 section("Securite et acces")
 check("endpoints internes non exposes par le gateway", c.get(f"{GW.replace('/api/v1','')}/internal/v1/accounts/stats", headers=HA).status_code in (401, 403, 404))

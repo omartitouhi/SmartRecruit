@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { tokenStore } from '../client';
-import { EMAIL, resetDb, statusOf } from '../../test/mockDb';
+import { EMAIL, loginAs, resetDb, statusOf } from '../../test/mockDb';
 import { mockAuthApi as auth } from './auth';
 import { skillOf } from '../../lib/jobForm';
 import { toLanguage, toSkill } from '../../lib/skills';
@@ -49,6 +49,13 @@ describe('mock auth', () => {
     tokenStore.set({ accessToken: `header.${payload}.sig`, refreshToken: 'r' });
     const { mockDashboardApi } = await import('./dashboard');
     expect((await mockDashboardApi.globalStats()).totalApplications).toBe(db.applications.length);
+  });
+
+  it('shows the GDPR retention to admins only (BE-SEC-06)', async () => {
+    loginAs(EMAIL.admin);
+    expect(await auth.gdprRetention()).toMatchObject({ retentionMonths: 24, warningMonths: 23, noticeDays: 30 });
+    loginAs(EMAIL.candidate);
+    expect(await statusOf(auth.gdprRetention())).toBe(403);
   });
 
   it('validates the password reset like the backend', async () => {

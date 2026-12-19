@@ -107,6 +107,10 @@ pour ouvrir les liens de vérification ; le job CI « e2e » attend aussi cette 
 | `FRONTEND_BASE_URL` | idem | `http://localhost:5173` | Adresse publique du frontend, base des liens des e-mails |
 | `EMAIL_VERIFICATION_REQUIRED` | auth | `true` | `false` : comptes créés déjà vérifiés (pas de SMTP) |
 | `AUTH_SERVICE_URI` | application | `http://localhost:8081` | Lecture de l'e-mail du candidat à prévenir |
+| `GDPR_RETENTION_MONTHS` | auth | `24` | BE-SEC-06 : mois sans connexion avant l'effacement d'un candidat (avertissement un mois avant ; minimum 2) |
+| `GDPR_PURGE_CRON` | auth | `0 30 3 * * *` | Heure du job quotidien de purge (cron Spring, 6 champs) |
+| `GDPR_PURGE_ENABLED` | auth | `true` | `false` : pas de job de purge (le suivi de l'activité reste actif) |
+| `USER_SERVICE_URI` | auth | `http://localhost:8082` | Effacement d'un candidat purgé (droit à l'oubli de user-service) ; déjà dans la ConfigMap Kubernetes |
 | `MAILHOG_SMTP_HOST_PORT` / `MAILHOG_UI_HOST_PORT` | compose | `1025` / `8025` | Ports publiés de MailHog |
 
 Les liens précis restent surchargeables (`PASSWORD_RESET_LINK_BASE_URL`, `EMAIL_VERIFICATION_LINK_BASE_URL`,

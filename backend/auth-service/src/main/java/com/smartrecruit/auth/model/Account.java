@@ -67,6 +67,16 @@ public class Account {
 
     private Instant lockedUntil;
 
+    /**
+     * BE-SEC-06: last sign-in or token refresh. Nullable: accounts created before the feature get the
+     * time of the first purge run (never their creation date), so nobody is warned nor purged right
+     * after deployment.
+     */
+    private Instant lastActivityAt;
+
+    /** BE-SEC-06: when the "données supprimées dans 30 jours" email was sent; cleared by any new activity. */
+    private Instant inactivityWarnedAt;
+
     public boolean isLocked(Instant now) {
         return lockedUntil != null && lockedUntil.isAfter(now);
     }
@@ -79,6 +89,15 @@ public class Account {
         Instant now = Instant.now();
         createdAt = now;
         updatedAt = now;
+        if (lastActivityAt == null) {
+            lastActivityAt = now;
+        }
+    }
+
+    /** BE-SEC-06: the candidate used the platform, the inactivity cycle starts over. */
+    public void markActive(Instant now) {
+        lastActivityAt = now;
+        inactivityWarnedAt = null;
     }
 
     @PreUpdate
