@@ -3076,6 +3076,145 @@
               }
             }
           ]
+        },
+        {
+          "name": "Évaluation d'entretien : enregistrer la mienne",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationId}}/evaluations/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "applications",
+                "{{applicationId}}",
+                "evaluations",
+                "me"
+              ]
+            },
+            "description": "BE-INT-03 — crée ou remplace l'évaluation du recruteur connecté (notes 1..5 par critère, avis, recommandation). 409 si l'entretien n'est ni confirmé ni passé.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{recruiterToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scores\": {\n    \"TECHNICAL_SKILLS\": 4,\n    \"COMMUNICATION\": 3,\n    \"MOTIVATION\": 5,\n    \"CULTURE_FIT\": 4\n  },\n  \"opinion\": \"Bon échange, solide sur Spring Boot.\",\n  \"recommendation\": \"FAVORABLE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200, 409]', () => pm.expect([200, 409]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('évaluation de l\\'appelant', () => pm.expect(pm.response.json().recommendation).to.eql('FAVORABLE'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Évaluation d'entretien : synthèse de l'équipe",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationId}}/evaluations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "applications",
+                "{{applicationId}}",
+                "evaluations"
+              ]
+            },
+            "description": "BE-INT-03 — moyennes par critère, moyenne générale, recommandations et avis de chaque recruteur.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{recruiterToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('4 critères', () => pm.expect(pm.response.json().criteria).to.have.length(4));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Évaluation d'entretien : refusée au candidat (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationId}}/evaluations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "applications",
+                "{{applicationId}}",
+                "evaluations"
+              ]
+            },
+            "description": "BE-INT-03 — le candidat ne voit jamais les évaluations.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{candidateToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [403]', () => pm.expect([403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -3657,6 +3796,120 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('statut [200, 404, 403]', () => pm.expect([200, 404, 403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Questions d'entretien personnalisées",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/interview/questions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "interview",
+                "questions"
+              ]
+            },
+            "description": "AI-INT-01 — 8 à 10 questions groupées par catégorie (TECHNIQUE, EXPERIENCE, COMPETENCES_MANQUANTES, COMPORTEMENTAL). Recruteur seulement ; 422 sans CV analysé.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{recruiterToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"candidateId\": \"{{candidateId}}\",\n  \"jobId\": \"{{jobId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200, 404, 422]', () => pm.expect([200, 404, 422]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  pm.test('8 à 10 questions', () => pm.expect(body.questions.length).to.be.within(8, 10));",
+                  "  pm.test('une question par compétence manquante', () => body.missingSkills.forEach((s) =>",
+                  "    pm.expect(body.questions.some((q) => q.category === 'COMPETENCES_MANQUANTES' && q.skills.includes(s))).to.be.true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Questions d'entretien : refusées au candidat (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/interview/questions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "interview",
+                "questions"
+              ]
+            },
+            "description": "AI-INT-01 — réservé aux recruteurs par le gateway.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{candidateToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"candidateId\": \"{{candidateId}}\",\n  \"jobId\": \"{{jobId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [403]', () => pm.expect([403]).to.include(pm.response.code));"
                 ]
               }
             }
