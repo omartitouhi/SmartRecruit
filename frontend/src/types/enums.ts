@@ -63,3 +63,12 @@ export const APPLICATION_STATUS_TRANSITIONS: Record<ApplicationStatus, Applicati
 /** Statuts suivis par l'entonnoir de recrutement (EXT-DASH-01) : tout sauf WITHDRAWN. */
 export const FUNNEL_STATUSES = ['RECEIVED', 'IN_REVIEW', 'INTERVIEW', 'ACCEPTED', 'REJECTED'] as const;
 export type FunnelStatus = (typeof FUNNEL_STATUSES)[number];
+
+/** Agendas externes synchronisés avec les entretiens (BE-INT-04). */
+export type CalendarProviderId = 'google' | 'outlook';
+
+/**
+ * BE-INT-04 — CONNECTED / NEEDS_RECONNECT : connexion enregistrée (la seconde après un refus du fournisseur) ;
+ * DISCONNECTED : rien de connecté ; UNAVAILABLE : fournisseur non configuré sur le serveur.
+ */
+export type CalendarConnectionStatus = 'CONNECTED' | 'NEEDS_RECONNECT' | 'DISCONNECTED' | 'UNAVAILABLE';

@@ -187,6 +187,16 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 recommendation: FAVORABLE | RESERVE | DEFAVORABLE, createdAt, updatedAt}` — une par recruteur et candidature, jamais visible du candidat,
 supprimée avec ses données (droit à l'oubli). Contrat : `API_CONTRACTS.md` §7.7.
 
+**Agendas connectés** (`BE-INT-04`, stockage interne, jamais exposé tel quel) :
+
+| Table | Champs | Notes |
+|---|---|---|
+| `calendar_connections` | `id, userId, provider (GOOGLE\|OUTLOOK), status (CONNECTED\|NEEDS_RECONNECT), accountEmail\|null, accessTokenEncrypted, refreshTokenEncrypted, accessTokenExpiresAt, connectedAt, updatedAt` | une par recruteur et fournisseur ; jetons chiffrés AES-256-GCM (`CALENDAR_TOKEN_ENCRYPTION_KEY`, même schéma que les CV de `BE-SEC-01`) |
+| `calendar_authorizations` | `state (PK), userId, provider, codeVerifier, expiresAt` | autorisation OAuth en cours : usage unique, 10 min, purgée à chaque nouvelle autorisation |
+| `calendar_event_links` | `id, applicationId, userId, provider, externalEventId, syncedAt` | événement créé dans l'agenda d'un recruteur pour l'entretien d'une candidature ; supprimé avec l'événement ou à la déconnexion |
+
+Vue API : `CalendarConnection` = `{provider: "google"|"outlook", label, configured, status: CONNECTED|NEEDS_RECONNECT|DISCONNECTED|UNAVAILABLE, accountEmail|null, connectedAt|null}`.
+
 ### 3.5 `dashboard-service` (Omar pour Dashboard, Kadhem pour Administration) — base `dashboard_db`
 
 **AuditLogEntry**

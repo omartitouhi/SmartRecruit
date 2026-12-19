@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/context';
 import { Button } from '../../components/ui/Button';
 import { TextAreaField, TextField } from '../../components/ui/Field';
 import { Avatar } from '../../components/ui/Avatar';
+import { CalendarConnections } from '../../components/domain/CalendarConnections';
 import { Alert, ErrorState, PageSkeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/toast';
 import { toUiError } from '../../lib/errors';
@@ -179,6 +180,8 @@ function RecruiterProfileForm({ existing, onSaved }: { existing: RecruiterProfil
           </Button>
         </div>
       </form>
+
+      <CalendarConnections />
     </div>
   );
 }

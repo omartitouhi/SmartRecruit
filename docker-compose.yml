@@ -119,6 +119,14 @@ services:
       SMTP_PORT: ${SMTP_PORT:-1025}
       MAIL_FROM: ${MAIL_FROM:-SmartRecruit <no-reply@smartrecruit.local>}
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:5173}
+      # BE-INT-04: Google Agenda / Outlook (vides = « Non configuré », voir docs/DEVOPS.md).
+      GOOGLE_CALENDAR_CLIENT_ID: ${GOOGLE_CALENDAR_CLIENT_ID:-}
+      GOOGLE_CALENDAR_CLIENT_SECRET: ${GOOGLE_CALENDAR_CLIENT_SECRET:-}
+      MS_CALENDAR_CLIENT_ID: ${MS_CALENDAR_CLIENT_ID:-}
+      MS_CALENDAR_CLIENT_SECRET: ${MS_CALENDAR_CLIENT_SECRET:-}
+      MS_CALENDAR_TENANT: ${MS_CALENDAR_TENANT:-common}
+      CALENDAR_REDIRECT_BASE_URL: ${CALENDAR_REDIRECT_BASE_URL:-${FRONTEND_BASE_URL:-http://localhost:5173}}
+      CALENDAR_TOKEN_ENCRYPTION_KEY: ${CALENDAR_TOKEN_ENCRYPTION_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy

@@ -594,6 +594,22 @@ check("le candidat ne voit pas les evaluations", "Avis e2e confidentiel" not in 
 r = c.patch(f"{GW}/applications/{app_x.get('id')}/status", headers=H1, json={"status": "REJECTED", "message": "Nous avons retenu un autre profil."})
 check("refus motive (200)", r.status_code == 200 and r.json()["statusHistory"][-1].get("message") == "Nous avons retenu un autre profil.", r.text[:200])
 
+section("Agendas Google / Outlook (BE-INT-04)")
+# Aucun identifiant OAuth en CI : les deux fournisseurs sont "Non configure" et rien ne casse.
+r = c.get(f"{GW}/calendar/connections", headers=H1)
+cal = r.json() if r.status_code == 200 else []
+check("les deux agendas sont listes, non configures", r.status_code == 200
+      and [(x.get("provider"), x.get("configured"), x.get("status")) for x in cal]
+      == [("google", False, "UNAVAILABLE"), ("outlook", False, "UNAVAILABLE")], r.text[:200])
+r = c.post(f"{GW}/calendar/google/authorize", headers=H1)
+check("autorisation sur un agenda non configure (503)", r.status_code == 503 and "configur" in r.json().get("message", ""), r.text[:200])
+check("retour OAuth sur un agenda non configure (503)",
+      c.post(f"{GW}/calendar/outlook/callback", headers=H1, json={"code": "c", "state": "s"}).status_code == 503)
+check("agenda inconnu (404)", c.post(f"{GW}/calendar/yahoo/authorize", headers=H1).status_code == 404)
+check("deconnexion idempotente (204)", c.delete(f"{GW}/calendar/google", headers=H1).status_code == 204)
+check("agendas refuses au candidat (403)", c.get(f"{GW}/calendar/connections", headers=HC1).status_code == 403)
+check("agendas sans token (401)", c.get(f"{GW}/calendar/connections").status_code == 401)
+
 section("Pilotage enrichi (EXT-DASH-01)")
 r = c.get(f"{GW}/dashboard/stats/company/{co1.get('id')}", headers=H1)
 s = r.json() if r.status_code == 200 else {}

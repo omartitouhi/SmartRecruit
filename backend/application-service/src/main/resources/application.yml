@@ -66,3 +66,28 @@ mail-delivery:
   enabled: ${MAIL_ENABLED:true}
   from: ${MAIL_FROM:SmartRecruit <no-reply@smartrecruit.local>}
   frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:5173}
+
+calendar:
+  # BE-INT-04: Google Agenda / Outlook synchronisation of interviews. A provider without client id and secret is
+  # reported as "not configured" (authorize -> 503): the service runs without any credentials.
+  # The provider redirects to <redirect-base-url>/recruiter/calendar/callback/<google|outlook> (a page of the SPA).
+  redirect-base-url: ${CALENDAR_REDIRECT_BASE_URL:${FRONTEND_BASE_URL:http://localhost:5173}}
+  # AES-256 key (32 bytes, base64) encrypting the OAuth tokens at rest. Development default only:
+  # generate a real one with `openssl rand -base64 32`.
+  token-encryption-key: ${CALENDAR_TOKEN_ENCRYPTION_KEY:c21hcnRyZWNydWl0LWRldi1vbmx5LWNhbC1rZXktMzI=}
+  google:
+    client-id: ${GOOGLE_CALENDAR_CLIENT_ID:}
+    client-secret: ${GOOGLE_CALENDAR_CLIENT_SECRET:}
+    authorization-uri: ${GOOGLE_CALENDAR_AUTHORIZATION_URI:https://accounts.google.com/o/oauth2/v2/auth}
+    token-uri: ${GOOGLE_CALENDAR_TOKEN_URI:https://oauth2.googleapis.com/token}
+    revoke-uri: ${GOOGLE_CALENDAR_REVOKE_URI:https://oauth2.googleapis.com/revoke}
+    api-base-uri: ${GOOGLE_CALENDAR_API_BASE_URI:https://www.googleapis.com/calendar/v3}
+  outlook:
+    client-id: ${MS_CALENDAR_CLIENT_ID:}
+    client-secret: ${MS_CALENDAR_CLIENT_SECRET:}
+    # "common": work/school and personal Microsoft accounts; a tenant id restricts to one organisation.
+    authorization-uri: ${MS_CALENDAR_AUTHORIZATION_URI:https://login.microsoftonline.com/${MS_CALENDAR_TENANT:common}/oauth2/v2.0/authorize}
+    token-uri: ${MS_CALENDAR_TOKEN_URI:https://login.microsoftonline.com/${MS_CALENDAR_TENANT:common}/oauth2/v2.0/token}
+    # Microsoft identity platform has no token revocation endpoint: disconnecting forgets the tokens.
+    revoke-uri: ${MS_CALENDAR_REVOKE_URI:}
+    api-base-uri: ${MS_CALENDAR_API_BASE_URI:https://graph.microsoft.com/v1.0}
