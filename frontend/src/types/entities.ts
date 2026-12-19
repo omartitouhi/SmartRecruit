@@ -258,6 +258,38 @@ export interface ApplicationNote {
   createdAt: string;
 }
 
+/** Critères de la grille d'évaluation d'entretien (BE-INT-03), notés de 1 à 5. */
+export type InterviewCriterion = 'TECHNICAL_SKILLS' | 'COMMUNICATION' | 'MOTIVATION' | 'CULTURE_FIT';
+
+export type EvaluationRecommendation = 'FAVORABLE' | 'RESERVE' | 'DEFAVORABLE';
+
+/** Corps de PUT /applications/{id}/evaluations/me : chaque critère noté, avis (1..2000) et recommandation. */
+export interface EvaluationRequest {
+  scores: Record<InterviewCriterion, number>;
+  opinion: string;
+  recommendation: EvaluationRecommendation;
+}
+
+/** Évaluation d'entretien d'un recruteur (une par recruteur et candidature), jamais visible du candidat. */
+export interface InterviewEvaluation extends EvaluationRequest {
+  id: string;
+  applicationId: string;
+  authorId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Synthèse de l'équipe (BE-INT-03) : moyennes à 1 décimale, null sans évaluation. */
+export interface EvaluationSummary {
+  applicationId: string;
+  count: number;
+  criteria: { key: InterviewCriterion; label: string; average: number | null }[];
+  overallAverage: number | null;
+  recommendations: Record<EvaluationRecommendation, number>;
+  /** De la plus ancienne à la plus récente. */
+  evaluations: InterviewEvaluation[];
+}
+
 export interface Application {
   id: string;
   jobId: string;

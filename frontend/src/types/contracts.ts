@@ -58,6 +58,25 @@ export interface SkillGapResult {
   missingSkills: string[];
 }
 
+export type InterviewQuestionCategory = 'TECHNIQUE' | 'EXPERIENCE' | 'COMPETENCES_MANQUANTES' | 'COMPORTEMENTAL';
+
+export interface InterviewQuestion {
+  category: InterviewQuestionCategory;
+  question: string;
+  /** Compétences de l'offre visées (toujours renseigné pour COMPETENCES_MANQUANTES). */
+  skills: string[];
+  /** Ce que la réponse permet d'évaluer. */
+  purpose: string;
+}
+
+/** Réponse de POST /api/v1/ai/interview/questions — DATA_MODEL.md §4.9 (AI-INT-01) */
+export interface InterviewQuestionsResult {
+  /** 8 à 10 questions, triées par catégorie. */
+  questions: InterviewQuestion[];
+  missingSkills: string[];
+  engine: 'rules' | 'llm';
+}
+
 /** Réponse de POST /api/v1/auth/login et /api/v1/auth/refresh — DATA_MODEL.md §4.5 */
 export interface TokenResponse {
   accessToken: string;

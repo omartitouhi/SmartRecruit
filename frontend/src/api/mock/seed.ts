@@ -4,6 +4,7 @@ import type {
   Account,
   Application,
   ApplicationNote,
+  InterviewEvaluation,
   ApplicationStatus,
   AuditLogEntry,
   CandidateLanguage,
@@ -48,13 +49,15 @@ export interface MockDb {
   savedJobs: { candidateId: string; jobId: string; savedAt: string }[];
   /** Notes d'équipe sur les candidatures (EXT-APP-03). */
   notes: ApplicationNote[];
+  /** Évaluations d'entretien de l'équipe (BE-INT-03), une par recruteur et candidature. */
+  evaluations: InterviewEvaluation[];
   /** Profils personnels des recruteurs (BE-COMP-08). */
   recruiterProfiles: RecruiterProfile[];
   /** Liens de vérification d'e-mail « envoyés » (BE-AUTH-08) ; le jeton reste côté « serveur ». */
   emailVerifications: { token: string; accountId: string; expiresAt: string; usedAt: string | null }[];
 }
 
-export const DB_VERSION = 9;
+export const DB_VERSION = 10;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -561,6 +564,19 @@ export function createSeed(): MockDb {
       { candidateId: amira.id, jobId: jobs[8].id, savedAt: '2026-10-14T18:30:00Z' },
     ],
     notes,
+    // BE-INT-03: the confirmed interview of application 1 already has one evaluation.
+    evaluations: [
+      {
+        id: '5f0d2c55-1a1e-4b52-9a3e-2c7b6c1d0b01',
+        applicationId: byNumber(1).id,
+        authorId: recruiter.id,
+        scores: { TECHNICAL_SKILLS: 4, COMMUNICATION: 5, MOTIVATION: 5, CULTURE_FIT: 4 },
+        opinion: 'Pré-entretien téléphonique très convaincant : Kafka maîtrisé, Kubernetes à approfondir avec l’équipe.',
+        recommendation: 'FAVORABLE',
+        createdAt: '2026-10-09T16:00:00Z',
+        updatedAt: '2026-10-09T16:00:00Z',
+      },
+    ],
     recruiterProfiles: [
       {
         id: recruiter.id,

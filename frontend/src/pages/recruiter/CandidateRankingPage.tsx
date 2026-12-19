@@ -4,7 +4,9 @@ import { applicationsApi, type StatusChangeOptions } from '../../api/application
 import { candidatesApi, fullName } from '../../api/candidates';
 import { jobsApi } from '../../api/jobs';
 import { AvailableTag } from '../../components/domain/AvailableTag';
+import { InterviewEvaluationPanel } from '../../components/domain/InterviewEvaluationPanel';
 import { InterviewFields } from '../../components/domain/InterviewFields';
+import { InterviewPrepPanel } from '../../components/domain/InterviewPrepPanel';
 import { InterviewSummary } from '../../components/domain/InterviewSummary';
 import { KanbanBoard } from '../../components/domain/KanbanBoard';
 import { NotesPanel, Stars } from '../../components/domain/NotesPanel';
@@ -18,6 +20,7 @@ import { languageLabel, skillLabel } from '../../lib/skills';
 import { useToast } from '../../components/ui/toast';
 import { downloadBlob, downloadCsv, slugify } from '../../lib/csv';
 import { toUiError } from '../../lib/errors';
+import { isEvaluable } from '../../lib/evaluation';
 import {
   APPLICATION_STATUS,
   AVAILABILITY,
@@ -551,6 +554,12 @@ function CandidateDetail({ row, requestedStatus, onUpdated }: {
                     </Button>
                   ))}
               </span>
+              {/* FE-INT-02 — questions personnalisées (AI-INT-01). */}
+              <InterviewPrepPanel
+                candidateId={application.candidateId}
+                jobId={application.jobId}
+                candidateName={candidate ? fullName(candidate) : undefined}
+              />
             </>
           )}
         </>
@@ -650,6 +659,9 @@ function CandidateDetail({ row, requestedStatus, onUpdated }: {
         <p className="field__hint">Décision prise : cette candidature ne peut plus changer de statut.</p>
       )}
       {error && <Alert tone="error">{error}</Alert>}
+
+      {/* FE-INT-03 — grille d'évaluation et synthèse de l'équipe (BE-INT-03). */}
+      {interview && <InterviewEvaluationPanel applicationId={application.id} evaluable={isEvaluable(application.interview)} />}
 
       <NotesPanel
         applicationId={application.id}

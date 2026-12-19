@@ -1,5 +1,6 @@
 import { HttpError } from '../../lib/errors';
 import { buildInterviewIcs } from '../../lib/ics';
+import { EVALUATION_CRITERIA, isEvaluable, OPINION_MAX, summarizeEvaluations } from '../../lib/evaluation';
 import { interviewState, STATUS_MESSAGE_MAX, validateInterview, validateProposal } from '../../lib/interview';
 import {
   APPLICATION_STATUS_TRANSITIONS,
@@ -10,6 +11,7 @@ import {
   type UpcomingInterview,
 } from '../../types';
 import type { ApplicationsApi } from '../applications';
+import { generateInterviewQuestions } from './interviewQuestions';
 import { computeMatch, missingSkills } from './scoring';
 import {
   assertOwnsJob,
@@ -373,5 +375,53 @@ export const mockApplicationsApi: ApplicationsApi = {
     const profile = findProfile(candidateId);
     if (!profile) throw new HttpError(404, 'Profil candidat introuvable.');
     return { missingSkills: missingSkills(profile, findJob(jobId)) };
+  },
+
+  async interviewQuestions(candidateId, jobId) {
+    await delay(500);
+    requireRole('RECRUITER');
+    const job = findJob(jobId);
+    const profile = findProfile(candidateId);
+    if (!profile || profile.cvAnalysisStatus !== 'DONE') {
+      throw new HttpError(422, 'CV du candidat non analysé : impossible de préparer des questions personnalisées.');
+    }
+    return generateInterviewQuestions(profile, job);
+  },
+
+  async evaluations(applicationId) {
+    await delay();
+    canReadNotes(applicationId);
+    return clone(summarizeEvaluations(applicationId, db.evaluations.filter((e) => e.applicationId === applicationId)));
+  },
+
+  async saveEvaluation(applicationId, { scores, opinion, recommendation }) {
+    await delay();
+    const account = requireRole('RECRUITER');
+    const application = findApplication(applicationId);
+    assertOwnsJob(account.id, application.jobId);
+    if (!isEvaluable(application.interview)) {
+      throw new HttpError(409, 'L’entretien doit être confirmé (ou passé) pour être évalué.');
+    }
+    const keys = Object.keys(scores ?? {});
+    if (keys.length !== EVALUATION_CRITERIA.length || EVALUATION_CRITERIA.some((c) => !keys.includes(c.key))) {
+      throw new HttpError(400, 'Notez chaque critère de la grille.');
+    }
+    if (EVALUATION_CRITERIA.some((c) => !Number.isInteger(scores[c.key]) || scores[c.key] < 1 || scores[c.key] > 5)) {
+      throw new HttpError(400, 'Chaque critère se note de 1 à 5.');
+    }
+    const fieldErrors: Record<string, string> = {};
+    if (!opinion?.trim()) fieldErrors.opinion = 'L’avis est obligatoire.';
+    else if (opinion.trim().length > OPINION_MAX) fieldErrors.opinion = `L’avis ne doit pas dépasser ${OPINION_MAX} caractères.`;
+    if (!recommendation) fieldErrors.recommendation = 'Choisissez une recommandation.';
+    if (Object.keys(fieldErrors).length) throw new HttpError(400, 'La requête contient des champs invalides', fieldErrors);
+    const at = now();
+    let evaluation = db.evaluations.find((e) => e.applicationId === applicationId && e.authorId === account.id);
+    if (!evaluation) {
+      evaluation = { id: uuid(), applicationId, authorId: account.id, scores, opinion: '', recommendation, createdAt: at, updatedAt: at };
+      db.evaluations.push(evaluation);
+    }
+    Object.assign(evaluation, { scores: { ...scores }, opinion: opinion.trim(), recommendation, updatedAt: at });
+    save();
+    return clone(evaluation);
   },
 };
