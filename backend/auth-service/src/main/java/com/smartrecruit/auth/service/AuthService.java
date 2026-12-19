@@ -112,7 +112,7 @@ public class AuthService {
         account.setFailedLoginAttempts(0);
         account.setFirstFailedLoginAt(null);
         account.setLockedUntil(null);
-        account.markActive(now);
+        accountRepository.recordActivity(account.getId(), AccountStatus.ACTIVE, now);
         return issueTokens(account);
     }
 
@@ -128,7 +128,7 @@ public class AuthService {
         if (account.getStatus() != AccountStatus.ACTIVE) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, ACCOUNT_DISABLED);
         }
-        account.markActive(clock.instant());
+        accountRepository.recordActivity(account.getId(), AccountStatus.ACTIVE, clock.instant());
         return issueTokens(account);
     }
 

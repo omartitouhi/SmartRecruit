@@ -57,4 +57,13 @@ public interface AccountRepository extends JpaRepository<Account, UUID> {
     List<UUID> findIdsToPurge(@Param("role") Role role, @Param("status") AccountStatus status,
                               @Param("inactiveBefore") Instant inactiveBefore,
                               @Param("warnedBefore") Instant warnedBefore);
+
+    /**
+     * BE-SEC-06: records a sign-in or a refresh and restarts the inactivity cycle. A targeted update rather than a
+     * dirty entity, so a sign-in racing with the right to be forgotten never writes the old email or status back.
+     */
+    @Modifying
+    @Query("update Account a set a.lastActivityAt = :now, a.inactivityWarnedAt = null "
+            + "where a.id = :id and a.status = :status")
+    int recordActivity(@Param("id") UUID id, @Param("status") AccountStatus status, @Param("now") Instant now);
 }

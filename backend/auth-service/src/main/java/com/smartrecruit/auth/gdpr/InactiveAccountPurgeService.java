@@ -2,7 +2,6 @@ package com.smartrecruit.auth.gdpr;
 
 import com.smartrecruit.auth.mail.EmailSender;
 import com.smartrecruit.auth.mail.EmailTemplates;
-import com.smartrecruit.auth.model.Account;
 import com.smartrecruit.auth.model.AccountStatus;
 import com.smartrecruit.auth.model.Role;
 import com.smartrecruit.auth.repository.AccountRepository;
@@ -29,7 +28,7 @@ import java.util.UUID;
  * </ol>
  * Only {@code ACTIVE} {@code CANDIDATE} accounts are concerned: recruiters and admins never, and an account
  * suspended by an admin keeps its data until the admin decides. Signing in again or refreshing a session
- * clears the warning ({@link Account#markActive}). Idempotent and safe on several replicas: the warning is
+ * clears the warning ({@code AccountRepository#recordActivity}). Idempotent and safe on several replicas: the warning is
  * claimed by a conditional update, the erasure is idempotent everywhere. A failed erasure is logged and
  * retried by the next run, the account staying eligible.
  */

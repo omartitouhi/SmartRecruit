@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.DynamicUpdate;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -23,6 +24,7 @@ import java.util.UUID;
  * {@link com.smartrecruit.auth.dto.AccountResponse}.
  */
 @Entity
+@DynamicUpdate
 @Table(name = "accounts")
 @Getter
 @Setter
@@ -95,11 +97,6 @@ public class Account {
     }
 
     /** BE-SEC-06: the candidate used the platform, the inactivity cycle starts over. */
-    public void markActive(Instant now) {
-        lastActivityAt = now;
-        inactivityWarnedAt = null;
-    }
-
     @PreUpdate
     void onUpdate() {
         updatedAt = Instant.now();
