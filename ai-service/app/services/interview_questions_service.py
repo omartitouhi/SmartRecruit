@@ -84,9 +84,9 @@ _TECH_GENERIC = [
      "Méthode de diagnostic et sang-froid."),
 ]
 _EXP_TEMPLATES = [
-    ("Chez {company}, en tant que {title}, quelle a été votre réalisation la plus importante et quelle était votre "
-     "contribution personnelle ?", "Impact réel et part personnelle dans le poste de {title}."),
-    ("Qu'avez-vous appris de votre poste de {title} chez {company} qui vous servirait directement ici ?",
+    ("Chez {company} ({title}), quelle a été votre réalisation la plus importante et quelle était votre "
+     "contribution personnelle ?", "Impact réel et part personnelle chez {company}."),
+    ("Qu'avez-vous appris chez {company} ({title}) qui vous servirait directement ici ?",
      "Transfert de l'expérience acquise chez {company} vers le poste."),
 ]
 _EXP_GENERIC = [
