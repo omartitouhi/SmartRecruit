@@ -338,6 +338,35 @@ Nouvelles actions d'audit : `INTERVIEW_SCHEDULED`, `INTERVIEW_CONFIRMED` (`BE-IN
 - Pipeline Kanban et export CSV des candidats d'une offre : construits côté client à partir de `GET /applications?jobId=`
   et des profils déjà chargés par la page de classement (aucun nouvel endpoint).
 
+### 7.7 Préparation et évaluation des entretiens (`AI-INT-01`, `BE-INT-03`, `FE-INT-02`, `FE-INT-03`)
+
+**Questions d'entretien (AI-INT-01).** `POST /api/v1/ai/interview/questions` `{candidateId, jobId}` (ai-service via le gateway,
+**RECRUITER** seulement : candidat ou admin → 403) → 200 `{questions: [{category, question, skills[], purpose}], missingSkills[], engine}`,
+8 à 10 questions triées par catégorie `TECHNIQUE | EXPERIENCE | COMPETENCES_MANQUANTES | COMPORTEMENTAL`, au moins une par
+compétence manquante ; CV non analysé → 422 ; offre non analysée → 404. Règles de génération : `DATA_MODEL.md` §4.9.
+
+**Grille d'évaluation (BE-INT-03).** Réservée aux recruteurs de l'entreprise propriétaire (admin en lecture) ; **jamais visible du
+candidat** (ni dans ses vues, ni dans l'export de ses données `GET /internal/v1/candidates/{id}/export`).
+
+| Méthode et chemin | Rôle | Comportement |
+|---|---|---|
+| `PUT /api/v1/applications/{id}/evaluations/me` | RECRUITER membre | `EvaluationRequest` → 200 `InterviewEvaluation` : crée ou remplace l'évaluation de l'appelant (une par recruteur et candidature, `createdAt` conservé, `updatedAt` mis à jour) ; autre entreprise → 403 ; inconnue → 404 ; entretien ni confirmé ni passé (aucun, `PROPOSED` à venir, `CANCELLED`) → 409 ; grille invalide → 400 |
+| `GET /api/v1/applications/{id}/evaluations` | RECRUITER membre / ADMIN | `EvaluationSummary` ; autre entreprise → 403 ; candidat → 403 |
+
+- Évaluable : entretien `CONFIRMED` (ou planifié directement, sans statut), ou dont `scheduledAt` est passé, et jamais `CANCELLED`.
+- `EvaluationRequest` = `{scores: {TECHNICAL_SKILLS, COMMUNICATION, MOTIVATION, CULTURE_FIT} (chacun 1..5, tous obligatoires, aucune autre clé),
+  opinion (1..2000), recommendation: FAVORABLE | RESERVE | DEFAVORABLE}` ; 400 + `fieldErrors` pour `opinion`/`recommendation`/`scores` absents.
+- Critères par défaut : `TECHNICAL_SKILLS` « Compétences techniques », `COMMUNICATION` « Communication », `MOTIVATION` « Motivation »,
+  `CULTURE_FIT` « Adéquation culturelle ».
+- `InterviewEvaluation` = `{id, applicationId, authorId, scores, opinion, recommendation, createdAt, updatedAt}`.
+- `EvaluationSummary` = `{applicationId, count, criteria: [{key, label, average|null}] (les 4, ordre de la grille), overallAverage|null,
+  recommendations: {FAVORABLE, RESERVE, DEFAVORABLE} (effectifs), evaluations: InterviewEvaluation[] (plus ancienne d'abord)}` ;
+  moyennes à 1 décimale (`overallAverage` = moyenne de toutes les notes), `null` sans évaluation.
+- Droit à l'oubli : `DELETE /internal/v1/candidates/{candidateId}/data` supprime aussi les évaluations des candidatures du candidat.
+
+Frontend : bouton « Préparer l'entretien » (candidature `INTERVIEW`) et sections « Synthèse de l'équipe » / « Évaluer l'entretien »
+dans le panneau de détail du classement des candidats.
+
 ### Badges de compétences vérifiées — job-service (`BE-JOB-12`)
 
 | Endpoint | Rôle | Réponse |

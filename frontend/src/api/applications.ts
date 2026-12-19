@@ -2,7 +2,11 @@ import type {
   Application,
   ApplicationNote,
   ApplicationStatus,
+  EvaluationRequest,
+  EvaluationSummary,
+  InterviewEvaluation,
   InterviewProposalRequest,
+  InterviewQuestionsResult,
   InterviewRequest,
   MatchScore,
   SkillGapResult,
@@ -57,6 +61,12 @@ export interface ApplicationsApi {
   matchPreview(jobId: string): Promise<MatchScore>;
   /** Compétences manquantes (ai-service). */
   skillGap(candidateId: string, jobId: string): Promise<SkillGapResult>;
+  /** AI-INT-01 — 8 à 10 questions d'entretien par catégorie (recruteur) ; 422 si le CV n'est pas analysé. */
+  interviewQuestions(candidateId: string, jobId: string): Promise<InterviewQuestionsResult>;
+  /** BE-INT-03 — synthèse des évaluations d'entretien de l'équipe (recruteur membre ou admin). */
+  evaluations(applicationId: string): Promise<EvaluationSummary>;
+  /** BE-INT-03 — crée ou remplace l'évaluation du recruteur connecté ; 409 si l'entretien n'est ni confirmé ni passé. */
+  saveEvaluation(applicationId: string, evaluation: EvaluationRequest): Promise<InterviewEvaluation>;
 }
 
 // application-service — API_CONTRACTS.md §3.
@@ -120,6 +130,17 @@ export const httpApplicationsApi: ApplicationsApi = {
   // ai-service — DATA_MODEL.md §4.4.
   async skillGap(candidateId, jobId) {
     return (await apiClient.get<SkillGapResult>(`/ai/skill-gap/candidates/${candidateId}/jobs/${jobId}`)).data;
+  },
+  // AI-INT-01 — DATA_MODEL.md §4.9.
+  async interviewQuestions(candidateId, jobId) {
+    return (await apiClient.post<InterviewQuestionsResult>('/ai/interview/questions', { candidateId, jobId })).data;
+  },
+  // BE-INT-03 — API_CONTRACTS.md §7.7.
+  async evaluations(applicationId) {
+    return (await apiClient.get<EvaluationSummary>(`/applications/${applicationId}/evaluations`)).data;
+  },
+  async saveEvaluation(applicationId, evaluation) {
+    return (await apiClient.put<InterviewEvaluation>(`/applications/${applicationId}/evaluations/me`, evaluation)).data;
   },
 };
 

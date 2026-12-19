@@ -182,6 +182,11 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 
 **ApplicationNote** (`EXT-APP-03`) : `{id, applicationId, authorId, content, rating (1..5)|null, createdAt}`, jamais visible du candidat.
 
+**InterviewEvaluation** (`BE-INT-03`, table `interview_evaluations`, unique `(applicationId, authorId)`) :
+`{id, applicationId, authorId, scores: {TECHNICAL_SKILLS, COMMUNICATION, MOTIVATION, CULTURE_FIT} (1..5, JSON), opinion (≤ 2000),
+recommendation: FAVORABLE | RESERVE | DEFAVORABLE, createdAt, updatedAt}` — une par recruteur et candidature, jamais visible du candidat,
+supprimée avec ses données (droit à l'oubli). Contrat : `API_CONTRACTS.md` §7.7.
+
 ### 3.5 `dashboard-service` (Omar pour Dashboard, Kadhem pour Administration) — base `dashboard_db`
 
 **AuditLogEntry**
@@ -400,6 +405,37 @@ Candidats sans CV analysé : ignorés. Offre jamais analysée : `404`.
 l'entreprise de l'offre, sinon `403` ; IA indisponible : `503`) : même tableau que
 `recommendations` ci-dessus, enrichi de `firstName`, `lastName` et `location` du candidat
 (`null` si `user-service` est indisponible).
+
+### 4.9 Questions d'entretien (`AI-INT-01` → `FE-INT-02`)
+
+`POST /api/v1/ai/interview/questions` `{ "candidateId": "uuid", "jobId": "uuid" }` — appelé par le frontend via le
+gateway, **RECRUITER uniquement** (`AiAccessFilter` : candidat, admin ou autre méthode → `403`).
+
+```json
+{
+  "questions": [
+    { "category": "TECHNIQUE", "question": "Décrivez un projet récent où vous avez utilisé Java : ...",
+      "skills": ["Java"], "purpose": "Maîtrise concrète de Java et capacité à justifier ses choix." },
+    { "category": "COMPETENCES_MANQUANTES", "question": "L'offre demande Kubernetes, qui n'apparaît pas dans votre CV : ...",
+      "skills": ["Kubernetes"], "purpose": "Niveau réel sur Kubernetes, absent du CV." }
+  ],
+  "missingSkills": ["Kubernetes"],
+  "engine": "rules"
+}
+```
+
+- 8 à 10 questions, triées par catégorie : `TECHNIQUE`, `EXPERIENCE`, `COMPETENCES_MANQUANTES`, `COMPORTEMENTAL`.
+  `skills` = compétences de l'offre visées (graphie de l'offre) ; `purpose` = ce que la réponse permet d'évaluer.
+- `missingSkills` = skill gap (§4.4) ; chacune est citée dans au moins une question `COMPETENCES_MANQUANTES`.
+- Moteur à règles (défaut, sans clé OpenRouter), déterministe : une question par compétence manquante (au-delà de 6,
+  les dernières sont regroupées dans une sixième question) ; questions techniques sur les compétences de l'offre
+  présentes dans le CV (ordre de l'offre) ; questions d'expérience sur les deux expériences les plus récentes du CV,
+  plus une question sur le niveau quand les années d'expérience sont sous celles du niveau attendu ; une ou plusieurs
+  questions comportementales. Départ 2 techniques / 2 expérience / 1 comportementale, complété à tour de rôle jusqu'à 9
+  (10 si les compétences manquantes l'imposent), questions génériques quand le CV ou l'offre ne suffit pas.
+- Moteur `llm` : le modèle rédige les questions ; une sortie hors 8..10, qui oublie une compétence manquante ou non
+  conforme est remplacée par celle des règles (`engine: "rules"`) ; les compétences citées hors de l'offre sont retirées.
+- CV du candidat jamais analysé → `422` ; offre jamais analysée → `404`.
 
 ---
 

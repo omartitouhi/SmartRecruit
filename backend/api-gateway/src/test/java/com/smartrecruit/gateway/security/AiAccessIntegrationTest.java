@@ -226,6 +226,24 @@ class AiAccessIntegrationTest {
     }
 
     @Test
+    void onlyRecruitersAskForInterviewQuestions() throws Exception {
+        String body = "{\"candidateId\": \"" + otherCandidate + "\", \"jobId\": \"" + jobId + "\"}";
+
+        HttpResponse<String> recruiter = call("POST", "/api/v1/ai/interview/questions", bearer(UUID.randomUUID(), "RECRUITER"), body);
+
+        assertThat(recruiter.statusCode()).isEqualTo(200);
+        assertThat(LAST_BODY.get()).isEqualTo(body);
+        for (String token : List.of(bearer(candidate, "CANDIDATE"), bearer(UUID.randomUUID(), "ADMIN"))) {
+            HttpResponse<String> response = call("POST", "/api/v1/ai/interview/questions", token, body);
+            assertThat(response.statusCode()).isEqualTo(403);
+            assertThat(response.body()).contains("réservé aux recruteurs");
+        }
+        assertThat(call("GET", "/api/v1/ai/interview/questions", bearer(UUID.randomUUID(), "RECRUITER"), null)
+                .statusCode()).isEqualTo(403);
+        assertThat(HITS.get()).isEqualTo(1);
+    }
+
+    @Test
     void internalEndpointsAreForbiddenEvenForAdmin() throws Exception {
         List<String> tokens = List.of(bearer(candidate, "CANDIDATE"), bearer(UUID.randomUUID(), "ADMIN"));
 

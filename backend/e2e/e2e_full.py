@@ -534,7 +534,7 @@ check("creneaux proposes (200, PROPOSED, tries)", r.status_code == 200 and iv.ge
       and [s_["startsAt"].replace(".000", "") for s_ in iv.get("slots", [])] == [slot_a, slot_b], r.text[:250])
 check("ics refuse tant que rien n'est confirme (409)", c.get(f"{GW}/applications/{x_id}/interview.ics", headers=HC1).status_code == 409)
 chosen = next((s_["id"] for s_ in iv.get("slots", []) if s_["startsAt"].replace(".000", "") == slot_b), None)
-_, _, HINTRUDER = register("CANDIDATE", "intrus")
+_, intruder_id, HINTRUDER = register("CANDIDATE", "intrus")
 check("confirmation par un autre candidat refusee (403/404)",
       c.post(f"{GW}/applications/{x_id}/interview/confirm", headers=HINTRUDER, json={"slotId": chosen}).status_code in (403, 404))
 check("creneau inconnu (409)", c.post(f"{GW}/applications/{x_id}/interview/confirm", headers=HC1, json={"slotId": str(uuid.uuid4())}).status_code == 409)
@@ -553,6 +553,44 @@ check("fichier .ics refuse a un autre candidat (403/404)", c.get(f"{GW}/applicat
 check("fichier .ics refuse a une autre entreprise (403)", c.get(f"{GW}/applications/{x_id}/interview.ics", headers=H2).status_code == 403)
 r = c.get(f"{GW}/notifications", headers=H1, params={"size": 20})
 check("le recruteur est notifie de la confirmation", r.status_code == 200 and any(n.get("type") == "INTERVIEW_CONFIRMED" for n in r.json().get("content", [])), r.text[:200])
+# AI-INT-01 : questions d'entretien personnalisees (recruteur seulement)
+r = c.post(f"{GW}/ai/interview/questions", headers=H1, json={"candidateId": c1_id, "jobId": job3_id})
+qs = r.json().get("questions", []) if r.status_code == 200 else []
+check("questions d'entretien (200, 8 a 10, triees par categorie)", r.status_code == 200 and 8 <= len(qs) <= 10
+      and {q["category"] for q in qs} <= {"TECHNIQUE", "EXPERIENCE", "COMPETENCES_MANQUANTES", "COMPORTEMENTAL"}, r.text[:200])
+missing_q = r.json().get("missingSkills", []) if r.status_code == 200 else []
+check("une question par competence manquante (categorie COMPETENCES_MANQUANTES)", bool(missing_q) and all(
+      any(q["category"] == "COMPETENCES_MANQUANTES" and m in q.get("skills", []) for q in qs) for m in missing_q), (missing_q, qs[-3:]))
+check("questions refusees au candidat (403)",
+      c.post(f"{GW}/ai/interview/questions", headers=HC1, json={"candidateId": c1_id, "jobId": job3_id}).status_code == 403)
+check("questions sans CV analyse (422)",
+      c.post(f"{GW}/ai/interview/questions", headers=H1, json={"candidateId": intruder_id, "jobId": job3_id}).status_code == 422)
+# BE-INT-03 : grille d'evaluation de l'entretien confirme, synthese de l'equipe
+def grid(t, co, mo, cu, opinion, reco):
+    return {"scores": {"TECHNICAL_SKILLS": t, "COMMUNICATION": co, "MOTIVATION": mo, "CULTURE_FIT": cu}, "opinion": opinion, "recommendation": reco}
+EVAL_URL = f"{GW}/applications/{x_id}/evaluations"
+check("evaluation hors bornes (400)", c.put(f"{EVAL_URL}/me", headers=H1, json=grid(6, 3, 3, 3, "x", "RESERVE")).status_code == 400)
+r = c.put(f"{EVAL_URL}/me", headers=H1, json=grid(2, 2, 2, 2, "Premier avis", "RESERVE"))
+first_eval = r.json() if r.status_code == 200 else {}
+check("evaluation de l'entretien (200)", r.status_code == 200 and first_eval.get("authorId") == r1_id, r.text[:200])
+r = c.put(f"{EVAL_URL}/me", headers=H1, json=grid(4, 3, 5, 4, "Avis e2e confidentiel", "FAVORABLE"))
+check("evaluation remplacee par son auteur (meme id)", r.status_code == 200 and r.json().get("id") == first_eval.get("id")
+      and r.json().get("recommendation") == "FAVORABLE", r.text[:200])
+if token:
+    check("evaluation d'un second membre de l'entreprise (200)",
+          c.put(f"{EVAL_URL}/me", headers=H3, json=grid(2, 3, 3, 4, "Reserves techniques", "RESERVE")).status_code == 200)
+r = c.get(EVAL_URL, headers=H1)
+syn = r.json() if r.status_code == 200 else {}
+averages = {cr["key"]: cr["average"] for cr in syn.get("criteria", [])}
+expected = ({"TECHNICAL_SKILLS": 3.0, "COMMUNICATION": 3.0, "MOTIVATION": 4.0, "CULTURE_FIT": 4.0}, 3.5, 2) if token else \
+    ({"TECHNICAL_SKILLS": 4.0, "COMMUNICATION": 3.0, "MOTIVATION": 5.0, "CULTURE_FIT": 4.0}, 4.0, 1)
+check("synthese : moyennes par critere, moyenne generale et avis", r.status_code == 200 and averages == expected[0]
+      and syn.get("overallAverage") == expected[1] and syn.get("count") == expected[2]
+      and any(e.get("opinion") == "Avis e2e confidentiel" for e in syn.get("evaluations", [])), r.text[:300])
+check("evaluation par une autre entreprise (403)", c.put(f"{EVAL_URL}/me", headers=H2, json=grid(3, 3, 3, 3, "x", "RESERVE")).status_code == 403)
+check("synthese refusee a une autre entreprise (403)", c.get(EVAL_URL, headers=H2).status_code == 403)
+check("synthese refusee au candidat (403)", c.get(EVAL_URL, headers=HC1).status_code == 403)
+check("le candidat ne voit pas les evaluations", "Avis e2e confidentiel" not in c.get(f"{GW}/applications/me", headers=HC1).text)
 r = c.patch(f"{GW}/applications/{app_x.get('id')}/status", headers=H1, json={"status": "REJECTED", "message": "Nous avons retenu un autre profil."})
 check("refus motive (200)", r.status_code == 200 and r.json()["statusHistory"][-1].get("message") == "Nous avons retenu un autre profil.", r.text[:200])
 
@@ -583,6 +621,7 @@ check("export : candidatures avec historique", isinstance(archive.get("applicati
 check("export : toutes les sections disponibles", all(isinstance(archive.get(k), list) for k in
       ("messages", "interviews", "notifications", "savedJobs", "skillBadges")), {k: type(v).__name__ for k, v in archive.items()})
 check("export : CV analyse sans le fichier", archive.get("cv", {}).get("uploaded") is True and "skills" in (archive.get("cv", {}).get("extractedData") or {}), str(archive.get("cv"))[:200])
+check("export : aucune evaluation d'entretien de l'equipe (BE-INT-03)", "Avis e2e confidentiel" not in r.text and "TECHNICAL_SKILLS" not in r.text)
 check("export refuse a un recruteur (403)", c.get(f"{GW}/users/candidates/me/export", headers=H1).status_code == 403)
 time.sleep(2)
 r = c.get(f"{GW}/dashboard/admin/audit-log", headers=HA, params={"action": "PERSONAL_DATA_EXPORTED", "actorId": c1_id})

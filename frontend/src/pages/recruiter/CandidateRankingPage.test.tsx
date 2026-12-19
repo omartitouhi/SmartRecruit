@@ -6,6 +6,7 @@ import { candidatesApi } from '../../api/candidates';
 import { jobsApi } from '../../api/jobs';
 import { downloadBlob, downloadCsv } from '../../lib/csv';
 import { HttpError } from '../../lib/errors';
+import { summarizeEvaluations } from '../../lib/evaluation';
 import { makeAccount, makeApplication, makeJob, makeMatch, makeNote, makeProfile } from '../../test/fixtures';
 import { renderAt } from '../../test/render';
 import { CandidateRankingPage } from './CandidateRankingPage';
@@ -32,6 +33,9 @@ vi.mock('../../api/applications', async (original) => ({
     addNote: vi.fn(),
     deleteNote: vi.fn(),
     updateNote: vi.fn(),
+    interviewQuestions: vi.fn(),
+    evaluations: vi.fn(),
+    saveEvaluation: vi.fn(),
   },
 }));
 vi.mock('../../api/candidates', async (original) => ({
@@ -62,6 +66,7 @@ beforeEach(() => {
   jobs.get.mockResolvedValue(makeJob());
   applications.forJob.mockResolvedValue([low, high, unscored, interview, accepted]);
   applications.notes.mockResolvedValue([]);
+  applications.evaluations.mockImplementation(async (applicationId) => summarizeEvaluations(applicationId, []));
   candidates.getCandidate.mockImplementation(async (id) => {
     const [firstName, lastName] = names[id].split(' ');
     return makeProfile({ id, firstName, lastName, email: `${firstName.toLowerCase()}@demo.tn` });
@@ -525,5 +530,116 @@ describe('pipeline view and CSV export (EXT-FE)', () => {
     expect(applications.updateStatus).toHaveBeenCalledWith('high', 'IN_REVIEW');
     const inReview = within(board).getByRole('heading', { name: /^En revue/ }).closest('section') as HTMLElement;
     expect(await within(inReview).findByText('Hedi High')).toBeInTheDocument();
+  });
+});
+
+describe('interview preparation and evaluation (FE-INT-02, FE-INT-03)', () => {
+  const confirmed = {
+    ...interview,
+    interview: {
+      scheduledAt: '2099-01-10T09:00:00Z',
+      durationMinutes: 45,
+      mode: 'VIDEO' as const,
+      location: null,
+      status: 'CONFIRMED' as const,
+    },
+  };
+
+  async function select(user: ReturnType<typeof userEvent.setup>, name: string) {
+    await user.click(within(await screen.findByRole('table')).getByText(name).closest('tr') as HTMLElement);
+    return screen.getByRole('complementary', { name: 'Détail du candidat' });
+  }
+
+  it('prepares grouped questions, copies one and copies them all', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    applications.forJob.mockResolvedValue([confirmed]);
+    applications.interviewQuestions.mockResolvedValue({
+      engine: 'rules',
+      missingSkills: ['Kubernetes'],
+      questions: [
+        { category: 'TECHNIQUE', question: 'Parlez-nous de Java ?', skills: ['Java'], purpose: 'Maîtrise de Java.' },
+        { category: 'COMPETENCES_MANQUANTES', question: 'Et Kubernetes ?', skills: ['Kubernetes'], purpose: 'Écart.' },
+      ],
+    });
+    show();
+    const detail = await select(user, 'Ines Iv');
+
+    await user.click(within(detail).getByRole('button', { name: 'Préparer l’entretien' }));
+    expect(applications.interviewQuestions).toHaveBeenCalledWith('c-iv', confirmed.jobId);
+    const prep = await within(detail).findByRole('region', { name: /Questions d’entretien/ });
+    expect(within(prep).getByRole('heading', { name: /Technique/ })).toBeInTheDocument();
+    expect(within(prep).getByRole('heading', { name: /Compétences manquantes/ })).toBeInTheDocument();
+    expect(within(prep).getByText('Kubernetes')).toBeInTheDocument();
+
+    await user.click(within(prep).getByRole('button', { name: 'Copier la question 2' }));
+    expect(writeText).toHaveBeenLastCalledWith('Et Kubernetes ?');
+    await user.click(within(prep).getByRole('button', { name: 'Tout copier' }));
+    expect(writeText).toHaveBeenLastCalledWith(
+      'Questions d’entretien — Ines Iv\n\nTechnique\n1. Parlez-nous de Java ?\n\nCompétences manquantes\n2. Et Kubernetes ?',
+    );
+  });
+
+  it('explains a CV that is not analysed yet', async () => {
+    const user = userEvent.setup();
+    applications.forJob.mockResolvedValue([confirmed]);
+    applications.interviewQuestions.mockRejectedValue(new HttpError(422, 'CV du candidat non analysé.'));
+    show();
+    const detail = await select(user, 'Ines Iv');
+    await user.click(within(detail).getByRole('button', { name: 'Préparer l’entretien' }));
+    expect(await within(detail).findByText('CV du candidat non analysé.')).toBeInTheDocument();
+  });
+
+  it('records the recruiter’s evaluation and shows the team synthesis', async () => {
+    const user = userEvent.setup();
+    applications.forJob.mockResolvedValue([confirmed]);
+    const colleague = {
+      id: 'e1', applicationId: 'iv', authorId: 'colleague', opinion: 'Bon échange', recommendation: 'RESERVE' as const,
+      scores: { TECHNICAL_SKILLS: 4, COMMUNICATION: 2, MOTIVATION: 4, CULTURE_FIT: 4 },
+      createdAt: '2026-10-01T10:00:00Z', updatedAt: '2026-10-01T10:00:00Z',
+    };
+    const mine = { ...colleague, id: 'e2', authorId: 'recruiter-id', opinion: 'Très motivé', recommendation: 'FAVORABLE' as const,
+      scores: { TECHNICAL_SKILLS: 4, COMMUNICATION: 4, MOTIVATION: 5, CULTURE_FIT: 3 }, createdAt: '2026-10-02T10:00:00Z' };
+    applications.evaluations
+      .mockResolvedValueOnce(summarizeEvaluations('iv', [colleague]))
+      .mockResolvedValueOnce(summarizeEvaluations('iv', [colleague, mine]));
+    applications.saveEvaluation.mockResolvedValue(mine);
+    show();
+    const detail = await select(user, 'Ines Iv');
+    const panel = await within(detail).findByRole('region', { name: /Synthèse de l’équipe/ });
+    expect(await within(panel).findByText('Bon échange')).toBeInTheDocument();
+    expect(within(panel).getByRole('meter', { name: 'Communication : 2,0 sur 5' })).toBeInTheDocument();
+
+    await user.click(within(panel).getByRole('button', { name: 'Évaluer l’entretien' }));
+    await user.click(within(panel).getByRole('button', { name: 'Enregistrer mon évaluation' }));
+    expect(within(panel).getByText('Notez chaque critère de 1 à 5.')).toBeInTheDocument();
+    expect(applications.saveEvaluation).not.toHaveBeenCalled();
+
+    for (const [label, n] of [['Compétences techniques', 4], ['Communication', 4], ['Motivation', 5], ['Adéquation culturelle', 3]] as const) {
+      await user.click(within(panel).getByRole('button', { name: `${label} : ${n} sur 5` }));
+    }
+    await user.type(within(panel).getByLabelText('Avis'), 'Très motivé');
+    await user.click(within(panel).getByRole('button', { name: 'Favorable' }));
+    await user.click(within(panel).getByRole('button', { name: 'Enregistrer mon évaluation' }));
+
+    expect(applications.saveEvaluation).toHaveBeenCalledWith('iv', {
+      scores: { TECHNICAL_SKILLS: 4, COMMUNICATION: 4, MOTIVATION: 5, CULTURE_FIT: 3 },
+      opinion: 'Très motivé',
+      recommendation: 'FAVORABLE',
+    });
+    expect(await within(panel).findByText('Très motivé')).toBeInTheDocument();
+    expect(within(panel).getByText('Vous')).toBeInTheDocument();
+    expect(within(panel).getByRole('meter', { name: 'Communication : 3,0 sur 5' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Modifier mon évaluation' })).toBeInTheDocument();
+  });
+
+  it('keeps the grid closed while the slots are only proposed', async () => {
+    const user = userEvent.setup();
+    applications.forJob.mockResolvedValue([{ ...confirmed, interview: { ...confirmed.interview, scheduledAt: null, status: 'PROPOSED' as const } }]);
+    show();
+    const detail = await select(user, 'Ines Iv');
+    expect(await within(detail).findByText(/s’ouvre une fois l’entretien confirmé/)).toBeInTheDocument();
+    expect(within(detail).queryByRole('button', { name: 'Évaluer l’entretien' })).not.toBeInTheDocument();
   });
 });

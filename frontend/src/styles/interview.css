@@ -1,0 +1,154 @@
+/* FE-INT-02 / FE-INT-03 — interview preparation and evaluation in the ranking detail panel. Dense, reuses tokens. */
+.prep,
+.evaluation {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.prep__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.prep__title,
+.prep__category,
+.evaluation__title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--strong);
+}
+
+.prep__category {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.prep__group {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.prep__list {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.prep__item {
+  font-size: var(--text-sm);
+}
+
+.prep__row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.prep__row .btn {
+  flex: none;
+}
+
+.prep__question {
+  font-weight: 400;
+}
+
+.prep__question,
+.prep__purpose {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.prep__purpose {
+  font-size: var(--text-xs);
+}
+
+.evaluation {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line); /* taste-skill-ignore: same divider as .notes */
+}
+
+.evaluation .detail-sub {
+  margin: 0;
+}
+
+.evaluation__overall {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.evaluation__criteria {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.evaluation__criterion {
+  display: grid;
+  grid-template-columns: minmax(120px, 170px) 1fr 52px;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.evaluation__criterion .meter {
+  margin-top: 0;
+}
+
+.evaluation__value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--strong);
+}
+
+.evaluation__grid {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.evaluation__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.evaluation__row--stack {
+  grid-template-columns: 1fr;
+  justify-items: start;
+}
+
+.evaluation .segmented {
+  margin-bottom: 0;
+}
+
+.evaluation .segmented__item {
+  height: 28px;
+  min-width: 34px;
+  justify-content: center;
+  padding: 0 var(--space-2);
+}
+
+@media (max-width: 520px) {
+  .evaluation__criterion {
+    grid-template-columns: 1fr 52px;
+  }
+
+  .evaluation__criterion .meter {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
