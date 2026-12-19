@@ -7,7 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * reported as unavailable: the service runs without any credentials.
  *
  * @param redirectBaseUrl    public URL of the SPA; the provider redirects to {@code <base>/recruiter/calendar/callback/<provider>}
- * @param tokenEncryptionKey AES-256 key (32 bytes, base64) encrypting the stored OAuth tokens
+ * @param tokenEncryptionKey AES-256 key (32 bytes, base64) encrypting the stored OAuth tokens; blank = development key
  */
 @ConfigurationProperties(prefix = "calendar")
 public record CalendarProperties(String redirectBaseUrl, String tokenEncryptionKey, Provider google, Provider outlook) {
@@ -24,7 +24,11 @@ public record CalendarProperties(String redirectBaseUrl, String tokenEncryptionK
         }
     }
 
+    /** Development-only key, used when none is set (also when the variable is passed empty by docker compose). */
+    static final String DEV_TOKEN_KEY = "c21hcnRyZWNydWl0LWRldi1vbmx5LWNhbC1rZXktMzI=";
+
     public CalendarProperties {
+        tokenEncryptionKey = notBlank(tokenEncryptionKey) ? tokenEncryptionKey : DEV_TOKEN_KEY;
         redirectBaseUrl = notBlank(redirectBaseUrl) ? redirectBaseUrl.replaceAll("/+$", "") : "http://localhost:5173";
         google = google == null ? Provider.NONE : google;
         outlook = outlook == null ? Provider.NONE : outlook;

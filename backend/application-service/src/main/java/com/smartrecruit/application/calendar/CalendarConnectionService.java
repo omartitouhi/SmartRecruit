@@ -62,6 +62,9 @@ public class CalendarConnectionService {
         this.audit = audit;
         this.clock = clock;
         this.cipher = new TokenCipher(properties.tokenEncryptionKey());
+        if (CalendarProperties.DEV_TOKEN_KEY.equals(properties.tokenEncryptionKey()) && anyConfigured()) {
+            log.warn("CALENDAR_TOKEN_ENCRYPTION_KEY is the development key: set a real one before storing real tokens");
+        }
     }
 
     public boolean configured(CalendarProvider provider) {

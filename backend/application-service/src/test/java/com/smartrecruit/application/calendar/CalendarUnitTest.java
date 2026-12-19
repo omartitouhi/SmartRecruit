@@ -58,6 +58,7 @@ class CalendarUnitTest {
         assertThat(properties.of(CalendarProvider.OUTLOOK).configured()).isFalse();
         assertThat(properties.redirectUri(CalendarProvider.OUTLOOK)).isEqualTo("http://spa.test/recruiter/calendar/callback/outlook");
         assertThat(new CalendarProperties(" ", KEY, null, null).redirectBaseUrl()).isEqualTo("http://localhost:5173");
+        assertThat(new CalendarProperties(null, "", null, null).tokenEncryptionKey()).isEqualTo(CalendarProperties.DEV_TOKEN_KEY);
         assertThat(new CalendarProperties.Provider("id", " ", "a", "t", null, "api").configured()).isFalse();
     }
 
@@ -74,7 +75,7 @@ class CalendarUnitTest {
     @Test
     void pkceChallengeIsTheRfc7636Example() {
         assertThat(CalendarConnectionService.challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"))
-                .isEqualTo("E9Melhoofx5x3eVoFmIu1ntv3kv0aBPMjCD1KCAEYtw");
+                .isEqualTo("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
     }
 
     @Test

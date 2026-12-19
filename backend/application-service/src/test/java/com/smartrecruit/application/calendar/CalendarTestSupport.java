@@ -27,6 +27,8 @@ abstract class CalendarTestSupport extends ApiTestSupport {
 
     @DynamicPropertySource
     static void providers(DynamicPropertyRegistry registry) {
+        // Own in-memory database: this extra context must not drop the shared schema of the other contexts on shutdown.
+        registry.add("spring.datasource.url", () -> "jdbc:h2:mem:application_calendar_db;MODE=PostgreSQL;DB_CLOSE_DELAY=-1");
         registry.add("calendar.google.client-id", () -> "google-client");
         registry.add("calendar.google.client-secret", () -> "google-secret");
         registry.add("calendar.google.authorization-uri", () -> "https://accounts.example/o/oauth2/v2/auth");
