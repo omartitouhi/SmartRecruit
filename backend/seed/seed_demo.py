@@ -389,7 +389,7 @@ def seed_companies_and_jobs():
 
     existing = {}
     for index, (headers, _) in enumerate(owners):
-        page = call("GET", "/jobs", headers=headers, params={"companyId": "me", "size": 100}).json()
+        page = call("GET", "/jobs", headers=headers, params={"companyId": "me", "size": 50}).json()  # 50 = maximum de l'API
         existing[index] = {job["title"]: job for job in page.get("content", [])}
 
     job_ids = {}
