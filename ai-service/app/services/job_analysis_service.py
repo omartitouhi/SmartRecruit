@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models import JobAnalysis
-from app.schemas.common import JobAnalysisResult, JobFacts, JobSkillSpec
+from app.schemas.common import JobAnalysisResult, JobFacts, JobLanguageSpec, JobSkillSpec
+from app.schemas.enums import EducationLevel
 from app.services.grounding import appears_in, dedupe
 from app.services.llm_client import LLMError, OpenRouterClient
 from app.services.rules_job import analyze_job_rules
@@ -54,6 +55,9 @@ class AnalyzedJob:
     declared_skills: list[JobSkillSpec] = field(default_factory=list)
     # Contrat, mode de travail, ville, salaire (AI-REC-05) ; None pour une analyse antérieure.
     facts: JobFacts | None = None
+    # Langues requises et diplôme minimum (AI-MATCH-06) ; vides : score calculé comme avant.
+    required_languages: list[JobLanguageSpec] = field(default_factory=list)
+    min_education: EducationLevel | None = None
 
 
 async def analyze_job_description(
@@ -94,14 +98,20 @@ def with_declared_skills(result: JobAnalysisResult, declared: list[JobSkillSpec]
 def save_job_analysis(
     session: Session, job_id: uuid.UUID, title: str | None, description: str, result: JobAnalysisResult,
     declared_skills: list[JobSkillSpec] | None = None, facts: JobFacts | None = None,
+    required_languages: list[JobLanguageSpec] | None = None, min_education: EducationLevel | None = None,
 ) -> None:
-    """Le résultat stocké garde, à côté de l'analyse, les compétences structurées et les
-    caractéristiques de l'offre (clés `declaredSkills` et `jobFacts` du JSON, sans migration)."""
+    """Le résultat stocké garde, à côté de l'analyse, les compétences structurées, les caractéristiques de
+    l'offre, ses langues requises et son diplôme minimum (clés `declaredSkills`, `jobFacts`,
+    `requiredLanguages` et `minEducation` du JSON, sans migration)."""
     stored = result.model_dump(mode="json", by_alias=True)
     if declared_skills:
         stored["declaredSkills"] = [skill.model_dump(mode="json", by_alias=True) for skill in declared_skills]
     if facts is not None:
         stored["jobFacts"] = facts.model_dump(mode="json", by_alias=True)
+    if required_languages:
+        stored["requiredLanguages"] = [spec.model_dump(mode="json", by_alias=True) for spec in required_languages]
+    if min_education is not None:
+        stored["minEducation"] = min_education.value
     session.merge(JobAnalysis(
         job_id=job_id,
         title=title,
@@ -114,6 +124,7 @@ def save_job_analysis(
 
 def _to_analyzed_job(stored: JobAnalysis) -> AnalyzedJob:
     facts = stored.result.get("jobFacts")
+    min_education = stored.result.get("minEducation")
     return AnalyzedJob(
         job_id=stored.job_id,
         title=stored.title,
@@ -121,6 +132,10 @@ def _to_analyzed_job(stored: JobAnalysis) -> AnalyzedJob:
         analysis=JobAnalysisResult.model_validate(stored.result),
         declared_skills=[JobSkillSpec.model_validate(s) for s in stored.result.get("declaredSkills") or []],
         facts=JobFacts.model_validate(facts) if facts else None,
+        required_languages=[
+            JobLanguageSpec.model_validate(s) for s in stored.result.get("requiredLanguages") or []
+        ],
+        min_education=EducationLevel(min_education) if min_education else None,
     )
 
 

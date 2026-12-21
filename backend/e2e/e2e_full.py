@@ -332,6 +332,28 @@ by_id = {x["jobId"]: x for x in r.json()} if r.status_code == 200 else {}
 check("contrat non souhaite exclu des recommandations (AI-REC-05)", r.status_code == 200 and stage_job not in by_id and cdi_job in by_id, list(by_id)[:10])
 check("raison de preference affichee", "Correspond à vos critères : CDI" in by_id.get(cdi_job, {}).get("preferenceNotes", []), by_id.get(cdi_job))
 
+# ---------------------------------------------------------------- langues requises et diplome minimum
+section("Langues requises et diplome minimum dans le score (AI-MATCH-06)")
+r = c.post(f"{GW}/jobs", headers=H1, json={**JOB, "title": f"Backend avec langues {RUN}", "requiredSkills": CV_SKILLS,
+           "requiredLanguages": [{"language": "English", "minLevel": "C1"}], "minEducation": "BAC_5"})
+lang_job = r.json().get("id") if r.status_code == 201 else None
+check("offre avec langue requise et diplome minimum publiee (201)", lang_job is not None, r.text[:200])
+criteria = []
+for _ in range(10):  # l'analyse IA est asynchrone ; un score calcule avant elle repond 404/503 et n'est pas garde
+    time.sleep(2)
+    r = c.get(f"{GW}/applications/match-preview", headers=HL, params={"jobId": lang_job})
+    if r.status_code == 200:
+        criteria = r.json()["criteria"]
+        break
+check("4 criteres, poids 45/25/15/15, langues en dernier", [x["weight"] for x in criteria] == [0.45, 0.25, 0.15, 0.15]
+      and criteria[-1]["label"] == "Langues", criteria)
+check("niveau du profil compare au minimum (Anglais B2 = English, attendu C1)",
+      len(criteria) == 4 and "B2, attendu C1" in criteria[3]["explanation"], criteria[-1:])
+check("diplome minimum explique", len(criteria) == 4 and "conforme au minimum" in criteria[2]["explanation"], criteria[2:3])
+r = c.get(f"{GW}/applications/match-preview", headers=HL, params={"jobId": cdi_job})
+check("offre sans langue requise : 3 criteres, poids 50/30/20",
+      r.status_code == 200 and [x["weight"] for x in r.json()["criteria"]] == [0.5, 0.3, 0.2], r.text[:200])
+
 # ---------------------------------------------------------------- e-mails transactionnels et verification
 section("E-mails et verification de l'adresse (BE-NOTIF-02, BE-AUTH-08)")
 if MAIL:

@@ -2,7 +2,7 @@ from datetime import date
 from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.schemas.enums import ContractType, ExperienceLevel, SkillLevel, WorkMode
+from app.schemas.enums import ContractType, ExperienceLevel, LanguageLevel, SkillLevel, WorkMode
 
 
 def _to_camel(field: str) -> str:
@@ -49,6 +49,13 @@ class JobSkillSpec(CamelModel):
     min_level: int | None = Field(None, ge=1, le=5)
 
 
+class JobLanguageSpec(CamelModel):
+    """Langue requise par une offre avec son niveau minimum, transmise par job-service à l'analyse (AI-MATCH-06)."""
+
+    language: str = Field(min_length=1, max_length=100)
+    min_level: LanguageLevel
+
+
 class JobFacts(CamelModel):
     """Caractéristiques de l'offre utiles aux préférences du candidat (AI-REC-05)."""
 
@@ -65,6 +72,13 @@ class CandidateSkill(CamelModel):
     name: str = Field(min_length=1, max_length=100)
     level: SkillLevel | None = None
     years: int | None = Field(None, ge=0, le=50)
+
+
+class CandidateLanguage(CamelModel):
+    """Langue du profil du candidat (BE-USER-11) ; niveau absent = « à confirmer »."""
+
+    language: str = Field(min_length=1, max_length=255)
+    level: LanguageLevel | None = None
 
 
 class CandidatePreferences(CamelModel):

@@ -76,7 +76,7 @@ Lorsqu'un RECRUITER ou un ADMIN lit `GET /candidates/{id}` ou télécharge un CV
 - `POST /api/v1/users/companies/invitations/accept` — (RECRUITER) `{token}` rattache l'appelant à l'entreprise ; `400` jeton inconnu, `410` expiré ou déjà utilisé, `409` s'il a déjà une entreprise (BE-COMP-03)
 - `GET /internal/v1/companies?ids=...` — (SERVICE, non routé par le gateway) nom et logo d'entreprises, utilisé par job-service pour les recommandations (BE-REC-01)
 - `GET /internal/v1/companies/by-member/{accountId}` — (SERVICE) entreprise d'un recruteur `{id,name,logoUrl}`, `404` sinon
-- `GET /internal/v1/candidates/{id}/readiness` — (SERVICE) `{profileComplete, hasCv, cvAnalysisStatus, cvParsedAt}`, utilisé par application-service
+- `GET /internal/v1/candidates/{id}/readiness` — (SERVICE) `{profileComplete, hasCv, cvAnalysisStatus, cvParsedAt, skills, languages}`, utilisé par application-service
 - `GET /internal/v1/stats` — (SERVICE) `{candidateProfiles, companies}` pour dashboard-service
 - `GET /api/v1/ping` — health check applicatif
 - `GET /actuator/health` — health check Spring Boot Actuator

@@ -93,9 +93,9 @@ Internes :
 - `GET /internal/v1/companies/by-member/{accountId}` → `{id,name,logoUrl}` (existant `CompanySummaryResponse`) ou 404.
 - `GET /internal/v1/companies/by-benefit?benefit=` → `UUID[]` des entreprises qui offrent l'avantage (égalité sans tenir compte de la casse) ; lu par job-service pour le filtre `benefit` (`BE-JOB-23`).
 - `GET /internal/v1/companies/{id}/members` → `UUID[]` (comptes recruteurs membres) ou 404 ; utilisé par application-service pour notifier l'équipe d'une confirmation d'entretien (`BE-INT-02`).
-- `GET /internal/v1/candidates/{id}/readiness` → `{profileComplete, hasCv, cvAnalysisStatus, cvParsedAt|null, skills[CandidateSkill]}` ;
-  `profileComplete` = prénom, nom, email renseignés ; `skills` = compétences du profil avec niveau (AI-MATCH-05, lues par
-  application-service pour le score) ; 404 si pas de profil.
+- `GET /internal/v1/candidates/{id}/readiness` → `{profileComplete, hasCv, cvAnalysisStatus, cvParsedAt|null, skills[CandidateSkill], languages[{language, level|null}]}` ;
+  `profileComplete` = prénom, nom, email renseignés ; `skills` = compétences du profil avec niveau (AI-MATCH-05) et `languages` = langues
+  avec niveau CECRL (AI-MATCH-06), lues par application-service pour le score ; 404 si pas de profil.
 - `GET /internal/v1/candidates/{id}/preferences` → `CandidatePreferences` (BE-USER-13), lu par job-service pour les recommandations
   (AI-REC-05) ; 404 si pas de profil.
 - `POST /internal/v1/candidates/{id}/inactivity-purge` → 204 (BE-SEC-06) : appelé par le job de purge RGPD d'auth-service pour
@@ -133,7 +133,7 @@ Internes :
 | `GET /api/v1/jobs/recommendations?limit=10` | CANDIDATE | (BE-REC-01, AI-REC-05) `RecommendedJob[]` = `{jobId, title, companyId, companyName, location, contractType, experienceLevel, publishedAt, score, preferenceNotes?}`, meilleur score d'abord ; `limit` 1..50 ; le mapping reste prioritaire sur `/{id}`. Les préférences du candidat filtrent et pénalisent (voir ci-dessous) ; `preferenceNotes` est absent quand aucune préférence ne s'applique |
 
 **Analyse et recommandations (AI-MATCH-05, AI-REC-05).**
-- Analyse : `POST /api/v1/ai/job-analysis/analyze` `{jobId, title, description, missions, profile, offer, requiredSkills:[{name, mandatory, weight, minLevel|null}], contractType, workMode, location, salaryMin|null, salaryMax|null}` (`workMode` null envoyé `ON_SITE`). L'IA garde les compétences déclarées et ces faits avec l'analyse ; ils remplacent les compétences extraites du texte pour le score. Une offre analysée avant AI-MATCH-05 n'a ni l'un ni l'autre : score et recommandations inchangés jusqu'à sa prochaine modification.
+- Analyse : `POST /api/v1/ai/job-analysis/analyze` `{jobId, title, description, missions, profile, offer, requiredSkills:[{name, mandatory, weight, minLevel|null}], contractType, workMode, location, salaryMin|null, salaryMax|null, requiredLanguages?:[{language, minLevel}], minEducation?}` (`workMode` null envoyé `ON_SITE` ; les deux derniers, AI-MATCH-06, sont omis quand ils sont vides). L'IA garde les compétences déclarées et ces faits avec l'analyse ; ils remplacent les compétences extraites du texte pour le score. Une offre analysée avant AI-MATCH-05 n'a ni l'un ni l'autre : score et recommandations inchangés jusqu'à sa prochaine modification.
 - Recommandations : job-service lit `GET {user}/internal/v1/candidates/{id}/preferences` (best effort : en cas d'échec ou de 404, sans préférence) puis appelle `POST /api/v1/ai/recommendation/candidates/{id}/jobs` `{preferences: CandidatePreferences|null}` (identité SERVICE). L'IA renvoie `{recommendations: Recommendation[]}` (10 au plus), chaque élément avec `preferenceNotes?`. Le `GET` du même chemin reste disponible, sans préférence.
 - Règles (une offre sans faits n'est jamais filtrée) : contrat hors `contractTypes` → exclue ; mode de travail hors `remote` → exclue ; ville hors `locations` (offre non `REMOTE`) → exclue, ou score ×0,85 si `willingToRelocate` ; salaire proposé (`salaryMax`, sinon `salaryMin`) < 80 % de `expectedSalary` → score ×0,6, avec la note « Salaire proposé (jusqu'à 3 000 TND) inférieur de plus de 20 % à vos attentes (4 000 TND) » ; sans pénalité, une note positive « Correspond à vos critères : CDI, hybride, Tunis, salaire attendu » (critères effectivement vérifiés). Liste vide ou `null` = critère ignoré ; préférences vides = comportement d'avant.
 
@@ -142,23 +142,26 @@ Internes :
 - `PATCH /internal/v1/jobs/{id}/moderation` `{reason}` → passe l'offre en `MODERATED`, enregistre `moderationReason` et `moderatedAt` → `JobResponse`.
 - `GET /internal/v1/jobs/stats?companyId=` (optionnel) → `{total, draft, published, closed, moderated}`.
 
-## 3. application-service (BE-APP-01..05, BE-MATCH-01..02, AI-MATCH-05)
+## 3. application-service (BE-APP-01..05, BE-MATCH-01..02, AI-MATCH-05/06)
 
 `Application` = DATA_MODEL §3.4 (`id, jobId, candidateId, status, matchScore|null, appliedAt, statusHistory[{status,changedAt,changedBy}]`).
 Stocker en plus `companyId` (copié de l'offre à la candidature). `matchScore` = JSON `MatchScore` (colonne JSON).
 
 | Méthode et chemin | Rôle | Comportement |
 |---|---|---|
-| `POST /api/v1/applications` | CANDIDATE | `{jobId}` → 201 `Application` `RECEIVED` (historique initial) ; offre inconnue 404 ; offre non `PUBLISHED` 409 ; `readiness` `profileComplete && hasCv` sinon 422 ; doublon (même offre, candidature non `WITHDRAWN`) 409. Ensuite, **en arrière-plan**, score IA : `POST /api/v1/ai/matching/score` `{cvId: candidateId, jobId, candidateSkills?}` (timeout 15 s ; `candidateSkills` = compétences du profil **avec niveau** lues dans `readiness`, omis s'il n'y en a pas) puis enregistrement ; échec → `matchScore` reste null (la candidature reste valide) |
+| `POST /api/v1/applications` | CANDIDATE | `{jobId}` → 201 `Application` `RECEIVED` (historique initial) ; offre inconnue 404 ; offre non `PUBLISHED` 409 ; `readiness` `profileComplete && hasCv` sinon 422 ; doublon (même offre, candidature non `WITHDRAWN`) 409. Ensuite, **en arrière-plan**, score IA : `POST /api/v1/ai/matching/score` `{cvId: candidateId, jobId, candidateSkills?, candidateLanguages?}` (timeout 15 s ; `candidateSkills` = compétences du profil **avec niveau** lues dans `readiness`, omis s'il n'y en a pas ; `candidateLanguages` = `[{language, level|null}]`, langues du profil avec ou sans niveau, omis s'il n'y en a pas) puis enregistrement ; échec → `matchScore` reste null (la candidature reste valide) |
 | `GET /api/v1/applications/me` | CANDIDATE | `Application[]`, plus récentes d'abord, y compris retirées |
 | `GET /api/v1/applications?jobId=` | RECRUITER (entreprise propriétaire de l'offre) / ADMIN | `Application[]` triées par `matchScore.score` décroissant (null en dernier), sans les `WITHDRAWN` ; 403 autre entreprise |
 | `PATCH /api/v1/applications/{id}/status` | RECRUITER propriétaire | `{status}` selon `ApplicationStatus.ALLOWED_TRANSITIONS` (jamais `WITHDRAWN`, réservé au candidat) → `Application` + ajout `statusHistory` ; transition interdite 400 ; événement d'audit `APPLICATION_STATUS_CHANGED` |
 | `DELETE /api/v1/applications/{id}` | CANDIDATE propriétaire | 204, passe en `WITHDRAWN` (seulement depuis `RECEIVED`/`IN_REVIEW`, sinon 409) |
-| `GET /api/v1/applications/match-preview?jobId=` | CANDIDATE | `MatchScore` du candidat connecté pour l'offre, avec **cache** (BE-MATCH-02) : clé `(candidateId, jobId)` valide tant que `cvParsedAt` du candidat, `updatedAt` de l'offre et l'empreinte des niveaux du profil (`skillsFingerprint`, SHA-256 des `nom:niveau` triés, null sans niveau) n'ont pas changé ; sinon appel IA (timeout 15 s) ; 404 offre inconnue ; 422 sans CV analysé ; 502/503 si l'IA échoue. La candidature réutilise ce cache |
+| `GET /api/v1/applications/match-preview?jobId=` | CANDIDATE | `MatchScore` du candidat connecté pour l'offre, avec **cache** (BE-MATCH-02) : clé `(candidateId, jobId)` valide tant que `cvParsedAt` du candidat, `updatedAt` de l'offre, l'empreinte des niveaux du profil (`skillsFingerprint`, SHA-256 des `nom:niveau` triés, null sans niveau) et celle de ses langues (`languagesFingerprint`, même forme ; null seulement sur une entrée antérieure à AI-MATCH-06, qui reste valide jusqu'à la modification de l'offre) n'ont pas changé ; sinon appel IA (timeout 15 s) ; 404 offre inconnue ; 422 sans CV analysé ; 502/503 si l'IA échoue. La candidature réutilise ce cache |
 
 **Score pondéré (AI-MATCH-05).** `MatchScore` gagne trois champs, **absents** quand le score n'est pas plafonné (forme inchangée sinon) :
 `uncappedScore` (score avant plafond), `cappedAt` (49) et `missingMandatorySkills[]` (compétences obligatoires de l'offre absentes du profil).
 Règles : DATA_MODEL §4.1.
+
+**Langues et diplôme minimum (AI-MATCH-06).** `criteria` a 4 entrées (« Langues » en dernier, poids 45/25/15/15) quand l'offre a des langues
+requises, sinon 3 (50/30/20, résultat inchangé). `minEducation` fixe le diplôme attendu du critère « Formation ». Règles : DATA_MODEL §4.1.
 
 Internes :
 - `GET /internal/v1/applications/counts?jobIds=a,b` → `{ "<jobId>": n }` (hors `WITHDRAWN`).
