@@ -23,7 +23,7 @@ la **forme JSON exposée par ses endpoints REST doit respecter ce document**.
 | Erreurs | `{ "timestamp": "...", "status": 400, "error": "Bad Request", "message": "...", "path": "/api/v1/..." }` (format Spring Boot par défaut, à répliquer côté `ai-service`) |
 | Auth | Header `Authorization: Bearer <jwt>` sur tous les endpoints protégés. Le JWT contient `sub` (userId), `role`, `emailVerified` (BE-AUTH-08), `exp`. |
 | Base path | `/api/v1/<domaine>` partout, y compris `ai-service` (`/api/v1/ai/<module>`) — cf. table de routage dans `backend/README.md`. |
-| Fichiers | Upload en `multipart/form-data`, champ `file`. Taille max CV : 5 Mo, type : `application/pdf` uniquement. |
+| Fichiers | Upload en `multipart/form-data`, champ `file`. Taille max CV : 5 Mo, type : `application/pdf` uniquement. Couverture d'une offre (`BE-JOB-23`) : 2 Mo, PNG, JPEG ou WebP. |
 
 ---
 
@@ -38,6 +38,11 @@ JobStatus       = DRAFT | PUBLISHED | CLOSED | MODERATED
 ContractType    = CDI | CDD | STAGE | ALTERNANCE | FREELANCE
 ExperienceLevel = JUNIOR | INTERMEDIATE | SENIOR | LEAD
 ApplicationStatus = RECEIVED | IN_REVIEW | INTERVIEW | ACCEPTED | REJECTED | WITHDRAWN
+EducationLevel  = BAC | BAC_2 | BAC_3 | BAC_5 | BAC_8      (BE-JOB-19)
+LanguageLevel   = A1 | A2 | B1 | B2 | C1 | C2 | NATIVE     (BE-USER-11, BE-JOB-19)
+RecruitmentStage = IN_REVIEW | INTERVIEW | ACCEPTED        (BE-JOB-21, backend + frontend)
+JobCategory     = IT | DATA | DESIGN | MARKETING | SALES | FINANCE | HR | LEGAL | ENGINEERING | PRODUCTION | LOGISTICS
+                  | HEALTH | EDUCATION | CUSTOMER_SERVICE | ADMINISTRATION | OTHER   (BE-JOB-22, backend + frontend)
 WorkMode        = ON_SITE | HYBRID | REMOTE                (EXT-JOB-01, backend + frontend, pas l'IA)
 InterviewMode   = VIDEO | ON_SITE | PHONE                  (EXT-APP-02, backend + frontend, pas l'IA)
 InterviewStatus = PROPOSED | CONFIRMED | CANCELLED         (BE-INT-01/02, backend + frontend)
@@ -130,6 +135,8 @@ Supprimé immédiatement avec le compte (`DELETE /api/v1/users/recruiters/me?con
 | id | UUID | |
 | name, sector, description | string | |
 | logoUrl | string \| null | |
+| bannerUrl | string \| null | URL http(s) ≤ 500, affichée aussi sur les offres sans couverture (`BE-COMP-14`) |
+| benefits | string[] | avantages, 20 au plus, table `company_benefits` ; hérités par les offres qui n'en ont pas (`BE-COMP-14`) |
 | members | UUID[] | accountId des recruteurs rattachés (un recruteur n'appartient qu'à une entreprise) |
 
 Contrats complets des entreprises, invitations, offres, candidatures, statistiques et administration : [API_CONTRACTS.md](API_CONTRACTS.md).
@@ -158,8 +165,19 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 | salaryMin, salaryMax | integer \| null | salaire brut mensuel en TND, `salaryMin ≤ salaryMax` (`EXT-JOB-01`) |
 | applicationDeadline | date \| null | dernier jour de candidature ; l'offre passe en `CLOSED` le lendemain (`EXT-JOB-01`) |
 | positions | integer | nombre de postes, 1..100, défaut 1 (`EXT-JOB-01`) |
+| requiredLanguages | JobLanguage[] | `{language, minLevel}`, 10 au plus, table `job_required_languages` (`BE-JOB-19`) |
+| minEducation | EducationLevel \| null | diplôme minimum (`BE-JOB-19`) |
+| startDate | date \| null | début du contrat (`BE-JOB-20`) |
+| durationMonths | integer \| null | 1..60, seulement `CDD`, `STAGE`, `ALTERNANCE` (`BE-JOB-20`) |
+| recruitmentSteps | RecruitmentStep[] | `{name, duration\|null, stage}`, 6 au plus, ordonnées, table `job_recruitment_steps` (`BE-JOB-21`) |
+| category | JobCategory \| null | stockée en texte, sans contrainte CHECK : une catégorie s'ajoute sans migration (`BE-JOB-22`) |
+| tags | string[] | 5 au plus, table `job_tags` (`BE-JOB-22`) |
+| benefits | string[] | avantages propres, 20 au plus, table `job_benefits` ; vide = ceux de l'entreprise (`BE-JOB-23`) |
+| coverVersion | integer \| null | interne : version de l'image de couverture, exposée dans `coverUrl` ; null sans image (`BE-JOB-23`) |
 
 **JobSkill** (`BE-JOB-18`, table `job_required_skills`) : `{name, mandatory, weight, minLevel|null}` — `mandatory` obligatoire ou seulement souhaitée, `weight` 1..5 (importance, défaut 3), `minLevel` niveau minimum facultatif 1..5 (1 notions, 2 débutant, 3 intermédiaire, 4 avancé, 5 expert). Les lignes antérieures (nom seul) se lisent obligatoires, poids 3. Le poids et le niveau minimum entrent dans le score (`AI-MATCH-05`, §4.1).
+
+**JobCover** (`BE-JOB-23`, table `job_covers`) : `{jobId, contentType, content}`, une image de 2 Mo au plus par offre. Table à part, jamais liée à `Job` : lire ou lister des offres ne charge pas les octets.
 
 **SavedJob** (`EXT-SAVED-01`) : `{candidateId, jobId, savedAt}`, unique par couple, 200 au plus par candidat.
 
