@@ -13,12 +13,13 @@ from typing import TYPE_CHECKING
 from dataclasses import dataclass
 
 from app.schemas.common import (
-    CandidateRecommendation, CandidateRecommendationResult, CandidateSkill, CVParsingResult, Recommendation,
-    RecommendationResult,
+    CandidateLanguage, CandidateRecommendation, CandidateRecommendationResult, CandidateSkill, CVParsingResult,
+    Recommendation, RecommendationResult,
 )
-from app.schemas.enums import ExperienceLevel, SkillLevel
+from app.schemas.enums import EducationLevel, ExperienceLevel, SkillLevel
+from app.services.languages import languages_criterion
 from app.services.rules_job import years_expected
-from app.services.scoring import compute_global_score
+from app.services.scoring import CRITERIA_WEIGHTS, compute_global_score, criteria_weights
 from app.services.skills_catalog import extract_skills, skill_key
 
 if TYPE_CHECKING:
@@ -38,10 +39,28 @@ _DEGREE_RANKS = [
 _DEGREE_NEEDED = {
     ExperienceLevel.JUNIOR: 2, ExperienceLevel.INTERMEDIATE: 3, ExperienceLevel.SENIOR: 5, ExperienceLevel.LEAD: 5,
 }
+# AI-MATCH-06 : diplôme minimum de l'offre, sur la même échelle que degree_rank ; il remplace _DEGREE_NEEDED.
+MIN_EDUCATION_RANKS: dict[EducationLevel, int] = {
+    EducationLevel.BAC: 1, EducationLevel.BAC_2: 2, EducationLevel.BAC_3: 3, EducationLevel.BAC_5: 5,
+    EducationLevel.BAC_8: 8,
+}
+_MIN_EDUCATION_LABELS = {
+    EducationLevel.BAC: "bac", EducationLevel.BAC_2: "bac +2", EducationLevel.BAC_3: "bac +3",
+    EducationLevel.BAC_5: "bac +5", EducationLevel.BAC_8: "bac +8",
+}
+_EXPLICIT_YEARS = re.compile(r"\bbac(?:calaur[ée]at)?\s*\+\s*(\d)", re.IGNORECASE)
 
 
 def degree_rank(degree: str) -> int | None:
     return next((rank for rank, pattern in _DEGREE_RANKS if re.search(pattern, degree, re.IGNORECASE)), None)
+
+
+def _precise_degree_rank(degree: str) -> int | None:
+    """degree_rank, mais « bac +N » écrit en toutes lettres l'emporte : degree_rank lit « Bac +4 » et « Bac +8 »
+    comme un simple bac, ce qui les donnerait à tort sous le minimum. Réservé aux offres avec diplôme minimum,
+    pour ne pas changer les scores des autres."""
+    explicit = _EXPLICIT_YEARS.search(degree)
+    return max(1, int(explicit[1])) if explicit else degree_rank(degree)
 
 
 def experience_years(cv: CVParsingResult, today: date | None = None) -> float:
@@ -217,10 +236,50 @@ def skills_criterion_rules(
     return None, "compétences non comparables."
 
 
+def _minimum_education_criterion(cv: CVParsingResult, minimum: EducationLevel) -> tuple[float | None, str]:
+    """AI-MATCH-06 : diplôme le plus élevé du candidat face au minimum de l'offre, au prorata en dessous.
+
+    Un diplôme non reconnu n'est jamais annoncé comme inférieur : seul, il rend le critère non évaluable ;
+    à côté d'un diplôme reconnu sous le minimum, il est signalé « à confirmer ».
+    """
+    label = _MIN_EDUCATION_LABELS[minimum]
+    ranks = [(e.degree, _precise_degree_rank(e.degree)) for e in cv.education]
+    known = [(degree, rank) for degree, rank in ranks if rank is not None]
+    if not known:
+        return None, f"niveau de diplôme non identifiable dans le CV, à confirmer (minimum demandé : {label})."
+    top, best = max(known, key=lambda item: item[1])
+    needed = MIN_EDUCATION_RANKS[minimum]
+    if best >= needed:
+        return 100.0, f"Diplôme le plus élevé : {top}, conforme au minimum demandé ({label})."
+    explanation = f"Diplôme le plus élevé identifié : {top}, inférieur au minimum demandé ({label})"
+    unknown = [degree for degree, rank in ranks if rank is None]
+    if unknown:
+        explanation += f" ; niveau non identifié, à confirmer : {_list(unknown)}"
+    return round(100 * best / needed, 1), explanation + "."
+
+
+def education_criterion_rules(cv: CVParsingResult, job: AnalyzedJob) -> tuple[float | None, str]:
+    """Critère formation : diplôme minimum de l'offre s'il est fixé, sinon déduit du niveau d'expérience."""
+    if job.min_education is not None:
+        return _minimum_education_criterion(cv, job.min_education)
+    level = job.analysis.experience_level
+    ranks = [r for r in (degree_rank(e.degree) for e in cv.education) if r is not None]
+    if not ranks:
+        return None, "niveau de diplôme non identifiable dans le CV."
+    best = max(ranks)
+    top = next(e.degree for e in cv.education if degree_rank(e.degree) == best)
+    return (min(100.0, round(100 * best / _DEGREE_NEEDED[level], 1)),
+            f"Diplôme le plus élevé : {top}, pour un poste de niveau {LEVEL_LABELS[level]}.")
+
+
 def match_criteria_rules(
-    cv: CVParsingResult, job: AnalyzedJob, candidate_skills: list[CandidateSkill] | None = None
+    cv: CVParsingResult, job: AnalyzedJob, candidate_skills: list[CandidateSkill] | None = None,
+    candidate_languages: list[CandidateLanguage] | None = None,
 ) -> dict[str, tuple[float | None, str]]:
-    """Sous-score (0-100, None si non évaluable) et explication de chaque critère."""
+    """Sous-score (0-100, None si non évaluable) et explication de chaque critère.
+
+    Le critère `languages` n'est présent que pour une offre avec langues requises (AI-MATCH-06).
+    """
     skills = skills_criterion_rules(cv, job, candidate_skills)
 
     level = job.analysis.experience_level
@@ -234,28 +293,24 @@ def match_criteria_rules(
     else:
         experience = (None, "aucune expérience extraite du CV.")
 
-    ranks = [r for r in (degree_rank(e.degree) for e in cv.education) if r is not None]
-    if ranks:
-        best = max(ranks)
-        needed = _DEGREE_NEEDED[level]
-        top = next(e.degree for e in cv.education if degree_rank(e.degree) == best)
-        education = (min(100.0, round(100 * best / needed, 1)),
-                     f"Diplôme le plus élevé : {top}, pour un poste de niveau {LEVEL_LABELS[level]}.")
-    else:
-        education = (None, "niveau de diplôme non identifiable dans le CV.")
-    return {"skills": skills, "experience": experience, "education": education}
+    criteria = {"skills": skills, "experience": experience, "education": education_criterion_rules(cv, job)}
+    if job.required_languages:
+        criteria["languages"] = languages_criterion(cv, job, candidate_languages)
+    return criteria
 
 
 def rules_score(
     cv: CVParsingResult, job: AnalyzedJob, candidate_skills: list[CandidateSkill] | None = None,
     criteria: dict[str, tuple[float | None, str]] | None = None,
 ) -> float | None:
-    """Score global par règles, plafonné à MANDATORY_CAP si une compétence obligatoire manque."""
+    """Score global par règles, plafonné à MANDATORY_CAP si une compétence obligatoire manque.
+
+    Mêmes poids que le matching ; None si seul le critère des langues est évaluable, ou aucun."""
     criteria = criteria or match_criteria_rules(cv, job, candidate_skills)
     sub_scores = {c: s for c, (s, _) in criteria.items() if s is not None}
-    if not sub_scores:
+    if not sub_scores.keys() & CRITERIA_WEIGHTS.keys():
         return None
-    score = compute_global_score(sub_scores)
+    score = compute_global_score(sub_scores, criteria_weights(with_languages="languages" in criteria))
     if criteria["skills"][0] is not None and missing_mandatory_skills(cv, job, candidate_skills):
         score = min(score, MANDATORY_CAP)
     return score

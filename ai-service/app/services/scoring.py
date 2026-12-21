@@ -7,6 +7,18 @@ CRITERIA_WEIGHTS: dict[str, float] = {
     "experience": 0.3,
     "education": 0.2,
 }
+# Répartition quand l'offre exige au moins une langue (AI-MATCH-06). Sans langue requise, la répartition
+# ci-dessus s'applique telle quelle : scores inchangés.
+CRITERIA_WEIGHTS_WITH_LANGUAGES: dict[str, float] = {
+    "skills": 0.45,
+    "experience": 0.25,
+    "education": 0.15,
+    "languages": 0.15,
+}
+
+
+def criteria_weights(with_languages: bool) -> dict[str, float]:
+    return CRITERIA_WEIGHTS_WITH_LANGUAGES if with_languages else CRITERIA_WEIGHTS
 
 
 class InvalidScoreError(ValueError):
