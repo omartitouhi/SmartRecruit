@@ -3,6 +3,7 @@ import { companiesApi } from '../../api/companies';
 import { jobsApi } from '../../api/jobs';
 import { BenefitsList } from '../../components/domain/BenefitsList';
 import { JobMeta } from '../../components/domain/JobMeta';
+import { JobTags } from '../../components/domain/JobTags';
 import { SaveJobButton } from '../../components/domain/SaveJobButton';
 import { ButtonLink } from '../../components/ui/Button';
 import { CoverImage } from '../../components/ui/CoverImage';
@@ -110,6 +111,7 @@ export function CompanyPage() {
                           workMode={job.workMode}
                           salaryMin={job.salaryMin}
                           salaryMax={job.salaryMax}
+                          category={job.category}
                         />
                       </span>
                       <span className="job-row__side">
@@ -121,6 +123,7 @@ export function CompanyPage() {
                     {job.saved !== null && job.saved !== undefined && (
                       <SaveJobButton jobId={job.id} saved={job.saved} title={job.title} compact />
                     )}
+                    <JobTags tags={job.tags} />
                   </li>
                 );
               })}

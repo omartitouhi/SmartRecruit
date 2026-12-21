@@ -1,7 +1,9 @@
 import { HttpError } from '../../lib/errors';
 import { FIXED_TERM_CONTRACTS, JOB_STATUS_TRANSITIONS, type Job, type RecruitmentStepRequest } from '../../types';
 import type { JobCreateRequest, JobsApi } from '../jobs';
+import { CATEGORY_LABEL } from '../../lib/format';
 import { composeDescription, MAX_LANGUAGES } from '../../lib/jobForm';
+import { cleanList, listIssue, MAX_TAGS, offerBenefits, sameText, TAG_MAX } from '../../lib/offerLists';
 import { defaultStage, MAX_STEPS, RECRUITMENT_STAGES, STEP_DURATION_MAX, STEP_NAME_MAX } from '../../lib/recruitment';
 import { LANGUAGE_LEVELS } from '../../lib/skills';
 import { judgeOffer } from './preferences';
@@ -112,6 +114,10 @@ function validateJob(request: Partial<JobCreateRequest>, partial: boolean, curre
     if ((s.duration?.length ?? 0) > STEP_DURATION_MAX) e[`recruitmentSteps[${i}].duration`] = `${STEP_DURATION_MAX} caractères maximum`;
     if (s.stage && !RECRUITMENT_STAGES.includes(s.stage)) e[`recruitmentSteps[${i}].stage`] = 'Statut associé inconnu';
   });
+  // BE-JOB-23: known category, 5 tags of 30 characters.
+  if (request.category != null && !(request.category in CATEGORY_LABEL)) e.category = 'Catégorie inconnue';
+  const tagsIssue = listIssue(cleanList(request.tags ?? []), MAX_TAGS, TAG_MAX);
+  if (tagsIssue) e.tags = tagsIssue;
   // BE-JOB-21: the duration is checked against the contract once the patch is merged.
   if (request.startDate != null && !isIsoDate(request.startDate)) e.startDate = 'Date invalide';
   const duration = 'durationMonths' in request ? request.durationMonths : current?.durationMonths;
@@ -163,7 +169,7 @@ export const mockJobsApi: JobsApi = {
       .slice(0, limit);
   },
 
-  async search({ keyword, location, skills, contractType, experienceLevel, companyId, status, workMode, minSalary, page = 0, size = 20 }) {
+  async search({ keyword, location, skills, contractType, experienceLevel, companyId, status, workMode, minSalary, category, tag, language, benefit, page = 0, size = 20 }) {
     await delay();
     const account = currentAccount();
     closeExpiredJobs();
@@ -185,6 +191,13 @@ export const mockJobsApi: JobsApi = {
         if (experienceLevel && j.experienceLevel !== experienceLevel) return false;
         if (workMode && j.workMode !== workMode) return false;
         if (salaryFloor !== null && !paysAtLeast(j, salaryFloor)) return false;
+        if (category && j.category !== category) return false;
+        if (tag?.trim() && !j.tags?.some((t) => sameText(t, tag))) return false;
+        if (language?.trim() && !j.requiredLanguages?.some((l) => sameText(l.language, language))) return false;
+        if (benefit?.trim()) {
+          const company = db.companies.find((c) => c.id === j.companyId);
+          if (!offerBenefits(j, company).items.some((b) => sameText(b, benefit))) return false;
+        }
         if (location && !j.location.toLowerCase().includes(location.toLowerCase())) return false;
         if (term && !`${j.title} ${j.description}`.toLowerCase().includes(term)) return false;
         if (wanted.length && !j.requiredSkills.some((s) => wanted.includes(normalize(s.name)))) return false;
@@ -238,6 +251,8 @@ export const mockJobsApi: JobsApi = {
       startDate: request.startDate ?? null,
       durationMonths: request.durationMonths ?? null,
       recruitmentSteps: withStages(request.recruitmentSteps ?? []),
+      category: request.category ?? null,
+      tags: cleanList(request.tags ?? []),
       id: uuid(),
       companyId: company.id,
       status: 'PUBLISHED',
@@ -261,6 +276,7 @@ export const mockJobsApi: JobsApi = {
     validateJob(patch, true, job);
     Object.assign(job, patch, { updatedAt: now() });
     if (patch.recruitmentSteps) job.recruitmentSteps = withStages(patch.recruitmentSteps);
+    if (patch.tags) job.tags = cleanList(patch.tags);
     for (const key of ['profile', 'offer'] as const) if (!job[key]?.trim()) job[key] = null;
     job.description = composeDescription(job.missions, job.profile, job.offer);
     save();

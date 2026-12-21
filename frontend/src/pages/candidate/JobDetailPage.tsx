@@ -4,6 +4,7 @@ import { companiesApi } from '../../api/companies';
 import { jobsApi } from '../../api/jobs';
 import { ApplyButton } from '../../components/domain/ApplyButton';
 import { JobDescription } from '../../components/domain/JobDescription';
+import { JobTags } from '../../components/domain/JobTags';
 import { Prerequisites } from '../../components/domain/Prerequisites';
 import { RecruitmentTimeline } from '../../components/domain/RecruitmentTimeline';
 import { SaveJobButton } from '../../components/domain/SaveJobButton';
@@ -11,6 +12,7 @@ import { ButtonLink } from '../../components/ui/Button';
 import { EmptyState, ErrorState, PageSkeleton } from '../../components/ui/States';
 import { Tag } from '../../components/ui/Tag';
 import {
+  CATEGORY_LABEL,
   CONTRACT_LABEL,
   deadlineLabel,
   formatDate,
@@ -70,6 +72,7 @@ export function JobDetailPage() {
       </nav>
 
       <h1 className="page-head__title reveal">{offer.title}</h1>
+      <JobTags tags={offer.tags} />
 
       <dl className="props props--two reveal" style={{ margin: 'var(--space-5) 0', '--i': 1 } as CSSProperties}>
         <dt>Entreprise</dt>
@@ -98,6 +101,12 @@ export function JobDetailPage() {
           <>
             <dt>Durée</dt>
             <dd>{offer.durationMonths} mois</dd>
+          </>
+        )}
+        {offer.category && (
+          <>
+            <dt>Catégorie</dt>
+            <dd>{CATEGORY_LABEL[offer.category]}</dd>
           </>
         )}
         <dt>Publiée le</dt>

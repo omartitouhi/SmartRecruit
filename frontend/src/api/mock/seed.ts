@@ -13,6 +13,7 @@ import type {
   Company,
   Invitation,
   Job,
+  JobCategory,
   LanguageLevel,
   RecruiterProfile,
   RecruitmentStage,
@@ -441,6 +442,14 @@ export function createSeed(): MockDb {
     6: { startDate: dayFromNow(50), durationMonths: 12 },
     8: { minEducation: 'BAC_3', startDate: dayFromNow(75), durationMonths: 24 },
   };
+  const topics: [category: JobCategory, ...tags: string[]][] = [
+    ['IT', 'backend', 'microservices'],
+    ['IT', 'frontend', 'accessibilité'],
+    ['IT', 'cloud', 'automatisation'],
+  ];
+  topics.forEach(([category, ...tags], i) => Object.assign(jobs[i], { category, tags }));
+  Object.assign(jobs[4], { category: 'DATA', tags: ['data', 'temps réel', 'industrie'] });
+  Object.assign(jobs[7], { tags: ['industrie'] });
   const steps = (...list: [name: string, duration: string | null, stage: RecruitmentStage][]) =>
     list.map(([name, duration, stage]) => ({ name, duration, stage }));
   jobs[0].recruitmentSteps = steps(

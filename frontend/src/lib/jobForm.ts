@@ -1,6 +1,7 @@
 import type { JobCreateRequest } from '../api/jobs';
-import { FIXED_TERM_CONTRACTS, type ContractType, type EducationLevel, type Job, type JobSkill } from '../types';
+import { FIXED_TERM_CONTRACTS, type ContractType, type EducationLevel, type Job, type JobCategory, type JobSkill } from '../types';
 import { isoDay } from './format';
+import { listIssue, MAX_TAGS, TAG_MAX } from './offerLists';
 import { toStepDrafts, toSteps, type StepDraft } from './recruitment';
 
 /** Tous les champs du formulaire d'offre, y compris ceux facultatifs à la création (EXT-JOB-01). */
@@ -25,6 +26,8 @@ export const EMPTY_JOB: JobFormValues = {
   startDate: null,
   durationMonths: null,
   recruitmentSteps: [],
+  category: null,
+  tags: [],
 };
 
 /** Un CDI ou un freelance n'a pas de durée : le champ est masqué et vidé. */
@@ -74,7 +77,7 @@ export const skillOf = (name: string): JobSkill => ({ name, mandatory: true, wei
 export interface JobFormState
   extends Omit<
     JobFormValues,
-    'salaryMin' | 'salaryMax' | 'positions' | 'applicationDeadline' | 'profile' | 'offer' | 'minEducation' | 'startDate' | 'durationMonths' | 'recruitmentSteps'
+    'salaryMin' | 'salaryMax' | 'positions' | 'applicationDeadline' | 'profile' | 'offer' | 'minEducation' | 'startDate' | 'durationMonths' | 'recruitmentSteps' | 'category'
   > {
   profile: string;
   offer: string;
@@ -86,6 +89,7 @@ export interface JobFormState
   startDate: string;
   durationMonths: string;
   recruitmentSteps: StepDraft[];
+  category: JobCategory | '';
 }
 
 export const toFormState = (v: JobFormValues): JobFormState => ({
@@ -100,6 +104,7 @@ export const toFormState = (v: JobFormValues): JobFormState => ({
   startDate: v.startDate ?? '',
   durationMonths: v.durationMonths === null ? '' : String(v.durationMonths),
   recruitmentSteps: toStepDrafts(v.recruitmentSteps),
+  category: v.category ?? '',
 });
 
 const toNumber = (text: string) => (text.trim() === '' ? null : Number(text.trim()));
@@ -116,6 +121,7 @@ export const toFormValues = (s: JobFormState): JobFormValues => ({
   startDate: s.startDate || null,
   durationMonths: hasDuration(s.contractType) ? toNumber(s.durationMonths) : null,
   recruitmentSteps: toSteps(s.recruitmentSteps),
+  category: s.category || null,
 });
 
 /**
@@ -139,6 +145,8 @@ export function validateJobForm(form: JobFormState, initialDeadline: string | nu
   form.recruitmentSteps.forEach((step, i) => {
     if (!step.name.trim()) found[`recruitmentSteps[${i}].name`] = 'Nommez cette étape ou retirez-la.';
   });
+  const tagsIssue = listIssue(form.tags, MAX_TAGS, TAG_MAX);
+  if (tagsIssue) found.tags = tagsIssue;
   const min = toNumber(form.salaryMin);
   const max = toNumber(form.salaryMax);
   const badSalary = (n: number | null) => n !== null && (!Number.isInteger(n) || n < 0 || n > SALARY_MAX);

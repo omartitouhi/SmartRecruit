@@ -40,6 +40,25 @@ export const FIXED_TERM_CONTRACTS: ContractType[] = ['CDD', 'STAGE', 'ALTERNANCE
 export type ExperienceLevel = 'JUNIOR' | 'INTERMEDIATE' | 'SENIOR' | 'LEAD';
 
 /** Présentiel, hybride ou télétravail (EXT-JOB-01, API_CONTRACTS.md §7.1). */
+/** Domaine d'une offre (BE-JOB-23). */
+export type JobCategory =
+  | 'IT'
+  | 'DATA'
+  | 'DESIGN'
+  | 'MARKETING'
+  | 'SALES'
+  | 'FINANCE'
+  | 'HR'
+  | 'LEGAL'
+  | 'ENGINEERING'
+  | 'PRODUCTION'
+  | 'LOGISTICS'
+  | 'HEALTH'
+  | 'EDUCATION'
+  | 'CUSTOMER_SERVICE'
+  | 'ADMINISTRATION'
+  | 'OTHER';
+
 export type WorkMode = 'ON_SITE' | 'HYBRID' | 'REMOTE';
 
 /** Format d'un entretien planifié (EXT-APP-02, API_CONTRACTS.md §7.3). */

@@ -145,11 +145,13 @@ describe('job detail page', () => {
   it('shows the practical information and highlights a close deadline (FE-JOB-21)', async () => {
     companies.get.mockRejectedValue(new HttpError(503));
     jobs.get.mockResolvedValue(
-      makeJob({ contractType: 'STAGE', startDate: '2027-02-01', durationMonths: 6, positions: 3, applicationDeadline: isoDay(2) }),
+      makeJob({ category: 'DATA', tags: ['cloud'], contractType: 'STAGE', startDate: '2027-02-01', durationMonths: 6, positions: 3, applicationDeadline: isoDay(2) }),
     );
     show();
     const value = async (term: string) => (await screen.findByText(term, { selector: 'dt' })).nextElementSibling;
     expect(await value('Prise de poste')).toHaveTextContent('1 février 2027');
+    expect(await value('Catégorie')).toHaveTextContent('Data et IA');
+    expect(screen.getByRole('link', { name: 'Offres avec le mot-clé cloud' })).toHaveAttribute('href', '/candidate/jobs?tag=cloud');
     expect(await value('Durée')).toHaveTextContent('6 mois');
     expect(await value('Postes')).toHaveTextContent('3 postes ouverts');
     expect(within((await value('Candidater avant')) as HTMLElement).getByText('Clôture dans 2 jours')).toHaveClass('tag--yellow');

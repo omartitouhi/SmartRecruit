@@ -223,6 +223,8 @@ describe('publication form', () => {
       startDate: null,
       durationMonths: null,
       recruitmentSteps: [],
+      category: null,
+      tags: [],
     });
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/recruiter/jobs'));
   });

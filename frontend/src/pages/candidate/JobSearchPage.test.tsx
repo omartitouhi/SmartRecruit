@@ -39,6 +39,10 @@ describe('job search', () => {
       experienceLevel: '',
       workMode: '',
       minSalary: '',
+      category: '',
+      tag: '',
+      language: '',
+      benefit: '',
       page: 0,
       size: 20,
     });
@@ -76,6 +80,29 @@ describe('job search', () => {
     expect(screen.getByLabelText('Recherche')).toHaveValue('react');
     expect(screen.getByLabelText('Ville')).toHaveValue('Sfax');
     expect(lastParams()).toMatchObject({ keyword: 'react', location: 'Sfax', experienceLevel: 'SENIOR', page: 1 });
+  });
+
+  it('filters by category, tag, language and benefit, kept in the URL (FE-JOB-23)', async () => {
+    const user = typer();
+    show('/candidate/jobs?tag=cloud&benefit=Mutuelle');
+    await screen.findByText('2 offres');
+    expect(screen.getByText('Plus de filtres (2)').closest('details')).toHaveAttribute('open');
+    expect(screen.getByLabelText('Mot-clé')).toHaveValue('cloud');
+    expect(lastParams()).toMatchObject({ tag: 'cloud', benefit: 'Mutuelle' });
+    await user.selectOptions(screen.getByLabelText('Catégorie'), 'IT');
+    await user.type(screen.getByLabelText('Langue demandée'), 'Anglais');
+    await act(() => vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 50));
+    expect(lastParams()).toMatchObject({ category: 'IT', tag: 'cloud', language: 'Anglais', benefit: 'Mutuelle' });
+  });
+
+  it('filters on a tag clicked on a card, keeping the other filters', async () => {
+    const user = typer();
+    search.mockResolvedValue(page([makeJob({ tags: ['temps réel', 'cloud'], category: 'DATA' })]));
+    show('/candidate/jobs?keyword=java&page=1');
+    await user.click(await screen.findByRole('link', { name: 'Offres avec le mot-clé temps réel' }));
+    expect(lastParams()).toMatchObject({ keyword: 'java', tag: 'temps réel', page: 0 });
+    expect(await screen.findByLabelText('Mot-clé')).toHaveValue('temps réel');
+    expect(screen.getByText('Plus de filtres (1)').closest('details')).toHaveAttribute('open');
   });
 
   it('pages through more than 20 results', async () => {

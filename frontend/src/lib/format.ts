@@ -1,4 +1,5 @@
 import type {
+  JobCategory,
   AccountStatus,
   ApplicationStatus,
   Availability,
@@ -34,6 +35,25 @@ export const LEVEL_LABEL: Record<ExperienceLevel, string> = {
   INTERMEDIATE: 'Confirmé·e',
   SENIOR: 'Senior',
   LEAD: 'Lead',
+};
+
+export const CATEGORY_LABEL: Record<JobCategory, string> = {
+  IT: 'Informatique',
+  DATA: 'Data et IA',
+  DESIGN: 'Design',
+  MARKETING: 'Marketing et communication',
+  SALES: 'Commerce et vente',
+  FINANCE: 'Finance et comptabilité',
+  HR: 'Ressources humaines',
+  LEGAL: 'Juridique',
+  ENGINEERING: 'Ingénierie',
+  PRODUCTION: 'Production et industrie',
+  LOGISTICS: 'Logistique et transport',
+  HEALTH: 'Santé',
+  EDUCATION: 'Enseignement et formation',
+  CUSTOMER_SERVICE: 'Relation client',
+  ADMINISTRATION: 'Administration',
+  OTHER: 'Autre',
 };
 
 export const EDUCATION_LABEL: Record<EducationLevel, string> = {

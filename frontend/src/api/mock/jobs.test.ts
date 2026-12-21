@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { EMAIL, jobByTitle, loginAs, loginAsNew, resetDb, statusOf } from '../../test/mockDb';
-import type { JobCreateRequest } from '../jobs';
+import type { JobSearchParams, JobCreateRequest } from '../jobs';
 import { skillOf } from '../../lib/jobForm';
 import { mockJobsApi as jobs } from './jobs';
 import { db } from './store';
@@ -180,6 +180,28 @@ describe('mock enriched offers', () => {
     expect(await errorsOf({ startDate: 'demain' })).toEqual(['startDate']);
     expect(await statusOf(jobs.update(internship.id, { contractType: 'CDI' }))).toBe(400);
     expect(await jobs.update(internship.id, { contractType: 'CDI', durationMonths: null })).toMatchObject({ contractType: 'CDI', durationMonths: null });
+  });
+
+  it('stores a category and cleaned tags (BE-JOB-23)', async () => {
+    const created = await jobs.create({ ...valid, category: 'DATA', tags: [' Cloud ', 'cloud', 'IA'] });
+    expect(created).toMatchObject({ category: 'DATA', tags: ['Cloud', 'IA'] });
+    expect((await jobs.update(created.id, { tags: ['a', 'A'] })).tags).toEqual(['a']);
+    expect(await errorsOf({ category: 'MAGIC' as 'IT', tags: ['x'.repeat(31)] })).toEqual(['category', 'tags']);
+    expect(await errorsOf({ tags: ['1', '2', '3', '4', '5', '6'] })).toEqual(['tags']);
+  });
+
+  it('filters by category, tag, language and benefit, ignoring the case (BE-JOB-23)', async () => {
+    const tag = 'filtre-test';
+    const plain = await jobs.create({ ...valid, category: 'HR', tags: [tag] });
+    const spoken = await jobs.create({ ...valid, category: 'DATA', tags: [tag], requiredLanguages: [{ language: 'Allemand', minLevel: 'A2' }] });
+    loginAs(EMAIL.candidate);
+    const ids = async (params: JobSearchParams) => (await jobs.search({ tag: tag.toUpperCase(), ...params })).content.map((j) => j.id).sort();
+    expect(await ids({})).toEqual([plain.id, spoken.id].sort());
+    expect(await ids({ category: 'HR' })).toEqual([plain.id]);
+    expect(await ids({ language: 'allemand' })).toEqual([spoken.id]);
+    // Neither offer has benefits of its own: those of the company apply.
+    expect(await ids({ benefit: 'mutuelle' })).toHaveLength(2);
+    expect(await ids({ benefit: 'mutu' })).toEqual([]);
   });
 
   it('fills the stage of the recruitment steps and checks them (BE-JOB-22)', async () => {

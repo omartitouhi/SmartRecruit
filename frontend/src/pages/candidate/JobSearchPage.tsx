@@ -2,14 +2,17 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { jobsApi } from '../../api/jobs';
 import { JobMeta } from '../../components/domain/JobMeta';
+import { JobTags } from '../../components/domain/JobTags';
 import { SaveJobButton } from '../../components/domain/SaveJobButton';
 import { Button } from '../../components/ui/Button';
 import { SelectField, TextField } from '../../components/ui/Field';
 import { EmptyState, ErrorState, SkeletonRows } from '../../components/ui/States';
 import { Tag } from '../../components/ui/Tag';
-import { CONTRACT_LABEL, deadlineLabel, formatDateShort, LEVEL_LABEL, pluralize, WORK_MODE_LABEL } from '../../lib/format';
+import { CATEGORY_LABEL, CONTRACT_LABEL, deadlineLabel, formatDateShort, LEVEL_LABEL, pluralize, WORK_MODE_LABEL } from '../../lib/format';
+import { BENEFIT_MAX, BENEFIT_SUGGESTIONS, TAG_MAX } from '../../lib/offerLists';
+import { COMMON_LANGUAGES } from '../../lib/skills';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
-import type { ContractType, ExperienceLevel, WorkMode } from '../../types';
+import type { ContractType, ExperienceLevel, JobCategory, WorkMode } from '../../types';
 
 const PAGE_SIZE = 20;
 /** Pause after the last keystroke before the list is refreshed. */
@@ -24,6 +27,10 @@ interface Filters {
   workMode: WorkMode | '';
   /** Salaire mensuel minimum en TND, saisi comme texte (vide = pas de filtre). */
   minSalary: string;
+  category: JobCategory | '';
+  tag: string;
+  language: string;
+  benefit: string;
 }
 
 const NO_FILTERS: Filters = {
@@ -34,7 +41,14 @@ const NO_FILTERS: Filters = {
   experienceLevel: '',
   workMode: '',
   minSalary: '',
+  category: '',
+  tag: '',
+  language: '',
+  benefit: '',
 };
+
+/** Filters of the « Plus de filtres » group. */
+const extraCount = (f: Filters) => [f.category, f.tag, f.language, f.benefit].filter(Boolean).length;
 
 /** A positive whole number of dinars, or no filter. */
 const salaryFilter = (text: string): number | '' => {
@@ -42,6 +56,14 @@ const salaryFilter = (text: string): number | '' => {
   return text.trim() && Number.isInteger(n) && n >= 0 ? n : '';
 };
 const splitSkills = (skills: string) => skills.split(',').map((s) => s.trim()).filter(Boolean);
+
+const Suggestions = ({ id, items }: { id: string; items: string[] }) => (
+  <datalist id={id}>
+    {items.map((item) => (
+      <option key={item} value={item} />
+    ))}
+  </datalist>
+);
 
 export function JobSearchPage() {
   useDocumentTitle('Offres');
@@ -54,7 +76,13 @@ export function JobSearchPage() {
     experienceLevel: (params.get('experienceLevel') ?? '') as ExperienceLevel | '',
     workMode: (params.get('workMode') ?? '') as WorkMode | '',
     minSalary: params.get('minSalary') ?? '',
+    category: (params.get('category') ?? '') as JobCategory | '',
+    tag: params.get('tag') ?? '',
+    language: params.get('language') ?? '',
+    benefit: params.get('benefit') ?? '',
   };
+  const extras = extraCount(filters);
+  const [moreOpen, setMoreOpen] = useState(extras > 0);
   const page = Number(params.get('page') ?? 0);
   const [draft, setDraft] = useState(filters);
 
@@ -64,6 +92,7 @@ export function JobSearchPage() {
   if (draftKey !== key) {
     setDraftKey(key);
     setDraft(filters);
+    if (extras) setMoreOpen(true); // a filter set by a tag link must be visible
   }
 
   const results = useAsync(
@@ -170,6 +199,42 @@ export function JobSearchPage() {
             value={draft.minSalary}
             onChange={(e) => setDraft({ ...draft, minSalary: e.target.value })}
           />
+          <details className="more-filters" open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
+            <summary className="more-filters__summary">Plus de filtres{extras > 0 && ` (${extras})`}</summary>
+            <div className="toolbar">
+              <SelectField
+                label="Catégorie"
+                placeholder="Toutes"
+                value={draft.category}
+                onChange={(e) => setDraft({ ...draft, category: e.target.value as JobCategory | '' })}
+                options={Object.entries(CATEGORY_LABEL).map(([value, label]) => ({ value, label }))}
+              />
+              <TextField
+                label="Mot-clé"
+                placeholder="backend"
+                value={draft.tag}
+                maxLength={TAG_MAX}
+                onChange={(e) => setDraft({ ...draft, tag: e.target.value })}
+              />
+              <TextField
+                label="Langue demandée"
+                placeholder="Anglais"
+                list="filter-languages"
+                value={draft.language}
+                onChange={(e) => setDraft({ ...draft, language: e.target.value })}
+              />
+              <TextField
+                label="Avantage"
+                placeholder="Télétravail"
+                list="filter-benefits"
+                value={draft.benefit}
+                maxLength={BENEFIT_MAX}
+                onChange={(e) => setDraft({ ...draft, benefit: e.target.value })}
+              />
+              <Suggestions id="filter-languages" items={COMMON_LANGUAGES} />
+              <Suggestions id="filter-benefits" items={BENEFIT_SUGGESTIONS} />
+            </div>
+          </details>
         </form>
 
         {results.error ? (
@@ -218,6 +283,7 @@ export function JobSearchPage() {
                           workMode={job.workMode}
                           salaryMin={job.salaryMin}
                           salaryMax={job.salaryMax}
+                          category={job.category}
                         />
                       </span>
                       <span className="job-row__side">
@@ -229,6 +295,7 @@ export function JobSearchPage() {
                     {job.saved !== null && job.saved !== undefined && (
                       <SaveJobButton jobId={job.id} saved={job.saved} title={job.title} compact />
                     )}
+                    <JobTags tags={job.tags} search={params} />
                   </li>
                 );
               })}

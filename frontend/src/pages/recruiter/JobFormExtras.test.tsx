@@ -163,3 +163,18 @@ describe('recruitment steps (FE-JOB-22)', () => {
     expect(names()).toEqual(['Entretien', 'CV']);
   });
 });
+
+describe('category and tags (FE-JOB-23)', () => {
+  it('sends a category and up to 5 short tags', async () => {
+    const user = await edit();
+    await user.selectOptions(screen.getByLabelText('Catégorie'), 'DATA');
+    const tags = screen.getByLabelText('Mots-clés');
+    await user.type(tags, `${'x'.repeat(31)}{Enter}`);
+    await save(user);
+    expect(screen.getByText('30 caractères au maximum chacun.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: `Retirer ${'x'.repeat(31)}` }));
+    await user.type(tags, 'a,b,B,c,d,e,f,');
+    await save(user);
+    expect(await sentPatch()).toEqual({ category: 'DATA', tags: ['a', 'b', 'c', 'd', 'e'] });
+  });
+});

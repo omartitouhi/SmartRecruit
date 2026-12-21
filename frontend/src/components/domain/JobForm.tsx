@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { toUiError } from '../../lib/errors';
-import { CONTRACT_LABEL, EDUCATION_LABEL, isoDay, LEVEL_LABEL, pluralize, WORK_MODE_LABEL } from '../../lib/format';
+import { CATEGORY_LABEL, CONTRACT_LABEL, EDUCATION_LABEL, isoDay, LEVEL_LABEL, pluralize, WORK_MODE_LABEL } from '../../lib/format';
 import { EMPTY_JOB, hasDuration, toFormState, toFormValues, validateJobForm, type JobFormState, type JobFormValues } from '../../lib/jobForm';
-import type { ContractType, EducationLevel, ExperienceLevel, WorkMode } from '../../types';
+import { MAX_TAGS } from '../../lib/offerLists';
+import type { ContractType, EducationLevel, ExperienceLevel, JobCategory, WorkMode } from '../../types';
 import { Button, ButtonLink } from '../ui/Button';
 import { SelectField, TextAreaField, TextField } from '../ui/Field';
 import { Alert } from '../ui/States';
+import { TagInput } from '../ui/TagInput';
 import { FormSection, OptionalSection } from './FormSection';
 import { JobLanguagesEditor } from './JobLanguagesEditor';
 import { SkillsEditor } from './SkillsEditor';
@@ -213,6 +215,34 @@ export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit }
           options={toOptions(EDUCATION_LABEL)}
           error={errors.minEducation}
         />
+      </OptionalSection>
+
+      <OptionalSection
+        title="Catégorie et mots-clés"
+        summary={[form.category ? CATEGORY_LABEL[form.category] : '', form.tags.length ? pluralize(form.tags.length, 'mot-clé', 'mots-clés') : '']
+          .filter(Boolean)
+          .join(' · ')}
+        invalid={Boolean(errors.category || listError(errors, 'tags'))}
+      >
+        <div className="form-row">
+          <SelectField
+            label="Catégorie"
+            placeholder="Non précisée"
+            value={form.category}
+            onChange={(e) => set({ category: e.target.value as JobCategory | '' })}
+            options={toOptions(CATEGORY_LABEL)}
+            error={errors.category}
+          />
+          <TagInput
+            label="Mots-clés"
+            values={form.tags}
+            onChange={(tags) => set({ tags })}
+            max={MAX_TAGS}
+            placeholder="fintech, startup…"
+            hint={`${MAX_TAGS} au maximum. Entrée ou virgule pour ajouter ; les candidats peuvent filtrer dessus.`}
+            error={listError(errors, 'tags')}
+          />
+        </div>
       </OptionalSection>
 
       <OptionalSection

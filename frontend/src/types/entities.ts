@@ -15,6 +15,7 @@ import type {
   InterviewMode,
   InterviewStatus,
   InvitationStatus,
+  JobCategory,
   JobStatus,
   LanguageLevel,
   RecruitmentStage,
@@ -234,6 +235,9 @@ export interface Job {
   startDate?: string | null;
   /** 1 à 60 mois, seulement pour un contrat de FIXED_TERM_CONTRACTS. */
   durationMonths?: number | null;
+  category?: JobCategory | null;
+  /** 5 au plus, 30 caractères chacun. */
+  tags?: string[];
   /** BE-JOB-23 — avantages propres à l'offre ; vide = ceux de l'entreprise. */
   benefits?: string[];
   /** BE-JOB-22 — 6 au plus, dans l'ordre. */

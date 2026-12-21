@@ -1,9 +1,9 @@
-import { CONTRACT_LABEL, formatSalary, LEVEL_LABEL, WORK_MODE_LABEL } from '../../lib/format';
-import type { ContractType, ExperienceLevel, WorkMode } from '../../types';
+import { CATEGORY_LABEL, CONTRACT_LABEL, formatSalary, LEVEL_LABEL, WORK_MODE_LABEL } from '../../lib/format';
+import type { ContractType, ExperienceLevel, JobCategory, WorkMode } from '../../types';
 import { Tag } from '../ui/Tag';
 
 /** « Carthage Fret · Tunis » suivi du contrat, du niveau, du mode de travail et du salaire quand ils sont connus. */
-export function JobMeta({ companyName, location, contractType, experienceLevel, workMode, salaryMin, salaryMax }: {
+export function JobMeta({ companyName, location, contractType, experienceLevel, workMode, salaryMin, salaryMax, category }: {
   companyName: string | null;
   location: string;
   contractType: ContractType;
@@ -11,6 +11,7 @@ export function JobMeta({ companyName, location, contractType, experienceLevel, 
   workMode?: WorkMode;
   salaryMin?: number | null;
   salaryMax?: number | null;
+  category?: JobCategory | null;
 }) {
   const salary = formatSalary(salaryMin, salaryMax);
   return (
@@ -22,6 +23,7 @@ export function JobMeta({ companyName, location, contractType, experienceLevel, 
         <Tag tone="blue">{CONTRACT_LABEL[contractType]}</Tag>
         <Tag>{LEVEL_LABEL[experienceLevel]}</Tag>
         {workMode && workMode !== 'ON_SITE' && <Tag>{WORK_MODE_LABEL[workMode]}</Tag>}
+        {category && <Tag>{CATEGORY_LABEL[category]}</Tag>}
       </span>
       {salary && <span className="job-meta__salary">{salary}</span>}
     </div>

@@ -3,6 +3,7 @@ import type {
   EducationLevel,
   ExperienceLevel,
   Job,
+  JobCategory,
   JobLanguage,
   JobSkill,
   JobStatus,
@@ -37,6 +38,11 @@ export interface JobSearchParams {
   workMode?: WorkMode | '';
   /** Salaire mensuel minimum (TND) : une offre sans salaire est exclue. */
   minSalary?: number | '';
+  /** BE-JOB-23 : égalité sans casse, cumulables. `benefit` lit les avantages de l'offre, sinon ceux de l'entreprise. */
+  category?: JobCategory | '';
+  tag?: string;
+  language?: string;
+  benefit?: string;
   page?: number;
   size?: number;
 }
@@ -70,6 +76,9 @@ export interface JobCreateRequest {
   durationMonths?: number | null;
   /** BE-JOB-22 : 0 à 6 étapes, dans l'ordre. */
   recruitmentSteps?: RecruitmentStepRequest[];
+  /** BE-JOB-23 : domaine et 5 mots-clés au plus (30 caractères chacun). */
+  category?: JobCategory | null;
+  tags?: string[];
 }
 
 export interface JobsApi {

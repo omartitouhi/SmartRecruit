@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { jobsApi } from '../../api/jobs';
 import { JobMeta } from '../../components/domain/JobMeta';
+import { JobTags } from '../../components/domain/JobTags';
 import { SaveJobButton } from '../../components/domain/SaveJobButton';
 import { ButtonLink } from '../../components/ui/Button';
 import { EmptyState, ErrorState, SkeletonRows } from '../../components/ui/States';
@@ -53,6 +54,7 @@ export function SavedJobsPage() {
                     workMode={job.workMode}
                     salaryMin={job.salaryMin}
                     salaryMax={job.salaryMax}
+                    category={job.category}
                   />
                 </span>
                 <span className="job-row__side">
@@ -85,6 +87,7 @@ export function SavedJobsPage() {
                     if (!isSaved) saved.setData((prev) => (prev ?? []).filter((j) => j.id !== job.id));
                   }}
                 />
+                <JobTags tags={job.tags} />
               </li>
             );
           })}

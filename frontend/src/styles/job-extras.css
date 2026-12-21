@@ -371,3 +371,66 @@
   margin-bottom: 0;
   border-radius: var(--radius-md);
 }
+
+/* FE-JOB-23 — tags under a job row, and the extra search filters. */
+.job-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.job-list .job-tags li + li {
+  border-top: 0;
+}
+
+.job-list__item {
+  flex-wrap: wrap;
+}
+
+.job-list__item > .job-tags {
+  flex-basis: 100%;
+  margin-top: calc(-1 * var(--space-3));
+  padding: 0 var(--space-5) var(--space-2);
+}
+
+.job-tags__link {
+  display: inline-block;
+  padding-block: 5px;
+  color: var(--accent-ink);
+  text-decoration: none;
+}
+
+.job-tags__link:hover {
+  text-decoration: underline;
+}
+
+.more-filters {
+  flex-basis: 100%;
+}
+
+.more-filters__summary {
+  width: fit-content;
+  padding-block: 6px;
+  color: var(--accent-ink);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.more-filters > .toolbar {
+  padding-top: var(--space-2);
+}
+
+.more-filters .field {
+  flex: 1 1 180px;
+}
+
+@media (max-width: 640px) {
+  .job-list__item > .job-tags {
+    padding-inline: var(--space-4);
+  }
+}
