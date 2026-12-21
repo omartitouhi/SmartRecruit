@@ -20,6 +20,7 @@ import sys
 import time
 
 import httpx
+from PIL import Image, ImageDraw  # installé avec reportlab
 from reportlab.pdfgen import canvas
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "e2e"))
@@ -81,16 +82,27 @@ def account(email, role):
 
 COMPANIES = [
     {"email": "recruteur@smartrecruit.test", "name": "Acme Tech", "sector": "Édition de logiciels",
-     "description": "Éditeur de solutions de gestion pour PME, équipes produit à Tunis et Sfax."},
+     "description": "Éditeur de solutions de gestion pour PME, équipes produit à Tunis et Sfax.",
+     "benefits": ["Mutuelle", "Tickets restaurant", "Télétravail", "Horaires flexibles", "Formation"]},
     {"email": "recruteur2@smartrecruit.test", "name": "Medina Systems", "sector": "Services numériques",
-     "description": "Société de conseil et d'intégration, projets bancaires et télécoms."},
+     "description": "Société de conseil et d'intégration, projets bancaires et télécoms.",
+     "benefits": ["Mutuelle", "Transport", "Prime annuelle", "Formation"]},
     {"email": "recruteur3@smartrecruit.test", "name": "Carthage Digital", "sector": "Agence web et mobile",
-     "description": "Agence qui conçoit des sites, applications mobiles et plateformes e-commerce."},
+     "description": "Agence qui conçoit des sites, applications mobiles et plateformes e-commerce.",
+     "benefits": ["Tickets restaurant", "Horaires flexibles", "Télétravail", "Salle de sport"]},
     {"email": "recruteur4@smartrecruit.test", "name": "Sahara Analytics", "sector": "Données et IA",
-     "description": "Cabinet spécialisé en ingénierie de données, tableaux de bord et modèles prédictifs."},
+     "description": "Cabinet spécialisé en ingénierie de données, tableaux de bord et modèles prédictifs.",
+     "benefits": ["Mutuelle", "Télétravail", "Congés supplémentaires", "Formation"]},
     {"email": "recruteur5@smartrecruit.test", "name": "Zitouna Cloud", "sector": "Infrastructure et cloud",
-     "description": "Hébergement, automatisation et supervision pour des clients publics et privés."},
+     "description": "Hébergement, automatisation et supervision pour des clients publics et privés.",
+     "benefits": ["Mutuelle", "Transport", "Prime annuelle", "Crèche"]},
 ]
+
+
+def company_extras(spec):
+    """BE-COMP-14 : avantages et bannière (photo libre de picsum.photos, toujours la même pour un nom donné)."""
+    slug = spec["name"].lower().replace(" ", "-")
+    return {"benefits": spec["benefits"], "bannerUrl": f"https://picsum.photos/seed/{slug}/1200/320"}
 
 # (entreprise, titre, contrat, ville, niveau, compétences, description)
 JOBS = [
@@ -284,6 +296,84 @@ def job_extras(title, contract, level):
     }
 
 
+# BE-JOB-22 : mots-clés par offre ; la catégorie est IT, sauf celles de CATEGORIES et de Sahara Analytics (DATA).
+CATEGORIES = {"UI Designer / Intégrateur": "DESIGN"}
+TAGS = {
+    "Développeur Java Backend": ["Backend", "API", "ERP"], "Développeur React Frontend": ["Frontend", "Web"],
+    "Ingénieur DevOps": ["DevOps", "Cloud", "Automatisation"], "Stage PFE – Développement Full Stack": ["PFE", "Full stack", "Web"],
+    "Testeur QA automatisation": ["Qualité", "Tests"], "Architecte Java / Microservices": ["Architecture", "Banque", "Management"],
+    "Développeur .NET": ["Backend", "Microsoft"], "Consultant Oracle / PL-SQL": ["Base de données", "Support N3"],
+    "Développeur Angular": ["Frontend", "Télécoms"], "Alternance – Développeur Java": ["Backend", "Alternance"],
+    "Développeur Laravel / PHP": ["E-commerce", "Web"], "Développeur Mobile Flutter": ["Mobile", "iOS", "Android"],
+    "UI Designer / Intégrateur": ["UI", "Maquettes", "Web"], "Développeur WordPress / PHP": ["Web", "CMS"],
+    "Lead Developer Node.js": ["Backend", "Management", "Cloud"], "Data Engineer": ["Big Data", "ETL"],
+    "Data Analyst": ["BI", "Tableaux de bord"], "Data Scientist Junior": ["IA", "Machine Learning"],
+    "Ingénieur MLOps": ["IA", "DevOps"], "Stage – BI & Reporting": ["PFE", "BI"],
+    "Administrateur Systèmes Linux": ["Infrastructure", "Automatisation"], "Ingénieur Cloud AWS": ["Cloud", "Infrastructure"],
+    "Ingénieur Cybersécurité": ["Sécurité", "Audit"], "Technicien Supervision": ["Infrastructure", "Monitoring"],
+    "Développeur Go Backend": ["Backend", "API"],
+}
+DURATIONS = {"Stage PFE – Développement Full Stack": 6, "Alternance – Développeur Java": 12, "Stage – BI & Reporting": 4}  # mois
+ENGLISH = {"JUNIOR": "B1", "INTERMEDIATE": "B2", "SENIOR": "B2", "LEAD": "C1"}
+EDUCATION = {"JUNIOR": "BAC_3", "INTERMEDIATE": "BAC_3", "SENIOR": "BAC_5", "LEAD": "BAC_5"}
+
+
+def recruitment_steps(level):
+    """BE-JOB-21 : sans phase, la première étape est « en étude », la dernière « acceptée », les autres « entretien »."""
+    steps = [("Étude du dossier", "1 semaine"), ("Échange téléphonique", "20 min")]
+    if level != "JUNIOR":
+        steps.append(("Entretien technique", "1 h"))
+    if level in ("SENIOR", "LEAD"):
+        steps.append(("Rencontre avec la direction", "45 min"))
+    return [{"name": name, "duration": duration} for name, duration in steps + [("Proposition d'embauche", "3 jours")]]
+
+
+def job_enrichment(company, title, contract, level):
+    """Champs BE-JOB-19 à BE-JOB-23, déterministes par offre (tirage à part : job_extras garde ses valeurs)."""
+    r = random.Random("enrichissement " + title)
+    languages = [{"language": "Français", "minLevel": "B2"}]
+    if r.random() < 0.7:
+        languages.append({"language": "Anglais", "minLevel": ENGLISH[level]})
+    start = dt.datetime.now(dt.timezone.utc).date() + dt.timedelta(days=r.randint(30, 120))
+    return {
+        "requiredLanguages": languages, "minEducation": EDUCATION[level],
+        "startDate": start.replace(day=1).isoformat() if r.random() < 0.8 else None,
+        "durationMonths": DURATIONS.get(title, r.choice([6, 12, 18])) if contract in ("CDD", "STAGE", "ALTERNANCE") else None,
+        "recruitmentSteps": recruitment_steps(level),
+        "category": CATEGORIES.get(title, "DATA" if company == 3 else "IT"), "tags": TAGS[title],
+        # Une offre sur quatre a ses propres avantages ; les autres héritent de ceux de l'entreprise.
+        "benefits": ["Télétravail", "Prime annuelle", "Formation"] if r.random() < 0.25 else [],
+    }
+
+
+COVER_COLORS = {"IT": ((30, 64, 175), (56, 189, 248)), "DATA": ((6, 95, 70), (52, 211, 153)), "DESIGN": ((157, 23, 77), (251, 146, 60))}
+
+
+def cover_png(title, category):
+    """Couverture 1200 × 400 : dégradé aux couleurs de la catégorie et quelques cercles propres à l'offre."""
+    r = random.Random(title)
+    dark, light = COVER_COLORS[category]
+    image = Image.composite(Image.new("RGB", (1200, 400), light), Image.new("RGB", (1200, 400), dark),
+                            Image.linear_gradient("L").rotate(90).resize((1200, 400)))
+    circles = Image.new("RGBA", image.size, (255, 255, 255, 0))
+    draw = ImageDraw.Draw(circles)
+    for _ in range(6):
+        x, y, radius = r.randint(0, 1200), r.randint(0, 400), r.randint(40, 180)
+        draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=(255, 255, 255, 28))
+    buffer = io.BytesIO()
+    Image.alpha_composite(image.convert("RGBA"), circles).convert("RGB").save(buffer, "PNG", optimize=True)
+    return buffer.getvalue()
+
+
+def seed_cover(index, title, category, job_id, headers):
+    """BE-JOB-23 : deux offres sur trois ont une couverture ; les autres montrent la bannière de l'entreprise."""
+    if index % 3 == 2:
+        return
+    response = call("PUT", f"/jobs/{job_id}/cover", headers=headers,
+                    files={"file": ("couverture.png", cover_png(title, category), "image/png")})
+    assert response.status_code == 200, (title, response.text[:200])
+
+
 def seed_companies_and_jobs():
     owners = []
     for spec in COMPANIES:
@@ -291,8 +381,10 @@ def seed_companies_and_jobs():
         mine = call("GET", "/users/companies/me", headers=headers)
         if mine.status_code != 200:
             mine = call("POST", "/users/companies", headers=headers,
-                        json={k: spec[k] for k in ("name", "sector", "description")} | {"logoUrl": None})
+                        json={k: spec[k] for k in ("name", "sector", "description")} | {"logoUrl": None} | company_extras(spec))
             assert mine.status_code == 201, mine.text
+        elif not mine.json().get("benefits"):  # base créée avant BE-COMP-14
+            call("PATCH", f"/users/companies/{mine.json()['id']}", headers=headers, json=company_extras(spec))
         owners.append((headers, mine.json()))
 
     existing = {}
@@ -301,20 +393,26 @@ def seed_companies_and_jobs():
         existing[index] = {job["title"]: job for job in page.get("content", [])}
 
     job_ids = {}
-    for company, title, contract, city, level, skills, description in JOBS:
+    for index, (company, title, contract, city, level, skills, description) in enumerate(JOBS):
         extras = job_extras(title, contract, level)
+        enrichment = job_enrichment(company, title, contract, level)
         if title in existing[company]:
             job = existing[company][title]
             job_ids[title] = job["id"]
             # Base créée avant EXT-JOB-01 : on complète les nouveaux champs des offres encore modifiables.
             if job.get("salaryMin") is None and job.get("applicationDeadline") is None and job["status"] in ("DRAFT", "PUBLISHED"):
                 call("PATCH", f"/jobs/{job['id']}", headers=owners[company][0], json=extras)
+            # De même pour une base créée avant BE-JOB-19 à BE-JOB-23.
+            if job.get("category") is None and job["status"] in ("DRAFT", "PUBLISHED"):
+                call("PATCH", f"/jobs/{job['id']}", headers=owners[company][0], json=enrichment)
+                seed_cover(index, title, enrichment["category"], job["id"], owners[company][0])
             continue
         response = call("POST", "/jobs", headers=owners[company][0], json={
             "title": title, "missions": description, "requiredSkills": job_skills(skills), "experienceLevel": level,
-            "contractType": contract, "location": city} | extras)
+            "contractType": contract, "location": city} | extras | enrichment)
         assert response.status_code == 201, (title, response.text[:200])
         job_ids[title] = response.json()["id"]
+        seed_cover(index, title, enrichment["category"], job_ids[title], owners[company][0])
     return owners, job_ids
 
 
