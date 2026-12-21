@@ -6,6 +6,7 @@ import { candidatesApi } from '../../api/candidates';
 import { companiesApi } from '../../api/companies';
 import { jobsApi } from '../../api/jobs';
 import { HttpError } from '../../lib/errors';
+import { isoDay } from '../../lib/format';
 import { makeAccount, makeApplication, makeJob, makeMatch, makeProfile } from '../../test/fixtures';
 import { renderAt } from '../../test/render';
 import { ApplicationsPage } from './ApplicationsPage';
@@ -133,6 +134,19 @@ describe('job detail page', () => {
       'Bac+3 (licence) minimum · Vous : MasterAtteint',
     ]);
     expect(within(section).getByRole('link', { name: 'Complétez votre profil' })).toHaveAttribute('href', '/candidate/profile');
+  });
+
+  it('shows the practical information and highlights a close deadline (FE-JOB-21)', async () => {
+    companies.get.mockRejectedValue(new HttpError(503));
+    jobs.get.mockResolvedValue(
+      makeJob({ contractType: 'STAGE', startDate: '2027-02-01', durationMonths: 6, positions: 3, applicationDeadline: isoDay(2) }),
+    );
+    show();
+    const value = async (term: string) => (await screen.findByText(term, { selector: 'dt' })).nextElementSibling;
+    expect(await value('Prise de poste')).toHaveTextContent('1 février 2027');
+    expect(await value('Durée')).toHaveTextContent('6 mois');
+    expect(await value('Postes')).toHaveTextContent('3 postes ouverts');
+    expect(within((await value('Candidater avant')) as HTMLElement).getByText('Clôture dans 2 jours')).toHaveClass('tag--yellow');
   });
 
   it('shows no prerequisites section and does not read the profile when the offer has none', async () => {

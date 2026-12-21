@@ -220,6 +220,8 @@ describe('publication form', () => {
       positions: 1,
       requiredLanguages: [],
       minEducation: null,
+      startDate: null,
+      durationMonths: null,
     });
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/recruiter/jobs'));
   });

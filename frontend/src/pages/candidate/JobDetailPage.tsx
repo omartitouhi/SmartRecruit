@@ -68,7 +68,7 @@ export function JobDetailPage() {
 
       <h1 className="page-head__title reveal">{offer.title}</h1>
 
-      <dl className="props reveal" style={{ margin: '28px 0', '--i': 1 } as CSSProperties}>
+      <dl className="props props--two reveal" style={{ margin: 'var(--space-5) 0', '--i': 1 } as CSSProperties}>
         <dt>Entreprise</dt>
         <dd>{companyLink}</dd>
         <dt>Lieu</dt>
@@ -83,10 +83,18 @@ export function JobDetailPage() {
         <dd>{LEVEL_LABEL[offer.experienceLevel]}</dd>
         <dt>Salaire</dt>
         <dd>{salary ?? <span className="muted">Non communiqué</span>}</dd>
-        {(offer.positions ?? 1) > 1 && (
+        <dt>Postes</dt>
+        <dd>{pluralize(offer.positions ?? 1, 'poste ouvert', 'postes ouverts')}</dd>
+        {offer.startDate && (
           <>
-            <dt>Postes</dt>
-            <dd>{pluralize(offer.positions, 'poste ouvert', 'postes ouverts')}</dd>
+            <dt>Prise de poste</dt>
+            <dd>{formatDay(offer.startDate)}</dd>
+          </>
+        )}
+        {offer.durationMonths && (
+          <>
+            <dt>Durée</dt>
+            <dd>{offer.durationMonths} mois</dd>
           </>
         )}
         <dt>Publiée le</dt>
@@ -95,7 +103,7 @@ export function JobDetailPage() {
           <>
             <dt>Candidater avant</dt>
             <dd>
-              {formatDay(offer.applicationDeadline)}{' '}
+              <span className={deadline.tone === 'grey' ? undefined : 'cell-strong'}>{formatDay(offer.applicationDeadline)}</span>{' '}
               {deadline.tone !== 'grey' && <Tag tone={deadline.tone}>{deadline.label}</Tag>}
             </dd>
           </>

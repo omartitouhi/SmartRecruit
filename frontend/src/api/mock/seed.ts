@@ -427,10 +427,12 @@ export function createSeed(): MockDb {
   jobs.forEach((j, i) => Object.assign(j, extras[i]));
   // Enriched offers: languages and education; the other offers stay as they were before the feature.
   const enriched: Record<number, Partial<Job>> = {
-    1: { requiredLanguages: [{ language: 'Français', minLevel: 'B2' }, { language: 'Anglais', minLevel: 'C1' }], minEducation: 'BAC_5' },
-    2: { requiredLanguages: [{ language: 'Français', minLevel: 'B1' }], minEducation: 'BAC_3' },
+    1: { requiredLanguages: [{ language: 'Français', minLevel: 'B2' }, { language: 'Anglais', minLevel: 'C1' }], minEducation: 'BAC_5', startDate: dayFromNow(60) },
+    2: { requiredLanguages: [{ language: 'Français', minLevel: 'B1' }], minEducation: 'BAC_3', startDate: dayFromNow(35) },
+    3: { startDate: dayFromNow(45), durationMonths: 6 },
     5: { requiredLanguages: [{ language: 'Anglais', minLevel: 'B2' }], minEducation: 'BAC_5' },
-    8: { minEducation: 'BAC_3' },
+    6: { startDate: dayFromNow(50), durationMonths: 12 },
+    8: { minEducation: 'BAC_3', startDate: dayFromNow(75), durationMonths: 24 },
   };
   Object.entries(enriched).forEach(([n, fields]) => Object.assign(jobs[Number(n) - 1], fields));
   const [backend, frontend, , , dataEng, devops, android] = jobs;

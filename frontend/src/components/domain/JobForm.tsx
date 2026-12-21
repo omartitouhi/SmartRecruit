@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { toUiError } from '../../lib/errors';
 import { CONTRACT_LABEL, EDUCATION_LABEL, isoDay, LEVEL_LABEL, pluralize, WORK_MODE_LABEL } from '../../lib/format';
-import { EMPTY_JOB, toFormState, toFormValues, validateJobForm, type JobFormState, type JobFormValues } from '../../lib/jobForm';
+import { EMPTY_JOB, hasDuration, toFormState, toFormValues, validateJobForm, type JobFormState, type JobFormValues } from '../../lib/jobForm';
 import type { ContractType, EducationLevel, ExperienceLevel, WorkMode } from '../../types';
 import { Button, ButtonLink } from '../ui/Button';
 import { SelectField, TextAreaField, TextField } from '../ui/Field';
@@ -109,12 +109,33 @@ export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit }
             error={errors.positions}
           />
           <TextField
+            label="Date de début"
+            type="date"
+            value={form.startDate}
+            onChange={(e) => set({ startDate: e.target.value })}
+            hint="Facultative."
+            error={errors.startDate}
+          />
+          {hasDuration(form.contractType) && (
+            <TextField
+              label="Durée (mois)"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={60}
+              value={form.durationMonths}
+              onChange={(e) => set({ durationMonths: e.target.value })}
+              hint="Facultative, 60 au maximum."
+              error={errors.durationMonths}
+            />
+          )}
+          <TextField
             label="Date limite de candidature"
             type="date"
             min={form.applicationDeadline && form.applicationDeadline === initial.applicationDeadline ? undefined : isoDay()}
             value={form.applicationDeadline}
             onChange={(e) => set({ applicationDeadline: e.target.value })}
-            hint="Facultative. L’offre est clôturée automatiquement le lendemain."
+            hint="Facultative. Clôture automatique le lendemain."
             error={errors.applicationDeadline}
           />
         </div>

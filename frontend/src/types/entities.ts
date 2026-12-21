@@ -214,6 +214,10 @@ export interface Job {
   /** BE-JOB-20 — 10 au plus. */
   requiredLanguages?: JobLanguage[];
   minEducation?: EducationLevel | null;
+  /** BE-JOB-21 — prise de poste, `YYYY-MM-DD`. */
+  startDate?: string | null;
+  /** 1 à 60 mois, seulement pour un contrat de FIXED_TERM_CONTRACTS. */
+  durationMonths?: number | null;
 }
 
 // 3.4 application-service

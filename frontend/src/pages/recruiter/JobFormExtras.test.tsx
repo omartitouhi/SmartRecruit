@@ -73,3 +73,27 @@ describe('languages and education (FE-JOB-20)', () => {
     expect(screen.getByLabelText('Nouvelle langue demandée')).toHaveFocus();
   });
 });
+
+describe('practical information (FE-JOB-21)', () => {
+  it('asks for a duration only when the contract has one', async () => {
+    const user = await edit();
+    expect(screen.queryByLabelText('Durée (mois)')).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Contrat'), 'STAGE');
+    await user.type(screen.getByLabelText('Durée (mois)'), '61');
+    await user.type(screen.getByLabelText('Date de début'), '2027-02-01');
+    await save(user);
+    expect(screen.getByText('Entre 1 et 60 mois.')).toBeInTheDocument();
+    expect(jobs.update).not.toHaveBeenCalled();
+    await user.clear(screen.getByLabelText('Durée (mois)'));
+    await user.type(screen.getByLabelText('Durée (mois)'), '6');
+    await save(user);
+    expect(await sentPatch()).toEqual({ contractType: 'STAGE', durationMonths: 6, startDate: '2027-02-01' });
+  });
+
+  it('drops the duration when the contract no longer has one', async () => {
+    const user = await edit({ contractType: 'CDD', durationMonths: 12 });
+    await user.selectOptions(screen.getByLabelText('Contrat'), 'CDI');
+    await save(user);
+    expect(await sentPatch()).toEqual({ contractType: 'CDI', durationMonths: null });
+  });
+});

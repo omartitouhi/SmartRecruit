@@ -1,5 +1,5 @@
 import { HttpError } from '../../lib/errors';
-import { JOB_STATUS_TRANSITIONS, type Job } from '../../types';
+import { FIXED_TERM_CONTRACTS, JOB_STATUS_TRANSITIONS, type Job } from '../../types';
 import type { JobCreateRequest, JobsApi } from '../jobs';
 import { composeDescription, MAX_LANGUAGES } from '../../lib/jobForm';
 import { LANGUAGE_LEVELS } from '../../lib/skills';
@@ -30,6 +30,8 @@ export const MAX_SAVED_JOBS = 200;
 const WORK_MODES = ['ON_SITE', 'HYBRID', 'REMOTE'];
 
 const EDUCATION_LEVELS = ['BAC', 'BAC_2', 'BAC_3', 'BAC_5', 'BAC_8'];
+
+const isIsoDate = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text));
 
 const isSalary = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= SALARY_MAX;
 
@@ -101,6 +103,16 @@ function validateJob(request: Partial<JobCreateRequest>, partial: boolean, curre
     if (!LANGUAGE_LEVELS.includes(l.minLevel)) e[`requiredLanguages[${i}].minLevel`] = 'Niveau inconnu : A1, A2, B1, B2, C1, C2 ou NATIVE';
   });
   if (request.minEducation != null && !EDUCATION_LEVELS.includes(request.minEducation)) e.minEducation = 'Niveau de formation inconnu';
+  // BE-JOB-21: the duration is checked against the contract once the patch is merged.
+  if (request.startDate != null && !isIsoDate(request.startDate)) e.startDate = 'Date invalide';
+  const duration = 'durationMonths' in request ? request.durationMonths : current?.durationMonths;
+  const contract = request.contractType ?? current?.contractType;
+  if (duration != null) {
+    if (!Number.isInteger(duration) || duration < 1 || duration > 60) e.durationMonths = 'La durée va de 1 à 60 mois';
+    else if (contract && !FIXED_TERM_CONTRACTS.includes(contract)) {
+      e.durationMonths = 'La durée ne s’applique qu’aux CDD, stages et alternances';
+    }
+  }
   if (Object.keys(e).length) throw new HttpError(400, 'Requête invalide', e);
 }
 
@@ -210,6 +222,8 @@ export const mockJobsApi: JobsApi = {
       positions: request.positions ?? 1,
       requiredLanguages: request.requiredLanguages ?? [],
       minEducation: request.minEducation ?? null,
+      startDate: request.startDate ?? null,
+      durationMonths: request.durationMonths ?? null,
       id: uuid(),
       companyId: company.id,
       status: 'PUBLISHED',

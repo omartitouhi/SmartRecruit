@@ -27,6 +27,8 @@ const FIELDS: (keyof JobFormValues)[] = [
   'positions',
   'requiredLanguages',
   'minEducation',
+  'startDate',
+  'durationMonths',
 ];
 
 /**
@@ -49,6 +51,8 @@ const toDraft = (job: Job): JobFormValues => ({
   positions: job.positions ?? 1,
   requiredLanguages: job.requiredLanguages ?? [],
   minEducation: job.minEducation ?? null,
+  startDate: job.startDate ?? null,
+  durationMonths: job.durationMonths ?? null,
 });
 
 /** Merge patch (API_CONTRACTS.md §2, §7.1): only the fields that differ from the saved offer; null removes an optional one. */

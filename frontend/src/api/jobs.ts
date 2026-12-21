@@ -64,6 +64,9 @@ export interface JobCreateRequest {
   /** BE-JOB-20 : 10 langues au plus, chacune avec son niveau minimum. */
   requiredLanguages?: JobLanguage[];
   minEducation?: EducationLevel | null;
+  /** BE-JOB-21 : prise de poste `YYYY-MM-DD` ; durée 1..60 mois pour les CDD, stages et alternances seulement. */
+  startDate?: string | null;
+  durationMonths?: number | null;
 }
 
 export interface JobsApi {

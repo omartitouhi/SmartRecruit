@@ -34,6 +34,9 @@ export const JOB_STATUS_TRANSITIONS: Record<JobStatus, JobStatus[]> = {
 
 export type ContractType = 'CDI' | 'CDD' | 'STAGE' | 'ALTERNANCE' | 'FREELANCE';
 
+/** Contrats à durée déterminée, stages et alternances : les seuls à accepter `durationMonths` (BE-JOB-21). */
+export const FIXED_TERM_CONTRACTS: ContractType[] = ['CDD', 'STAGE', 'ALTERNANCE'];
+
 export type ExperienceLevel = 'JUNIOR' | 'INTERMEDIATE' | 'SENIOR' | 'LEAD';
 
 /** Présentiel, hybride ou télétravail (EXT-JOB-01, API_CONTRACTS.md §7.1). */

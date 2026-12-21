@@ -76,6 +76,20 @@
   margin-bottom: var(--space-4);
 }
 
+/* Practical information on two columns as soon as they fit. */
+@media (min-width: 761px) {
+  .props--two {
+    grid-template-columns: minmax(0, 120px) minmax(0, 1fr) minmax(0, 120px) minmax(0, 1fr);
+  }
+}
+
+.props .cell-strong,
+.prerequisites .cell-strong,
+.language-list .cell-strong {
+  font-weight: 600;
+  color: var(--strong);
+}
+
 /* Offer page: sections under the description. */
 .detail-section {
   margin-top: var(--space-6);

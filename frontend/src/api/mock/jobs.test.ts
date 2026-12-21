@@ -171,6 +171,16 @@ describe('mock enriched offers', () => {
     ]);
     expect(await errorsOf({ minEducation: 'BAC_9' as 'BAC_8' })).toEqual(['minEducation']);
   });
+
+  it('accepts a duration only for a fixed term, on the merged state of a patch (BE-JOB-21)', async () => {
+    const internship = await jobs.create({ ...valid, contractType: 'STAGE', durationMonths: 6, startDate: '2027-02-01' });
+    expect(internship).toMatchObject({ durationMonths: 6, startDate: '2027-02-01' });
+    expect(await errorsOf({ durationMonths: 6 })).toEqual(['durationMonths']);
+    expect(await errorsOf({ contractType: 'CDD', durationMonths: 61 })).toEqual(['durationMonths']);
+    expect(await errorsOf({ startDate: 'demain' })).toEqual(['startDate']);
+    expect(await statusOf(jobs.update(internship.id, { contractType: 'CDI' }))).toBe(400);
+    expect(await jobs.update(internship.id, { contractType: 'CDI', durationMonths: null })).toMatchObject({ contractType: 'CDI', durationMonths: null });
+  });
 });
 
 describe('mock job update', () => {
