@@ -146,7 +146,7 @@ function minimumEducationCriterion(profile: CandidateProfile, minimum: Education
     label: 'Formation',
     weight: weight / 100,
     contribution: round1(weight * ratio),
-    explanation: `Diplôme le plus élevé : ${best.degree}, ${ratio === 1 ? 'conforme' : 'inférieur'} au minimum demandé (${asked}).`,
+    explanation: `Diplôme le plus élevé : ${best.degree}, ${ratio === 1 ? 'conforme' : 'inférieur'} au minimum demandé : ${asked}.`,
   };
 }
 

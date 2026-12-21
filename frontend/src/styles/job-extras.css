@@ -121,10 +121,6 @@
   .skills-editor__add--profile > .input {
     grid-column: 1 / -1;
   }
-
-  .language-list--job {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* FE-JOB-22 — steps editor. */
@@ -179,7 +175,7 @@
 
 @media (max-width: 760px) {
   .steps-editor__item {
-    grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: 28px minmax(0, 0.7fr) minmax(0, 1.3fr);
     padding-bottom: var(--space-3);
     border-bottom: 1px solid var(--line);
   }
@@ -454,4 +450,32 @@
   .job-list__item > .job-tags {
     padding-inline: var(--space-4);
   }
+}
+
+/* The meta line wraps inside its column, so that the date and the deadline stay on the right. */
+.job-list__item .job-row__side {
+  flex-wrap: wrap;
+  gap: 4px var(--space-4);
+}
+
+.job-list__item .job-row__main {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+/* A hint under one field must not stretch its neighbours. */
+.job-form .form-row {
+  align-items: start;
+}
+
+.language-list--job .language-list__item {
+  grid-template-columns: minmax(70px, 1fr) minmax(0, 170px) auto;
+}
+
+.language-list--job {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr));
+}
+
+.detail-actions .applied {
+  flex-wrap: wrap;
 }
