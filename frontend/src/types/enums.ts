@@ -17,6 +17,9 @@ export type SkillLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'EXPERT';
 /** Niveau CECRL d'une langue (BE-USER-11) ; NATIVE = langue maternelle. */
 export type LanguageLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2' | 'NATIVE';
 
+/** Diplôme minimum demandé par une offre (BE-JOB-20) : bac, puis bac+2, +3, +5, +8. */
+export type EducationLevel = 'BAC' | 'BAC_2' | 'BAC_3' | 'BAC_5' | 'BAC_8';
+
 export type InvitationStatus = 'PENDING' | 'ACCEPTED' | 'EXPIRED';
 
 export type JobStatus = 'DRAFT' | 'PUBLISHED' | 'CLOSED' | 'MODERATED';

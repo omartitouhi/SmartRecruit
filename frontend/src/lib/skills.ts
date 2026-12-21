@@ -29,6 +29,23 @@ export const LANGUAGE_LEVEL_TEXT: Record<LanguageLevel, string> = {
   NATIVE: 'Langue maternelle',
 };
 
+/** Suggestions de saisie ; le texte reste libre. */
+export const COMMON_LANGUAGES = ['Français', 'Anglais', 'Arabe', 'Allemand', 'Italien', 'Espagnol'];
+
+/** Clé de comparaison d'un nom de compétence ou de langue : sans casse, accents ni espaces autour. */
+export const nameKey = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .trim();
+
+/** Rang d'un niveau de langue, de A1 (0) à langue maternelle (6). */
+export const languageRank = (level: LanguageLevel) => LANGUAGE_LEVELS.indexOf(level);
+
+/** « B2 », « langue maternelle ». */
+export const languageLevelShort = (level: LanguageLevel) => (level === 'NATIVE' ? 'langue maternelle' : level);
+
 /** Accepte l'ancien format (nom seul) : le niveau reste « à confirmer ». */
 export function toSkill(value: string | Partial<CandidateSkill> & { name: string }): CandidateSkill {
   if (typeof value === 'string') return { name: value, level: null, years: null };

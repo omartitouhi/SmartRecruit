@@ -114,6 +114,35 @@ describe('job detail page', () => {
     expect(screen.queryByRole('list', { name: 'Compétences souhaitées' })).not.toBeInTheDocument();
   });
 
+  it('compares the prerequisites with the profile of the candidate (FE-JOB-20)', async () => {
+    companies.get.mockRejectedValue(new HttpError(503));
+    jobs.get.mockResolvedValue(
+      makeJob({ requiredLanguages: [{ language: 'Anglais', minLevel: 'B2' }, { language: 'Français', minLevel: 'B2' }], minEducation: 'BAC_3' }),
+    );
+    candidates.getMyProfile.mockResolvedValue(
+      makeProfile({
+        languages: [{ language: 'Anglais', level: 'B1' }, { language: 'Français', level: null }],
+        education: [{ degree: 'Master', institution: 'ESPRIT', year: 2020 }],
+      }),
+    );
+    show();
+    const section = await screen.findByRole('region', { name: 'Prérequis' });
+    expect(within(section).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Anglais · B2 minimum · Vous : B1Non atteint',
+      'Français · B2 minimum · Vous : niveau non préciséÀ confirmer',
+      'Bac+3 (licence) minimum · Vous : MasterAtteint',
+    ]);
+    expect(within(section).getByRole('link', { name: 'Complétez votre profil' })).toHaveAttribute('href', '/candidate/profile');
+  });
+
+  it('shows no prerequisites section and does not read the profile when the offer has none', async () => {
+    companies.get.mockRejectedValue(new HttpError(503));
+    show();
+    await screen.findByRole('heading', { level: 1, name: 'Développeur backend' });
+    expect(screen.queryByRole('region', { name: 'Prérequis' })).not.toBeInTheDocument();
+    expect(candidates.getMyProfile).not.toHaveBeenCalled();
+  });
+
   it('stays usable when the company presentation cannot be loaded', async () => {
     companies.get.mockRejectedValue(new HttpError(503));
     show();

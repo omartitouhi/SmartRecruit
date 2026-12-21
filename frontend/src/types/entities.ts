@@ -9,6 +9,7 @@ import type {
   ApplicationStatus,
   ContractType,
   CvAnalysisStatus,
+  EducationLevel,
   ExperienceLevel,
   FunnelStatus,
   InterviewMode,
@@ -173,6 +174,12 @@ export interface JobSkill {
   minLevel?: number | null;
 }
 
+/** Langue demandée par une offre, avec son niveau minimum (BE-JOB-20). */
+export interface JobLanguage {
+  language: string;
+  minLevel: LanguageLevel;
+}
+
 export interface Job {
   id: string;
   companyId: string;
@@ -203,6 +210,10 @@ export interface Job {
   applicationDeadline: string | null;
   /** Nombre de postes, 1 par défaut. */
   positions: number;
+  // Offre enrichie : champs absents ou vides sur une offre antérieure.
+  /** BE-JOB-20 — 10 au plus. */
+  requiredLanguages?: JobLanguage[];
+  minEducation?: EducationLevel | null;
 }
 
 // 3.4 application-service

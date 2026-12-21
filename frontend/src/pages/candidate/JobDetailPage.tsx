@@ -4,6 +4,7 @@ import { companiesApi } from '../../api/companies';
 import { jobsApi } from '../../api/jobs';
 import { ApplyButton } from '../../components/domain/ApplyButton';
 import { JobDescription } from '../../components/domain/JobDescription';
+import { Prerequisites } from '../../components/domain/Prerequisites';
 import { SaveJobButton } from '../../components/domain/SaveJobButton';
 import { ButtonLink } from '../../components/ui/Button';
 import { EmptyState, ErrorState, PageSkeleton } from '../../components/ui/States';
@@ -112,6 +113,8 @@ export function JobDetailPage() {
       </div>
 
       <JobDescription job={offer} />
+
+      {(offer.requiredLanguages?.length || offer.minEducation) && <Prerequisites job={offer} />}
 
       {company.data && (
         <section className="company-about" aria-labelledby="company-title">

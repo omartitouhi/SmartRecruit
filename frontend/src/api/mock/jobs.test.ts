@@ -148,6 +148,31 @@ describe('mock job creation', () => {
   });
 });
 
+describe('mock enriched offers', () => {
+  const errorsOf = async (extra: Partial<JobCreateRequest>) => {
+    const error = await jobs.create({ ...valid, ...extra }).then(
+      () => ({ fieldErrors: {} }),
+      (e) => e as { fieldErrors: Record<string, string> },
+    );
+    return Object.keys(error.fieldErrors);
+  };
+  beforeEach(() => void loginAs(EMAIL.recruiter));
+
+  it('stores languages and education, and rejects unknown levels (BE-JOB-20)', async () => {
+    const requiredLanguages = [{ language: 'Anglais', minLevel: 'B2' as const }];
+    expect(await jobs.create({ ...valid, requiredLanguages, minEducation: 'BAC_5' })).toMatchObject({ requiredLanguages, minEducation: 'BAC_5' });
+    expect(await jobs.create(valid)).toMatchObject({ requiredLanguages: [], minEducation: null });
+    expect(await errorsOf({ requiredLanguages: [{ language: ' ', minLevel: 'B3' as 'B2' }] })).toEqual([
+      'requiredLanguages[0].language',
+      'requiredLanguages[0].minLevel',
+    ]);
+    expect(await errorsOf({ requiredLanguages: Array.from({ length: 11 }, (_, i) => ({ language: `L${i}`, minLevel: 'A1' as const })) })).toEqual([
+      'requiredLanguages',
+    ]);
+    expect(await errorsOf({ minEducation: 'BAC_9' as 'BAC_8' })).toEqual(['minEducation']);
+  });
+});
+
 describe('mock job update', () => {
   it('patches only the given fields and bumps updatedAt', async () => {
     loginAs(EMAIL.recruiter);

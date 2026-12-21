@@ -3,6 +3,7 @@ import type {
   ApplicationStatus,
   Availability,
   ContractType,
+  EducationLevel,
   ExperienceLevel,
   InterviewMode,
   InterviewStatus,
@@ -33,6 +34,14 @@ export const LEVEL_LABEL: Record<ExperienceLevel, string> = {
   INTERMEDIATE: 'Confirmé·e',
   SENIOR: 'Senior',
   LEAD: 'Lead',
+};
+
+export const EDUCATION_LABEL: Record<EducationLevel, string> = {
+  BAC: 'Bac',
+  BAC_2: 'Bac+2 (BTS, DUT)',
+  BAC_3: 'Bac+3 (licence)',
+  BAC_5: 'Bac+5 (master, ingénieur)',
+  BAC_8: 'Bac+8 (doctorat)',
 };
 
 export const WORK_MODE_LABEL: Record<WorkMode, string> = {

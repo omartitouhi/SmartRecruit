@@ -1,7 +1,8 @@
 import { HttpError } from '../../lib/errors';
 import { JOB_STATUS_TRANSITIONS, type Job } from '../../types';
 import type { JobCreateRequest, JobsApi } from '../jobs';
-import { composeDescription } from '../../lib/jobForm';
+import { composeDescription, MAX_LANGUAGES } from '../../lib/jobForm';
+import { LANGUAGE_LEVELS } from '../../lib/skills';
 import { judgeOffer } from './preferences';
 import { computeMatch } from './scoring';
 import {
@@ -27,6 +28,8 @@ import {
 const SALARY_MAX = 1_000_000;
 export const MAX_SAVED_JOBS = 200;
 const WORK_MODES = ['ON_SITE', 'HYBRID', 'REMOTE'];
+
+const EDUCATION_LEVELS = ['BAC', 'BAC_2', 'BAC_3', 'BAC_5', 'BAC_8'];
 
 const isSalary = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= SALARY_MAX;
 
@@ -90,6 +93,14 @@ function validateJob(request: Partial<JobCreateRequest>, partial: boolean, curre
     if (!/^\d{4}-\d{2}-\d{2}$/.test(request.applicationDeadline)) e.applicationDeadline = 'Date invalide';
     else if (request.applicationDeadline < today()) e.applicationDeadline = 'La date limite doit être aujourd’hui ou plus tard';
   }
+  // BE-JOB-20: up to 10 languages, each with a CEFR minimum level; known education level.
+  const languages = request.requiredLanguages ?? [];
+  if (languages.length > MAX_LANGUAGES) e.requiredLanguages = `${MAX_LANGUAGES} langues maximum`;
+  languages.forEach((l, i) => {
+    if (!l.language?.trim() || l.language.length > 100) e[`requiredLanguages[${i}].language`] = 'La langue est obligatoire (100 caractères maximum)';
+    if (!LANGUAGE_LEVELS.includes(l.minLevel)) e[`requiredLanguages[${i}].minLevel`] = 'Niveau inconnu : A1, A2, B1, B2, C1, C2 ou NATIVE';
+  });
+  if (request.minEducation != null && !EDUCATION_LEVELS.includes(request.minEducation)) e.minEducation = 'Niveau de formation inconnu';
   if (Object.keys(e).length) throw new HttpError(400, 'Requête invalide', e);
 }
 
@@ -197,6 +208,8 @@ export const mockJobsApi: JobsApi = {
       salaryMax: request.salaryMax ?? null,
       applicationDeadline: request.applicationDeadline ?? null,
       positions: request.positions ?? 1,
+      requiredLanguages: request.requiredLanguages ?? [],
+      minEducation: request.minEducation ?? null,
       id: uuid(),
       companyId: company.id,
       status: 'PUBLISHED',

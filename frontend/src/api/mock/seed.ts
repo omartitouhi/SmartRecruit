@@ -57,7 +57,7 @@ export interface MockDb {
   emailVerifications: { token: string; accountId: string; expiresAt: string; usedAt: string | null }[];
 }
 
-export const DB_VERSION = 10;
+export const DB_VERSION = 11;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -425,6 +425,14 @@ export function createSeed(): MockDb {
     { salaryMin: 5000, salaryMax: 6500, applicationDeadline: dayFromNow(18) },
   ];
   jobs.forEach((j, i) => Object.assign(j, extras[i]));
+  // Enriched offers: languages and education; the other offers stay as they were before the feature.
+  const enriched: Record<number, Partial<Job>> = {
+    1: { requiredLanguages: [{ language: 'Français', minLevel: 'B2' }, { language: 'Anglais', minLevel: 'C1' }], minEducation: 'BAC_5' },
+    2: { requiredLanguages: [{ language: 'Français', minLevel: 'B1' }], minEducation: 'BAC_3' },
+    5: { requiredLanguages: [{ language: 'Anglais', minLevel: 'B2' }], minEducation: 'BAC_5' },
+    8: { minEducation: 'BAC_3' },
+  };
+  Object.entries(enriched).forEach(([n, fields]) => Object.assign(jobs[Number(n) - 1], fields));
   const [backend, frontend, , , dataEng, devops, android] = jobs;
 
   const apps: Application[] = [];

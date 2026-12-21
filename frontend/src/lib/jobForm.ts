@@ -1,5 +1,5 @@
 import type { JobCreateRequest } from '../api/jobs';
-import type { Job, JobSkill } from '../types';
+import type { EducationLevel, Job, JobSkill } from '../types';
 import { isoDay } from './format';
 
 /** Tous les champs du formulaire d'offre, y compris ceux facultatifs à la création (EXT-JOB-01). */
@@ -19,7 +19,11 @@ export const EMPTY_JOB: JobFormValues = {
   salaryMax: null,
   applicationDeadline: null,
   positions: 1,
+  requiredLanguages: [],
+  minEducation: null,
 };
+
+export const MAX_LANGUAGES = 10;
 
 const SALARY_MAX = 1_000_000;
 const TEXT_MAX = 20000;
@@ -61,13 +65,14 @@ export const skillOf = (name: string): JobSkill => ({ name, mandatory: true, wei
 
 /** Numbers are typed as text so that an empty field stays empty (and « 12abc » can be reported). */
 export interface JobFormState
-  extends Omit<JobFormValues, 'salaryMin' | 'salaryMax' | 'positions' | 'applicationDeadline' | 'profile' | 'offer'> {
+  extends Omit<JobFormValues, 'salaryMin' | 'salaryMax' | 'positions' | 'applicationDeadline' | 'profile' | 'offer' | 'minEducation'> {
   profile: string;
   offer: string;
   salaryMin: string;
   salaryMax: string;
   positions: string;
   applicationDeadline: string;
+  minEducation: EducationLevel | '';
 }
 
 export const toFormState = (v: JobFormValues): JobFormState => ({
@@ -78,6 +83,7 @@ export const toFormState = (v: JobFormValues): JobFormState => ({
   salaryMax: v.salaryMax === null ? '' : String(v.salaryMax),
   positions: String(v.positions),
   applicationDeadline: v.applicationDeadline ?? '',
+  minEducation: v.minEducation ?? '',
 });
 
 const toNumber = (text: string) => (text.trim() === '' ? null : Number(text.trim()));
@@ -90,6 +96,7 @@ export const toFormValues = (s: JobFormState): JobFormValues => ({
   salaryMax: toNumber(s.salaryMax),
   positions: Number(s.positions),
   applicationDeadline: s.applicationDeadline || null,
+  minEducation: s.minEducation || null,
 });
 
 /**
@@ -104,7 +111,7 @@ export function validateJobForm(form: JobFormState, initialDeadline: string | nu
   else if (composeDescription(form.missions, form.profile, form.offer).length > TEXT_MAX) {
     found.missions = 'L’offre complète ne doit pas dépasser 20 000 caractères.';
   }
-  if (!form.requiredSkills.length) found.requiredSkills = 'Ajoutez au moins une compétence : elles comptent pour 50 % du score.';
+  if (!form.requiredSkills.length) found.requiredSkills = 'Ajoutez au moins une compétence : elles pèsent le plus dans le score.';
   else if (!form.requiredSkills.some((s) => s.mandatory)) found.requiredSkills = 'Cochez au moins une compétence obligatoire.';
   const positions = Number(form.positions);
   if (!Number.isInteger(positions) || positions < 1 || positions > 100) found.positions = 'Entre 1 et 100 postes.';

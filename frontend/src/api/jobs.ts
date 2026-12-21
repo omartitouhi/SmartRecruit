@@ -1,7 +1,9 @@
 import type {
   ContractType,
+  EducationLevel,
   ExperienceLevel,
   Job,
+  JobLanguage,
   JobSkill,
   JobStatus,
   PaginatedResponse,
@@ -59,6 +61,9 @@ export interface JobCreateRequest {
   applicationDeadline?: string | null;
   /** 1..100, 1 par défaut. */
   positions?: number;
+  /** BE-JOB-20 : 10 langues au plus, chacune avec son niveau minimum. */
+  requiredLanguages?: JobLanguage[];
+  minEducation?: EducationLevel | null;
 }
 
 export interface JobsApi {
