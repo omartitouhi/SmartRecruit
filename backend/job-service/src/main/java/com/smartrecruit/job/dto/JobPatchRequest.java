@@ -84,17 +84,21 @@ public record JobPatchRequest(
         @Max(value = 60, message = "La durée doit être comprise entre 1 et 60 mois")
         Integer durationMonths,
 
+        @Size(max = 6, message = "6 étapes de recrutement au plus")
+        List<@NotNull(message = "Une étape ne peut pas être vide") @Valid RecruitmentStepRequest> recruitmentSteps,
+
         Set<String> presentFields
 ) {
 
     public static final Set<String> FIELDS = Set.of("title", "description", "missions", "profile", "offer",
             "requiredSkills", "experienceLevel", "contractType", "location", "workMode", "salaryMin", "salaryMax",
             "applicationDeadline", "positions", "requiredLanguages", "minEducation",
-            "startDate", "durationMonths");
+            "startDate", "durationMonths", "recruitmentSteps");
 
     /** Optional fields of an offer: sending them as {@code null} removes the value (EXT-JOB-01, BE-JOB-17). */
     public static final Set<String> NULLABLE_FIELDS = Set.of("salaryMin", "salaryMax", "applicationDeadline",
-            "profile", "offer", "requiredLanguages", "minEducation", "startDate", "durationMonths");
+            "profile", "offer", "requiredLanguages", "minEducation", "startDate", "durationMonths",
+            "recruitmentSteps");
 
     public boolean has(String field) {
         return presentFields.contains(field);
@@ -109,6 +113,7 @@ public record JobPatchRequest(
         return new JobPatchRequest(title, description, missions, profile, offer, requiredSkills, experienceLevel,
                 contractType, location,
                 workMode, salaryMin, salaryMax, applicationDeadline, positions,
-                requiredLanguages, minEducation, startDate, durationMonths, Set.copyOf(fields));
+                requiredLanguages, minEducation, startDate, durationMonths, recruitmentSteps,
+                Set.copyOf(fields));
     }
 }

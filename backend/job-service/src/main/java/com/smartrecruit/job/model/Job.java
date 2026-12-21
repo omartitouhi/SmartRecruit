@@ -131,6 +131,14 @@ public class Job {
     /** Length of the contract, 1 to 60 months (BE-JOB-20): only for {@link ContractType#isFixedTerm()} contracts. */
     private Integer durationMonths;
 
+    /** Recruitment process shown to candidates (BE-JOB-21), in order; empty when not described. */
+    @ElementCollection
+    @BatchSize(size = 50)
+    @CollectionTable(name = "job_recruitment_steps", joinColumns = @JoinColumn(name = "job_id"))
+    @OrderColumn(name = "sort_order")
+    @Builder.Default
+    private List<RecruitmentStep> recruitmentSteps = new ArrayList<>();
+
     /** @return true when the deadline exists and {@code today} is after it */
     public boolean isPastDeadline(LocalDate today) {
         return applicationDeadline != null && today.isAfter(applicationDeadline);

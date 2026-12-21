@@ -55,6 +55,8 @@ public class JobResponse {
     private LocalDate startDate;
     /** BE-JOB-20: in months, always null for a CDI or a FREELANCE offer. */
     private Integer durationMonths;
+    /** BE-JOB-21: never null, in order. */
+    private List<RecruitmentStepResponse> recruitmentSteps;
 
     /** Public view of the offer: without the moderation reason. */
     public static JobResponse from(Job job) {
@@ -89,6 +91,7 @@ public class JobResponse {
                 .minEducation(job.getMinEducation())
                 .startDate(job.getStartDate())
                 .durationMonths(job.getDurationMonths())
+                .recruitmentSteps(job.getRecruitmentSteps().stream().map(RecruitmentStepResponse::from).toList())
                 .build();
     }
 }

@@ -101,6 +101,10 @@ public class JobCreateRequest {
     @Max(value = 60, message = "La durée doit être comprise entre 1 et 60 mois")
     private Integer durationMonths;
 
+    /** BE-JOB-21: steps of the recruitment process, in order, optional. */
+    @Size(max = 6, message = "6 étapes de recrutement au plus")
+    private List<@NotNull(message = "Une étape ne peut pas être vide") @Valid RecruitmentStepRequest> recruitmentSteps;
+
     /** The missions, or the description sent by a client predating BE-JOB-17. */
     @NotBlank(message = "Les missions sont obligatoires")
     @Size(min = 20, max = 20000, message = "Les missions doivent contenir entre 20 et 20000 caractères")

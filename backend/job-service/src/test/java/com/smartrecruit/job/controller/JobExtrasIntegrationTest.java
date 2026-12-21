@@ -23,7 +23,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Enriched offer: required languages and minimum education (BE-JOB-19), start and duration (BE-JOB-20). */
+/** Enriched offer: required languages and minimum education (BE-JOB-19), start and duration (BE-JOB-20),
+ * recruitment steps (BE-JOB-21). */
 class JobExtrasIntegrationTest extends JobApiTest {
 
     private static final String ANALYZE = "/api/v1/ai/job-analysis/analyze";
@@ -211,11 +212,54 @@ class JobExtrasIntegrationTest extends JobApiTest {
                 .andExpect(jsonPath("$.startDate").value(nullValue()));
     }
 
+    // --- recruitment steps (BE-JOB-21)
+
+    @Test
+    void recruitmentStepsKeepTheirOrderAndGetADefaultStage() throws Exception {
+        UUID id = published("CDI", """
+                "recruitmentSteps": [{"name": " Étude du dossier ", "duration": "1 semaine"}, {"name": "Entretien RH", "duration": " "},
+                                     {"name": "Test technique", "stage": "IN_REVIEW"}, {"name": "Entretien final"}, {"name": "Offre"}]""");
+
+        detail(id).andExpect(jsonPath("$.recruitmentSteps[*].name",
+                        contains("Étude du dossier", "Entretien RH", "Test technique", "Entretien final", "Offre")))
+                .andExpect(jsonPath("$.recruitmentSteps[*].stage",
+                        contains("IN_REVIEW", "INTERVIEW", "IN_REVIEW", "INTERVIEW", "ACCEPTED")))
+                .andExpect(jsonPath("$.recruitmentSteps[0].duration").value("1 semaine"))
+                .andExpect(jsonPath("$.recruitmentSteps[1].duration").value(nullValue()));
+
+        // A single step is the first one, not the last.
+        patchJob(id, "{\"recruitmentSteps\": [{\"name\": \"Entretien\"}]}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.recruitmentSteps[*].stage", contains("IN_REVIEW")));
+        patchJob(id, "{\"recruitmentSteps\": [{\"name\": \"B\"}, {\"name\": \"A\"}]}").andExpect(status().isOk());
+        detail(id).andExpect(jsonPath("$.recruitmentSteps[*].name", contains("B", "A")));
+        patchJob(id, "{\"recruitmentSteps\": null}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.recruitmentSteps", empty()));
+        assertThat(BACKENDS.awaitCallsTo(ANALYZE, 1)).hasSize(1);
+    }
+
+    @Test
+    void invalidRecruitmentStepsGet400() throws Exception {
+        publish("CDI", "\"recruitmentSteps\": [{\"name\": \" \"}, {\"name\": \"%s\", \"duration\": \"%s\"}, null]"
+                .formatted("n".repeat(81), "d".repeat(61)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors['recruitmentSteps[0].name']").isNotEmpty())
+                .andExpect(jsonPath("$.fieldErrors['recruitmentSteps[1].name']").isNotEmpty())
+                .andExpect(jsonPath("$.fieldErrors['recruitmentSteps[1].duration']").isNotEmpty())
+                .andExpect(jsonPath("$.fieldErrors['recruitmentSteps[2]']").isNotEmpty());
+        publish("CDI", "\"recruitmentSteps\": [" + "{\"name\": \"Étape\"},".repeat(6) + "{\"name\": \"Étape\"}]")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.recruitmentSteps").isNotEmpty());
+        publish("CDI", "\"recruitmentSteps\": [{\"name\": \"Refus\", \"stage\": \"REJECTED\"}]")
+                .andExpect(status().isBadRequest());
+        assertThat(jobRepository.count()).isZero();
+    }
+
     @Test
     void offersCreatedBeforeTheFeatureStayReadableAndEditable() throws Exception {
         Job legacy = saveJob(companyId, "Ancienne offre", JobStatus.PUBLISHED);
 
         detail(legacy.getId()).andExpect(jsonPath("$.requiredLanguages", empty()))
+                .andExpect(jsonPath("$.recruitmentSteps", empty()))
                 .andExpect(jsonPath("$.minEducation").value(nullValue()));
         patchJob(legacy.getId(), "{\"location\": \"Sfax\"}").andExpect(status().isOk());
     }
@@ -224,11 +268,14 @@ class JobExtrasIntegrationTest extends JobApiTest {
     void duplicateCopiesTheEnrichedFields() throws Exception {
         UUID source = published("STAGE", """
                 "requiredLanguages": [{"language": "Anglais", "minLevel": "B2"}], "minEducation": "BAC_5",
-                "startDate": "2027-02-01", "durationMonths": 6""");
+                "startDate": "2027-02-01", "durationMonths": 6,
+                "recruitmentSteps": [{"name": "Tri des CV"}, {"name": "Décision", "duration": "2 jours"}]""");
 
         duplicate(source).andExpect(jsonPath("$.requiredLanguages[0].language").value("Anglais"))
                 .andExpect(jsonPath("$.minEducation").value("BAC_5"))
                 .andExpect(jsonPath("$.startDate").value("2027-02-01"))
-                .andExpect(jsonPath("$.durationMonths").value(6));
+                .andExpect(jsonPath("$.durationMonths").value(6))
+                .andExpect(jsonPath("$.recruitmentSteps[*].name", contains("Tri des CV", "Décision")))
+                .andExpect(jsonPath("$.recruitmentSteps[*].stage", contains("IN_REVIEW", "ACCEPTED")));
     }
 }

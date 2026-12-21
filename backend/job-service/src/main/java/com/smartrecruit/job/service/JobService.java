@@ -5,6 +5,7 @@ import com.smartrecruit.job.dto.JobLanguageRequest;
 import com.smartrecruit.job.dto.JobPatchRequest;
 import com.smartrecruit.job.dto.JobResponse;
 import com.smartrecruit.job.dto.JobSkillRequest;
+import com.smartrecruit.job.dto.RecruitmentStepRequest;
 import com.smartrecruit.job.exception.ApiException;
 import com.smartrecruit.job.exception.RequestValidationException;
 import com.smartrecruit.job.model.ContractType;
@@ -82,6 +83,7 @@ public class JobService {
                 .minEducation(request.getMinEducation())
                 .startDate(request.getStartDate())
                 .durationMonths(request.getDurationMonths())
+                .recruitmentSteps(new ArrayList<>(RecruitmentStepRequest.toSteps(request.getRecruitmentSteps())))
                 .status(JobStatus.PUBLISHED)
                 .publishedAt(now)
                 .updatedAt(now)
@@ -199,6 +201,7 @@ public class JobService {
                     .minEducation(source.getMinEducation())
                     .startDate(source.getStartDate())
                     .durationMonths(source.getDurationMonths())
+                    .recruitmentSteps(new ArrayList<>(source.getRecruitmentSteps()))
                     .status(JobStatus.DRAFT)
                     .updatedAt(now)
                     .build();
@@ -396,6 +399,10 @@ public class JobService {
         if (patch.has("durationMonths") && !Objects.equals(patch.durationMonths(), job.getDurationMonths())) {
             job.setDurationMonths(patch.durationMonths());
             changed = true;
+        }
+        if (patch.has("recruitmentSteps")) {
+            changed |= replaceIfChanged(job.getRecruitmentSteps(),
+                    RecruitmentStepRequest.toSteps(patch.recruitmentSteps()));
         }
         return changed;
     }
