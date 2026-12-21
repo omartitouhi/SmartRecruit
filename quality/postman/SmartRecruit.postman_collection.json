@@ -2447,114 +2447,6 @@
           ]
         },
         {
-          "name": "Accepter",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/applications/{{applicationId}}/status",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "applications",
-                "{{applicationId}}",
-                "status"
-              ]
-            },
-            "description": "",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{recruiterToken}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"status\": \"ACCEPTED\",\n  \"message\": \"Félicitations !\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('statut [200, 400]', () => pm.expect([200, 400]).to.include(pm.response.code));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Refuser",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/applications/{{applicationId}}/status",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "applications",
-                "{{applicationId}}",
-                "status"
-              ]
-            },
-            "description": "",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{recruiterToken}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"status\": \"REJECTED\",\n  \"message\": \"Merci pour votre intérêt.\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('statut [200, 400]', () => pm.expect([200, 400]).to.include(pm.response.code));"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "name": "Replanifier l'entretien",
           "request": {
             "method": "PUT",
@@ -2808,6 +2700,145 @@
           ]
         },
         {
+          "name": "Évaluation d'entretien : enregistrer la mienne",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationId}}/evaluations/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "applications",
+                "{{applicationId}}",
+                "evaluations",
+                "me"
+              ]
+            },
+            "description": "BE-INT-03 — crée ou remplace l'évaluation du recruteur connecté (notes 1..5 par critère, avis, recommandation). 409 si l'entretien n'est ni confirmé ni passé.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{recruiterToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scores\": {\n    \"TECHNICAL_SKILLS\": 4,\n    \"COMMUNICATION\": 3,\n    \"MOTIVATION\": 5,\n    \"CULTURE_FIT\": 4\n  },\n  \"opinion\": \"Bon échange, solide sur Spring Boot.\",\n  \"recommendation\": \"FAVORABLE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200, 409]', () => pm.expect([200, 409]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('évaluation de l\\'appelant', () => pm.expect(pm.response.json().recommendation).to.eql('FAVORABLE'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Évaluation d'entretien : synthèse de l'équipe",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationId}}/evaluations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "applications",
+                "{{applicationId}}",
+                "evaluations"
+              ]
+            },
+            "description": "BE-INT-03 — moyennes par critère, moyenne générale, recommandations et avis de chaque recruteur.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{recruiterToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('4 critères', () => pm.expect(pm.response.json().criteria).to.have.length(4));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Évaluation d'entretien : refusée au candidat (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationId}}/evaluations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "applications",
+                "{{applicationId}}",
+                "evaluations"
+              ]
+            },
+            "description": "BE-INT-03 — le candidat ne voit jamais les évaluations.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{candidateToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [403]', () => pm.expect([403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Annuler l'entretien",
           "request": {
             "method": "DELETE",
@@ -2842,6 +2873,114 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('statut [200, 409]', () => pm.expect([200, 409]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Accepter",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "applications",
+                "{{applicationId}}",
+                "status"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{recruiterToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACCEPTED\",\n  \"message\": \"Félicitations !\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200, 400]', () => pm.expect([200, 400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refuser",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/applications/{{applicationId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "applications",
+                "{{applicationId}}",
+                "status"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{recruiterToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"REJECTED\",\n  \"message\": \"Merci pour votre intérêt.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200, 400]', () => pm.expect([200, 400]).to.include(pm.response.code));"
                 ]
               }
             }
@@ -3072,145 +3211,6 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('statut [204]', () => pm.expect([204]).to.include(pm.response.code));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Évaluation d'entretien : enregistrer la mienne",
-          "request": {
-            "method": "PUT",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/applications/{{applicationId}}/evaluations/me",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "applications",
-                "{{applicationId}}",
-                "evaluations",
-                "me"
-              ]
-            },
-            "description": "BE-INT-03 — crée ou remplace l'évaluation du recruteur connecté (notes 1..5 par critère, avis, recommandation). 409 si l'entretien n'est ni confirmé ni passé.",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{recruiterToken}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"scores\": {\n    \"TECHNICAL_SKILLS\": 4,\n    \"COMMUNICATION\": 3,\n    \"MOTIVATION\": 5,\n    \"CULTURE_FIT\": 4\n  },\n  \"opinion\": \"Bon échange, solide sur Spring Boot.\",\n  \"recommendation\": \"FAVORABLE\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('statut [200, 409]', () => pm.expect([200, 409]).to.include(pm.response.code));",
-                  "if (pm.response.code === 200) {",
-                  "  pm.test('évaluation de l\\'appelant', () => pm.expect(pm.response.json().recommendation).to.eql('FAVORABLE'));",
-                  "}"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Évaluation d'entretien : synthèse de l'équipe",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/applications/{{applicationId}}/evaluations",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "applications",
-                "{{applicationId}}",
-                "evaluations"
-              ]
-            },
-            "description": "BE-INT-03 — moyennes par critère, moyenne générale, recommandations et avis de chaque recruteur.",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{recruiterToken}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('statut [200]', () => pm.expect([200]).to.include(pm.response.code));",
-                  "pm.test('4 critères', () => pm.expect(pm.response.json().criteria).to.have.length(4));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Évaluation d'entretien : refusée au candidat (403)",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/applications/{{applicationId}}/evaluations",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "applications",
-                "{{applicationId}}",
-                "evaluations"
-              ]
-            },
-            "description": "BE-INT-03 — le candidat ne voit jamais les évaluations.",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{candidateToken}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('statut [403]', () => pm.expect([403]).to.include(pm.response.code));"
                 ]
               }
             }
