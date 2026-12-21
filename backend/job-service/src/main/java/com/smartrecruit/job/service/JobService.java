@@ -1,6 +1,7 @@
 package com.smartrecruit.job.service;
 
 import com.smartrecruit.job.dto.JobCreateRequest;
+import com.smartrecruit.job.dto.JobLanguageRequest;
 import com.smartrecruit.job.dto.JobPatchRequest;
 import com.smartrecruit.job.dto.JobResponse;
 import com.smartrecruit.job.dto.JobSkillRequest;
@@ -56,6 +57,7 @@ public class JobService {
         JobSections sections = request.sections();
         checkSections(sections, errors);
         checkMandatorySkill(request.getRequiredSkills(), errors);
+        checkLanguages(request.getRequiredLanguages(), errors);
         if (!errors.isEmpty()) {
             throw new RequestValidationException(errors);
         }
@@ -74,6 +76,8 @@ public class JobService {
                 .salaryMax(request.getSalaryMax())
                 .applicationDeadline(request.getApplicationDeadline())
                 .positions(request.getPositions() == null ? 1 : request.getPositions())
+                .requiredLanguages(new ArrayList<>(JobLanguageRequest.toLanguages(request.getRequiredLanguages())))
+                .minEducation(request.getMinEducation())
                 .status(JobStatus.PUBLISHED)
                 .publishedAt(now)
                 .updatedAt(now)
@@ -107,7 +111,7 @@ public class JobService {
                 job.setUpdatedAt(clock.instant());
                 jobRepository.save(job);
             }
-            // Text, skills, or a fact compared with candidate preferences (AI-REC-05) changed.
+            // Text, skills, or a fact compared with candidate preferences (AI-REC-05), or the languages and education (BE-JOB-19) changed.
             JobAnalysisRequested analysedAfter = JobAnalysisRequested.of(job);
             if (analysedContentChanged || !analysedAfter.equals(analysedBefore)) {
                 events.publishEvent(analysedAfter);
@@ -187,6 +191,8 @@ public class JobService {
                     .salaryMin(source.getSalaryMin())
                     .salaryMax(source.getSalaryMax())
                     .positions(source.getPositions() == null ? 1 : source.getPositions())
+                    .requiredLanguages(new ArrayList<>(source.getRequiredLanguages()))
+                    .minEducation(source.getMinEducation())
                     .status(JobStatus.DRAFT)
                     .updatedAt(now)
                     .build();
@@ -235,6 +241,7 @@ public class JobService {
         if (patch.has("requiredSkills")) {
             checkMandatorySkill(patch.requiredSkills(), errors);
         }
+        checkLanguages(patch.requiredLanguages(), errors);
         if (!errors.isEmpty()) {
             throw new RequestValidationException(errors);
         }
@@ -251,6 +258,12 @@ public class JobService {
     private static void checkMandatorySkill(List<JobSkillRequest> skills, Map<String, String> errors) {
         if (!JobSkillRequest.anyMandatory(skills)) {
             errors.put("requiredSkills", "Au moins une compétence doit être obligatoire");
+        }
+    }
+
+    private static void checkLanguages(List<JobLanguageRequest> languages, Map<String, String> errors) {
+        if (JobLanguageRequest.anyDuplicate(languages)) {
+            errors.put("requiredLanguages", "Chaque langue ne peut être demandée qu'une fois");
         }
     }
 
@@ -310,6 +323,16 @@ public class JobService {
         return changed;
     }
 
+    /** Replaces the content of a stored collection; untouched (no SQL) when both lists hold the same elements. */
+    private static <T> boolean replaceIfChanged(List<T> stored, List<T> next) {
+        if (List.copyOf(stored).equals(next)) {
+            return false;
+        }
+        stored.clear();
+        stored.addAll(next);
+        return true;
+    }
+
     private boolean applyDetails(Job job, JobPatchRequest patch) {
         boolean changed = false;
         if (patch.has("experienceLevel") && !Objects.equals(patch.experienceLevel(), job.getExperienceLevel())) {
@@ -342,6 +365,14 @@ public class JobService {
         }
         if (patch.has("positions") && !Objects.equals(patch.positions(), job.getPositions())) {
             job.setPositions(patch.positions());
+            changed = true;
+        }
+        if (patch.has("requiredLanguages")) {
+            changed |= replaceIfChanged(job.getRequiredLanguages(),
+                    JobLanguageRequest.toLanguages(patch.requiredLanguages()));
+        }
+        if (patch.has("minEducation") && patch.minEducation() != job.getMinEducation()) {
+            job.setMinEducation(patch.minEducation());
             changed = true;
         }
         return changed;

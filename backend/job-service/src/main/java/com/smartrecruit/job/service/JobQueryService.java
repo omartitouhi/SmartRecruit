@@ -162,7 +162,14 @@ public class JobQueryService {
         if (criteria.minSalary() != null) {
             spec = spec.and(JobSpecifications.paysAtLeast(criteria.minSalary()));
         }
+        if (isGiven(criteria.language())) {
+            spec = spec.and(JobSpecifications.requiresLanguage(criteria.language()));
+        }
         return spec;
+    }
+
+    private static boolean isGiven(String text) {
+        return text != null && !text.isBlank();
     }
 
     private static List<String> cleaned(List<String> skills) {

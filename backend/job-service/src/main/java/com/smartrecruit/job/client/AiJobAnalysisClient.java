@@ -1,5 +1,7 @@
 package com.smartrecruit.job.client;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.smartrecruit.job.model.JobLanguage;
 import com.smartrecruit.job.model.JobSkill;
 import com.smartrecruit.job.security.InternalIdentityVerifier;
 import com.smartrecruit.job.service.JobAnalysisRequested;
@@ -16,6 +18,7 @@ import java.util.UUID;
  * BE-JOB-17: the three sections are sent along with their concatenation ({@code description}).
  * AI-MATCH-05: the structured skills (weight, mandatory, minimum level) replace the skills found in
  * the text. AI-REC-05: contract, work mode, city and salary are compared with candidate preferences.
+ * BE-JOB-19: the required languages and minimum education are part of what the CV is scored on.
  */
 @Component
 public class AiJobAnalysisClient {
@@ -26,9 +29,18 @@ public class AiJobAnalysisClient {
         }
     }
 
+    record Language(String language, String minLevel) {
+        static Language of(JobLanguage language) {
+            return new Language(language.getLanguage(), language.getMinLevel().name());
+        }
+    }
+
+    /** The last two are left out of the body when the offer does not ask for them (BE-JOB-19). */
     record AnalyzeRequest(UUID jobId, String title, String description, String missions, String profile,
                           String offer, List<Skill> requiredSkills, String contractType, String workMode,
-                          String location, Integer salaryMin, Integer salaryMax) {
+                          String location, Integer salaryMin, Integer salaryMax,
+                          @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Language> requiredLanguages,
+                          @JsonInclude(JsonInclude.Include.NON_EMPTY) String minEducation) {
     }
 
     private final RestClient client;
@@ -50,7 +62,9 @@ public class AiJobAnalysisClient {
                         facts == null || facts.contractType() == null ? null : facts.contractType().name(),
                         facts == null || facts.workMode() == null ? null : facts.workMode().name(),
                         facts == null ? null : facts.location(),
-                        facts == null ? null : facts.salaryMin(), facts == null ? null : facts.salaryMax()))
+                        facts == null ? null : facts.salaryMin(), facts == null ? null : facts.salaryMax(),
+                        job.languages().stream().map(Language::of).toList(),
+                        job.minEducation() == null ? null : job.minEducation().name()))
                 .retrieve()
                 .toBodilessEntity();
     }

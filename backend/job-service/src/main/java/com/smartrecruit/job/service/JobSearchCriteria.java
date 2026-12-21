@@ -10,7 +10,8 @@ import java.util.List;
 /**
  * Query parameters of {@code GET /api/v1/jobs}; every field is optional. {@code companyId} is a
  * company UUID or {@code me}, {@code status} is only honoured for admins and a recruiter's own offers.
- * {@code workMode} and {@code minSalary} come from EXT-JOB-01.
+ * {@code workMode} and {@code minSalary} come from EXT-JOB-01,
+ * {@code language} from BE-JOB-19.
  */
 public record JobSearchCriteria(
         String keyword,
@@ -21,6 +22,7 @@ public record JobSearchCriteria(
         String companyId,
         JobStatus status,
         WorkMode workMode,
-        Integer minSalary
+        Integer minSalary,
+        String language
 ) {
 }

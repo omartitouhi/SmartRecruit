@@ -1,6 +1,7 @@
 package com.smartrecruit.job.dto;
 
 import com.smartrecruit.job.model.ContractType;
+import com.smartrecruit.job.model.EducationLevel;
 import com.smartrecruit.job.model.ExperienceLevel;
 import com.smartrecruit.job.model.Job;
 import com.smartrecruit.job.model.JobSections;
@@ -48,6 +49,9 @@ public class JobResponse {
     private LocalDate applicationDeadline;
     /** EXT-JOB-01: never null, 1 for offers created before the field existed. */
     private Integer positions;
+    /** BE-JOB-19: never null, empty when the offer asks for no language. */
+    private List<JobLanguageResponse> requiredLanguages;
+    private EducationLevel minEducation;
 
     /** Public view of the offer: without the moderation reason. */
     public static JobResponse from(Job job) {
@@ -78,6 +82,8 @@ public class JobResponse {
                 .salaryMax(job.getSalaryMax())
                 .applicationDeadline(job.getApplicationDeadline())
                 .positions(job.getPositions() == null ? 1 : job.getPositions())
+                .requiredLanguages(job.getRequiredLanguages().stream().map(JobLanguageResponse::from).toList())
+                .minEducation(job.getMinEducation())
                 .build();
     }
 }

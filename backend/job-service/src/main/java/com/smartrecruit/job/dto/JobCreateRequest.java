@@ -1,6 +1,7 @@
 package com.smartrecruit.job.dto;
 
 import com.smartrecruit.job.model.ContractType;
+import com.smartrecruit.job.model.EducationLevel;
 import com.smartrecruit.job.model.ExperienceLevel;
 import com.smartrecruit.job.model.JobSections;
 import com.smartrecruit.job.model.WorkMode;
@@ -84,6 +85,13 @@ public class JobCreateRequest {
     @Min(value = 1, message = "Il faut au moins un poste")
     @Max(value = 100, message = "100 postes au plus")
     private Integer positions;
+
+    /** BE-JOB-19: languages with their minimum level, optional. */
+    @Size(max = 10, message = "10 langues requises au plus")
+    private List<@NotNull(message = "Une langue ne peut pas être vide") @Valid JobLanguageRequest> requiredLanguages;
+
+    /** BE-JOB-19: minimum education, optional. */
+    private EducationLevel minEducation;
 
     /** The missions, or the description sent by a client predating BE-JOB-17. */
     @NotBlank(message = "Les missions sont obligatoires")
