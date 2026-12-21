@@ -17,6 +17,7 @@ import type {
   InvitationStatus,
   JobStatus,
   LanguageLevel,
+  RecruitmentStage,
   Role,
   SkillLevel,
   WorkMode,
@@ -180,6 +181,17 @@ export interface JobLanguage {
   minLevel: LanguageLevel;
 }
 
+/** Étape du recrutement annoncée par une offre (BE-JOB-22) ; `stage` relie l'étape au statut d'une candidature. */
+export interface RecruitmentStep {
+  name: string;
+  /** Texte libre : « 45 min », « sous 5 jours ». */
+  duration: string | null;
+  stage: RecruitmentStage;
+}
+
+/** En requête, sans `stage` : la première étape vaut IN_REVIEW, la dernière ACCEPTED, les autres INTERVIEW. */
+export type RecruitmentStepRequest = Omit<RecruitmentStep, 'stage'> & { stage?: RecruitmentStage };
+
 export interface Job {
   id: string;
   companyId: string;
@@ -218,6 +230,8 @@ export interface Job {
   startDate?: string | null;
   /** 1 à 60 mois, seulement pour un contrat de FIXED_TERM_CONTRACTS. */
   durationMonths?: number | null;
+  /** BE-JOB-22 — 6 au plus, dans l'ordre. */
+  recruitmentSteps?: RecruitmentStep[];
 }
 
 // 3.4 application-service

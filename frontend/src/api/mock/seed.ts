@@ -15,6 +15,7 @@ import type {
   Job,
   LanguageLevel,
   RecruiterProfile,
+  RecruitmentStage,
   SkillLevel,
 } from '../../types';
 import { composeDescription } from '../../lib/jobForm';
@@ -434,6 +435,21 @@ export function createSeed(): MockDb {
     6: { startDate: dayFromNow(50), durationMonths: 12 },
     8: { minEducation: 'BAC_3', startDate: dayFromNow(75), durationMonths: 24 },
   };
+  const steps = (...list: [name: string, duration: string | null, stage: RecruitmentStage][]) =>
+    list.map(([name, duration, stage]) => ({ name, duration, stage }));
+  jobs[0].recruitmentSteps = steps(
+    ['Étude du dossier', 'sous 5 jours', 'IN_REVIEW'],
+    ['Échange téléphonique', '20 min', 'INTERVIEW'],
+    ['Entretien technique', '1 h', 'INTERVIEW'],
+    ['Proposition', 'sous 1 semaine', 'ACCEPTED'],
+  );
+  jobs[4].recruitmentSteps = steps(
+    ['Présélection', 'sous 3 jours', 'IN_REVIEW'],
+    ['Entretien avec le lead data', '45 min', 'INTERVIEW'],
+    ['Cas pratique', '2 h', 'INTERVIEW'],
+    ['Offre', null, 'ACCEPTED'],
+  );
+  jobs[5].recruitmentSteps = steps(['Lecture du CV', null, 'IN_REVIEW'], ['Visite de site', 'une demi-journée', 'INTERVIEW'], ['Décision', null, 'ACCEPTED']);
   Object.entries(enriched).forEach(([n, fields]) => Object.assign(jobs[Number(n) - 1], fields));
   const [backend, frontend, , , dataEng, devops, android] = jobs;
 

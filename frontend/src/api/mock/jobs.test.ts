@@ -181,6 +181,20 @@ describe('mock enriched offers', () => {
     expect(await statusOf(jobs.update(internship.id, { contractType: 'CDI' }))).toBe(400);
     expect(await jobs.update(internship.id, { contractType: 'CDI', durationMonths: null })).toMatchObject({ contractType: 'CDI', durationMonths: null });
   });
+
+  it('fills the stage of the recruitment steps and checks them (BE-JOB-22)', async () => {
+    const step = (name: string) => ({ name, duration: null });
+    const created = await jobs.create({ ...valid, recruitmentSteps: [step('CV'), step('Entretien'), step('Offre')] });
+    expect(created.recruitmentSteps?.map((s) => s.stage)).toEqual(['IN_REVIEW', 'INTERVIEW', 'ACCEPTED']);
+    const patched = await jobs.update(created.id, { recruitmentSteps: [{ ...step('Seule'), stage: 'INTERVIEW' }] });
+    expect(patched.recruitmentSteps).toEqual([{ name: 'Seule', duration: null, stage: 'INTERVIEW' }]);
+    expect(await errorsOf({ recruitmentSteps: Array.from({ length: 7 }, () => step('x')) })).toEqual(['recruitmentSteps']);
+    expect(await errorsOf({ recruitmentSteps: [{ name: ' ', duration: 'x'.repeat(61), stage: 'RECEIVED' as 'INTERVIEW' }] })).toEqual([
+      'recruitmentSteps[0].name',
+      'recruitmentSteps[0].duration',
+      'recruitmentSteps[0].stage',
+    ]);
+  });
 });
 
 describe('mock job update', () => {

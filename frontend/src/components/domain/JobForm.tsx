@@ -9,6 +9,7 @@ import { Alert } from '../ui/States';
 import { FormSection, OptionalSection } from './FormSection';
 import { JobLanguagesEditor } from './JobLanguagesEditor';
 import { SkillsEditor } from './SkillsEditor';
+import { StepsEditor } from './StepsEditor';
 
 interface Props {
   /** Defaults to an empty publication form. */
@@ -212,6 +213,14 @@ export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit }
           options={toOptions(EDUCATION_LABEL)}
           error={errors.minEducation}
         />
+      </OptionalSection>
+
+      <OptionalSection
+        title="Étapes du recrutement"
+        summary={form.recruitmentSteps.length ? pluralize(form.recruitmentSteps.length, 'étape') : ''}
+        invalid={Boolean(listError(errors, 'recruitmentSteps'))}
+      >
+        <StepsEditor values={form.recruitmentSteps} onChange={(v) => set({ recruitmentSteps: v })} errors={errors} />
       </OptionalSection>
 
       {formError && <Alert tone="error">{formError}</Alert>}

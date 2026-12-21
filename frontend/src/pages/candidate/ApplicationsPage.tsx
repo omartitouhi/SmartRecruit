@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { applicationsApi } from '../../api/applications';
 import { jobsApi, type JobSummary } from '../../api/jobs';
 import { InterviewSummary } from '../../components/domain/InterviewSummary';
+import { RecruitmentTimeline } from '../../components/domain/RecruitmentTimeline';
 import { StatusTimeline } from '../../components/domain/StatusTimeline';
 import { Button, ButtonLink } from '../../components/ui/Button';
 import { ScoreBreakdown, ScoreChip } from '../../components/ui/ScoreBreakdown';
@@ -268,6 +269,13 @@ export function ApplicationsPage() {
                   {interviewState(selected.application.interview) === 'CANCELLED' && (
                     <Alert tone="neutral">Le recruteur a annulé cet entretien. Il peut vous proposer de nouveaux créneaux.</Alert>
                   )}
+                </>
+              )}
+
+              {selected.job?.recruitmentSteps && selected.job.recruitmentSteps.length > 0 && (
+                <>
+                  <h3 className="detail-sub">Étapes du recrutement</h3>
+                  <RecruitmentTimeline steps={selected.job.recruitmentSteps} status={selected.application.status} vertical />
                 </>
               )}
 

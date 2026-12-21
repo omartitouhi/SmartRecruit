@@ -1,7 +1,8 @@
 import { HttpError } from '../../lib/errors';
-import { FIXED_TERM_CONTRACTS, JOB_STATUS_TRANSITIONS, type Job } from '../../types';
+import { FIXED_TERM_CONTRACTS, JOB_STATUS_TRANSITIONS, type Job, type RecruitmentStepRequest } from '../../types';
 import type { JobCreateRequest, JobsApi } from '../jobs';
 import { composeDescription, MAX_LANGUAGES } from '../../lib/jobForm';
+import { defaultStage, MAX_STEPS, RECRUITMENT_STAGES, STEP_DURATION_MAX, STEP_NAME_MAX } from '../../lib/recruitment';
 import { LANGUAGE_LEVELS } from '../../lib/skills';
 import { judgeOffer } from './preferences';
 import { computeMatch } from './scoring';
@@ -103,6 +104,14 @@ function validateJob(request: Partial<JobCreateRequest>, partial: boolean, curre
     if (!LANGUAGE_LEVELS.includes(l.minLevel)) e[`requiredLanguages[${i}].minLevel`] = 'Niveau inconnu : A1, A2, B1, B2, C1, C2 ou NATIVE';
   });
   if (request.minEducation != null && !EDUCATION_LEVELS.includes(request.minEducation)) e.minEducation = 'Niveau de formation inconnu';
+  // BE-JOB-22: 0 to 6 steps, a name each, optional duration and stage.
+  const steps = request.recruitmentSteps ?? [];
+  if (steps.length > MAX_STEPS) e.recruitmentSteps = `${MAX_STEPS} étapes maximum`;
+  steps.forEach((s, i) => {
+    if (!s.name?.trim() || s.name.length > STEP_NAME_MAX) e[`recruitmentSteps[${i}].name`] = `Entre 1 et ${STEP_NAME_MAX} caractères`;
+    if ((s.duration?.length ?? 0) > STEP_DURATION_MAX) e[`recruitmentSteps[${i}].duration`] = `${STEP_DURATION_MAX} caractères maximum`;
+    if (s.stage && !RECRUITMENT_STAGES.includes(s.stage)) e[`recruitmentSteps[${i}].stage`] = 'Statut associé inconnu';
+  });
   // BE-JOB-21: the duration is checked against the contract once the patch is merged.
   if (request.startDate != null && !isIsoDate(request.startDate)) e.startDate = 'Date invalide';
   const duration = 'durationMonths' in request ? request.durationMonths : current?.durationMonths;
@@ -115,6 +124,10 @@ function validateJob(request: Partial<JobCreateRequest>, partial: boolean, curre
   }
   if (Object.keys(e).length) throw new HttpError(400, 'Requête invalide', e);
 }
+
+/** Responses always carry the stage of a step (BE-JOB-22). */
+const withStages = (steps: RecruitmentStepRequest[]) =>
+  steps.map((s, i) => ({ name: s.name.trim(), duration: s.duration?.trim() || null, stage: s.stage ?? defaultStage(i, steps.length) }));
 
 const normalize = (s: string) => s.trim().toLowerCase();
 
@@ -224,6 +237,7 @@ export const mockJobsApi: JobsApi = {
       minEducation: request.minEducation ?? null,
       startDate: request.startDate ?? null,
       durationMonths: request.durationMonths ?? null,
+      recruitmentSteps: withStages(request.recruitmentSteps ?? []),
       id: uuid(),
       companyId: company.id,
       status: 'PUBLISHED',
@@ -246,6 +260,7 @@ export const mockJobsApi: JobsApi = {
     }
     validateJob(patch, true, job);
     Object.assign(job, patch, { updatedAt: now() });
+    if (patch.recruitmentSteps) job.recruitmentSteps = withStages(patch.recruitmentSteps);
     for (const key of ['profile', 'offer'] as const) if (!job[key]?.trim()) job[key] = null;
     job.description = composeDescription(job.missions, job.profile, job.offer);
     save();

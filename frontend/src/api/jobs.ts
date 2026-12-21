@@ -8,6 +8,7 @@ import type {
   JobStatus,
   PaginatedResponse,
   RecommendedJob,
+  RecruitmentStepRequest,
   WorkMode,
 } from '../types';
 import { apiClient, isMocked } from './client';
@@ -67,6 +68,8 @@ export interface JobCreateRequest {
   /** BE-JOB-21 : prise de poste `YYYY-MM-DD` ; durée 1..60 mois pour les CDD, stages et alternances seulement. */
   startDate?: string | null;
   durationMonths?: number | null;
+  /** BE-JOB-22 : 0 à 6 étapes, dans l'ordre. */
+  recruitmentSteps?: RecruitmentStepRequest[];
 }
 
 export interface JobsApi {

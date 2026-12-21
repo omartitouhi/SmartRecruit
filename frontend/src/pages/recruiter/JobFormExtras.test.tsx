@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { jobsApi } from '../../api/jobs';
@@ -95,5 +95,71 @@ describe('practical information (FE-JOB-21)', () => {
     await user.selectOptions(screen.getByLabelText('Contrat'), 'CDI');
     await save(user);
     expect(await sentPatch()).toEqual({ contractType: 'CDI', durationMonths: null });
+  });
+});
+
+describe('recruitment steps (FE-JOB-22)', () => {
+  const names = () => screen.getAllByLabelText(/^Nom de l’étape/).map((i) => (i as HTMLInputElement).value);
+  const STEPS = [
+    { name: 'CV', duration: null, stage: 'IN_REVIEW' as const },
+    { name: 'Entretien', duration: '1 h', stage: 'INTERVIEW' as const },
+    { name: 'Offre', duration: null, stage: 'ACCEPTED' as const },
+  ];
+
+  it('adds steps, up to 6, and refuses an unnamed one', async () => {
+    const user = await edit();
+    const add = screen.getByRole('button', { name: 'Ajouter une étape' });
+    await user.click(add);
+    expect(screen.getByLabelText('Nom de l’étape 1')).toHaveFocus();
+    await user.type(screen.getByLabelText('Nom de l’étape 1'), 'CV');
+    await user.type(screen.getByLabelText('Durée ou délai de l’étape 1'), '3 jours');
+    await user.click(add);
+    await save(user);
+    expect(screen.getByText('Nommez cette étape ou retirez-la.')).toBeInTheDocument();
+    expect(jobs.update).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText('Nom de l’étape 2'), 'Entretien');
+    await user.selectOptions(screen.getByLabelText('Statut associé à l’étape 2'), 'INTERVIEW');
+    await save(user);
+    expect(await sentPatch()).toEqual({
+      recruitmentSteps: [
+        { name: 'CV', duration: '3 jours' },
+        { name: 'Entretien', duration: null, stage: 'INTERVIEW' },
+      ],
+    });
+    for (let i = 0; i < 4; i++) await user.click(add);
+    expect(add).toBeDisabled();
+  });
+
+  it('reorders with the keyboard, keeps the focus and announces the move', async () => {
+    const user = await edit({ recruitmentSteps: STEPS });
+    screen.getByRole('button', { name: 'Monter Offre' }).focus();
+    await user.keyboard('{Enter}');
+    expect(names()).toEqual(['CV', 'Offre', 'Entretien']);
+    expect(screen.getByRole('button', { name: 'Monter Offre' })).toHaveFocus();
+    expect(screen.getByText('Offre : position 2 sur 3.')).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+    expect(names()).toEqual(['Offre', 'CV', 'Entretien']);
+    // First position: « Monter » is disabled, the focus goes to « Descendre ».
+    expect(screen.getByRole('button', { name: 'Descendre Offre' })).toHaveFocus();
+    await save(user);
+    expect(await sentPatch()).toEqual({
+      recruitmentSteps: [
+        { name: 'Offre', duration: null },
+        { name: 'CV', duration: null },
+        { name: 'Entretien', duration: '1 h' },
+      ],
+    });
+  });
+
+  it('reorders by dragging the handle, and removes a step', async () => {
+    const user = await edit({ recruitmentSteps: STEPS });
+    const rows = document.querySelectorAll('.steps-editor__item');
+    const dataTransfer = { setData: vi.fn(), effectAllowed: '' };
+    fireEvent.dragStart(rows[0].querySelector('.steps-editor__handle')!, { dataTransfer });
+    fireEvent.dragOver(rows[2], { dataTransfer });
+    fireEvent.dragEnd(rows[0].querySelector('.steps-editor__handle')!);
+    expect(names()).toEqual(['Entretien', 'Offre', 'CV']);
+    await user.click(screen.getByRole('button', { name: 'Retirer Offre' }));
+    expect(names()).toEqual(['Entretien', 'CV']);
   });
 });

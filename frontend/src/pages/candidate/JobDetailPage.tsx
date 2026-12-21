@@ -1,10 +1,11 @@
-import { type CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { companiesApi } from '../../api/companies';
 import { jobsApi } from '../../api/jobs';
 import { ApplyButton } from '../../components/domain/ApplyButton';
 import { JobDescription } from '../../components/domain/JobDescription';
 import { Prerequisites } from '../../components/domain/Prerequisites';
+import { RecruitmentTimeline } from '../../components/domain/RecruitmentTimeline';
 import { SaveJobButton } from '../../components/domain/SaveJobButton';
 import { ButtonLink } from '../../components/ui/Button';
 import { EmptyState, ErrorState, PageSkeleton } from '../../components/ui/States';
@@ -20,6 +21,7 @@ import {
   WORK_MODE_LABEL,
 } from '../../lib/format';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
+import type { ApplicationStatus } from '../../types';
 
 /** Fiche d'une offre : tout ce que le candidat doit savoir avant de postuler. */
 export function JobDetailPage() {
@@ -31,6 +33,7 @@ export function JobDetailPage() {
     () => (companyId ? companiesApi.get(companyId).catch(() => null) : Promise.resolve(null)),
     [companyId],
   );
+  const [applied, setApplied] = useState<ApplicationStatus | null>(null);
   useDocumentTitle(job.data?.title ?? 'Offre');
 
   if (job.error) {
@@ -111,7 +114,7 @@ export function JobDetailPage() {
       </dl>
 
       <div className="detail-actions" style={{ marginBottom: 'var(--space-6)' }}>
-        <ApplyButton jobId={offer.id} />
+        <ApplyButton jobId={offer.id} onStatus={setApplied} />
         {offer.saved !== null && offer.saved !== undefined && (
           <SaveJobButton jobId={offer.id} saved={offer.saved} onChange={(saved) => job.setData({ ...offer, saved })} />
         )}
@@ -123,6 +126,15 @@ export function JobDetailPage() {
       <JobDescription job={offer} />
 
       {(offer.requiredLanguages?.length || offer.minEducation) && <Prerequisites job={offer} />}
+
+      {offer.recruitmentSteps && offer.recruitmentSteps.length > 0 && (
+        <section className="detail-section" aria-labelledby="steps-title">
+          <h2 className="section-title" id="steps-title">
+            Étapes du recrutement
+          </h2>
+          <RecruitmentTimeline steps={offer.recruitmentSteps} status={applied} />
+        </section>
+      )}
 
       {company.data && (
         <section className="company-about" aria-labelledby="company-title">

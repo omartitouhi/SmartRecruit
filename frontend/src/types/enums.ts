@@ -56,6 +56,9 @@ export type ApplicationStatus =
   | 'REJECTED'
   | 'WITHDRAWN';
 
+/** Statut de candidature qu'une étape de recrutement représente (BE-JOB-22). */
+export type RecruitmentStage = 'IN_REVIEW' | 'INTERVIEW' | 'ACCEPTED';
+
 // Transitions autorisées pour ApplicationStatus — DATA_MODEL.md §2 (BE-APP-04).
 export const APPLICATION_STATUS_TRANSITIONS: Record<ApplicationStatus, ApplicationStatus[]> = {
   RECEIVED: ['IN_REVIEW', 'WITHDRAWN'],

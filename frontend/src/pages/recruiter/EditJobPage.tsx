@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { jobsApi, type JobSummary } from '../../api/jobs';
 import { JobForm } from '../../components/domain/JobForm';
 import type { JobFormValues } from '../../lib/jobForm';
+import { editableSteps } from '../../lib/recruitment';
 import type { Job } from '../../types';
 import { Alert, ErrorState, PageSkeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/toast';
@@ -29,6 +30,7 @@ const FIELDS: (keyof JobFormValues)[] = [
   'minEducation',
   'startDate',
   'durationMonths',
+  'recruitmentSteps',
 ];
 
 /**
@@ -53,6 +55,7 @@ const toDraft = (job: Job): JobFormValues => ({
   minEducation: job.minEducation ?? null,
   startDate: job.startDate ?? null,
   durationMonths: job.durationMonths ?? null,
+  recruitmentSteps: editableSteps(job.recruitmentSteps),
 });
 
 /** Merge patch (API_CONTRACTS.md §2, §7.1): only the fields that differ from the saved offer; null removes an optional one. */

@@ -57,6 +57,12 @@ const companies = vi.mocked(companiesApi);
 const account = makeAccount('CANDIDATE', { id: 'candidate-id' });
 const analysed = makeProfile({ cvUrl: '/cv', cvAnalysisStatus: 'DONE', cvParsedAt: '2026-10-05T09:00:00Z' });
 
+const STEPS = [
+  { name: 'Étude du CV', duration: null, stage: 'IN_REVIEW' as const },
+  { name: 'Entretien', duration: '45 min', stage: 'INTERVIEW' as const },
+  { name: 'Offre', duration: null, stage: 'ACCEPTED' as const },
+];
+
 beforeEach(() => {
   vi.resetAllMocks();
   applications.mine.mockResolvedValue([]);
@@ -147,6 +153,19 @@ describe('job detail page', () => {
     expect(await value('Durée')).toHaveTextContent('6 mois');
     expect(await value('Postes')).toHaveTextContent('3 postes ouverts');
     expect(within((await value('Candidater avant')) as HTMLElement).getByText('Clôture dans 2 jours')).toHaveClass('tag--yellow');
+  });
+
+  it('shows the recruitment steps, with the current one once the candidate has applied (FE-JOB-22)', async () => {
+    companies.get.mockRejectedValue(new HttpError(503));
+    jobs.get.mockResolvedValue(makeJob({ recruitmentSteps: STEPS }));
+    const { unmount } = show();
+    expect(await screen.findByRole('list', { name: 'Étapes du recrutement' })).toHaveTextContent('Entretien45 min');
+    expect(screen.queryByText('Étape en cours')).not.toBeInTheDocument();
+    unmount();
+
+    applications.mine.mockResolvedValue([makeApplication({ status: 'INTERVIEW' })]);
+    show();
+    expect((await screen.findByText('Étape en cours')).closest('li')).toHaveTextContent('Entretien');
   });
 
   it('shows no prerequisites section and does not read the profile when the offer has none', async () => {
@@ -265,6 +284,20 @@ describe('my applications page', () => {
     expect(within(detail).getByText('Data engineer')).toBeInTheDocument();
     expect(within(detail).getByText('4 des 5 compétences requises.')).toBeInTheDocument();
     expect(within(detail).getByRole('link', { name: 'Voir l’offre' })).toHaveAttribute('href', '/candidate/jobs/job-2');
+  });
+
+  it.each([
+    ['RECEIVED', null, /première étape n’a pas encore commencé/],
+    ['ACCEPTED', 'Offre', null],
+    ['REJECTED', null, /candidature non retenue/],
+  ] as const)('places a %s application on the recruitment steps (FE-JOB-22)', async (status, current, note) => {
+    jobs.get.mockResolvedValue(makeJob({ recruitmentSteps: STEPS }));
+    applications.mine.mockResolvedValue([makeApplication({ status })]);
+    show();
+    const list = await screen.findByRole('list', { name: 'Étapes du recrutement' });
+    const active = within(list).getAllByRole('listitem').filter((li) => li.getAttribute('aria-current') === 'step');
+    expect(active.map((li) => li.querySelector('.recruitment__name')?.textContent)).toEqual(current ? [current] : []);
+    if (note) expect(screen.getByText(note)).toBeInTheDocument();
   });
 
   it('withdraws after a confirmation, only while the application is early enough', async () => {
