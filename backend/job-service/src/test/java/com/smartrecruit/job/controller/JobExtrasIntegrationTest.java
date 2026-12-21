@@ -24,7 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Enriched offer: required languages and minimum education (BE-JOB-19), start and duration (BE-JOB-20),
- * recruitment steps (BE-JOB-21). */
+ * recruitment steps (BE-JOB-21), category and tags (BE-JOB-22). */
 class JobExtrasIntegrationTest extends JobApiTest {
 
     private static final String ANALYZE = "/api/v1/ai/job-analysis/analyze";
@@ -254,12 +254,62 @@ class JobExtrasIntegrationTest extends JobApiTest {
         assertThat(jobRepository.count()).isZero();
     }
 
+    // --- category and tags (BE-JOB-22)
+
+    @Test
+    void tagsAreTrimmedAndUniqueIgnoringCase() throws Exception {
+        UUID id = published("CDI", "\"category\": \"DATA\", \"tags\": [\" Big Data \", \"big data\", \"ETL\", \"etl\", \"SQL\", \"Cloud\", \"IA\"]");
+
+        detail(id).andExpect(jsonPath("$.category").value("DATA"))
+                .andExpect(jsonPath("$.tags", contains("Big Data", "ETL", "SQL", "Cloud", "IA")));
+        patchJob(id, "{\"category\": \"IT\", \"tags\": [\"Java\", \"JAVA \"]}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.category").value("IT"))
+                .andExpect(jsonPath("$.tags", contains("Java")));
+        patchJob(id, "{\"category\": null, \"tags\": null}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.category").value(nullValue()))
+                .andExpect(jsonPath("$.tags", empty()));
+    }
+
+    @Test
+    void invalidCategoryAndTagsGet400() throws Exception {
+        publish("CDI", "\"category\": \"MAGIE\"").andExpect(status().isBadRequest());
+        publish("CDI", "\"tags\": [\"ok\", \" \", \"%s\"]".formatted("t".repeat(31))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors['tags[1]']").isNotEmpty())
+                .andExpect(jsonPath("$.fieldErrors['tags[2]']").isNotEmpty());
+        publish("CDI", "\"tags\": [\"1\", \"2\", \"3\", \"4\", \"5\", \"6\"]").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.tags").isNotEmpty());
+        assertThat(jobRepository.count()).isZero();
+
+        UUID id = published("CDI", "");
+        patchJob(id, "{\"tags\": [null]}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors['tags[0]']").isNotEmpty());
+    }
+
+    @Test
+    void searchFiltersOnCategoryAndTagIgnoringCaseAndCombines() throws Exception {
+        UUID it = published("CDI", "\"category\": \"IT\", \"tags\": [\"Télétravail\", \"Java\"]");
+        UUID data = published("CDI", "\"category\": \"DATA\", \"tags\": [\"java\"]");
+        published("CDI", "");
+
+        assertSearchFinds("category", "it", it);
+        assertSearchFinds("category", "inconnue");
+        assertSearchFinds("tag", "JAVA", it, data);
+        assertSearchFinds("tag", "TÉLÉTRAVAIL", it);
+        assertSearchFinds("tag", "jav");
+        mockMvc.perform(get("/api/v1/jobs").param("tag", "java").param("category", "DATA").param("contractType", "CDI")
+                        .with(as(candidateId, "CANDIDATE")))
+                .andExpect(jsonPath("$.content[*].id", contains(data.toString())))
+                .andExpect(jsonPath("$.content[0].tags", contains("java")));
+    }
+
     @Test
     void offersCreatedBeforeTheFeatureStayReadableAndEditable() throws Exception {
         Job legacy = saveJob(companyId, "Ancienne offre", JobStatus.PUBLISHED);
 
         detail(legacy.getId()).andExpect(jsonPath("$.requiredLanguages", empty()))
                 .andExpect(jsonPath("$.recruitmentSteps", empty()))
+                .andExpect(jsonPath("$.category").value(nullValue()))
+                .andExpect(jsonPath("$.tags", empty()))
                 .andExpect(jsonPath("$.minEducation").value(nullValue()));
         patchJob(legacy.getId(), "{\"location\": \"Sfax\"}").andExpect(status().isOk());
     }
@@ -269,13 +319,16 @@ class JobExtrasIntegrationTest extends JobApiTest {
         UUID source = published("STAGE", """
                 "requiredLanguages": [{"language": "Anglais", "minLevel": "B2"}], "minEducation": "BAC_5",
                 "startDate": "2027-02-01", "durationMonths": 6,
-                "recruitmentSteps": [{"name": "Tri des CV"}, {"name": "Décision", "duration": "2 jours"}]""");
+                "recruitmentSteps": [{"name": "Tri des CV"}, {"name": "Décision", "duration": "2 jours"}],
+                "category": "IT", "tags": ["Spring", "Cloud"]""");
 
         duplicate(source).andExpect(jsonPath("$.requiredLanguages[0].language").value("Anglais"))
                 .andExpect(jsonPath("$.minEducation").value("BAC_5"))
                 .andExpect(jsonPath("$.startDate").value("2027-02-01"))
                 .andExpect(jsonPath("$.durationMonths").value(6))
                 .andExpect(jsonPath("$.recruitmentSteps[*].name", contains("Tri des CV", "Décision")))
-                .andExpect(jsonPath("$.recruitmentSteps[*].stage", contains("IN_REVIEW", "ACCEPTED")));
+                .andExpect(jsonPath("$.recruitmentSteps[*].stage", contains("IN_REVIEW", "ACCEPTED")))
+                .andExpect(jsonPath("$.category").value("IT"))
+                .andExpect(jsonPath("$.tags", contains("Spring", "Cloud")));
     }
 }

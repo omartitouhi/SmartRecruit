@@ -57,6 +57,10 @@ public class JobResponse {
     private Integer durationMonths;
     /** BE-JOB-21: never null, in order. */
     private List<RecruitmentStepResponse> recruitmentSteps;
+    /** BE-JOB-22: name of a {@link com.smartrecruit.job.model.JobCategory}, or null. */
+    private String category;
+    /** BE-JOB-22: never null. */
+    private List<String> tags;
 
     /** Public view of the offer: without the moderation reason. */
     public static JobResponse from(Job job) {
@@ -92,6 +96,8 @@ public class JobResponse {
                 .startDate(job.getStartDate())
                 .durationMonths(job.getDurationMonths())
                 .recruitmentSteps(job.getRecruitmentSteps().stream().map(RecruitmentStepResponse::from).toList())
+                .category(job.getCategory())
+                .tags(List.copyOf(job.getTags()))
                 .build();
     }
 }

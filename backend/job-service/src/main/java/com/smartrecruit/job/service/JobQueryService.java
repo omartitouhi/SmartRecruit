@@ -165,6 +165,12 @@ public class JobQueryService {
         if (isGiven(criteria.language())) {
             spec = spec.and(JobSpecifications.requiresLanguage(criteria.language()));
         }
+        if (isGiven(criteria.category())) {
+            spec = spec.and(JobSpecifications.inCategory(criteria.category()));
+        }
+        if (isGiven(criteria.tag())) {
+            spec = spec.and(JobSpecifications.isTagged(criteria.tag()));
+        }
         return spec;
     }
 

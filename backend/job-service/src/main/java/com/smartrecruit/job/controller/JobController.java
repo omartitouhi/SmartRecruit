@@ -68,11 +68,13 @@ public class JobController {
             @RequestParam(required = false) WorkMode workMode,
             @RequestParam(required = false) @Min(0) Integer minSalary,
             @RequestParam(required = false) @Size(max = 100) String language,
+            @RequestParam(required = false) @Size(max = 100) String category,
+            @RequestParam(required = false) @Size(max = 100) String tag,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size) {
         return queryService.search(user,
                 new JobSearchCriteria(keyword, location, skills, contractType, experienceLevel, companyId, status,
-                        workMode, minSalary, language),
+                        workMode, minSalary, language, category, tag),
                 page, size);
     }
 

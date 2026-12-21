@@ -3,6 +3,7 @@ package com.smartrecruit.job.dto;
 import com.smartrecruit.job.model.ContractType;
 import com.smartrecruit.job.model.EducationLevel;
 import com.smartrecruit.job.model.ExperienceLevel;
+import com.smartrecruit.job.model.JobCategory;
 import com.smartrecruit.job.model.JobSections;
 import com.smartrecruit.job.model.WorkMode;
 import jakarta.validation.Valid;
@@ -105,11 +106,24 @@ public class JobCreateRequest {
     @Size(max = 6, message = "6 étapes de recrutement au plus")
     private List<@NotNull(message = "Une étape ne peut pas être vide") @Valid RecruitmentStepRequest> recruitmentSteps;
 
+    /** BE-JOB-22, optional. */
+    private JobCategory category;
+
+    /** BE-JOB-22, optional: validated through {@link #getTags()}, which cleans the list. */
+    private List<String> tags;
+
     /** The missions, or the description sent by a client predating BE-JOB-17. */
     @NotBlank(message = "Les missions sont obligatoires")
     @Size(min = 20, max = 20000, message = "Les missions doivent contenir entre 20 et 20000 caractères")
     public String getMissions() {
         return missions != null ? missions : description;
+    }
+
+    /** Trimmed, unique ignoring case. */
+    @Size(max = 5, message = "5 mots-clés au plus")
+    public List<@NotBlank(message = "Un mot-clé ne peut pas être vide")
+            @Size(max = 30, message = "Un mot-clé ne doit pas dépasser 30 caractères") String> getTags() {
+        return Labels.clean(tags);
     }
 
     public JobSections sections() {

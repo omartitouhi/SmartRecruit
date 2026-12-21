@@ -3,10 +3,12 @@ package com.smartrecruit.job.dto;
 import com.smartrecruit.job.model.ContractType;
 import com.smartrecruit.job.model.EducationLevel;
 import com.smartrecruit.job.model.ExperienceLevel;
+import com.smartrecruit.job.model.JobCategory;
 import com.smartrecruit.job.model.WorkMode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -87,18 +89,28 @@ public record JobPatchRequest(
         @Size(max = 6, message = "6 étapes de recrutement au plus")
         List<@NotNull(message = "Une étape ne peut pas être vide") @Valid RecruitmentStepRequest> recruitmentSteps,
 
+        JobCategory category,
+
+        @Size(max = 5, message = "5 mots-clés au plus")
+        List<@NotBlank(message = "Un mot-clé ne peut pas être vide")
+                @Size(max = 30, message = "Un mot-clé ne doit pas dépasser 30 caractères") String> tags,
+
         Set<String> presentFields
 ) {
+
+    public JobPatchRequest {
+        tags = Labels.clean(tags);
+    }
 
     public static final Set<String> FIELDS = Set.of("title", "description", "missions", "profile", "offer",
             "requiredSkills", "experienceLevel", "contractType", "location", "workMode", "salaryMin", "salaryMax",
             "applicationDeadline", "positions", "requiredLanguages", "minEducation",
-            "startDate", "durationMonths", "recruitmentSteps");
+            "startDate", "durationMonths", "recruitmentSteps", "category", "tags");
 
     /** Optional fields of an offer: sending them as {@code null} removes the value (EXT-JOB-01, BE-JOB-17). */
     public static final Set<String> NULLABLE_FIELDS = Set.of("salaryMin", "salaryMax", "applicationDeadline",
             "profile", "offer", "requiredLanguages", "minEducation", "startDate", "durationMonths",
-            "recruitmentSteps");
+            "recruitmentSteps", "category", "tags");
 
     public boolean has(String field) {
         return presentFields.contains(field);
@@ -114,6 +126,6 @@ public record JobPatchRequest(
                 contractType, location,
                 workMode, salaryMin, salaryMax, applicationDeadline, positions,
                 requiredLanguages, minEducation, startDate, durationMonths, recruitmentSteps,
-                Set.copyOf(fields));
+                category, tags, Set.copyOf(fields));
     }
 }

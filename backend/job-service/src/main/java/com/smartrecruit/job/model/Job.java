@@ -139,6 +139,22 @@ public class Job {
     @Builder.Default
     private List<RecruitmentStep> recruitmentSteps = new ArrayList<>();
 
+    /**
+     * Name of a {@link JobCategory} (BE-JOB-22), null when not given. Kept as text: Hibernate would add a
+     * CHECK constraint to an enum column, and ddl-auto=update never extends it when a category is added.
+     */
+    @Column(length = 30)
+    private String category;
+
+    /** Free labels (BE-JOB-22), at most 5, unique ignoring case. */
+    @ElementCollection
+    @BatchSize(size = 50)
+    @CollectionTable(name = "job_tags", joinColumns = @JoinColumn(name = "job_id"))
+    @OrderColumn(name = "sort_order")
+    @Column(name = "tag", length = 30)
+    @Builder.Default
+    private List<String> tags = new ArrayList<>();
+
     /** @return true when the deadline exists and {@code today} is after it */
     public boolean isPastDeadline(LocalDate today) {
         return applicationDeadline != null && today.isAfter(applicationDeadline);

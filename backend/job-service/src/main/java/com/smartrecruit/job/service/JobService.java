@@ -10,6 +10,7 @@ import com.smartrecruit.job.exception.ApiException;
 import com.smartrecruit.job.exception.RequestValidationException;
 import com.smartrecruit.job.model.ContractType;
 import com.smartrecruit.job.model.Job;
+import com.smartrecruit.job.model.JobCategory;
 import com.smartrecruit.job.model.JobSections;
 import com.smartrecruit.job.model.JobSkill;
 import com.smartrecruit.job.model.JobStatus;
@@ -84,6 +85,8 @@ public class JobService {
                 .startDate(request.getStartDate())
                 .durationMonths(request.getDurationMonths())
                 .recruitmentSteps(new ArrayList<>(RecruitmentStepRequest.toSteps(request.getRecruitmentSteps())))
+                .category(nameOf(request.getCategory()))
+                .tags(new ArrayList<>(orEmpty(request.getTags())))
                 .status(JobStatus.PUBLISHED)
                 .publishedAt(now)
                 .updatedAt(now)
@@ -202,6 +205,8 @@ public class JobService {
                     .startDate(source.getStartDate())
                     .durationMonths(source.getDurationMonths())
                     .recruitmentSteps(new ArrayList<>(source.getRecruitmentSteps()))
+                    .category(source.getCategory())
+                    .tags(new ArrayList<>(source.getTags()))
                     .status(JobStatus.DRAFT)
                     .updatedAt(now)
                     .build();
@@ -340,6 +345,14 @@ public class JobService {
         return changed;
     }
 
+    private static String nameOf(JobCategory category) {
+        return category == null ? null : category.name();
+    }
+
+    private static List<String> orEmpty(List<String> labels) {
+        return labels == null ? List.of() : labels;
+    }
+
     /** Replaces the content of a stored collection; untouched (no SQL) when both lists hold the same elements. */
     private static <T> boolean replaceIfChanged(List<T> stored, List<T> next) {
         if (List.copyOf(stored).equals(next)) {
@@ -403,6 +416,13 @@ public class JobService {
         if (patch.has("recruitmentSteps")) {
             changed |= replaceIfChanged(job.getRecruitmentSteps(),
                     RecruitmentStepRequest.toSteps(patch.recruitmentSteps()));
+        }
+        if (patch.has("category") && !Objects.equals(nameOf(patch.category()), job.getCategory())) {
+            job.setCategory(nameOf(patch.category()));
+            changed = true;
+        }
+        if (patch.has("tags")) {
+            changed |= replaceIfChanged(job.getTags(), orEmpty(patch.tags()));
         }
         return changed;
     }

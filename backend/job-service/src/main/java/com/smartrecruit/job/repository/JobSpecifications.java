@@ -93,6 +93,16 @@ public final class JobSpecifications {
         return hasElement("requiredLanguages", element -> element.get("language"), language);
     }
 
+    /** BE-JOB-22; a category that does not exist matches nothing. */
+    public static Specification<Job> inCategory(String category) {
+        return (root, query, cb) -> cb.equal(cb.lower(root.get("category")), normalized(category));
+    }
+
+    /** BE-JOB-22. */
+    public static Specification<Job> isTagged(String tag) {
+        return JobSpecifications.<String>hasElement("tags", element -> element.as(String.class), tag);
+    }
+
     /** One element of the collection {@code attribute} equals {@code value}, ignoring case and outer spaces. */
     private static <E> Specification<Job> hasElement(String attribute, Function<Join<Job, E>, Expression<String>> text,
                                                      String value) {
