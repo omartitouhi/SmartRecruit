@@ -199,7 +199,7 @@ class JobListingIntegrationTest extends JobApiTest {
 
     @Test
     void anonymousCallersGet401() throws Exception {
-        mockMvc.perform(get("/api/v1/jobs/" + published.getId())).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/jobs/recommendations")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/jobs?companyId=me")).andExpect(status().isUnauthorized());
     }
 }

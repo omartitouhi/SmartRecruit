@@ -5,6 +5,7 @@ import com.smartrecruit.job.security.SecurityErrorHandler;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -19,6 +20,9 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
+
+    private static final String PUBLIC_JOB = "/api/v1/jobs/{job:[0-9a-fA-F-]{36}}";
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, GatewayIdentityFilter gatewayIdentityFilter,
                                                    SecurityErrorHandler securityErrorHandler) throws Exception {
@@ -33,6 +37,8 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/ping", "/actuator/**", "/error").permitAll()
+                        // BE-JOB-08: a published offer is readable without an account, the service answers 404 for the others.
+                        .requestMatchers(HttpMethod.GET, PUBLIC_JOB, PUBLIC_JOB + "/cover").permitAll()
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(errors -> errors

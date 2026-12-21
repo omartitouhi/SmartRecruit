@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { jobsApi } from '../../api/jobs';
 import { NoCompany } from '../../components/domain/NoCompany';
+import { ShareButton } from '../../components/domain/ShareButton';
 import { Button, ButtonLink } from '../../components/ui/Button';
+import { jobPath } from '../../lib/audience';
 import { Alert, EmptyState, ErrorState, PageSkeleton, SkeletonRows } from '../../components/ui/States';
 import { JobStatusTag, Tag } from '../../components/ui/Tag';
 import { useToast } from '../../components/ui/toast';
@@ -193,6 +195,7 @@ function Jobs({ companyName }: { companyName: string }) {
                       </td>
                       <td className="muted nowrap">{formatDateShort(job.publishedAt)}</td>
                       <td className="row-actions">
+                        {job.status === 'PUBLISHED' && <ShareButton path={jobPath(job.id)} about={job.title} />}
                         {(job.status === 'DRAFT' || job.status === 'PUBLISHED') && (
                           <ButtonLink to={`/recruiter/jobs/${job.id}/edit`} variant="ghost">
                             Modifier

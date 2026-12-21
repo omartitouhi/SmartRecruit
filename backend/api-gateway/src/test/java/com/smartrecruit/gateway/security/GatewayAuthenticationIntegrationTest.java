@@ -217,4 +217,41 @@ class GatewayAuthenticationIntegrationTest {
     void actuatorHealthStaysPublic() throws Exception {
         assertThat(get("/actuator/health", Map.of()).statusCode()).isEqualTo(200);
     }
+
+    /** BE-JOB-08: a shared offer and its company are readable without an account, nothing else is. */
+    @Test
+    void visitorsReadAnOfferAndACompanyOnly() throws Exception {
+        String id = UUID.randomUUID().toString();
+        List<String> open = List.of("/api/v1/jobs/" + id, "/api/v1/jobs/" + id + "/cover",
+                "/api/v1/users/companies/" + id, "/api/v1/users/companies/" + id + "/photos/" + id);
+        for (String path : open) {
+            assertThat(get(path, Map.of("X-Auth-User-Id", id, "X-Auth-User-Role", "ADMIN")).statusCode()).as(path).isEqualTo(200);
+            assertThat(LAST_HEADERS).doesNotContainKeys("x-auth-user-id", "x-auth-user-role", "x-auth-signature");
+        }
+        assertThat(HITS.get()).isEqualTo(open.size());
+
+        for (String path : List.of("/api/v1/jobs", "/api/v1/jobs/saved", "/api/v1/jobs/recommendations",
+                "/api/v1/jobs/" + id + "/saved", "/api/v1/users/companies/me", "/api/v1/users/companies/" + id + "/invitations",
+                "/api/v1/users/candidates/" + id, "/api/v1/applications/" + id, "/api/v1/applications/reviews?companyId=" + id)) {
+            assertThat(get(path, Map.of()).statusCode()).as(path).isEqualTo(401);
+        }
+        HttpResponse<String> write = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/jobs/" + id))
+                .DELETE().build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(write.statusCode()).isEqualTo(401);
+        assertThat(HITS.get()).isEqualTo(open.size());
+    }
+
+    @Test
+    void aTokenSentToAPublicReadMustBeValidAndIsForwarded() throws Exception {
+        String path = "/api/v1/jobs/" + UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+
+        assertThat(get(path, Map.of("Authorization", "Bearer "
+                + jwt(userId, "CANDIDATE", Instant.now().minusSeconds(10), jwtSecret))).statusCode()).isEqualTo(401);
+        assertThat(HITS.get()).isZero();
+
+        assertThat(get(path, Map.of("Authorization", "Bearer "
+                + jwt(userId, "CANDIDATE", Instant.now().plusSeconds(60), jwtSecret))).statusCode()).isEqualTo(200);
+        assertThat(LAST_HEADERS.get("x-auth-user-id")).isEqualTo(userId.toString());
+    }
 }

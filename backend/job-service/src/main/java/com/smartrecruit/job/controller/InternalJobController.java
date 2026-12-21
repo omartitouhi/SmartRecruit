@@ -63,6 +63,15 @@ public class InternalJobController {
                 closingSoon);
     }
 
+    /** How many published offers refer to a site of a company, asked by user-service before deleting it (BE-COMP-13). */
+    @GetMapping("/site-usage")
+    public SiteUsage siteUsage(@RequestParam UUID siteId) {
+        return new SiteUsage(jobRepository.countBySiteIdAndStatus(siteId, JobStatus.PUBLISHED));
+    }
+
+    public record SiteUsage(long publishedOffers) {
+    }
+
     /** Withdraws an offer on behalf of an admin (dashboard-service) — BE-ADMIN-02. */
     @PatchMapping("/{id}/moderation")
     public JobResponse moderate(@PathVariable UUID id, @Valid @RequestBody JobModerationRequest request) {

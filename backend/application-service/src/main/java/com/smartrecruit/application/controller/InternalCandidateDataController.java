@@ -3,6 +3,7 @@ package com.smartrecruit.application.controller;
 import com.smartrecruit.application.model.Application;
 import com.smartrecruit.application.repository.ApplicationNoteRepository;
 import com.smartrecruit.application.repository.ApplicationRepository;
+import com.smartrecruit.application.repository.CompanyReviewRepository;
 import com.smartrecruit.application.repository.InterviewEvaluationRepository;
 import com.smartrecruit.application.repository.NotificationRepository;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +21,7 @@ import java.util.UUID;
 
 /**
  * Right to be forgotten (BE-SEC-02, extended by EXT-APP-01/03): called by user-service once a candidate deleted
- * their account. Clears their cover letters, the team notes and the interview evaluations (BE-INT-03) about their
+ * their account. Deletes the reviews they wrote (BE-COMP-06), clears their cover letters, the team notes and the interview evaluations (BE-INT-03) about their
  * applications; idempotent.
  */
 @RestController
@@ -33,6 +34,7 @@ public class InternalCandidateDataController {
     private final ApplicationNoteRepository notes;
     private final NotificationRepository notifications;
     private final InterviewEvaluationRepository evaluations;
+    private final CompanyReviewRepository reviews;
 
     @DeleteMapping("/{candidateId}/data")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -45,5 +47,6 @@ public class InternalCandidateDataController {
         }
         applications.clearCoverLetters(candidateId);
         notifications.deleteByUserId(candidateId);
+        reviews.deleteByCandidateId(candidateId);
     }
 }

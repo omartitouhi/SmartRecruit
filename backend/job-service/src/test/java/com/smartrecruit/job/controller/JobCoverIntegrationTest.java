@@ -144,7 +144,7 @@ class JobCoverIntegrationTest extends JobApiTest {
         mockMvc.perform(delete("/api/v1/jobs/" + jobId + "/cover").with(as(outsiderId, "RECRUITER")))
                 .andExpect(status().isForbidden());
         read(candidateId, "CANDIDATE", jobId).andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/jobs/" + jobId + "/cover")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/jobs/" + jobId + "/cover")).andExpect(status().isOk()); // visitor, BE-JOB-08
     }
 
     @Test

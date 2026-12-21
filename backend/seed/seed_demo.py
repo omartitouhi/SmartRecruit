@@ -99,10 +99,42 @@ COMPANIES = [
 ]
 
 
+# BE-COMP-11 à 16 : (slogan, couleur, effectif, année, valeurs, technologies, sites, témoignage), dans l'ordre de COMPANIES
+COMPANY_PAGES = [
+    ("La gestion simple, pour les PME qui avancent.", "#1a73e8", "51-200", 2011, ["Écouter avant de coder", "Livrer petit et souvent"],
+     ["java", "spring boot", "react", "postgresql", "docker"], [("Siège", "12 rue du Lac Léman", "Tunis"), ("Agence", "Route de Tunis, km 4", "Sfax")],
+     ("Ines", "Développeuse backend", "On met en production chaque semaine, et chaque revue m'apprend quelque chose.")),
+    ("Des projets solides, des équipes qui restent.", "#8a4b08", "201-1000", 2004, ["Tenir ses engagements", "Transmettre"],
+     ["java", "kafka", "kubernetes", "angular", "oracle"], [("Siège", "Avenue Habib Bourguiba, 45", "Tunis")],
+     ("Mehdi", "Architecte", "Chaque débutant a un référent pendant un an : c'est ce qui m'a fait rester.")),
+    ("Des interfaces que l'on a envie d'utiliser.", "#c2185b", "11-50", 2016, ["Soigner les détails", "Dire non quand il le faut"],
+     ["php", "laravel", "flutter", "javascript"], [("Studio", "Rue de Marseille, 8", "Sousse")],
+     ("Yasmine", "Designer", "Les designers et les développeurs partagent la même table, et les mêmes objectifs.")),
+    ("Faire parler les données, sans jargon.", "#f2a900", "11-50", 2018, ["Expliquer ses résultats", "Rester curieux"],
+     ["python", "spark", "postgresql", "docker"], [("Siège", "Technopole El Ghazala", "Ariana")],
+     ("Walid", "Data engineer", "On prend le temps de comprendre le métier du client avant d'ouvrir un notebook.")),
+    ("Votre infrastructure, surveillée jour et nuit.", "#00796b", "51-200", 2013, ["Automatiser", "Prévenir plutôt que réparer"],
+     ["linux", "docker", "kubernetes", "terraform"], [("Centre de données", "Zone industrielle Charguia 2", "Tunis")],
+     ("Amal", "Ingénieure SRE", "Les astreintes sont rares, payées, et chaque incident donne une amélioration.")),
+]
+
+
 def company_extras(spec):
-    """BE-COMP-14 : avantages et bannière (photo libre de picsum.photos, toujours la même pour un nom donné)."""
+    """BE-COMP-11 à 16 : avantages, bannière (photo libre de picsum.photos, toujours la même pour un nom donné) et page entreprise."""
     slug = spec["name"].lower().replace(" ", "-")
-    return {"benefits": spec["benefits"], "bannerUrl": f"https://picsum.photos/seed/{slug}/1200/320"}
+    tagline, color, size, year, values, technologies, _, (name, job_title, text) = COMPANY_PAGES[COMPANIES.index(spec)]
+    return {"benefits": spec["benefits"], "bannerUrl": f"https://picsum.photos/seed/{slug}/1200/320", "tagline": tagline,
+            "brandColor": color, "size": size, "foundedYear": year, "website": f"https://{slug}.example.com",
+            "socialLinks": {"linkedin": f"https://www.linkedin.com/company/{slug}"}, "values": values,
+            "testimonials": [{"name": name, "jobTitle": job_title, "text": text}], "technologies": technologies}
+
+
+def seed_company_sites(spec, company, headers):
+    """BE-COMP-13 : sites, une seule fois."""
+    if not company.get("sites"):
+        for name, address, city in COMPANY_PAGES[COMPANIES.index(spec)][6]:
+            call("POST", f"/users/companies/{company['id']}/sites", headers=headers, json={"name": name, "address": address, "city": city})
+
 
 # (entreprise, titre, contrat, ville, niveau, compétences, description)
 JOBS = [
@@ -383,8 +415,9 @@ def seed_companies_and_jobs():
             mine = call("POST", "/users/companies", headers=headers,
                         json={k: spec[k] for k in ("name", "sector", "description")} | {"logoUrl": None} | company_extras(spec))
             assert mine.status_code == 201, mine.text
-        elif not mine.json().get("benefits"):  # base créée avant BE-COMP-14
+        elif not mine.json().get("tagline"):  # base créée avant BE-COMP-11 à 16
             call("PATCH", f"/users/companies/{mine.json()['id']}", headers=headers, json=company_extras(spec))
+        seed_company_sites(spec, mine.json(), headers)
         owners.append((headers, mine.json()))
 
     existing = {}
@@ -593,6 +626,29 @@ def seed_saved_jobs(job_ids, candidates):
         call("PUT", f"/jobs/{job_ids[title]}/saved", headers=demo)
 
 
+REVIEWS = [
+    ("Réponse en quelques jours et échanges clairs à chaque étape.", {"PROCESS": 5, "COMMUNICATION": 5, "TRANSPARENCY": 4, "WELCOME": 5}),
+    ("Entretien intéressant, mais la réponse finale s'est fait attendre.", {"PROCESS": 3, "COMMUNICATION": 2, "TRANSPARENCY": 3, "WELCOME": 4}),
+    ("On m'a dit franchement ce qui manquait à mon profil. J'ai apprécié.", {"PROCESS": 4, "COMMUNICATION": 4, "TRANSPARENCY": 5, "WELCOME": 4}),
+]
+
+
+def seed_reviews(candidates):
+    """BE-COMP-06 : avis sur les candidatures terminées ; le dernier déposé reste à modérer."""
+    admin = login(*ADMIN)
+    posted = []
+    for _, headers, _ in candidates:
+        for application in call("GET", "/applications/me", headers=headers).json():
+            if application["status"] in ("ACCEPTED", "REJECTED"):
+                comment, ratings = REVIEWS[len(posted) % len(REVIEWS)]
+                response = call("POST", f"/applications/{application['id']}/review", headers=headers, json={"ratings": ratings, "comment": comment})
+                if response.status_code == 201:  # 409 : avis déjà donné lors d'une exécution précédente
+                    posted.append(response.json()["id"])
+    for review_id in posted[:-1] if admin else []:
+        call("PATCH", f"/applications/reviews/{review_id}/moderation", headers=admin, json={"status": "PUBLISHED"})
+    return len(posted)
+
+
 def seed_admin_actions(owners, job_ids):
     admin = login(*ADMIN)
     if admin is None:
@@ -613,6 +669,7 @@ if __name__ == "__main__":
     seed_preferences(candidates)
     seed_skill_levels(candidates)
     print(f"{seed_applications(job_ids, candidates, owners)} candidatures créées")
+    print(f"{seed_reviews(candidates)} avis déposés")
     seed_saved_jobs(job_ids, candidates)
     seed_admin_actions(owners, job_ids)
     print(f"Comptes : candidat@ et recruteur[2-5]@ smartrecruit.test, prenom.nom@smartrecruit.test ; mot de passe {PASSWORD}")

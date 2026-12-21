@@ -59,6 +59,10 @@ export const tokenStore = {
   },
 };
 
+/** Adresse d'une image servie par l'API (`/api/v1/…`), quand la passerelle n'est pas sur la même origine. */
+export const assetUrl = (path: string) =>
+  path.startsWith('/api/') && /^https?:/.test(API_BASE_URL) ? new URL(path, API_BASE_URL).href : path;
+
 /** Émis quand le refresh token est refusé : l'AuthProvider déconnecte l'utilisateur. */
 export const SESSION_EXPIRED_EVENT = 'smartrecruit:session-expired';
 
@@ -111,6 +115,9 @@ const NO_REFRESH = [
   '/auth/verify-email',
 ];
 
+/** Lectures ouvertes aux visiteurs (BE-JOB-08) : une session expirée ne doit pas les empêcher. */
+const PUBLIC_READ = /^\/(jobs\/[0-9a-f-]{36}(\/cover)?|users\/companies\/[0-9a-f-]{36})$/i;
+
 apiClient.interceptors.response.use(undefined, async (error: AxiosError) => {
   const config = error.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined;
   const isAuthCall = NO_REFRESH.some((path) => config?.url?.startsWith(path));
@@ -126,6 +133,11 @@ apiClient.interceptors.response.use(undefined, async (error: AxiosError) => {
   if (!token) {
     tokenStore.clear();
     window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    if (config.method === 'get' && PUBLIC_READ.test(config.url ?? '')) {
+      config._retried = true;
+      delete config.headers.Authorization;
+      return apiClient(config);
+    }
     throw error;
   }
 

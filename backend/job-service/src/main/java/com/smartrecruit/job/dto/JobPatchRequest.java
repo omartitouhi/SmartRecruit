@@ -16,6 +16,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Values of a {@code PATCH /api/v1/jobs/{id}} body (BE-JOB-02), JSON Merge Patch semantics: a
@@ -27,6 +28,7 @@ import java.util.Set;
  * BE-JOB-17: {@code missions}, {@code profile} and {@code offer} (the last two removable with
  * {@code null}); a {@code description} sent without {@code missions} replaces the missions.
  * BE-JOB-18: skills are {@link JobSkillRequest}s.
+ * BE-COMP-13: a {@code siteId} replaces the location by the address of the site; {@code null} forgets the site.
  * BE-JOB-19: the fields added to enrich the offer are all optional; {@code null} empties a list.
  */
 public record JobPatchRequest(
@@ -58,6 +60,8 @@ public record JobPatchRequest(
         @Pattern(regexp = ".*\\S.*", message = "La localisation est obligatoire")
         @Size(max = 255, message = "La localisation ne doit pas dépasser 255 caractères")
         String location,
+
+        UUID siteId,
 
         WorkMode workMode,
 
@@ -108,12 +112,12 @@ public record JobPatchRequest(
     }
 
     public static final Set<String> FIELDS = Set.of("title", "description", "missions", "profile", "offer",
-            "requiredSkills", "experienceLevel", "contractType", "location", "workMode", "salaryMin", "salaryMax",
+            "requiredSkills", "experienceLevel", "contractType", "location", "siteId", "workMode", "salaryMin", "salaryMax",
             "applicationDeadline", "positions", "requiredLanguages", "minEducation",
             "startDate", "durationMonths", "recruitmentSteps", "category", "tags", "benefits");
 
     /** Optional fields of an offer: sending them as {@code null} removes the value (EXT-JOB-01, BE-JOB-17). */
-    public static final Set<String> NULLABLE_FIELDS = Set.of("salaryMin", "salaryMax", "applicationDeadline",
+    public static final Set<String> NULLABLE_FIELDS = Set.of("siteId", "salaryMin", "salaryMax", "applicationDeadline",
             "profile", "offer", "requiredLanguages", "minEducation", "startDate", "durationMonths",
             "recruitmentSteps", "category", "tags", "benefits");
 
@@ -128,7 +132,7 @@ public record JobPatchRequest(
 
     public JobPatchRequest withPresentFields(Set<String> fields) {
         return new JobPatchRequest(title, description, missions, profile, offer, requiredSkills, experienceLevel,
-                contractType, location,
+                contractType, location, siteId,
                 workMode, salaryMin, salaryMax, applicationDeadline, positions,
                 requiredLanguages, minEducation, startDate, durationMonths, recruitmentSteps,
                 category, tags, benefits, Set.copyOf(fields));

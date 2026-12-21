@@ -6,7 +6,7 @@ que si l'une de ses variantes figure dans le texte source, donc rien n'est inven
 
 import re
 
-from app.services.grounding import normalize
+from app.services.grounding import dedupe, normalize
 
 CATALOG: dict[str, tuple[str, ...]] = {
     # Langages
@@ -137,6 +137,11 @@ def skill_key(skill: str) -> str:
     key = normalize(skill)
     canonical = _KEY_TO_CANONICAL.get(key)
     return normalize(canonical) if canonical else key
+
+
+def canonical_skills(skills: list[str]) -> list[str]:
+    """Nom du catalogue pour chaque compétence connue, nom saisi sinon ; ordre conservé, sans doublon."""
+    return dedupe([_KEY_TO_CANONICAL.get(normalize(skill), skill) for skill in skills])
 
 
 def extract_skills(text: str) -> list[str]:

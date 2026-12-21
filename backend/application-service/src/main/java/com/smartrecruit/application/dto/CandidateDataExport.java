@@ -2,6 +2,7 @@ package com.smartrecruit.application.dto;
 
 import com.smartrecruit.application.model.Application;
 import com.smartrecruit.application.model.ApplicationStatus;
+import com.smartrecruit.application.model.CompanyReview;
 import com.smartrecruit.application.model.Interview;
 import com.smartrecruit.application.model.InterviewMode;
 import com.smartrecruit.application.model.InterviewSlot;
@@ -19,7 +20,8 @@ import java.util.UUID;
  * identifiers ({@code changedBy}, {@code proposedBy}).
  */
 public record CandidateDataExport(List<ExportedApplication> applications, List<ExportedMessage> messages,
-                                  List<ExportedInterview> interviews, List<NotificationResponse> notifications) {
+                                  List<ExportedInterview> interviews, List<NotificationResponse> notifications,
+                                  List<ReviewDtos.MyReview> reviews) {
 
     public record ExportedApplication(UUID id, UUID jobId, ApplicationStatus status, Instant appliedAt, String coverLetter,
                                       MatchScoreDto matchScore, List<ExportedStatusChange> statusHistory) {
@@ -36,7 +38,8 @@ public record CandidateDataExport(List<ExportedApplication> applications, List<E
                                     Integer durationMinutes, InterviewMode mode, String location, List<Instant> proposedSlots) {
     }
 
-    public static CandidateDataExport of(List<Application> applications, List<Notification> notifications) {
+    public static CandidateDataExport of(List<Application> applications, List<Notification> notifications,
+                                         List<CompanyReview> reviews) {
         List<ExportedApplication> exported = applications.stream().map(CandidateDataExport::application).toList();
         List<ExportedMessage> messages = applications.stream()
                 .flatMap(application -> application.getStatusHistory().stream()
@@ -49,7 +52,8 @@ public record CandidateDataExport(List<ExportedApplication> applications, List<E
                 .map(application -> interview(application.getId(), application.getInterview()))
                 .toList();
         return new CandidateDataExport(exported, messages, interviews,
-                notifications.stream().map(NotificationResponse::from).toList());
+                notifications.stream().map(NotificationResponse::from).toList(),
+                reviews.stream().map(ReviewDtos.MyReview::from).toList());
     }
 
     private static ExportedApplication application(Application application) {

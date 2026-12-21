@@ -4,7 +4,8 @@ import { CATEGORY_LABEL, CONTRACT_LABEL, EDUCATION_LABEL, isoDay, LEVEL_LABEL, p
 import { EMPTY_JOB, hasDuration, toFormState, toFormValues, validateJobForm, type JobFormState, type JobFormValues } from '../../lib/jobForm';
 import type { CoverChange } from '../../lib/coverRules';
 import { MAX_BENEFITS, MAX_TAGS } from '../../lib/offerLists';
-import type { ContractType, EducationLevel, ExperienceLevel, Job, JobCategory, WorkMode } from '../../types';
+import { siteLocation } from '../../lib/companyPage';
+import type { CompanySite, ContractType, EducationLevel, ExperienceLevel, Job, JobCategory, WorkMode } from '../../types';
 import { Button, ButtonLink } from '../ui/Button';
 import { SelectField, TextAreaField, TextField } from '../ui/Field';
 import { Alert } from '../ui/States';
@@ -23,6 +24,8 @@ interface Props {
   cancelTo: string;
   /** A rejection is shown as a form message plus the `fieldErrors` of a 400, under their field. */
   onSubmit(values: JobFormValues, cover: CoverChange): Promise<void>;
+  /** Sites of the company (FE-COMP-13): choosing one fills the location. */
+  sites?: CompanySite[];
   /** The saved offer and its cover; absent when publishing a new one. */
   coverOf?: Pick<Job, 'id' | 'coverUrl'>;
   /** Cover of a just created offer that could not be sent. */
@@ -36,7 +39,7 @@ const listError = (errors: Record<string, string>, name: string) =>
 const toOptions = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 
 /** The job offer form shared by the publication and the edit pages (validation, server errors, saving state). */
-export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit, coverOf, coverError }: Props) {
+export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit, sites = [], coverOf, coverError }: Props) {
   const [form, setForm] = useState<JobFormState>(() => toFormState(initial));
   const [errors, setErrors] = useState<Record<string, string>>(coverError ? { cover: coverError } : {});
   const [cover, setCover] = useState<CoverChange>(null);
@@ -50,6 +53,14 @@ export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit, 
   useEffect(() => {
     if (Object.keys(errors).length) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [errors]);
+
+  const site = sites.find((s) => s.id === form.siteId);
+
+  function chooseSite(id: string) {
+    const chosen = sites.find((s) => s.id === id);
+    set(chosen ? { siteId: chosen.id, location: siteLocation(chosen) } : { siteId: null });
+    setErrors(({ siteId: _site, location: _location, ...others }) => others);
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -82,8 +93,27 @@ export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit, 
     <form ref={formRef} className="panel form job-form" onSubmit={submit} noValidate>
       <FormSection title="Le poste">
         <TextField label="Intitulé du poste" placeholder="Développeur·se backend Java" value={form.title} onChange={(e) => set({ title: e.target.value })} error={errors.title} maxLength={255} />
+        {sites.length > 0 && (
+          <SelectField
+            label="Site"
+            placeholder="Autre lieu, à saisir"
+            value={site?.id ?? ''}
+            onChange={(e) => chooseSite(e.target.value)}
+            options={sites.map((s) => ({ value: s.id, label: `${s.name} (${s.city})` }))}
+            error={errors.siteId}
+          />
+        )}
         <div className="form-row">
-          <TextField label="Lieu" placeholder="Tunis, Les Berges du Lac" value={form.location} onChange={(e) => set({ location: e.target.value })} error={errors.location} maxLength={255} />
+          <TextField
+            label="Lieu"
+            placeholder="Tunis, Les Berges du Lac"
+            value={form.location}
+            onChange={(e) => set({ location: e.target.value, siteId: null })}
+            readOnly={Boolean(site)}
+            hint={site ? 'Rempli d’après le site choisi.' : undefined}
+            error={errors.location}
+            maxLength={255}
+          />
           <SelectField
             label="Mode de travail"
             value={form.workMode}

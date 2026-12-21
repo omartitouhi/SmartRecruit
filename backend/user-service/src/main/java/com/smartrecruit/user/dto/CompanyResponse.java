@@ -1,43 +1,17 @@
 package com.smartrecruit.user.dto;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.smartrecruit.user.model.Company;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
 
 import java.util.List;
 import java.util.UUID;
 
 /**
- * Public shape of {@link Company}.
+ * Company as seen by its own recruiters: the public view plus the accounts attached to it.
  */
-@Getter
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
-public class CompanyResponse {
-
-    private UUID id;
-    private String name;
-    private String sector;
-    private String description;
-    private String logoUrl;
-    private String bannerUrl;
-    /** BE-COMP-14: never null. */
-    private List<String> benefits;
-    private List<UUID> members;
+public record CompanyResponse(@JsonUnwrapped CompanyPublicResponse company, List<UUID> members) {
 
     public static CompanyResponse from(Company company) {
-        return CompanyResponse.builder()
-                .id(company.getId())
-                .name(company.getName())
-                .sector(company.getSector())
-                .description(company.getDescription())
-                .logoUrl(company.getLogoUrl())
-                .bannerUrl(company.getBannerUrl())
-                .benefits(List.copyOf(company.getBenefits()))
-                .members(company.getMembers())
-                .build();
+        return new CompanyResponse(CompanyPublicResponse.from(company), List.copyOf(company.getMembers()));
     }
 }

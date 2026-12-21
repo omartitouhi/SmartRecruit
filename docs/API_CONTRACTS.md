@@ -21,18 +21,18 @@ BE-COMP, BE-JOB, BE-APP, BE-CV-02, BE-MATCH, BE-DASH, BE-ADMIN ; le frontend s'a
 - Pas de migration : `ddl-auto: update`. Chaque module garde sa propre base.
 - Validation et assainissement des champs texte comme dans les contrôleurs existants (`@RawText`, sanitizer).
 
-## 1. user-service (BE-COMP-01..03, BE-COMP-08, BE-COMP-14, BE-CV-02, BE-USER-05, BE-USER-10, BE-USER-11, BE-USER-13)
+## 1. user-service (BE-COMP-01..03, BE-COMP-08, BE-COMP-11..16, BE-CV-02, BE-USER-05, BE-USER-10, BE-USER-11, BE-USER-13)
 
-`Company` = `{id, name, sector, description, logoUrl|null, bannerUrl|null, benefits:[string], members:[accountId]}` (réservé aux membres).
-`CompanyPublic` = `{id, name, sector, description, logoUrl|null, bannerUrl|null, benefits:[string]}`.
+`CompanyPublic` = `{id, name, sector, description, logoUrl|null, bannerUrl|null, benefits:[string], tagline|null, brandColor|null, size|null, foundedYear|null, website|null, socialLinks:{réseau: url}, sites:[{id,name,address,city}], photos:[{id,url}], videoUrl|null, values:[string], testimonials:[{name,jobTitle,text}], technologies:[string]}` (listes et `socialLinks` jamais null).
+`Company` = `CompanyPublic` + `members:[accountId]` (réservé aux membres). Champs de la page entreprise : §7.8.
 `benefits` (`BE-COMP-14`) : 20 au plus, 1..60 caractères chacun, espaces retirés, doublons ignorés sans tenir compte de la casse, jamais null ; erreurs d'élément sous `benefits[i]`. `bannerUrl` : mêmes règles que `logoUrl`. Une offre sans avantage propre hérite de ceux de l'entreprise, une offre sans couverture montre la bannière (§7.1 bis).
 
 | Méthode et chemin | Rôle | Corps / réponse |
 |---|---|---|
-| `POST /api/v1/users/companies` | RECRUITER | `{name(req ≤150), sector(req ≤100), description(≤5000), logoUrl?(http/https ≤500), bannerUrl?(http/https ≤500), benefits?}` → 201 `Company`, créateur = premier membre ; **409** s'il a déjà une entreprise |
+| `POST /api/v1/users/companies` | RECRUITER | `{name(req ≤150), sector(req ≤100), description(≤5000), logoUrl?(http/https ≤500), bannerUrl?(http/https ≤500), benefits?, champs de §7.8?}` → 201 `Company`, créateur = premier membre ; **409** s'il a déjà une entreprise |
 | `GET /api/v1/users/companies/me` | RECRUITER | `Company` ou 404 |
-| `GET /api/v1/users/companies/{id}` | tout connecté | `CompanyPublic` ou 404 |
-| `PATCH /api/v1/users/companies/{id}` | RECRUITER membre | JSON merge patch (name, sector, description, logoUrl, bannerUrl, benefits — liste remplacée en entier, `null` = vidée) → `Company` ; 403 non-membre, 404 inconnue |
+| `GET /api/v1/users/companies/{id}` | **public** (`BE-JOB-08`) | `CompanyPublic` ou 404 |
+| `PATCH /api/v1/users/companies/{id}` | RECRUITER membre | JSON merge patch (name, sector, description, logoUrl, bannerUrl, benefits, champs de §7.8 — liste remplacée en entier, `null` = vidée) → `Company` ; 403 non-membre, 404 inconnue |
 | `POST /api/v1/users/companies/{id}/invitations` | RECRUITER membre | `{email}` → 201 `{id,email,status:"PENDING",expiresAt,createdAt}` ; jeton aléatoire stocké **haché**, expire à 7 jours, non renvoyé dans l'API (notifié via un notifier journalisé, comme `PasswordResetNotifier`) ; doublon `PENDING` → 409 |
 | `GET /api/v1/users/companies/{id}/invitations` | RECRUITER membre | `Invitation[]` (id,email,status `PENDING|ACCEPTED|EXPIRED`,expiresAt) |
 | `POST /api/v1/users/companies/invitations/accept` | RECRUITER | `{token}` → `Company` ; rattache l'appelant ; 409 s'il a déjà une entreprise ; 400/410 jeton invalide ou expiré |
@@ -92,6 +92,7 @@ marque toutes ses sections (`applications`, `messages`, `interviews`, `notificat
 Internes :
 - `GET /internal/v1/companies/by-member/{accountId}` → `{id,name,logoUrl}` (existant `CompanySummaryResponse`) ou 404.
 - `GET /internal/v1/companies/by-benefit?benefit=` → `UUID[]` des entreprises qui offrent l'avantage (égalité sans tenir compte de la casse) ; lu par job-service pour le filtre `benefit` (`BE-JOB-23`).
+- `GET /internal/v1/companies/{id}/sites/{siteId}` → `{id,name,address,city}` ou 404 si le site n'est pas à l'entreprise ; lu par job-service (`BE-COMP-13`).
 - `GET /internal/v1/companies/{id}/members` → `UUID[]` (comptes recruteurs membres) ou 404 ; utilisé par application-service pour notifier l'équipe d'une confirmation d'entretien (`BE-INT-02`).
 - `GET /internal/v1/candidates/{id}/readiness` → `{profileComplete, hasCv, cvAnalysisStatus, cvParsedAt|null, skills[CandidateSkill], languages[{language, level|null}]}` ;
   `profileComplete` = prénom, nom, email renseignés ; `skills` = compétences du profil avec niveau (AI-MATCH-05) et `languages` = langues
@@ -126,7 +127,7 @@ Internes :
 |---|---|---|
 | `POST /api/v1/jobs` | RECRUITER | `{title(req ≤255), missions(req 20..20000), profile?, offer?, requiredSkills(req, 1..50, au moins une obligatoire), experienceLevel, contractType, location(req ≤255)}` — pas de `companyId` (déduit de l'entreprise du recruteur via user-service ; **403** s'il n'en a pas) → 201 `JobResponse` `PUBLISHED`, `publishedAt` = maintenant ; 400 + `fieldErrors` ; après commit, analyse IA asynchrone best effort (`POST /api/v1/ai/job-analysis/analyze`, voir « Analyse et recommandations » ci-dessous) |
 | `GET /api/v1/jobs` | tout connecté | paramètres `keyword` (titre/description), `location`, `skills` (liste séparée par virgules, au moins une), `contractType`, `experienceLevel`, `companyId` (UUID ou `me`), `status` (admin / `me`), `page=0`, `size=20` (≤50). Candidats et défaut : **seulement `PUBLISHED`** ; `companyId=me` (RECRUITER) : toutes les offres de son entreprise + `applicationsCount` (appel interne, 0 si indisponible) ; ADMIN : tous statuts. Tri `publishedAt` décroissant → `Page<JobSummary>` |
-| `GET /api/v1/jobs/{id}` | tout connecté | `JobSummary` ; un candidat ne voit que `PUBLISHED` (sinon 404) ; propriétaire/admin tout |
+| `GET /api/v1/jobs/{id}` | **public** (`BE-JOB-08`) | `JobSummary` ; un visiteur ou un candidat ne voit que `PUBLISHED` (sinon 404), sans `applicationsCount` ni `moderationReason` ; propriétaire/admin tout |
 | `PATCH /api/v1/jobs/{id}` | RECRUITER propriétaire | merge patch (title, missions, profile, offer, requiredSkills, experienceLevel, contractType, location ; `description` seule = nouvelles missions) → `JobResponse`, `updatedAt` mis à jour, nouvelle analyse IA si titre/sections/compétences (poids compris) ou faits comparés aux préférences (contrat, mode de travail, ville, salaire) changent ; **403** autre entreprise ; **409** si `CLOSED`/`MODERATED` |
 | `PATCH /api/v1/jobs/{id}/status` | RECRUITER propriétaire | `{status}` transitions `DRAFT→PUBLISHED`, `PUBLISHED→CLOSED`, `CLOSED→PUBLISHED` ; autre transition → 400 ; offre `MODERATED` → 403 ; une offre clôturée disparaît de la recherche candidat |
 | `DELETE /api/v1/jobs/{id}` | RECRUITER propriétaire | 204 ; seulement une offre `DRAFT` (jamais publiée, donc sans candidature ni favori) ; autre statut → **409** (clôturer l'offre) ; **403** autre entreprise, 404 inconnue |
@@ -139,6 +140,7 @@ Internes :
 
 Internes :
 - `GET /internal/v1/jobs/{id}` → `{id, companyId, title, status, updatedAt}` ou 404.
+- `GET /internal/v1/jobs/site-usage?siteId=` → nombre d'offres `PUBLISHED` liées au site ; lu par user-service avant de supprimer un site (`BE-COMP-13`).
 - `PATCH /internal/v1/jobs/{id}/moderation` `{reason}` → passe l'offre en `MODERATED`, enregistre `moderationReason` et `moderatedAt` → `JobResponse`.
 - `GET /internal/v1/jobs/stats?companyId=` (optionnel) → `{total, draft, published, closed, moderated}`.
 
@@ -215,7 +217,8 @@ Filtre de période des deux statistiques : `from` / `to` facultatifs (dates ISO 
 Interne : `POST /internal/v1/audit-events` `{actorId, action, resourceType, resourceId}` → 201 (horodatage côté serveur).
 Actions : `CV_VIEWED`, `PROFILE_VIEWED`, `APPLICATION_STATUS_CHANGED`, `USER_STATUS_CHANGED`, `JOB_MODERATED`,
 `PERSONAL_DATA_EXPORTED` (BE-USER-05, `resourceType` `CANDIDATE`), `ACCOUNT_PURGED_INACTIVE` (BE-SEC-06, acteur SYSTEM =
-UUID nul, `resourceType` `CANDIDATE`).
+UUID nul, `resourceType` `CANDIDATE`), `COMPANY_REVIEW_PUBLISHED` et `COMPANY_REVIEW_HIDDEN` (`BE-COMP-06`, `resourceType`
+`COMPANY_REVIEW`).
 Un module source d'une statistique indisponible ne casse pas la réponse : la valeur concernée est `null` (compteurs : 0 documenté).
 
 ## 6. Frontend
@@ -283,7 +286,7 @@ dernière étape d'une phase antérieure ; aucune pour `RECEIVED` et `REJECTED`.
 |---|---|---|
 | `PUT /api/v1/jobs/{id}/cover` | RECRUITER propriétaire | `multipart/form-data`, champ `file` : PNG, JPEG ou WebP (reconnu à ses premiers octets, jamais SVG), 2 Mo au plus → 200 `JobResponse` ; 400 type refusé ou fichier absent/vide ; **413** trop gros ; 403 autre entreprise ; 409 si `CLOSED`/`MODERATED` |
 | `DELETE /api/v1/jobs/{id}/cover` | RECRUITER propriétaire | 204, idempotent ; 409 si `CLOSED`/`MODERATED` |
-| `GET /api/v1/jobs/{id}/cover` | tout connecté | octets de l'image, même visibilité que `GET /jobs/{id}` ; `X-Content-Type-Options: nosniff`, `Cache-Control: private` (1 jour) ; 404 sans image. Le jeton est obligatoire : le frontend la charge en blob par son client d'API |
+| `GET /api/v1/jobs/{id}/cover` | **public** (`BE-JOB-08`) | octets de l'image, même visibilité que `GET /jobs/{id}` ; `X-Content-Type-Options: nosniff`, `Cache-Control: private` (1 jour) ; 404 sans image. Le frontend la charge en blob par son client d'API, avec le jeton s'il y en a un |
 
 - **Recherche** `GET /api/v1/jobs` : nouveaux paramètres `language`, `category`, `tag` et `benefit`, égalité sans tenir compte de la casse,
   combinables avec les autres. `benefit` retient les offres qui ont l'avantage, et celles sans avantage propre dont l'entreprise l'offre
@@ -406,6 +409,60 @@ candidat** (ni dans ses vues, ni dans l'export de ses données `GET /internal/v1
 
 Frontend : bouton « Préparer l'entretien » (candidature `INTERVIEW`) et sections « Synthèse de l'équipe » / « Évaluer l'entretien »
 dans le panneau de détail du classement des candidats.
+
+### 7.8 Page entreprise et marque employeur (`BE-COMP-06`, `BE-COMP-11` à `16`, `BE-JOB-08`)
+
+**Champs de l'entreprise** (création et merge patch ; `null` vide le champ, une liste est remplacée en entier ; erreur → 400 `fieldErrors.<champ>`) :
+
+| Champ | Règle | Ticket |
+|---|---|---|
+| `tagline` | ≤ 150 caractères | `BE-COMP-11` |
+| `brandColor` | hexadécimal `#rrggbb` | `BE-COMP-11` |
+| `size` | `1-10`, `11-50`, `51-200`, `201-1000`, `1000+` | `BE-COMP-12` |
+| `foundedYear` | de 1800 à l'année en cours | `BE-COMP-12` |
+| `website` | `https://`, ≤ 300 | `BE-COMP-12` |
+| `socialLinks` | clés `linkedin`, `facebook`, `instagram`, `x`, `youtube`, `github` ; valeurs `https://` | `BE-COMP-12` |
+| `videoUrl` | adresse YouTube ou Vimeo en `https://` seulement, ≤ 300 | `BE-COMP-15` |
+| `values` | 10 au plus, ≤ 100 caractères | `BE-COMP-15` |
+| `testimonials` | 10 au plus, `{name(≤ 100), jobTitle(≤ 100), text(≤ 600)}` | `BE-COMP-15` |
+| `technologies` | 30 au plus, ≤ 60 caractères, écrites comme dans le catalogue de compétences, sans doublon | `BE-COMP-16` |
+
+Les noms de technologies passent par `POST /api/v1/ai/skills/normalize` `{skills:[string]}` → `{skills:[string]}` (« nodejs » → « Node.js »,
+nom inconnu rendu tel quel). Best effort : IA indisponible → noms gardés comme saisis, sans doublon.
+
+| Méthode et chemin | Rôle | Corps / réponse |
+|---|---|---|
+| `POST /api/v1/users/companies/{id}/sites` | RECRUITER membre | `{name, address, city}` → 201 `Site` |
+| `PUT /api/v1/users/companies/{id}/sites/{siteId}` | RECRUITER membre | même corps → `Site` ; les offres existantes gardent leur lieu |
+| `DELETE /api/v1/users/companies/{id}/sites/{siteId}` | RECRUITER membre | 204 ; **409** si une offre `PUBLISHED` utilise le site |
+| `POST /api/v1/users/companies/{id}/photos` | RECRUITER membre | multipart `file` (JPG, PNG ou WebP, 2 Mo) → 201 `Photo[]` dans l'ordre ; 10 photos au plus (409) |
+| `PUT /api/v1/users/companies/{id}/photos/order` | RECRUITER membre | `{photoIds}` : toutes les photos, une fois chacune (sinon 400) → `Photo[]` |
+| `DELETE /api/v1/users/companies/{id}/photos/{photoId}` | RECRUITER membre | 204 |
+| `GET /api/v1/users/companies/{id}/photos/{photoId}` | **public** | l'image, en cache 30 jours |
+
+**Site d'une offre (`BE-COMP-13`).** `siteId` facultatif à la création et en patch : `location` devient « adresse, ville » du site. Site d'une autre
+entreprise → 400 `fieldErrors.siteId`. Changer `location` seul, ou envoyer `siteId: null`, détache l'offre du site.
+
+**Lecture sans compte (`BE-JOB-08`).** Le gateway laisse passer sans jeton les seuls `GET` de `security.public-reads` : une offre et sa couverture,
+une entreprise et ses photos. Tout le reste répond 401, y compris la recherche `GET /jobs` et les avis. Une offre `DRAFT`, `CLOSED` ou `MODERATED` → 404.
+
+**Avis sur les entreprises (`BE-COMP-06`)** — application-service. Critères notés de 1 à 5, tous obligatoires : `PROCESS`, `COMMUNICATION`,
+`TRANSPARENCY`, `WELCOME`. Statuts : `PENDING` → `PUBLISHED` ou `HIDDEN`. Aucune réponse ne contient l'auteur, pas même son identifiant.
+
+| Méthode et chemin | Rôle | Corps / réponse |
+|---|---|---|
+| `POST /api/v1/applications/{id}/review` | CANDIDATE propriétaire | `{ratings:{critère: 1..5}, comment(req ≤2000)}` → 201 `PENDING` ; **403** si la candidature n'est ni `ACCEPTED` ni `REJECTED` ; **409** au second avis |
+| `GET /api/v1/applications/reviews/me` | CANDIDATE | ses avis, avec statut et motif de retrait |
+| `GET /api/v1/applications/reviews?companyId=&page=&size=` | tout connecté | `{companyId, count, overallAverage|null, criteria:[{key,label,average|null}], content:[{id,ratings,comment,createdAt}], page, size, totalPages}`, avis publiés seulement |
+| `POST /api/v1/applications/reviews/{id}/report` | tout connecté | `{reason(req ≤500)}` ; l'avis reste visible en attendant l'admin |
+| `GET /api/v1/applications/reviews/moderation?status=` | ADMIN | `PENDING` (défaut), `REPORTED`, `PUBLISHED`, `HIDDEN` |
+| `PATCH /api/v1/applications/reviews/{id}/moderation` | ADMIN | `{status: PUBLISHED\|HIDDEN, reason?(≤500)}` ; audit `COMPANY_REVIEW_PUBLISHED` / `COMPANY_REVIEW_HIDDEN`, notification à l'auteur |
+
+Les avis d'un candidat figurent dans son export et sont effacés avec son compte.
+
+**Frontend.** `/jobs/:jobId` et `/companies/:companyId` s'ouvrent sans compte ; « Postuler » mène à `/login?next=/jobs/{id}`, `next` n'accepte
+qu'un chemin interne. La couleur de marque est ajustée côté client pour garder un contraste de 4,5:1 (WCAG AA) dans les deux thèmes.
+La vidéo est intégrée par `youtube-nocookie.com` ou `player.vimeo.com` (seuls hôtes admis par `frame-src`), sans lecture automatique.
 
 ### Badges de compétences vérifiées — job-service (`BE-JOB-12`)
 

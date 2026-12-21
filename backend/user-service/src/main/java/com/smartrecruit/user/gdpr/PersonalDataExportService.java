@@ -31,7 +31,7 @@ public class PersonalDataExportService {
     /** Marker of a section whose service is unavailable (documented in API_CONTRACTS.md). */
     public static final Map<String, Boolean> UNAVAILABLE = Map.of("unavailable", true);
 
-    private static final String[] APPLICATION_SECTIONS = {"applications", "messages", "interviews", "notifications"};
+    private static final String[] APPLICATION_SECTIONS = {"applications", "messages", "interviews", "notifications", "reviews"};
     private static final String[] JOB_SECTIONS = {"savedJobs", "skillBadges"};
     private static final String[] ACCOUNT_FIELDS = {"email", "role", "emailVerified", "createdAt"};
 

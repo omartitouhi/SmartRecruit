@@ -74,6 +74,21 @@ beforeEach(() => {
   applications.upcomingInterviews.mockResolvedValue([]);
 });
 
+/** Fields of the company page left empty in the form (FE-COMP-11 to 16). */
+const EMPTY_PAGE = {
+  bannerUrl: null,
+  tagline: null,
+  brandColor: null,
+  size: null,
+  foundedYear: null,
+  website: null,
+  socialLinks: {},
+  videoUrl: null,
+  values: [],
+  testimonials: [],
+  technologies: [],
+};
+
 const noCompany = () => companies.getMine.mockRejectedValue(new HttpError(404));
 
 describe('"Mes offres"', () => {
@@ -213,6 +228,7 @@ describe('publication form', () => {
       experienceLevel: 'SENIOR',
       contractType: 'CDI',
       location: 'Tunis',
+      siteId: null,
       workMode: 'ON_SITE',
       salaryMin: null,
       salaryMax: null,
@@ -407,7 +423,7 @@ describe('company page', () => {
     await user.type(screen.getByLabelText('Présentation'), 'Éditeur.');
     await user.click(screen.getByRole('button', { name: 'Créer mon entreprise' }));
 
-    await waitFor(() => expect(companies.create).toHaveBeenCalledWith({ name: 'Acme', sector: 'Logiciel', description: 'Éditeur.', benefits: [], bannerUrl: null }));
+    await waitFor(() => expect(companies.create).toHaveBeenCalledWith({ name: 'Acme', sector: 'Logiciel', description: 'Éditeur.', benefits: [], ...EMPTY_PAGE }));
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/recruiter'));
   });
 
@@ -437,7 +453,7 @@ describe('company page', () => {
       sector: 'Logistique',
       description: 'Nouveau texte.',
       benefits: [],
-      bannerUrl: null,
+      ...EMPTY_PAGE,
     });
     expect(await screen.findByText('Entreprise enregistrée.', { selector: '.toast' })).toBeInTheDocument();
     expect(screen.queryByTestId('location')).not.toBeInTheDocument();

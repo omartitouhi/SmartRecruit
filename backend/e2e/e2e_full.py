@@ -7,7 +7,7 @@ Prérequis : pip install -r backend/e2e/requirements.txt, et la stack démarrée
 Les e-mails (vérification d'adresse, mot de passe, invitation, statut) sont lus dans MailHog (http://localhost:8025,
 variable MAILHOG_URL) ; sans MailHog (kind), les comptes doivent être créés vérifiés (EMAIL_VERIFICATION_REQUIRED=false).
 """
-import io, os, re, subprocess, sys, time, uuid
+import base64, io, os, re, subprocess, sys, time, uuid
 import httpx
 from reportlab.pdfgen import canvas
 import mailhog
@@ -544,7 +544,7 @@ r = c.get(cover, headers=HC1)
 check("couverture lue par un candidat (image/png, nosniff)", r.status_code == 200 and r.content == png and r.headers.get("content-type") == "image/png"
       and r.headers.get("x-content-type-options") == "nosniff", r.headers)
 check("couverture via nginx du frontend (200)", c.get(f"{WEB}/jobs/{job4_id}/cover", headers=HC1).content == png)
-check("couverture sans jeton (401)", c.get(cover).status_code == 401)
+check("couverture d'une offre publiee sans jeton (200, BE-JOB-08)", c.get(cover).status_code == 200)
 check("couverture SVG refusee (400)", c.put(cover, headers=H1, files={"file": ("c.png", b"<svg xmlns='http://www.w3.org/2000/svg'/>", "image/png")}).status_code == 400)
 check("couverture de plus de 2 Mo refusee (413)", c.put(cover, headers=H1, files={"file": ("c.png", png + os.urandom(1_000_000), "image/png")}).status_code == 413)
 check("couverture par une autre entreprise (403)", c.put(cover, headers=H2, files={"file": ("c.png", png, "image/png")}).status_code == 403)
@@ -552,6 +552,7 @@ copy4 = c.post(f"{GW}/jobs/{job4_id}/duplicate", headers=H1).json()
 check("duplication : nouveaux champs et couverture copies", copy4.get("tags") == job4.get("tags") and copy4.get("durationMonths") == 6
       and copy4.get("recruitmentSteps") == job4.get("recruitmentSteps") and c.get(f"{GW}/jobs/{copy4.get('id')}/cover", headers=H1).content == png, copy4)
 check("couverture d'un brouillon invisible d'un candidat (404)", c.get(f"{GW}/jobs/{copy4.get('id')}/cover", headers=HC1).status_code == 404)
+check("couverture d'un brouillon sans jeton (404)", c.get(f"{GW}/jobs/{copy4.get('id')}/cover").status_code == 404)
 check("suppression de la copie (204)", c.delete(f"{GW}/jobs/{copy4.get('id')}", headers=H1).status_code == 204)
 check("suppression de la couverture (204 puis 404)", c.delete(cover, headers=H1).status_code == 204 and c.get(cover, headers=HC1).status_code == 404)
 
@@ -719,6 +720,75 @@ check("export refuse a un recruteur (403)", c.get(f"{GW}/users/candidates/me/exp
 time.sleep(2)
 r = c.get(f"{GW}/dashboard/admin/audit-log", headers=HA, params={"action": "PERSONAL_DATA_EXPORTED", "actorId": c1_id})
 check("evenement d'audit PERSONAL_DATA_EXPORTED journalise", r.status_code == 200 and len(r.json().get("content", [])) >= 1, r.text[:150])
+
+# ---------------------------------------------------------------- page entreprise
+section("Page entreprise et marque employeur (BE-COMP-06, BE-COMP-11..16, BE-JOB-08)")
+CO = f"{GW}/users/companies/{co1.get('id')}"
+r = c.patch(CO, headers=H1, json={"tagline": "Bien recruter", "brandColor": "#0B6E4F", "size": "11-50", "foundedYear": 2010, "website": "https://acme.example.com",
+                                  "socialLinks": {"linkedin": "https://www.linkedin.com/company/acme"}, "videoUrl": "https://youtu.be/dQw4w9WgXcQ",
+                                  "values": ["Clarte"], "testimonials": [{"name": "Ines", "jobTitle": "Dev", "text": "Bonne equipe"}],
+                                  "technologies": ["nodejs", "Node.js", "java", f"Techno{RUN}"]})
+check("page entreprise enregistree (200)", r.status_code == 200 and (r.json().get("brandColor") or "").lower() == "#0b6e4f", r.text[:200])
+check("technologies normalisees avec le catalogue, sans doublon (BE-COMP-16)", r.json().get("technologies") == ["Node.js", "Java", f"Techno{RUN}"], r.json().get("technologies"))
+for field, value in (("brandColor", "bleu"), ("foundedYear", 2999), ("website", "http://acme.example.com"), ("videoUrl", "https://example.com/v.mp4"),
+                     ("technologies", [f"t{i}" for i in range(31)])):
+    r = c.patch(CO, headers=H1, json={field: value})
+    check(f"{field} invalide refuse (400)", r.status_code == 400 and field in r.text, r.text[:150])
+
+PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+for _ in range(2):
+    r = c.post(f"{CO}/photos", headers=H1, files={"file": ("p.png", PNG, "image/png")})
+photos = r.json() if r.status_code == 201 else []
+check("photos ajoutees (201)", len(photos) == 2, r.text[:150])
+order = [p["id"] for p in reversed(photos)]
+r = c.put(f"{CO}/photos/order", headers=H1, json={"photoIds": order})
+check("photos reordonnees", r.status_code == 200 and [p["id"] for p in r.json()] == order, r.text[:150])
+check("photo au format refuse (400)", c.post(f"{CO}/photos", headers=H1, files={"file": ("p.txt", b"texte", "text/plain")}).status_code == 400)
+
+r = c.post(f"{CO}/sites", headers=H1, json={"name": "Siege", "address": "1 rue du Lac", "city": "Tunis"})
+site = r.json() if r.status_code == 201 else {}
+other = c.post(f"{GW}/users/companies/{co2.get('id')}/sites", headers=H2, json={"name": "Autre", "address": "2 rue", "city": "Sfax"}).json()
+r = c.post(f"{GW}/jobs", headers=H1, json={**JOB, "title": f"Offre publique {RUN}", "siteId": site.get("id"), "location": None})
+pub = r.json() if r.status_code == 201 else {}
+check("le site remplit le lieu de l'offre (BE-COMP-13)", pub.get("location") == "1 rue du Lac, Tunis", r.text[:200])
+check("site d'une autre entreprise refuse (400)", c.patch(f"{GW}/jobs/{pub.get('id')}", headers=H1, json={"siteId": other.get("id")}).status_code == 400)
+check("suppression d'un site utilise par une offre publiee (409)", c.delete(f"{CO}/sites/{site.get('id')}", headers=H1).status_code == 409)
+
+r = c.get(f"{GW}/jobs/{pub.get('id')}")
+check("offre publiee lisible sans jeton (BE-JOB-08)", r.status_code == 200 and r.json().get("applicationsCount") is None and r.json().get("moderationReason") is None, r.text[:200])
+r = c.get(CO)
+check("entreprise lisible sans jeton, sans ses membres", r.status_code == 200 and "members" not in r.json() and len(r.json().get("photos", [])) == 2, r.text[:200])
+check("photo lisible sans jeton", c.get(f"{CO}/photos/{order[0] if order else ''}").status_code == 200)
+check("autres routes sans jeton (401)", all(c.get(f"{GW}{path}").status_code == 401 for path in
+      ("/jobs", "/users/companies/me", f"/applications/reviews?companyId={co1.get('id')}", f"/jobs/{pub.get('id')}/candidates")))
+c.patch(f"{GW}/jobs/{pub.get('id')}/status", headers=H1, json={"status": "CLOSED"})
+check("offre cloturee sans jeton (404)", c.get(f"{GW}/jobs/{pub.get('id')}").status_code == 404)
+check("site supprime une fois l'offre cloturee (204)", c.delete(f"{CO}/sites/{site.get('id')}", headers=H1).status_code == 204)
+
+mine = c.get(f"{GW}/applications/me", headers=HC1).json()
+finished = next((a for a in mine if a["status"] in ("ACCEPTED", "REJECTED")), {})
+opened = next((a for a in mine if a["status"] not in ("ACCEPTED", "REJECTED")), None)
+REVIEW = {"ratings": {"PROCESS": 5, "COMMUNICATION": 4, "TRANSPARENCY": 3, "WELCOME": 4}, "comment": f"Echanges clairs {RUN}"}
+if opened:
+    check("avis sans candidature terminee refuse (403)", c.post(f"{GW}/applications/{opened['id']}/review", headers=HC1, json=REVIEW).status_code == 403)
+r = c.post(f"{GW}/applications/{finished.get('id')}/review", headers=HC1, json=REVIEW)
+review_id = r.json().get("id") if r.status_code == 201 else None
+check("avis depose, en attente (201, BE-COMP-06)", r.status_code == 201 and r.json().get("status") == "PENDING", r.text[:200])
+check("second avis refuse (409)", c.post(f"{GW}/applications/{finished.get('id')}/review", headers=HC1, json=REVIEW).status_code == 409)
+reviews_of = lambda: c.get(f"{GW}/applications/reviews", headers=HC1, params={"companyId": co1.get("id")}).json()
+check("avis absent avant moderation", reviews_of().get("count") == 0, reviews_of())
+MODERATION = f"{GW}/applications/reviews/{review_id}/moderation"
+check("moderation refusee a un recruteur (403)", c.patch(MODERATION, headers=H1, json={"status": "HIDDEN"}).status_code == 403)
+c.patch(MODERATION, headers=HA, json={"status": "PUBLISHED"})
+r = reviews_of()
+check("avis publie, moyenne calculee, sans l'auteur", r.get("count") == 1 and r.get("overallAverage") == 4 and c1_id not in str(r), r)
+check("avis signale", c.post(f"{GW}/applications/reviews/{review_id}/report", headers=H1, json={"reason": "Hors sujet"}).status_code in (200, 201, 204))
+check("avis signale dans la file de l'admin", review_id in c.get(f"{GW}/applications/reviews/moderation", headers=HA, params={"status": "REPORTED"}).text)
+c.patch(MODERATION, headers=HA, json={"status": "HIDDEN", "reason": "Hors sujet"})
+check("avis masque", reviews_of().get("count") == 0)
+time.sleep(2)
+r = c.get(f"{GW}/dashboard/admin/audit-log", headers=HA, params={"action": "COMPANY_REVIEW_HIDDEN"})
+check("avis masque trace dans l'audit", str(review_id) in r.text, r.text[:150])
 
 # ---------------------------------------------------------------- droit a l'oubli
 section("Droit a l'oubli (BE-USER-04, BE-SEC-02)")

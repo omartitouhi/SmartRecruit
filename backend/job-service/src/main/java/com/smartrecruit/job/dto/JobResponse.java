@@ -37,6 +37,8 @@ public class JobResponse {
     private ExperienceLevel experienceLevel;
     private ContractType contractType;
     private String location;
+    /** BE-COMP-13: site of the company the location comes from, or null. */
+    private UUID siteId;
     private JobStatus status;
     private Instant publishedAt;
     private Instant updatedAt;
@@ -86,6 +88,7 @@ public class JobResponse {
                 .experienceLevel(job.getExperienceLevel())
                 .contractType(job.getContractType())
                 .location(job.getLocation())
+                .siteId(job.getSiteId())
                 .status(job.getStatus())
                 .publishedAt(job.getPublishedAt())
                 .updatedAt(job.getUpdatedAt())

@@ -80,6 +80,19 @@ describe('token interceptor', () => {
     expect(tokenStore.refresh).toBeNull();
   });
 
+  it('still reads a public page, as a visitor, once the session is lost (BE-JOB-08)', async () => {
+    vi.spyOn(axios, 'post').mockRejectedValue(new Error('401'));
+    const calls = mockHttp((c) => (c.headers.Authorization ? { status: 401 } : { data: { title: 'Offre' } }));
+    const id = '43b7a3a6-9a8d-4a03-980d-7b71d8f56413';
+
+    expect((await apiClient.get(`/jobs/${id}`)).data).toEqual({ title: 'Offre' });
+    expect(calls).toHaveLength(2);
+    expect(tokenStore.access).toBeNull();
+
+    tokenStore.set({ accessToken: 'old-access', refreshToken: 'old-refresh' });
+    await expect(apiClient.get(`/jobs/${id}/matches`)).rejects.toMatchObject({ response: { status: 401 } });
+  });
+
   it('expires the session on a 401 when there is no refresh token', async () => {
     tokenStore.clear();
     const refresh = vi.spyOn(axios, 'post');

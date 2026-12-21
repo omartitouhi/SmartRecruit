@@ -48,6 +48,7 @@ export function NewJobPage() {
       </header>
 
       <JobForm
+        sites={company.data.sites}
         submitLabel="Publier l’offre"
         cancelTo="/recruiter/jobs"
         onSubmit={async (values, cover) => {

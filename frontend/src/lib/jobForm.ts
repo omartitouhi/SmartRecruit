@@ -16,6 +16,7 @@ export const EMPTY_JOB: JobFormValues = {
   experienceLevel: 'INTERMEDIATE',
   contractType: 'CDI',
   location: '',
+  siteId: null,
   workMode: 'ON_SITE',
   salaryMin: null,
   salaryMax: null,

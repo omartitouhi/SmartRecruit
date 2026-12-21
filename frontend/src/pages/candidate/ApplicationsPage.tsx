@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { applicationsApi } from '../../api/applications';
+import { reviewsApi } from '../../api/reviews';
 import { jobsApi, type JobSummary } from '../../api/jobs';
 import { InterviewSummary } from '../../components/domain/InterviewSummary';
 import { RecruitmentTimeline } from '../../components/domain/RecruitmentTimeline';
+import { ReviewPanel } from '../../components/domain/ReviewPanel';
 import { StatusTimeline } from '../../components/domain/StatusTimeline';
 import { Button, ButtonLink } from '../../components/ui/Button';
 import { ScoreBreakdown, ScoreChip } from '../../components/ui/ScoreBreakdown';
@@ -16,12 +18,15 @@ import { formatDateShort, formatDateTimeLong, formatScore } from '../../lib/form
 import { icsFilename } from '../../lib/ics';
 import { interviewState } from '../../lib/interview';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
-import { APPLICATION_STATUS_TRANSITIONS, type Application } from '../../types';
+import { APPLICATION_STATUS_TRANSITIONS, type Application, type ApplicationStatus } from '../../types';
 
 interface Row {
   application: Application;
   job: JobSummary | null;
 }
+
+/** BE-COMP-06 : un avis se donne une fois la décision prise. */
+const FINISHED: ApplicationStatus[] = ['ACCEPTED', 'REJECTED'];
 
 async function loadRows(): Promise<Row[]> {
   const applications = await applicationsApi.mine();
@@ -37,6 +42,8 @@ export function ApplicationsPage() {
   const notify = useToast();
   const [params, setParams] = useSearchParams();
   const rows = useAsync(loadRows, []);
+  // The reviews already given are a bonus: null when they cannot be read, and the form is not offered.
+  const reviews = useAsync(() => reviewsApi.mine().catch(() => null), []);
   const [withdrawing, setWithdrawing] = useState(false);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -281,6 +288,16 @@ export function ApplicationsPage() {
 
               <h3 className="detail-sub">Historique</h3>
               <StatusTimeline history={selected.application.statusHistory} messageLabel="Message du recruteur" />
+
+              {FINISHED.includes(selected.application.status) && reviews.data && (
+                <ReviewPanel
+                  key={selected.application.id}
+                  applicationId={selected.application.id}
+                  companyName={selected.job?.companyName ?? 'cette entreprise'}
+                  review={reviews.data.find((r) => r.applicationId === selected.application.id)}
+                  onPosted={(review) => reviews.setData((list) => [review, ...(list ?? [])])}
+                />
+              )}
 
               {selected.application.coverLetter && (
                 <details className="cover-letter">

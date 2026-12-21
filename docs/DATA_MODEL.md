@@ -137,6 +137,12 @@ Supprimé immédiatement avec le compte (`DELETE /api/v1/users/recruiters/me?con
 | logoUrl | string \| null | |
 | bannerUrl | string \| null | URL http(s) ≤ 500, affichée aussi sur les offres sans couverture (`BE-COMP-14`) |
 | benefits | string[] | avantages, 20 au plus, table `company_benefits` ; hérités par les offres qui n'en ont pas (`BE-COMP-14`) |
+| tagline, brandColor | string \| null | slogan ≤ 150 ; couleur `#rrggbb` (`BE-COMP-11`) |
+| size, foundedYear, website, socialLinks | string \| null, integer \| null, string \| null, JSON | tranche d'effectif, année, adresses `https` (`BE-COMP-12`) |
+| sites | CompanySite[] | `{id, name, address, city}` (`BE-COMP-13`) |
+| photos | CompanyPhoto[] | 10 au plus, ordonnées ; `{id, contentType, content}` à part, les octets ne sont pas lus avec l'entreprise (`BE-COMP-15`) |
+| videoUrl, values, testimonials | string \| null, string[], `{name, jobTitle, text}[]` | YouTube ou Vimeo seulement (`BE-COMP-15`) |
+| technologies | string[] | 30 au plus, noms du catalogue de compétences (`BE-COMP-16`) |
 | members | UUID[] | accountId des recruteurs rattachés (un recruteur n'appartient qu'à une entreprise) |
 
 Contrats complets des entreprises, invitations, offres, candidatures, statistiques et administration : [API_CONTRACTS.md](API_CONTRACTS.md).
@@ -156,7 +162,8 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 | requiredSkills | JobSkill[] | alimenté manuellement, croisé avec `AI-JOB-01` ; au moins une obligatoire (`BE-JOB-18`) |
 | experienceLevel | ExperienceLevel | |
 | contractType | ContractType | |
-| location | string | |
+| location | string | « adresse, ville » du site quand `siteId` est renseigné |
+| siteId | UUID \| null | FK logique vers un site de l'entreprise (`BE-COMP-13`) |
 | status | JobStatus | |
 | publishedAt | datetime \| null | |
 | updatedAt | datetime | dernière modification ; sert aussi d'invalidation au cache des scores |
@@ -204,6 +211,11 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 `{id, applicationId, authorId, scores: {TECHNICAL_SKILLS, COMMUNICATION, MOTIVATION, CULTURE_FIT} (1..5, JSON), opinion (≤ 2000),
 recommendation: FAVORABLE | RESERVE | DEFAVORABLE, createdAt, updatedAt}` — une par recruteur et candidature, jamais visible du candidat,
 supprimée avec ses données (droit à l'oubli). Contrat : `API_CONTRACTS.md` §7.7.
+
+**CompanyReview** (`BE-COMP-06`, table `company_reviews`, unique `applicationId`) :
+`{id, applicationId, companyId, candidateId, ratings: {PROCESS, COMMUNICATION, TRANSPARENCY, WELCOME} (1..5, JSON), comment (≤ 2000),
+status: PENDING | PUBLISHED | HIDDEN, createdAt, reportedAt|null, reportReason|null, moderatedAt|null, moderationReason|null}` — `candidateId`
+n'est jamais exposé ; exportée et supprimée avec les données du candidat. Contrat : `API_CONTRACTS.md` §7.8.
 
 **Agendas connectés** (`BE-INT-04`, stockage interne, jamais exposé tel quel) :
 

@@ -54,7 +54,7 @@ public class JobCoverController {
      */
     @GetMapping
     public ResponseEntity<byte[]> get(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) {
-        JobCover cover = coverService.get(user, id);
+        JobCover cover = coverService.get(AuthenticatedUser.orVisitor(user), id);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(cover.getContentType()))
                 .cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePrivate())

@@ -13,7 +13,7 @@ import java.time.Duration;
  * @param immediate        also try right after the deletion is committed, without waiting for the job
  * @param authServiceUri   base URI of auth-service
  * @param aiServiceUri     base URI of ai-service
- * @param jobServiceUri    base URI of job-service (saved offers, EXT-SAVED-01)
+ * @param jobServiceUri    base URI of job-service (saved offers, EXT-SAVED-01; offers of a site, BE-COMP-13)
  * @param applicationServiceUri base URI of application-service (cover letters and notes, EXT-APP-01/03)
  */
 @ConfigurationProperties(prefix = "gdpr.erasure")

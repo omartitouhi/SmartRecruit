@@ -20,15 +20,19 @@ import javax.crypto.SecretKey;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Validates the access JWT once for the whole platform (BE-SEC-04):
  * <ul>
  *     <li>public paths and CORS preflights go through untouched;</li>
+ *     <li>a visitor may read a published offer and its company (BE-JOB-08): no token is fine there, a bad one
+ *     is still answered 401 so that the client refreshes it instead of losing its identity;</li>
  *     <li>any other {@code /api/**} request without a valid token is answered 401 here and never
  *     reaches a microservice;</li>
  *     <li>for a valid token, the identity (id, role, email verified) is forwarded in signed internal
@@ -46,12 +50,14 @@ public class JwtAuthenticationGatewayFilter extends OncePerRequestFilter {
     private final SecretKey jwtKey;
     private final String internalSecret;
     private final Set<String> publicPaths;
+    private final List<Pattern> publicReads;
     private final Clock clock;
 
     public JwtAuthenticationGatewayFilter(GatewaySecurityProperties properties, Clock clock) {
         this.jwtKey = Keys.hmacShaKeyFor(properties.jwt().secret().getBytes(StandardCharsets.UTF_8));
         this.internalSecret = properties.internalAuth().secret();
         this.publicPaths = Set.copyOf(properties.publicPaths());
+        this.publicReads = properties.publicReads() == null ? List.of() : List.copyOf(properties.publicReads());
         this.clock = clock;
     }
 
@@ -64,7 +70,7 @@ public class JwtAuthenticationGatewayFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         boolean isPublic = publicPaths.contains(request.getRequestURI())
-                || HttpMethod.OPTIONS.matches(request.getMethod());
+                || HttpMethod.OPTIONS.matches(request.getMethod()) || isVisitorRead(request);
         Optional<Identity> identity = authenticate(request);
 
         if (identity.isEmpty() && !isPublic) {
@@ -74,6 +80,11 @@ public class JwtAuthenticationGatewayFilter extends OncePerRequestFilter {
         }
         Map<String, String> headers = identity.map(this::signedHeaders).orElse(Map.of());
         chain.doFilter(new IdentityRequestWrapper(request, headers), response);
+    }
+
+    private boolean isVisitorRead(HttpServletRequest request) {
+        return HttpMethod.GET.matches(request.getMethod()) && request.getHeader(HttpHeaders.AUTHORIZATION) == null
+                && publicReads.stream().anyMatch(pattern -> pattern.matcher(request.getRequestURI()).matches());
     }
 
     private Optional<Identity> authenticate(HttpServletRequest request) {

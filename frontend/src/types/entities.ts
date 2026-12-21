@@ -153,7 +153,49 @@ export interface Company {
   benefits?: string[];
   /** Même règle que `logoUrl` ; image de secours des offres sans couverture. */
   bannerUrl?: string | null;
+  // Page entreprise : champs absents ou vides sur une entreprise antérieure.
+  /** BE-COMP-11 — slogan, 150 caractères au plus. */
+  tagline?: string | null;
+  /** `#rrggbb` en minuscules ; à passer par lib/brandColor.ts avant affichage. */
+  brandColor?: string | null;
+  /** BE-COMP-12 — « En bref ». */
+  size?: CompanySize | null;
+  foundedYear?: number | null;
+  website?: string | null;
+  socialLinks?: Partial<Record<SocialNetwork, string>>;
+  /** BE-COMP-13 — lieux proposés dans le formulaire d'offre. */
+  sites?: CompanySite[];
+  /** BE-COMP-15 — 10 au plus, dans l'ordre choisi. */
+  photos?: CompanyPhoto[];
+  /** YouTube ou Vimeo. */
+  videoUrl?: string | null;
+  values?: string[];
+  testimonials?: CompanyTestimonial[];
+  /** BE-COMP-16 — 30 au plus, au nom du catalogue de compétences. */
+  technologies?: string[];
   members: string[];
+}
+
+export type CompanySize = '1-10' | '11-50' | '51-200' | '201-1000' | '1000+';
+export type SocialNetwork = 'linkedin' | 'facebook' | 'instagram' | 'x' | 'youtube' | 'github';
+
+export interface CompanySite {
+  id: string;
+  name: string;
+  address: string;
+  city: string;
+}
+
+/** `url` se lit sans jeton : utilisable dans une balise img. */
+export interface CompanyPhoto {
+  id: string;
+  url: string;
+}
+
+export interface CompanyTestimonial {
+  name: string;
+  jobTitle: string;
+  text: string;
 }
 
 /** Vue d'une entreprise par un tiers (GET /users/companies/{id}) : sans la liste des membres. */
@@ -213,6 +255,8 @@ export interface Job {
   experienceLevel: ExperienceLevel;
   contractType: ContractType;
   location: string;
+  /** BE-COMP-13 — site de l'entreprise dont vient le lieu ; null pour un lieu saisi. */
+  siteId?: string | null;
   status: JobStatus;
   publishedAt: string | null;
   updatedAt: string;
@@ -372,6 +416,8 @@ export const AUDIT_ACTIONS = [
   'INTERVIEW_SCHEDULED',
   'PERSONAL_DATA_EXPORTED',
   'ACCOUNT_PURGED_INACTIVE',
+  'COMPANY_REVIEW_PUBLISHED',
+  'COMPANY_REVIEW_HIDDEN',
 ] as const;
 
 /** Candidatures par statut, hors retirées : l'entonnoir (EXT-DASH-01). */

@@ -2,6 +2,7 @@ package com.smartrecruit.application.controller;
 
 import com.smartrecruit.application.dto.CandidateDataExport;
 import com.smartrecruit.application.repository.ApplicationRepository;
+import com.smartrecruit.application.repository.CompanyReviewRepository;
 import com.smartrecruit.application.repository.NotificationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -26,11 +27,13 @@ public class InternalCandidateExportController {
 
     private final ApplicationRepository applications;
     private final NotificationRepository notifications;
+    private final CompanyReviewRepository reviews;
 
     @GetMapping("/{candidateId}/export")
     @Transactional(readOnly = true)
     public CandidateDataExport export(@PathVariable UUID candidateId) {
         return CandidateDataExport.of(applications.findByCandidateIdOrderByAppliedAtDesc(candidateId),
-                notifications.findByUserIdOrderByCreatedAtDesc(candidateId, Pageable.unpaged()).getContent());
+                notifications.findByUserIdOrderByCreatedAtDesc(candidateId, Pageable.unpaged()).getContent(),
+                reviews.findByCandidateIdOrderByCreatedAtDesc(candidateId));
     }
 }

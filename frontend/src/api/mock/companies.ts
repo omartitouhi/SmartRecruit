@@ -1,12 +1,15 @@
 import { HttpError } from '../../lib/errors';
+import { coverIssue, COVER_MAX_BYTES } from '../../lib/coverRules';
+import { companyPageIssues, MAX_PHOTOS, MAX_SITES, siteIssues } from '../../lib/companyPage';
+import { nameKey } from '../../lib/skills';
 import type { Company, Invitation } from '../../types';
-import type { CompaniesApi, CompanyRequest } from '../companies';
+import type { CompaniesApi, CompanyRequest, SiteRequest } from '../companies';
 import { BENEFIT_MAX, cleanList, isImageUrl, listIssue, MAX_BENEFITS } from '../../lib/offerLists';
 import type { MockDb } from './seed';
-import { db, save, delay, now, uuid, clone, currentAccount, requireRole, recruiterCompany } from './store';
+import { db, save, delay, now, uuid, clone, requireRole, recruiterCompany, toDataUrl, PERSISTED_IMAGE_MAX } from './store';
 
 function validateCompany(request: Partial<CompanyRequest>) {
-  const e: Record<string, string> = {};
+  const e: Record<string, string> = companyPageIssues(request);
   const { name, sector, description, logoUrl, bannerUrl, benefits } = request;
   if (name !== undefined && (!name.trim() || name.length > 150)) e.name = 'Le nom est obligatoire (150 caractères maximum)';
   if (sector !== undefined && (!sector.trim() || sector.length > 100)) e.sector = 'Le secteur est obligatoire (100 caractères maximum)';
@@ -16,6 +19,38 @@ function validateCompany(request: Partial<CompanyRequest>) {
   const issue = benefits && listIssue(cleanList(benefits), MAX_BENEFITS, BENEFIT_MAX);
   if (issue) e.benefits = issue;
   if (Object.keys(e).length) throw new HttpError(400, 'Requête invalide', e);
+}
+
+/** Comme ai-service (`/skills/normalize`) : une technologie connue prend le nom du catalogue, ici celui des offres. */
+function canonical(names: string[]) {
+  const known = new Map(db.jobs.flatMap((j) => j.requiredSkills).map((s) => [nameKey(s.name), s.name]));
+  return cleanList(names.map((n) => known.get(nameKey(n)) ?? n));
+}
+
+/** Champs de la page entreprise d'une requête, nettoyés comme le fait user-service ; seuls les champs fournis. */
+function pageFields(request: Partial<CompanyRequest>): Partial<Company> {
+  const fields: Partial<Company> = {};
+  if ('logoUrl' in request) fields.logoUrl = request.logoUrl || null;
+  for (const key of ['bannerUrl', 'tagline', 'website', 'videoUrl'] as const) {
+    if (key in request) fields[key] = request[key]?.trim() || null;
+  }
+  if ('brandColor' in request) fields.brandColor = request.brandColor?.toLowerCase() || null;
+  if ('size' in request) fields.size = request.size || null;
+  if ('foundedYear' in request) fields.foundedYear = request.foundedYear ?? null;
+  if (request.socialLinks) {
+    fields.socialLinks = Object.fromEntries(Object.entries(request.socialLinks).filter(([, url]) => url?.trim()));
+  }
+  if (request.benefits) fields.benefits = cleanList(request.benefits);
+  if (request.values) fields.values = cleanList(request.values);
+  if (request.testimonials) fields.testimonials = clone(request.testimonials);
+  if (request.technologies) fields.technologies = canonical(request.technologies);
+  return fields;
+}
+
+function checkSite(site: SiteRequest): SiteRequest {
+  const issues = siteIssues(site);
+  if (Object.keys(issues).length) throw new HttpError(400, 'Requête invalide', issues);
+  return { name: site.name.trim(), address: site.address.trim(), city: site.city.trim() };
 }
 
 function memberCompany(accountId: string, companyId: string) {
@@ -44,9 +79,12 @@ export const mockCompaniesApi: CompaniesApi = {
       name: request.name,
       sector: request.sector,
       description: request.description ?? '',
-      logoUrl: request.logoUrl || null,
-      benefits: cleanList(request.benefits ?? []),
-      bannerUrl: request.bannerUrl || null,
+      logoUrl: null,
+      benefits: [],
+      bannerUrl: null,
+      ...pageFields(request),
+      sites: [],
+      photos: [],
       members: [account.id],
     };
     db.companies.push(company);
@@ -64,7 +102,6 @@ export const mockCompaniesApi: CompaniesApi = {
 
   async get(companyId) {
     await delay(120);
-    currentAccount();
     const company = db.companies.find((c) => c.id === companyId);
     if (!company) throw new HttpError(404, 'Entreprise introuvable.');
     const { members: _members, ...publicView } = company;
@@ -77,11 +114,8 @@ export const mockCompaniesApi: CompaniesApi = {
     const account = requireRole('RECRUITER');
     const company = memberCompany(account.id, companyId);
     validateCompany(patch);
-    const { logoUrl, bannerUrl, benefits, ...fields } = patch;
-    Object.assign(company, fields);
-    if (logoUrl !== undefined) company.logoUrl = logoUrl || null;
-    if (bannerUrl !== undefined) company.bannerUrl = bannerUrl || null;
-    if (benefits !== undefined) company.benefits = cleanList(benefits);
+    for (const key of ['name', 'sector', 'description'] as const) if (patch[key] !== undefined) company[key] = patch[key];
+    Object.assign(company, pageFields(patch));
     save();
     return clone(company);
   },
@@ -137,5 +171,74 @@ export const mockCompaniesApi: CompaniesApi = {
     invitation.status = 'ACCEPTED';
     save();
     return clone(company);
+  },
+
+  async addSite(companyId, request) {
+    await delay();
+    const company = memberCompany(requireRole('RECRUITER').id, companyId);
+    const site = { id: uuid(), ...checkSite(request) };
+    company.sites ??= [];
+    if (company.sites.length >= MAX_SITES) throw new HttpError(409, `${MAX_SITES} sites au plus.`);
+    company.sites.push(site);
+    save();
+    return clone(site);
+  },
+
+  async updateSite(companyId, siteId, request) {
+    await delay();
+    const company = memberCompany(requireRole('RECRUITER').id, companyId);
+    const site = company.sites?.find((s) => s.id === siteId);
+    if (!site) throw new HttpError(404, 'Site introuvable.');
+    Object.assign(site, checkSite(request));
+    save();
+    return clone(site);
+  },
+
+  async deleteSite(companyId, siteId) {
+    await delay();
+    const company = memberCompany(requireRole('RECRUITER').id, companyId);
+    if (!company.sites?.some((s) => s.id === siteId)) throw new HttpError(404, 'Site introuvable.');
+    if (db.jobs.some((j) => j.siteId === siteId && j.status === 'PUBLISHED')) {
+      throw new HttpError(409, 'Ce site est utilisé par une offre publiée : changez d’abord le lieu de l’offre.');
+    }
+    company.sites = company.sites.filter((s) => s.id !== siteId);
+    save();
+  },
+
+  async addPhoto(companyId, file) {
+    await delay();
+    const company = memberCompany(requireRole('RECRUITER').id, companyId);
+    if (file.size > COVER_MAX_BYTES) throw new HttpError(413, 'La photo dépasse la taille maximale de 2 Mo.');
+    const issue = coverIssue(file);
+    if (issue) throw new HttpError(400, issue);
+    company.photos ??= [];
+    if (company.photos.length >= MAX_PHOTOS) {
+      throw new HttpError(409, `${MAX_PHOTOS} photos au plus : supprimez-en une pour en ajouter une autre.`);
+    }
+    const dataUrl = await toDataUrl(file);
+    company.photos.push({ id: uuid(), url: dataUrl.length <= PERSISTED_IMAGE_MAX ? dataUrl : URL.createObjectURL(file) });
+    save();
+    return clone(company.photos);
+  },
+
+  async reorderPhotos(companyId, photoIds) {
+    await delay();
+    const company = memberCompany(requireRole('RECRUITER').id, companyId);
+    const photos = company.photos ?? [];
+    const ordered = photoIds.flatMap((id) => photos.filter((p) => p.id === id));
+    if (ordered.length !== photos.length || new Set(photoIds).size !== photos.length) {
+      throw new HttpError(400, 'L’ordre doit contenir chaque photo de l’entreprise une seule fois.');
+    }
+    company.photos = ordered;
+    save();
+    return clone(ordered);
+  },
+
+  async deletePhoto(companyId, photoId) {
+    await delay();
+    const company = memberCompany(requireRole('RECRUITER').id, companyId);
+    if (!company.photos?.some((p) => p.id === photoId)) throw new HttpError(404, 'Photo introuvable.');
+    company.photos = company.photos.filter((p) => p.id !== photoId);
+    save();
   },
 };

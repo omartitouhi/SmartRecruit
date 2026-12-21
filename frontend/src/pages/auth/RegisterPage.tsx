@@ -6,6 +6,7 @@ import { GuestOnly } from '../../auth/RequireRole';
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/Field';
 import { Alert } from '../../components/ui/States';
+import { loginPath, safeNext } from '../../lib/audience';
 import { toUiError } from '../../lib/errors';
 import { useDocumentTitle } from '../../lib/useAsync';
 import { AuthShell } from './AuthShell';
@@ -17,6 +18,7 @@ export function RegisterPage() {
   const { register } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  const next = safeNext(params.get('next'));
   const [role, setRole] = useState<RegisterRequest['role']>(params.get('role') === 'recruiter' ? 'RECRUITER' : 'CANDIDATE');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -43,7 +45,7 @@ export function RegisterPage() {
     setSubmitting(true);
     try {
       await register({ email, password, role });
-      navigate('/login?registered=1', { replace: true, state: { email: email.trim() } });
+      navigate(next ? `${loginPath(next)}&registered=1` : '/login?registered=1', { replace: true, state: { email: email.trim() } });
     } catch (err) {
       const ui = toUiError(err);
       setServerErrors(ui.fieldErrors);
@@ -60,7 +62,7 @@ export function RegisterPage() {
         aside={
           <>
             Déjà inscrit·e ?{' '}
-            <Link className="text-link" to="/login">
+            <Link className="text-link" to={next ? loginPath(next) : '/login'}>
               Se connecter
             </Link>
           </>

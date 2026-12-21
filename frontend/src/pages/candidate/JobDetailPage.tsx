@@ -9,10 +9,12 @@ import { JobCover } from '../../components/domain/JobCover';
 import { JobTags } from '../../components/domain/JobTags';
 import { Prerequisites } from '../../components/domain/Prerequisites';
 import { RecruitmentTimeline } from '../../components/domain/RecruitmentTimeline';
+import { ShareButton } from '../../components/domain/ShareButton';
 import { SaveJobButton } from '../../components/domain/SaveJobButton';
 import { ButtonLink } from '../../components/ui/Button';
 import { EmptyState, ErrorState, PageSkeleton } from '../../components/ui/States';
 import { Tag } from '../../components/ui/Tag';
+import { companyPath, jobPath, loginPath, type Audience } from '../../lib/audience';
 import {
   CATEGORY_LABEL,
   CONTRACT_LABEL,
@@ -28,8 +30,8 @@ import { offerBenefits } from '../../lib/offerLists';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 import type { ApplicationStatus } from '../../types';
 
-/** Fiche d'une offre : tout ce que le candidat doit savoir avant de postuler. */
-export function JobDetailPage() {
+/** Fiche d'une offre : tout ce que le candidat doit savoir avant de postuler ; lisible sans compte (FE-JOB-06). */
+export function JobDetailPage({ audience = 'candidate' }: { audience?: Audience }) {
   const { jobId = '' } = useParams();
   const job = useAsync(() => jobsApi.get(jobId), [jobId]);
   const companyId = job.data?.companyId;
@@ -45,7 +47,7 @@ export function JobDetailPage() {
     return (
       <div className="page page--doc">
         {job.error.status === 404 ? (
-          <EmptyState title="Offre introuvable" action={<ButtonLink to="/candidate/jobs">Retour aux offres</ButtonLink>}>
+          <EmptyState title="Offre introuvable" action={<ButtonLink to={audience === 'candidate' ? '/candidate/jobs' : '/'}>{audience === 'candidate' ? 'Retour aux offres' : 'Page d’accueil'}</ButtonLink>}>
             Cette offre a peut-être été clôturée ou retirée par l’entreprise.
           </EmptyState>
         ) : (
@@ -60,17 +62,22 @@ export function JobDetailPage() {
   const salary = formatSalary(offer.salaryMin, offer.salaryMax);
   const benefits = offerBenefits(offer, company.data);
   const deadline = deadlineLabel(offer.applicationDeadline);
+  const companyTo = companyPath(offer.companyId, audience);
   const companyLink = (
-    <Link className="text-link" to={`/candidate/companies/${offer.companyId}`}>
+    <Link className="text-link" to={companyTo}>
       {offer.companyName ?? 'Voir l’entreprise'}
     </Link>
   );
   return (
     <article className="page page--doc">
       <nav className="crumbs" aria-label="Fil d’Ariane">
-        <Link to="/candidate/jobs">Offres</Link>
-        <span aria-hidden="true">/</span>
-        <Link to={`/candidate/companies/${offer.companyId}`}>{offer.companyName ?? 'Entreprise'}</Link>
+        {audience === 'candidate' && (
+          <>
+            <Link to="/candidate/jobs">Offres</Link>
+            <span aria-hidden="true">/</span>
+          </>
+        )}
+        <Link to={companyTo}>{offer.companyName ?? 'Entreprise'}</Link>
         <span aria-hidden="true">/</span>
         <span aria-current="page">{offer.title}</span>
       </nav>
@@ -129,13 +136,17 @@ export function JobDetailPage() {
       </dl>
 
       <div className="detail-actions" style={{ marginBottom: 'var(--space-6)' }}>
-        <ApplyButton jobId={offer.id} onStatus={setApplied} />
+        {audience === 'candidate' && <ApplyButton jobId={offer.id} onStatus={setApplied} />}
+        {audience === 'visitor' && <ButtonLink to={loginPath(jobPath(offer.id))}>Postuler</ButtonLink>}
         {offer.saved !== null && offer.saved !== undefined && (
           <SaveJobButton jobId={offer.id} saved={offer.saved} onChange={(saved) => job.setData({ ...offer, saved })} />
         )}
-        <Link className="text-link" to={`/candidate/match/${offer.id}`}>
-          Voir mon score expliqué
-        </Link>
+        <ShareButton path={jobPath(offer.id)} />
+        {audience === 'candidate' && (
+          <Link className="text-link" to={`/candidate/match/${offer.id}`}>
+            Voir mon score expliqué
+          </Link>
+        )}
       </div>
 
       <JobDescription job={offer} />
@@ -150,7 +161,7 @@ export function JobDetailPage() {
         </section>
       )}
 
-      {(offer.requiredLanguages?.length || offer.minEducation) && <Prerequisites job={offer} />}
+      {(offer.requiredLanguages?.length || offer.minEducation) && <Prerequisites job={offer} compare={audience === 'candidate'} />}
 
       {offer.recruitmentSteps && offer.recruitmentSteps.length > 0 && (
         <section className="detail-section" aria-labelledby="steps-title">
@@ -168,8 +179,8 @@ export function JobDetailPage() {
           </h2>
           <p className="muted">{company.data.sector}</p>
           {company.data.description && <p>{company.data.description}</p>}
-          <Link className="text-link" to={`/candidate/companies/${company.data.id}`}>
-            Voir toutes les offres de {company.data.name}
+          <Link className="text-link" to={companyTo}>
+            {audience === 'visitor' ? `Découvrir ${company.data.name}` : `Voir toutes les offres de ${company.data.name}`}
           </Link>
         </section>
       )}

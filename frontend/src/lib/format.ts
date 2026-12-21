@@ -128,6 +128,8 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   INTERVIEW_SCHEDULED: 'Entretien planifié',
   PERSONAL_DATA_EXPORTED: 'Données personnelles exportées',
   ACCOUNT_PURGED_INACTIVE: 'Compte supprimé pour inactivité',
+  COMPANY_REVIEW_PUBLISHED: 'Avis publié',
+  COMPANY_REVIEW_HIDDEN: 'Avis masqué',
 };
 
 /** Tranche de score pour le badge de classement (FE-MATCH-02). */

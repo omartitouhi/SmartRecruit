@@ -11,7 +11,7 @@ import { TextAreaField } from '../ui/Field';
 import { Alert, SkeletonRows } from '../ui/States';
 import { Tag } from '../ui/Tag';
 import { useToast } from '../ui/toast';
-import { Stars } from './NotesPanel';
+import { Stars } from '../ui/Stars';
 
 type Scores = Partial<Record<InterviewCriterion, number>>;
 

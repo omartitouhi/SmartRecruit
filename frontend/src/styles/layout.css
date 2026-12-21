@@ -383,7 +383,7 @@
 
 /* The hero carries the sign-up action on small phones; the bar keeps only « Connexion ». */
 @media (max-width: 420px) {
-  .bar__register {
+  .bar .bar__register {
     display: none;
   }
 }

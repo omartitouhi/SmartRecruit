@@ -1,8 +1,10 @@
 package com.smartrecruit.user.controller;
 
+import com.smartrecruit.user.dto.CompanySiteResponse;
 import com.smartrecruit.user.dto.CompanySummaryResponse;
 import com.smartrecruit.user.exception.ApiException;
 import com.smartrecruit.user.repository.CompanyRepository;
+import com.smartrecruit.user.service.CompanySiteService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -31,6 +33,7 @@ public class InternalCompanyController {
     static final int MAX_IDS = 100;
 
     private final CompanyRepository companyRepository;
+    private final CompanySiteService siteService;
 
     /** Batch lookup used by job-service to enrich offers (BE-REC-01). Unknown ids are skipped. */
     @GetMapping
@@ -65,5 +68,11 @@ public class InternalCompanyController {
     public List<UUID> members(@PathVariable UUID id) {
         return companyRepository.findById(id).map(company -> List.copyOf(company.getMembers()))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Entreprise introuvable"));
+    }
+
+    /** Site chosen for an offer by job-service (BE-COMP-13); 404 when it is not one of this company. */
+    @GetMapping("/{id}/sites/{siteId}")
+    public CompanySiteResponse site(@PathVariable UUID id, @PathVariable UUID siteId) {
+        return siteService.find(id, siteId);
     }
 }

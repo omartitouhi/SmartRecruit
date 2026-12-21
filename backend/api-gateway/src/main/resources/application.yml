@@ -47,6 +47,10 @@ security:
     - /api/v1/auth/reset-password
     - /api/v1/auth/verify-email
     - /api/v1/auth/verify-email/resend
+  # BE-JOB-08: GET only, whole path. An offer that is not published answers 404 in job-service.
+  public-reads:
+    - '/api/v1/jobs/[0-9a-fA-F-]{36}(/cover)?'
+    - '/api/v1/users/companies/[0-9a-fA-F-]{36}(/photos/[0-9a-fA-F-]{36})?'
   rate-limit:
     # BE-SEC-05: max requests per client IP and per path in the sliding window, then 429.
     max-requests: ${RATE_LIMIT_MAX_REQUESTS:10}

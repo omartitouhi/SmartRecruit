@@ -150,7 +150,9 @@ class CompanyCreateIntegrationTest {
                     .andExpect(jsonPath("$.logoUrl").value("https://acme.test/logo.png"))
                     .andExpect(jsonPath("$.members").doesNotExist());
         }
-        mockMvc.perform(get("/api/v1/users/companies/" + id)).andExpect(status().isUnauthorized());
+        // BE-JOB-08: visitors too
+        mockMvc.perform(get("/api/v1/users/companies/" + id)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Acme")).andExpect(jsonPath("$.members").doesNotExist());
     }
 
     @Test

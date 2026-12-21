@@ -2,7 +2,6 @@ package com.smartrecruit.user.controller;
 
 import com.smartrecruit.user.dto.AcceptInvitationRequest;
 import com.smartrecruit.user.dto.CompanyPublicResponse;
-import com.smartrecruit.user.dto.CompanyRequest;
 import com.smartrecruit.user.dto.CompanyResponse;
 import com.smartrecruit.user.dto.InvitationRequest;
 import com.smartrecruit.user.dto.InvitationResponse;
@@ -45,8 +44,8 @@ public class CompanyController {
     @PreAuthorize("hasRole('RECRUITER')")
     @ResponseStatus(HttpStatus.CREATED)
     public CompanyResponse create(@AuthenticationPrincipal AuthenticatedUser user,
-                                  @Valid @RequestBody CompanyRequest request) {
-        return companyService.create(user.id(), request);
+                                  @RequestBody JsonNode body) {
+        return companyService.create(user.id(), patchParser.parseNew(body));
     }
 
     @GetMapping("/me")
@@ -87,7 +86,7 @@ public class CompanyController {
         return invitationService.accept(user.id(), request.token());
     }
 
-    /** Public view (no member ids) for any connected user, e.g. a candidate reading an offer. */
+    /** Public view (no member ids), also for visitors without an account (BE-JOB-08). */
     @GetMapping("/{id}")
     public CompanyPublicResponse getPublic(@PathVariable UUID id) {
         return companyService.getPublic(id);

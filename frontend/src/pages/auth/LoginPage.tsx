@@ -7,20 +7,17 @@ import { GuestOnly } from '../../auth/RequireRole';
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/Field';
 import { Alert } from '../../components/ui/States';
+import { safeNext } from '../../lib/audience';
 import { toUiError } from '../../lib/errors';
 import { useDocumentTitle } from '../../lib/useAsync';
 import { AuthShell } from './AuthShell';
-
-/** Only internal paths are accepted as a post-login destination. */
-function safeNext(next: string | null) {
-  return next && next.startsWith('/') && !next.startsWith('//') ? next : null;
-}
 
 export function LoginPage() {
   useDocumentTitle('Connexion');
   const { login } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  const next = safeNext(params.get('next'));
   const registeredEmail = (useLocation().state as { email?: string } | null)?.email;
   const [email, setEmail] = useState(registeredEmail ?? '');
   const [password, setPassword] = useState('');
@@ -41,7 +38,7 @@ export function LoginPage() {
     setError(null);
     try {
       const account = await login(loginEmail, loginPassword);
-      navigate(safeNext(params.get('next')) ?? HOME_BY_ROLE[account.role], { replace: true });
+      navigate(next ?? HOME_BY_ROLE[account.role], { replace: true });
     } catch (err) {
       const ui = toUiError(err);
       setError(
@@ -63,7 +60,7 @@ export function LoginPage() {
         aside={
           <>
             Pas encore de compte ?{' '}
-            <Link className="text-link" to="/register">
+            <Link className="text-link" to={next ? `/register?next=${encodeURIComponent(next)}` : '/register'}>
               Créer un compte
             </Link>
           </>

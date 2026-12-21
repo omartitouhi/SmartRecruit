@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import get_session, init_db
 from app.core.errors import register_error_handlers
-from app.routers import candidate_data, cv_parsing, interview, job_analysis, matching, recommendation, skill_gap
+from app.routers import candidate_data, cv_parsing, interview, job_analysis, matching, recommendation, skill_gap, skills
 
 
 @asynccontextmanager
@@ -35,6 +35,7 @@ app.include_router(recommendation.router, prefix=API_PREFIX)
 app.include_router(skill_gap.router, prefix=API_PREFIX)
 app.include_router(candidate_data.router, prefix=API_PREFIX)
 app.include_router(interview.router, prefix=API_PREFIX)
+app.include_router(skills.router, prefix=API_PREFIX)
 
 register_error_handlers(app)
 

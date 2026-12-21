@@ -69,6 +69,8 @@ public class JobService {
             throw new RequestValidationException(errors);
         }
         UUID companyId = recruiterCompanies.requireCompanyId(recruiterId);
+        String location = request.getSiteId() == null ? request.getLocation()
+                : recruiterCompanies.locationOfSite(companyId, request.getSiteId());
         Instant now = clock.instant();
         Job job = Job.builder()
                 .id(UUID.randomUUID())
@@ -77,7 +79,8 @@ public class JobService {
                 .requiredSkills(new ArrayList<>(JobSkillRequest.toSkills(request.getRequiredSkills())))
                 .experienceLevel(request.getExperienceLevel())
                 .contractType(request.getContractType())
-                .location(request.getLocation())
+                .location(location)
+                .siteId(request.getSiteId())
                 .workMode(request.getWorkMode() == null ? WorkMode.ON_SITE : request.getWorkMode())
                 .salaryMin(request.getSalaryMin())
                 .salaryMax(request.getSalaryMax())
@@ -110,12 +113,13 @@ public class JobService {
      */
     public JobResponse update(UUID recruiterId, UUID jobId, JobPatchRequest patch) {
         UUID companyId = recruiterCompanies.requireCompanyId(recruiterId);
+        String siteLocation = locationOfNewSite(jobId, companyId, patch);
         return transaction.execute(status -> {
             Job job = editableJob(jobId, companyId);
             checkPatchedRules(job, patch);
             JobAnalysisRequested analysedBefore = JobAnalysisRequested.of(job);
             boolean analysedContentChanged = applyAnalysedContent(job, patch);
-            boolean detailsChanged = applyDetails(job, patch);
+            boolean detailsChanged = applyPlace(job, patch, siteLocation) | applyDetails(job, patch);
             if (analysedContentChanged || detailsChanged) {
                 job.setUpdatedAt(clock.instant());
                 jobRepository.save(job);
@@ -199,6 +203,7 @@ public class JobService {
                     .experienceLevel(source.getExperienceLevel())
                     .contractType(source.getContractType())
                     .location(source.getLocation())
+                    .siteId(source.getSiteId())
                     .workMode(source.getWorkMode() == null ? WorkMode.ON_SITE : source.getWorkMode())
                     .salaryMin(source.getSalaryMin())
                     .salaryMax(source.getSalaryMax())
@@ -381,6 +386,45 @@ public class JobService {
         return true;
     }
 
+    /**
+     * BE-COMP-13: location of the site chosen by the patch, asked to user-service outside of the transaction.
+     * Null when the patch chooses none, or repeats the site and the location of the offer: these stay valid
+     * even if the site was deleted since.
+     */
+    private String locationOfNewSite(UUID jobId, UUID companyId, JobPatchRequest patch) {
+        if (patch.siteId() == null) {
+            return null;
+        }
+        Job job = editableJob(jobId, companyId);
+        boolean unchanged = patch.siteId().equals(job.getSiteId())
+                && (!patch.has("location") || patch.location().equals(job.getLocation()));
+        return unchanged ? null : recruiterCompanies.locationOfSite(companyId, patch.siteId());
+    }
+
+    /** A site gives its location; a location typed instead forgets the site. */
+    private static boolean applyPlace(Job job, JobPatchRequest patch, String siteLocation) {
+        UUID site = job.getSiteId();
+        String location = job.getLocation();
+        if (siteLocation != null) {
+            site = patch.siteId();
+            location = siteLocation;
+        } else if (patch.siteId() == null) {
+            if (patch.has("location") && !patch.location().equals(location)) {
+                location = patch.location();
+                site = null;
+            }
+            if (patch.has("siteId")) {
+                site = null;
+            }
+        }
+        if (Objects.equals(site, job.getSiteId()) && Objects.equals(location, job.getLocation())) {
+            return false;
+        }
+        job.setSiteId(site);
+        job.setLocation(location);
+        return true;
+    }
+
     private boolean applyDetails(Job job, JobPatchRequest patch) {
         boolean changed = false;
         if (patch.has("experienceLevel") && !Objects.equals(patch.experienceLevel(), job.getExperienceLevel())) {
@@ -389,10 +433,6 @@ public class JobService {
         }
         if (patch.has("contractType") && !Objects.equals(patch.contractType(), job.getContractType())) {
             job.setContractType(patch.contractType());
-            changed = true;
-        }
-        if (patch.has("location") && !patch.location().equals(job.getLocation())) {
-            job.setLocation(patch.location());
             changed = true;
         }
         if (patch.has("workMode") && !Objects.equals(patch.workMode(), job.getWorkMode())) {

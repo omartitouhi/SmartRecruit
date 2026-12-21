@@ -5,6 +5,7 @@ import com.smartrecruit.user.security.SecurityErrorHandler;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -19,6 +20,10 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
+
+    private static final String UUID_PATH = "{uuid:[0-9a-fA-F-]{36}}";
+    private static final String PUBLIC_COMPANY = "/api/v1/users/companies/{company:[0-9a-fA-F-]{36}}";
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, GatewayIdentityFilter gatewayIdentityFilter,
                                                    SecurityErrorHandler securityErrorHandler) throws Exception {
@@ -33,6 +38,8 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/ping", "/actuator/**", "/error").permitAll()
+                        // BE-JOB-08: a shared offer shows its company to visitors; "me" and the rest stay protected.
+                        .requestMatchers(HttpMethod.GET, PUBLIC_COMPANY, PUBLIC_COMPANY + "/photos/" + UUID_PATH).permitAll()
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(errors -> errors

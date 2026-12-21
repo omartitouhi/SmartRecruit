@@ -7,6 +7,7 @@ import { PublicLayout } from "./components/layout/PublicLayout";
 import { AdminAuditPage } from "./pages/admin/AdminAuditPage";
 import { AdminDashboardPage } from "./pages/admin/AdminDashboardPage";
 import { AdminJobsPage } from "./pages/admin/AdminJobsPage";
+import { AdminReviewsPage } from "./pages/admin/AdminReviewsPage";
 import { AdminUsersPage } from "./pages/admin/AdminUsersPage";
 import { LoginPage } from "./pages/auth/LoginPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "./pages/auth/PasswordPages";
@@ -31,6 +32,7 @@ import { EditJobPage } from "./pages/recruiter/EditJobPage";
 import { NewJobPage } from "./pages/recruiter/NewJobPage";
 import { RecruiterDashboardPage } from "./pages/recruiter/RecruiterDashboardPage";
 import { RecruiterJobsPage } from "./pages/recruiter/RecruiterJobsPage";
+import { SharedCompanyPage, SharedJobPage } from "./pages/public/SharedPages";
 import { RecruiterProfilePage } from "./pages/recruiter/RecruiterProfilePage";
 import { CalendarCallbackPage } from "./pages/recruiter/CalendarCallbackPage";
 import { TeamPage } from "./pages/recruiter/TeamPage";
@@ -57,6 +59,8 @@ function App() {
           <Route path="reset-password" element={<ResetPasswordPage />} />
           <Route path="verify-email" element={<VerifyEmailPage />} />
           <Route path="forbidden" element={<ForbiddenPage />} />
+          <Route path="jobs/:jobId" element={<SharedJobPage />} />
+          <Route path="companies/:companyId" element={<SharedCompanyPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
 
@@ -89,6 +93,7 @@ function App() {
           <Route path="admin" element={<AdminDashboardPage />} />
           <Route path="admin/users" element={<AdminUsersPage />} />
           <Route path="admin/jobs" element={<AdminJobsPage />} />
+          <Route path="admin/reviews" element={<AdminReviewsPage />} />
           <Route path="admin/audit-log" element={<AdminAuditPage />} />
         </Route>
       </Routes>

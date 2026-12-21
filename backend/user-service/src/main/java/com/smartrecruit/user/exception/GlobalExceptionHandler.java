@@ -38,17 +38,26 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiError> handleTooLarge(MaxUploadSizeExceededException ex, HttpServletRequest request) {
+        if (isPhoto(request)) { // BE-COMP-15: same answer as a photo between 2 MB and the multipart limit
+            return build(HttpStatus.CONTENT_TOO_LARGE, "La photo dépasse la taille maximale de 2 Mo", request, null);
+        }
         return build(HttpStatus.BAD_REQUEST, "Le CV dépasse la taille maximale de 5 Mo", request, null);
     }
 
     @ExceptionHandler(MultipartException.class)
     public ResponseEntity<ApiError> handleMultipart(MultipartException ex, HttpServletRequest request) {
-        return build(HttpStatus.BAD_REQUEST, "Requête multipart invalide : envoyez le CV dans le champ 'file'", request, null);
+        return build(HttpStatus.BAD_REQUEST, isPhoto(request)
+                ? "Requête multipart invalide : envoyez l'image dans le champ 'file'"
+                : "Requête multipart invalide : envoyez le CV dans le champ 'file'", request, null);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiError> handleUnreadable(HttpMessageNotReadableException ex, HttpServletRequest request) {
         return build(HttpStatus.BAD_REQUEST, "Corps de requête illisible ou mal formé", request, null);
+    }
+
+    private static boolean isPhoto(HttpServletRequest request) {
+        return request.getRequestURI().endsWith("/photos");
     }
 
     private ResponseEntity<ApiError> build(HttpStatus status, String message, HttpServletRequest request,

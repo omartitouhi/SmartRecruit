@@ -3,6 +3,7 @@ import { FIXED_TERM_CONTRACTS, JOB_STATUS_TRANSITIONS, type Job, type Recruitmen
 import type { JobCreateRequest, JobsApi } from '../jobs';
 import { COVER_MAX_BYTES, coverIssue } from '../../lib/coverRules';
 import { CATEGORY_LABEL } from '../../lib/format';
+import { siteLocation } from '../../lib/companyPage';
 import { composeDescription, MAX_LANGUAGES } from '../../lib/jobForm';
 import { BENEFIT_MAX, cleanList, listIssue, MAX_BENEFITS, MAX_TAGS, offerBenefits, sameText, TAG_MAX } from '../../lib/offerLists';
 import { defaultStage, MAX_STEPS, RECRUITMENT_STAGES, STEP_DURATION_MAX, STEP_NAME_MAX } from '../../lib/recruitment';
@@ -21,13 +22,16 @@ import {
   findJob,
   findProfile,
   now,
+  PERSISTED_IMAGE_MAX,
   recruiterCompany,
   requireRole,
   requireVerifiedEmail,
   save,
   summary,
+  toDataUrl,
   today,
   uuid,
+  viewer,
 } from './store';
 
 const SALARY_MAX = 1_000_000;
@@ -138,20 +142,16 @@ function validateJob(request: Partial<JobCreateRequest>, partial: boolean, curre
   if (Object.keys(e).length) throw new HttpError(400, 'Requête invalide', e);
 }
 
+/** BE-COMP-13: the location of an offer attached to a site is the one of the site; 400 for another company's. */
+function locationOfSite(companyId: string, siteId: string) {
+  const site = db.companies.find((c) => c.id === companyId)?.sites?.find((s) => s.id === siteId);
+  if (!site) throw new HttpError(400, 'Requête invalide', { siteId: 'Ce site n’existe pas dans votre entreprise' });
+  return siteLocation(site);
+}
+
 /** Responses always carry the stage of a step (BE-JOB-22). */
 const withStages = (steps: RecruitmentStepRequest[]) =>
   steps.map((s, i) => ({ name: s.name.trim(), duration: s.duration?.trim() || null, stage: s.stage ?? defaultStage(i, steps.length) }));
-
-/** Largest data URL kept in localStorage; a bigger cover lives until the next reload. */
-const PERSISTED_COVER_MAX = 300_000;
-
-const toDataUrl = (file: Blob) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
 
 function dropCover(jobId: string) {
   coverBlobs.delete(jobId);
@@ -255,7 +255,7 @@ export const mockJobsApi: JobsApi = {
     dropCover(jobId);
     coverBlobs.set(jobId, file);
     const dataUrl = await toDataUrl(file);
-    if (dataUrl.length <= PERSISTED_COVER_MAX) db.covers[jobId] = dataUrl;
+    if (dataUrl.length <= PERSISTED_IMAGE_MAX) db.covers[jobId] = dataUrl;
     job.coverUrl = `/api/v1/jobs/${jobId}/cover?v=${uuid()}`;
     job.updatedAt = now();
     save();
@@ -284,11 +284,11 @@ export const mockJobsApi: JobsApi = {
 
   async get(jobId) {
     await delay(160);
-    const account = currentAccount();
+    const account = viewer(); // a visitor reads published offers only (BE-JOB-08)
     closeExpiredJobs();
     const job = findJob(jobId);
-    const owner = account.role === 'RECRUITER' && recruiterCompany(account.id)?.id === job.companyId;
-    if (job.status !== 'PUBLISHED' && account.role !== 'ADMIN' && !owner) throw new HttpError(404, 'Offre introuvable.');
+    const owner = account?.role === 'RECRUITER' && recruiterCompany(account.id)?.id === job.companyId;
+    if (job.status !== 'PUBLISHED' && account?.role !== 'ADMIN' && !owner) throw new HttpError(404, 'Offre introuvable.');
     return summary(jobId);
   },
 
@@ -298,6 +298,7 @@ export const mockJobsApi: JobsApi = {
     requireVerifiedEmail(account);
     const company = recruiterCompany(account.id);
     if (!company) throw new HttpError(403, 'Créez d’abord votre entreprise.');
+    if (request.siteId) request = { ...request, location: locationOfSite(company.id, request.siteId) };
     validateJob(request, false);
     const stamp = now();
     const job: Job = {
@@ -310,6 +311,7 @@ export const mockJobsApi: JobsApi = {
       experienceLevel: request.experienceLevel,
       contractType: request.contractType,
       location: request.location,
+      siteId: request.siteId ?? null,
       workMode: request.workMode ?? 'ON_SITE',
       salaryMin: request.salaryMin ?? null,
       salaryMax: request.salaryMax ?? null,
@@ -339,6 +341,8 @@ export const mockJobsApi: JobsApi = {
   async update(jobId, patch) {
     await delay();
     const job = editableJob(jobId);
+    if (patch.siteId) patch = { ...patch, location: locationOfSite(job.companyId, patch.siteId) };
+    else if (patch.location !== undefined && patch.location !== job.location) patch = { ...patch, siteId: null };
     validateJob(patch, true, job);
     Object.assign(job, patch, { updatedAt: now() });
     if (patch.recruitmentSteps) job.recruitmentSteps = withStages(patch.recruitmentSteps);

@@ -15,12 +15,14 @@ import type {
   Job,
   JobCategory,
   LanguageLevel,
+  MyReview,
   RecruiterProfile,
   RecruitmentStage,
   SkillLevel,
 } from '../../types';
 import bannerImage from '../../assets/tunis-avenue-habib-bourguiba.jpg';
 import coverImage from '../../assets/demo-cover.jpg';
+import { siteLocation } from '../../lib/companyPage';
 import { composeDescription } from '../../lib/jobForm';
 import { EMPTY_PREFERENCES } from '../../lib/preferences';
 import { computeMatch } from './scoring';
@@ -57,13 +59,15 @@ export interface MockDb {
   notes: ApplicationNote[];
   /** Évaluations d'entretien de l'équipe (BE-INT-03), une par recruteur et candidature. */
   evaluations: InterviewEvaluation[];
+  /** Avis sur les entreprises (BE-COMP-06), un par candidature ; l'auteur reste côté « serveur ». */
+  reviews: (MyReview & { candidateId: string; reportedAt: string | null; reportReason: string | null; moderatedAt: string | null })[];
   /** Profils personnels des recruteurs (BE-COMP-08). */
   recruiterProfiles: RecruiterProfile[];
   /** Liens de vérification d'e-mail « envoyés » (BE-AUTH-08) ; le jeton reste côté « serveur ». */
   emailVerifications: { token: string; accountId: string; expiresAt: string; usedAt: string | null }[];
 }
 
-export const DB_VERSION = 11;
+export const DB_VERSION = 12;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -318,6 +322,30 @@ export function createSeed(): MockDb {
       benefits: ['Mutuelle', 'Tickets restaurant', 'Télétravail', 'Formation'],
       // The API only takes http(s) URLs: the bundled picture is served by the app itself.
       bannerUrl: new URL(bannerImage, location.origin).href,
+      tagline: 'Le fret, suivi de bout en bout.',
+      brandColor: '#f2a900',
+      size: '51-200',
+      foundedYear: 2009,
+      website: 'https://carthage-fret.demo.tn',
+      socialLinks: { linkedin: 'https://www.linkedin.com/company/carthage-fret-demo', github: 'https://github.com/carthage-fret-demo' },
+      sites: [
+        { id: '9b1f4c1e-6a51-4a0e-9d53-0a1c5e7b0001', name: 'Siège', address: 'Rue du Lac Léman, Les Berges du Lac', city: 'Tunis' },
+        { id: '9b1f4c1e-6a51-4a0e-9d53-0a1c5e7b0002', name: 'Terminal', address: 'Zone portuaire, quai 7', city: 'Radès' },
+      ],
+      photos: [
+        { id: '9b1f4c1e-6a51-4a0e-9d53-0a1c5e7b0011', url: new URL(bannerImage, location.origin).href },
+        { id: '9b1f4c1e-6a51-4a0e-9d53-0a1c5e7b0012', url: new URL(coverImage, location.origin).href },
+      ],
+      values: ['Dire les délais tels qu’ils sont', 'Apprendre chaque semaine', 'Respecter le temps des équipes de quai'],
+      testimonials: [
+        {
+          name: 'Leïla Mansour',
+          jobTitle: 'Développeuse backend',
+          text: 'Je suis arrivée junior. Au bout de six mois je déployais seule, avec quelqu’un pour relire chaque changement.',
+        },
+        { name: 'Karim Ben Salah', jobTitle: 'Chef de quai', text: 'L’outil de suivi est fait avec nous : on teste sur le quai avant tout le monde.' },
+      ],
+      technologies: ['Java', 'Spring Boot', 'PostgreSQL', 'Kafka', 'Docker', 'Kubernetes', 'React', 'TypeScript'],
       members: [recruiter.id],
     },
     {
@@ -327,6 +355,10 @@ export function createSeed(): MockDb {
       description: 'Cabinet de data engineering à Sfax, au service des industriels du Sahel.',
       logoUrl: null,
       benefits: ['Télétravail', 'Horaires flexibles', 'Prime annuelle'],
+      size: '11-50',
+      foundedYear: 2018,
+      brandColor: '#0b6e4f',
+      technologies: ['Python', 'Spark', 'Airflow', 'PostgreSQL'],
       bannerUrl: null,
       members: [kerkennahRecruiter.id],
     },
@@ -418,6 +450,9 @@ export function createSeed(): MockDb {
       ['Gestion de projet', 'Agile', 'Scrum', 'SQL', 'Java'],
       'Pilotage du remplacement de notre ERP, en lien avec trois prestataires.'),
   ];
+  // BE-COMP-13: the first offer takes its location from the head office.
+  jobs[0].siteId = fret.sites![0].id;
+  jobs[0].location = siteLocation(fret.sites![0]);
   jobs[3].moderationReason = 'Annonce en doublon d’une offre déjà publiée.';
   // BE-JOB-17: the first offer is written in three sections; the others only have their missions.
   jobs[0].profile = 'Cinq ans de Java en production, à l’aise avec Spring Boot et PostgreSQL. Une première expérience de Kubernetes est un plus.';
@@ -625,6 +660,38 @@ export function createSeed(): MockDb {
         recommendation: 'FAVORABLE',
         createdAt: '2026-10-09T16:00:00Z',
         updatedAt: '2026-10-09T16:00:00Z',
+      },
+    ],
+    // BE-COMP-06: a published review, one waiting for moderation, and the finished application 11 still to be reviewed.
+    reviews: [
+      {
+        id: '3d7a2f10-51c4-4a6e-8a39-6f0b9d1e0001',
+        applicationId: byNumber(5).id,
+        candidateId: byNumber(5).candidateId,
+        companyId: fret.id,
+        ratings: { PROCESS: 4, COMMUNICATION: 5, TRANSPARENCY: 4, WELCOME: 5 },
+        comment: 'Trois échanges, un retour après chacun, et le salaire annoncé dès le premier appel.',
+        status: 'PUBLISHED',
+        createdAt: '2026-10-12T10:00:00Z',
+        reportedAt: null,
+        reportReason: null,
+        moderatedAt: '2026-10-12T14:00:00Z',
+        moderationReason: null,
+      },
+      {
+        id: '3d7a2f10-51c4-4a6e-8a39-6f0b9d1e0002',
+        // An application older than the demo data.
+        applicationId: '3d7a2f10-51c4-4a6e-8a39-6f0b9d1e0102',
+        candidateId: nour,
+        companyId: kerkennah.id,
+        ratings: { PROCESS: 3, COMMUNICATION: 2, TRANSPARENCY: 4, WELCOME: 4 },
+        comment: 'Cas pratique intéressant, mais trois semaines sans nouvelles avant la réponse.',
+        status: 'PENDING',
+        createdAt: '2026-10-13T09:30:00Z',
+        reportedAt: null,
+        reportReason: null,
+        moderatedAt: null,
+        moderationReason: null,
       },
     ],
     recruiterProfiles: [

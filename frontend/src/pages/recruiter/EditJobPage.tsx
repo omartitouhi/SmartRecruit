@@ -10,6 +10,7 @@ import { Alert, ErrorState, PageSkeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/toast';
 import { HttpError, toUiError } from '../../lib/errors';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
+import { useMyCompany } from '../../lib/useCompany';
 
 const LOCKED = 'Offre clôturée ou retirée : non modifiable.';
 
@@ -22,6 +23,7 @@ const FIELDS: (keyof JobFormValues)[] = [
   'experienceLevel',
   'contractType',
   'location',
+  'siteId',
   'workMode',
   'salaryMin',
   'salaryMax',
@@ -50,6 +52,7 @@ const toDraft = (job: Job): JobFormValues => ({
   experienceLevel: job.experienceLevel,
   contractType: job.contractType,
   location: job.location,
+  siteId: job.siteId ?? null,
   workMode: job.workMode ?? 'ON_SITE',
   salaryMin: job.salaryMin ?? null,
   salaryMax: job.salaryMax ?? null,
@@ -97,6 +100,8 @@ function Editor({ job }: { job: JobSummary }) {
   const notify = useToast();
   const [saved, setSaved] = useState<JobFormValues>(toDraft(job));
   const [coverUrl, setCoverUrl] = useState(job.coverUrl ?? null);
+  // The sites are a shortcut for the location: without them it is typed by hand.
+  const sites = useMyCompany().data?.sites;
   const [done, setDone] = useState(false);
   // Set by the publication page when the offer was created but its cover could not be sent.
   const { coverError } = (useLocation().state ?? {}) as { coverError?: string };
@@ -153,7 +158,7 @@ function Editor({ job }: { job: JobSummary }) {
           Les modifications sont enregistrées.
         </Alert>
       )}
-      <JobForm initial={saved} submitLabel="Enregistrer" cancelTo="/recruiter/jobs" onSubmit={save} coverOf={{ id: job.id, coverUrl }} coverError={coverUrl ? undefined : coverError} />
+      <JobForm sites={sites} initial={saved} submitLabel="Enregistrer" cancelTo="/recruiter/jobs" onSubmit={save} coverOf={{ id: job.id, coverUrl }} coverError={coverUrl ? undefined : coverError} />
     </>
   );
 }

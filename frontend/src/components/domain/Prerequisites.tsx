@@ -5,10 +5,10 @@ import { useAsync } from '../../lib/useAsync';
 import type { Job } from '../../types';
 import { Tag } from '../ui/Tag';
 
-/** FE-JOB-20 — langues et formation demandées, avec la situation du candidat pour chacune. */
-export function Prerequisites({ job }: { job: Pick<Job, 'requiredLanguages' | 'minEducation'> }) {
+/** FE-JOB-20 — langues et formation demandées, avec la situation du candidat pour chacune (`compare`). */
+export function Prerequisites({ job, compare = true }: { job: Pick<Job, 'requiredLanguages' | 'minEducation'>; compare?: boolean }) {
   // Without a readable profile every prerequisite is « à confirmer ».
-  const profile = useAsync(() => candidatesApi.getMyProfile().catch(() => null), []);
+  const profile = useAsync(() => (compare ? candidatesApi.getMyProfile().catch(() => null) : Promise.resolve(null)), [compare]);
   if (profile.loading) return null;
   const rows = prerequisites(job, profile.data ?? null);
   return (
@@ -23,14 +23,14 @@ export function Prerequisites({ job }: { job: Pick<Job, 'requiredLanguages' | 'm
             <li key={r.key}>
               <span>
                 <span className="cell-strong">{r.label}</span>
-                <span className="muted"> · Vous : {r.own}</span>
+                {compare && <span className="muted"> · Vous : {r.own}</span>}
               </span>
-              <Tag tone={status.tone}>{status.label}</Tag>
+              {compare && <Tag tone={status.tone}>{status.label}</Tag>}
             </li>
           );
         })}
       </ul>
-      {rows.some((r) => r.status === 'UNKNOWN') && (
+      {compare && rows.some((r) => r.status === 'UNKNOWN') && (
         <p className="muted detail-section__note">
           <Link className="text-link" to="/candidate/profile">
             Complétez votre profil

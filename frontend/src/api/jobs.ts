@@ -59,6 +59,8 @@ export interface JobCreateRequest {
   experienceLevel: ExperienceLevel;
   contractType: ContractType;
   location: string;
+  /** BE-COMP-13 : site de son entreprise, dont le serveur tire le lieu ; 400 pour celui d'une autre. */
+  siteId?: string | null;
   /** EXT-JOB-01, facultatifs à la création — ON_SITE par défaut côté serveur. */
   workMode?: WorkMode;
   /** Salaire brut mensuel en TND, min ≤ max ; null = non communiqué. */

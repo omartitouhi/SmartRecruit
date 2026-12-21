@@ -22,6 +22,7 @@ const ICON = {
   building: 'M4 21V5l8-2v18M12 9l8 2v10M8 9h1M8 13h1M8 17h1M16 15h1M16 18h1',
   people:
     'M16 20v-1a4 4 0 00-4-4H8a4 4 0 00-4 4v1M10 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM20 20v-1a3.5 3.5 0 00-2.5-3.3',
+  comment: 'M4 5h16v11H9l-5 4z',
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
 } as const;
 
@@ -46,6 +47,7 @@ const NAV: Record<Role, { to: string; label: string; icon: keyof typeof ICON; en
     { to: '/admin', label: 'Tableau de bord', icon: 'home', end: true },
     { to: '/admin/users', label: 'Utilisateurs', icon: 'people' },
     { to: '/admin/jobs', label: 'Offres', icon: 'jobs' },
+    { to: '/admin/reviews', label: 'Avis', icon: 'comment' },
     { to: '/admin/audit-log', label: 'Journal d’audit', icon: 'list' },
   ],
 };

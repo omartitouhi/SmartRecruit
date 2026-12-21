@@ -20,6 +20,7 @@ import lombok.Setter;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Payload of {@code POST /api/v1/jobs} (BE-JOB-01). The company is the recruiter's, resolved
@@ -67,9 +68,11 @@ public class JobCreateRequest {
     @NotNull(message = "Le type de contrat est obligatoire")
     private ContractType contractType;
 
-    @NotBlank(message = "La localisation est obligatoire")
-    @Size(max = 255, message = "La localisation ne doit pas dépasser 255 caractères")
+    /** Mandatory without a {@code siteId}: validated through {@link #getLocation()}. */
     private String location;
+
+    /** BE-COMP-13, optional: site of the recruiter's company, whose address becomes the location. */
+    private UUID siteId;
 
     private WorkMode workMode;
 
@@ -123,6 +126,13 @@ public class JobCreateRequest {
     @Size(min = 20, max = 20000, message = "Les missions doivent contenir entre 20 et 20000 caractères")
     public String getMissions() {
         return missions != null ? missions : description;
+    }
+
+    /** With a site the service replaces the location by its address, so there is nothing to require here. */
+    @NotBlank(message = "La localisation est obligatoire")
+    @Size(max = 255, message = "La localisation ne doit pas dépasser 255 caractères")
+    public String getLocation() {
+        return siteId == null ? location : "Adresse du site";
     }
 
     /** Trimmed, unique ignoring case. */

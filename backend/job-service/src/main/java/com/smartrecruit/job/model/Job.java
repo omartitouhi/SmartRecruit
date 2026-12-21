@@ -83,6 +83,9 @@ public class Job {
 
     private String location;
 
+    /** Site of the company the location was copied from (BE-COMP-13), optional; logical FK toward user-service. */
+    private UUID siteId;
+
     @Enumerated(EnumType.STRING)
     private JobStatus status;
 

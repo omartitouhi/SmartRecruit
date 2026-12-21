@@ -9,17 +9,7 @@ import type { ApplicationNote } from '../../types';
 import { Button } from '../ui/Button';
 import { SelectField, TextAreaField } from '../ui/Field';
 import { Alert, SkeletonRows } from '../ui/States';
-
-/** « ★★★★☆ » avec un libellé lisible par les lecteurs d'écran. */
-export function Stars({ value }: { value: number }) {
-  const rounded = Math.round(value);
-  return (
-    <span className="stars" role="img" aria-label={`Note : ${formatScore(value).replace(/,0$/, '')} sur 5`}>
-      {'★'.repeat(rounded)}
-      <span className="stars__off">{'★'.repeat(5 - rounded)}</span>
-    </span>
-  );
-}
+import { Stars } from '../ui/Stars';
 
 /**
  * Notes internes de l'équipe sur une candidature (EXT-APP-03) : jamais visibles du candidat. Chaque recruteur de

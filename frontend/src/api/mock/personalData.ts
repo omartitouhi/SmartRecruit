@@ -52,6 +52,16 @@ export function buildPersonalDataArchive(candidateId: string, extractedData: CVP
       .filter((s) => s.candidateId === candidateId)
       .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
       .map((s) => ({ jobId: s.jobId, title: db.jobs.find((j) => j.id === s.jobId)?.title ?? null, savedAt: s.savedAt })),
+    reviews: db.reviews
+      .filter((r) => r.candidateId === candidateId)
+      .map(({ applicationId, companyId, ratings, comment, status, createdAt }) => ({
+        applicationId,
+        companyId,
+        ratings: clone(ratings),
+        comment,
+        status,
+        createdAt,
+      })),
     skillBadges: [],
   };
 }

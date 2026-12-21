@@ -34,6 +34,9 @@ public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificatio
     long countClosingBetweenForCompany(@Param("companyId") UUID companyId, @Param("status") JobStatus status,
                                        @Param("from") LocalDate from, @Param("to") LocalDate to);
 
+    /** BE-COMP-13: offers of a site; user-service refuses to delete a site while a published one refers to it. */
+    long countBySiteIdAndStatus(UUID siteId, JobStatus status);
+
     /** EXT-JOB-01: offers still in {@code status} although their deadline is before {@code today}. */
     List<Job> findByStatusAndApplicationDeadlineBefore(JobStatus status, LocalDate today);
 }

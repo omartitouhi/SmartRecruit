@@ -26,6 +26,15 @@ public class CompanyDirectoryClient {
     public record CompanySummary(UUID id, String name, String logoUrl) {
     }
 
+    /** Site of a company (BE-COMP-13). */
+    public record CompanySite(UUID id, String name, String address, String city) {
+
+        /** Location of the offers of this site. */
+        public String location() {
+            return address + ", " + city;
+        }
+    }
+
     private final RestClient client;
 
     public CompanyDirectoryClient(ServiceEndpointsProperties endpoints, InternalIdentityVerifier signer, Clock clock) {
@@ -65,6 +74,21 @@ public class CompanyDirectoryClient {
                 .body(new ParameterizedTypeReference<>() {
                 });
         return ids == null ? Set.of() : ids;
+    }
+
+    /**
+     * @return the site, empty when the company has no such site (404)
+     * @throws org.springframework.web.client.RestClientException if user-service fails or is unreachable
+     */
+    public Optional<CompanySite> siteOf(UUID companyId, UUID siteId) {
+        try {
+            return Optional.ofNullable(client.get()
+                    .uri("/internal/v1/companies/{companyId}/sites/{siteId}", companyId, siteId)
+                    .retrieve()
+                    .body(CompanySite.class));
+        } catch (HttpClientErrorException.NotFound e) {
+            return Optional.empty();
+        }
     }
 
     /**

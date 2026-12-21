@@ -38,7 +38,10 @@ const sentPatch = async () => {
 };
 const section = (title: string) => screen.getByText(title).closest('details') as HTMLDetailsElement;
 
-beforeEach(() => void vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(companiesApi.getMine).mockResolvedValue(makeCompany());
+});
 
 describe('languages and education (FE-JOB-20)', () => {
   it('adds languages with their minimum level and the minimum education', async () => {

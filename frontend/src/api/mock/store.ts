@@ -18,6 +18,8 @@ function load(): MockDb {
       if (parsed.version === DB_VERSION) {
         // A cover too large for the storage only lived in memory: its offer has none after a reload.
         for (const job of parsed.jobs) if (job.coverUrl && !parsed.covers[job.id]) job.coverUrl = null;
+        // Same for a large photo of a company page.
+        for (const company of parsed.companies) company.photos = company.photos?.filter((p) => !p.url.startsWith('blob:'));
         return parsed;
       }
     }
@@ -51,6 +53,18 @@ export function resetMockData() {
 export const delay = (ms = 220 + Math.random() * 260) => new Promise((r) => setTimeout(r, ms));
 export const now = () => new Date().toISOString();
 export const uuid = () => crypto.randomUUID();
+/** Largest data URL kept in localStorage; a bigger image lives until the next reload. */
+export const PERSISTED_IMAGE_MAX = 300_000;
+
+/** Content of a file as a `data:` URL, the only form a browser can keep between visits. */
+export const toDataUrl = (file: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+
 export const clone = <T>(v: T): T => structuredClone(v);
 
 /** With VITE_MOCK_MODULES the auth module may be real: its JWT then identifies the caller (sub, role). */
@@ -120,7 +134,7 @@ export function findJob(id: string) {
 }
 
 /** The caller, or null outside a session (no role-dependent field then). */
-function viewer(): Account | null {
+export function viewer(): Account | null {
   try {
     return currentAccount();
   } catch {
@@ -133,6 +147,8 @@ export function summary(jobId: string, withCount = false): JobSummary {
   const caller = viewer();
   return {
     ...clone(job),
+    // BE-JOB-08: only the owner and admins learn why an offer was moderated.
+    moderationReason: caller ? job.moderationReason : null,
     companyName: db.companies.find((c) => c.id === job.companyId)?.name ?? null,
     applicationsCount: withCount ? db.applications.filter((a) => a.jobId === jobId && a.status !== 'WITHDRAWN').length : null,
     // EXT-SAVED-01: only candidates get a saved flag.

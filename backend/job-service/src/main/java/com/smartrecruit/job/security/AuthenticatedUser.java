@@ -16,6 +16,14 @@ public record AuthenticatedUser(UUID id, String role, boolean emailVerified) {
     public static final String EMAIL_NOT_VERIFIED =
             "Veuillez d'abord confirmer votre adresse e-mail (lien reçu par e-mail, ou renvoyez-le depuis votre espace).";
 
+    /** Somebody without an account reading a published offer (BE-JOB-08): no right beyond that. */
+    private static final AuthenticatedUser VISITOR = new AuthenticatedUser(new UUID(0, 0), "VISITOR", false);
+
+    /** @param user null when the request carries no identity, on the endpoints open to visitors */
+    public static AuthenticatedUser orVisitor(AuthenticatedUser user) {
+        return user == null ? VISITOR : user;
+    }
+
     public AuthenticatedUser(UUID id, String role) {
         this(id, role, true);
     }

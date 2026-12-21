@@ -180,6 +180,7 @@ export const mockCandidatesApi: CandidatesApi = {
     // BE-INT-03: the team's interview evaluations of the candidate are erased with the account.
     const applicationIds = new Set(db.applications.filter((a) => a.candidateId === account.id).map((a) => a.id));
     db.evaluations = db.evaluations.filter((e) => !applicationIds.has(e.applicationId));
+    db.reviews = db.reviews.filter((r) => r.candidateId !== account.id);
     save();
   },
 

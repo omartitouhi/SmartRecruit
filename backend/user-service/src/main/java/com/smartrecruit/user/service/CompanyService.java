@@ -2,8 +2,8 @@ package com.smartrecruit.user.service;
 
 import com.smartrecruit.user.dto.CompanyPatchRequest;
 import com.smartrecruit.user.dto.CompanyPublicResponse;
-import com.smartrecruit.user.dto.CompanyRequest;
 import com.smartrecruit.user.dto.CompanyResponse;
+import com.smartrecruit.user.dto.TestimonialRequest;
 import com.smartrecruit.user.exception.ApiException;
 import com.smartrecruit.user.model.Company;
 import com.smartrecruit.user.repository.CompanyRepository;
@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -30,20 +31,12 @@ public class CompanyService {
     private final CompanyRepository companyRepository;
 
     @Transactional
-    public CompanyResponse create(UUID accountId, CompanyRequest request) {
+    public CompanyResponse create(UUID accountId, CompanyPatchRequest request) {
         if (companyRepository.findByMember(accountId).isPresent()) {
             throw new ApiException(HttpStatus.CONFLICT, ALREADY_IN_COMPANY);
         }
-        Company company = Company.builder()
-                .id(UUID.randomUUID())
-                .name(request.name().trim())
-                .sector(request.sector().trim())
-                .description(CandidateProfileService.blankToNull(request.description()))
-                .logoUrl(CandidateProfileService.blankToNull(request.logoUrl()))
-                .bannerUrl(CandidateProfileService.blankToNull(request.bannerUrl()))
-                .benefits(request.benefits() == null ? new ArrayList<>() : new ArrayList<>(request.benefits()))
-                .members(new ArrayList<>(List.of(accountId)))
-                .build();
+        Company company = Company.builder().id(UUID.randomUUID()).members(new ArrayList<>(List.of(accountId))).build();
+        apply(company, request);
         try {
             return CompanyResponse.from(companyRepository.saveAndFlush(company));
         } catch (DataIntegrityViolationException e) {
@@ -64,6 +57,11 @@ public class CompanyService {
     @Transactional
     public CompanyResponse patch(UUID accountId, UUID companyId, CompanyPatchRequest request) {
         Company company = findForMember(accountId, companyId);
+        apply(company, request);
+        return CompanyResponse.from(companyRepository.saveAndFlush(company));
+    }
+
+    private static void apply(Company company, CompanyPatchRequest request) {
         if (request.has("name")) {
             company.setName(request.name().trim());
         }
@@ -80,16 +78,67 @@ public class CompanyService {
             company.setBannerUrl(CandidateProfileService.blankToNull(request.bannerUrl()));
         }
         if (request.has("benefits")) {
-            company.getBenefits().clear();
-            company.getBenefits().addAll(request.benefits() == null ? List.of() : request.benefits());
+            replace(company.getBenefits(), request.benefits());
         }
-        return CompanyResponse.from(companyRepository.saveAndFlush(company));
+        if (request.has("tagline")) {
+            company.setTagline(CandidateProfileService.blankToNull(request.tagline()));
+        }
+        if (request.has("brandColor")) {
+            company.setBrandColor(request.brandColor());
+        }
+        if (request.has("size")) {
+            company.setSize(request.size());
+        }
+        if (request.has("foundedYear")) {
+            company.setFoundedYear(request.foundedYear());
+        }
+        if (request.has("website")) {
+            company.setWebsite(request.website());
+        }
+        if (request.has("socialLinks")) {
+            company.getSocialLinks().clear();
+            if (request.socialLinks() != null) {
+                request.socialLinks().forEach((network, url) -> {
+                    if (url != null && !url.isBlank()) {
+                        company.getSocialLinks().put(network, url.strip());
+                    }
+                });
+            }
+        }
+        if (request.has("videoUrl")) {
+            company.setVideoUrl(request.videoUrl());
+        }
+        if (request.has("values")) {
+            replace(company.getCoreValues(), request.values());
+        }
+        if (request.has("testimonials")) {
+            replace(company.getTestimonials(), request.testimonials() == null ? null
+                    : request.testimonials().stream().map(TestimonialRequest::toModel).toList());
+        }
+        if (request.has("technologies")) {
+            replace(company.getTechnologies(), request.technologies());
+        }
+    }
+
+    private static <T> void replace(List<T> target, List<T> values) {
+        target.clear();
+        if (values != null) {
+            target.addAll(values);
+        }
     }
 
     /** The company with the given id, provided the account is one of its members. */
     Company findForMember(UUID accountId, UUID companyId) {
-        Company company = companyRepository.findById(companyId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Entreprise introuvable"));
+        return requireMember(accountId, companyRepository.findById(companyId));
+    }
+
+    /** Same as {@link #findForMember}, locked: concurrent changes of its photos or sites wait for each other. */
+    Company lockForMember(UUID accountId, UUID companyId) {
+        return requireMember(accountId, companyRepository.findLockedById(companyId));
+    }
+
+    private static Company requireMember(UUID accountId, Optional<Company> found) {
+        Company company = found.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Entreprise introuvable"));
         if (!company.getMembers().contains(accountId)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Vous n'êtes pas membre de cette entreprise");
         }
