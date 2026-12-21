@@ -4,6 +4,8 @@ import { companiesApi } from '../../api/companies';
 import { jobsApi } from '../../api/jobs';
 import { ApplyButton } from '../../components/domain/ApplyButton';
 import { JobDescription } from '../../components/domain/JobDescription';
+import { BenefitsList } from '../../components/domain/BenefitsList';
+import { JobCover } from '../../components/domain/JobCover';
 import { JobTags } from '../../components/domain/JobTags';
 import { Prerequisites } from '../../components/domain/Prerequisites';
 import { RecruitmentTimeline } from '../../components/domain/RecruitmentTimeline';
@@ -22,6 +24,7 @@ import {
   pluralize,
   WORK_MODE_LABEL,
 } from '../../lib/format';
+import { offerBenefits } from '../../lib/offerLists';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 import type { ApplicationStatus } from '../../types';
 
@@ -55,6 +58,7 @@ export function JobDetailPage() {
 
   const offer = job.data;
   const salary = formatSalary(offer.salaryMin, offer.salaryMax);
+  const benefits = offerBenefits(offer, company.data);
   const deadline = deadlineLabel(offer.applicationDeadline);
   const companyLink = (
     <Link className="text-link" to={`/candidate/companies/${offer.companyId}`}>
@@ -70,6 +74,8 @@ export function JobDetailPage() {
         <span aria-hidden="true">/</span>
         <span aria-current="page">{offer.title}</span>
       </nav>
+
+      <JobCover job={offer} bannerUrl={company.data?.bannerUrl} />
 
       <h1 className="page-head__title reveal">{offer.title}</h1>
       <JobTags tags={offer.tags} />
@@ -133,6 +139,16 @@ export function JobDetailPage() {
       </div>
 
       <JobDescription job={offer} />
+
+      {benefits.items.length > 0 && (
+        <section className="detail-section" aria-labelledby="benefits-title">
+          <h2 className="section-title" id="benefits-title">
+            Avantages
+          </h2>
+          <BenefitsList items={benefits.items} />
+          {benefits.inherited && <p className="muted detail-section__note">Proposés par l’entreprise à toutes ses équipes.</p>}
+        </section>
+      )}
 
       {(offer.requiredLanguages?.length || offer.minEducation) && <Prerequisites job={offer} />}
 

@@ -240,6 +240,8 @@ export interface Job {
   tags?: string[];
   /** BE-JOB-23 — avantages propres à l'offre ; vide = ceux de l'entreprise. */
   benefits?: string[];
+  /** BE-JOB-24 — lecture seule : `/api/v1/jobs/{id}/cover?v=…`, à charger avec le jeton ; null sans image. */
+  coverUrl?: string | null;
   /** BE-JOB-22 — 6 au plus, dans l'ordre. */
   recruitmentSteps?: RecruitmentStep[];
 }

@@ -1,15 +1,17 @@
 import { HttpError } from '../../lib/errors';
 import { FIXED_TERM_CONTRACTS, JOB_STATUS_TRANSITIONS, type Job, type RecruitmentStepRequest } from '../../types';
 import type { JobCreateRequest, JobsApi } from '../jobs';
+import { COVER_MAX_BYTES, coverIssue } from '../../lib/coverRules';
 import { CATEGORY_LABEL } from '../../lib/format';
 import { composeDescription, MAX_LANGUAGES } from '../../lib/jobForm';
-import { cleanList, listIssue, MAX_TAGS, offerBenefits, sameText, TAG_MAX } from '../../lib/offerLists';
+import { BENEFIT_MAX, cleanList, listIssue, MAX_BENEFITS, MAX_TAGS, offerBenefits, sameText, TAG_MAX } from '../../lib/offerLists';
 import { defaultStage, MAX_STEPS, RECRUITMENT_STAGES, STEP_DURATION_MAX, STEP_NAME_MAX } from '../../lib/recruitment';
 import { LANGUAGE_LEVELS } from '../../lib/skills';
 import { judgeOffer } from './preferences';
 import { computeMatch } from './scoring';
 import {
   assertOwnsJob,
+  coverBlobs,
   clone,
   closeExpiredJobs,
   currentAccount,
@@ -118,6 +120,8 @@ function validateJob(request: Partial<JobCreateRequest>, partial: boolean, curre
   if (request.category != null && !(request.category in CATEGORY_LABEL)) e.category = 'Catégorie inconnue';
   const tagsIssue = listIssue(cleanList(request.tags ?? []), MAX_TAGS, TAG_MAX);
   if (tagsIssue) e.tags = tagsIssue;
+  const benefitsIssue = listIssue(cleanList(request.benefits ?? []), MAX_BENEFITS, BENEFIT_MAX);
+  if (benefitsIssue) e.benefits = benefitsIssue;
   // BE-JOB-21: the duration is checked against the contract once the patch is merged.
   if (request.startDate != null && !isIsoDate(request.startDate)) e.startDate = 'Date invalide';
   const duration = 'durationMonths' in request ? request.durationMonths : current?.durationMonths;
@@ -134,6 +138,32 @@ function validateJob(request: Partial<JobCreateRequest>, partial: boolean, curre
 /** Responses always carry the stage of a step (BE-JOB-22). */
 const withStages = (steps: RecruitmentStepRequest[]) =>
   steps.map((s, i) => ({ name: s.name.trim(), duration: s.duration?.trim() || null, stage: s.stage ?? defaultStage(i, steps.length) }));
+
+/** Largest data URL kept in localStorage; a bigger cover lives until the next reload. */
+const PERSISTED_COVER_MAX = 300_000;
+
+const toDataUrl = (file: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+
+function dropCover(jobId: string) {
+  coverBlobs.delete(jobId);
+  delete db.covers[jobId];
+}
+
+/** The caller's own offer that can still be edited, as for a patch. */
+function editableJob(jobId: string) {
+  assertOwnsJob(requireRole('RECRUITER').id, jobId);
+  const job = findJob(jobId);
+  if (job.status === 'CLOSED' || job.status === 'MODERATED') {
+    throw new HttpError(409, 'Une offre clôturée ou modérée ne peut plus être modifiée.');
+  }
+  return job;
+}
 
 const normalize = (s: string) => s.trim().toLowerCase();
 
@@ -213,6 +243,42 @@ export const mockJobsApi: JobsApi = {
     };
   },
 
+  async uploadCover(jobId, file) {
+    await delay();
+    const job = editableJob(jobId);
+    if (file.size > COVER_MAX_BYTES) throw new HttpError(413, 'L’image ne doit pas dépasser 2 Mo.');
+    const issue = coverIssue(file);
+    if (issue) throw new HttpError(400, issue);
+    dropCover(jobId);
+    coverBlobs.set(jobId, file);
+    const dataUrl = await toDataUrl(file);
+    if (dataUrl.length <= PERSISTED_COVER_MAX) db.covers[jobId] = dataUrl;
+    job.coverUrl = `/api/v1/jobs/${jobId}/cover?v=${uuid()}`;
+    job.updatedAt = now();
+    save();
+    return clone(job);
+  },
+
+  async removeCover(jobId) {
+    await delay();
+    const job = editableJob(jobId);
+    dropCover(jobId);
+    job.coverUrl = null;
+    job.updatedAt = now();
+    save();
+  },
+
+  async getCover({ id }) {
+    await mockJobsApi.get(id); // same visibility as the offer
+    const blob = coverBlobs.get(id);
+    if (blob) return blob;
+    const source = db.covers[id];
+    if (!source) throw new HttpError(404, 'Cette offre n’a pas d’image de couverture.');
+    if (!source.startsWith('data:')) return (await fetch(source)).blob();
+    const [head, base64] = source.split(',');
+    return new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: head.slice(5, head.indexOf(';')) });
+  },
+
   async get(jobId) {
     await delay(160);
     const account = currentAccount();
@@ -253,6 +319,8 @@ export const mockJobsApi: JobsApi = {
       recruitmentSteps: withStages(request.recruitmentSteps ?? []),
       category: request.category ?? null,
       tags: cleanList(request.tags ?? []),
+      benefits: cleanList(request.benefits ?? []),
+      coverUrl: null,
       id: uuid(),
       companyId: company.id,
       status: 'PUBLISHED',
@@ -267,16 +335,12 @@ export const mockJobsApi: JobsApi = {
 
   async update(jobId, patch) {
     await delay();
-    const account = requireRole('RECRUITER');
-    assertOwnsJob(account.id, jobId);
-    const job = findJob(jobId);
-    if (job.status === 'CLOSED' || job.status === 'MODERATED') {
-      throw new HttpError(409, 'Une offre clôturée ou modérée ne peut plus être modifiée.');
-    }
+    const job = editableJob(jobId);
     validateJob(patch, true, job);
     Object.assign(job, patch, { updatedAt: now() });
     if (patch.recruitmentSteps) job.recruitmentSteps = withStages(patch.recruitmentSteps);
     if (patch.tags) job.tags = cleanList(patch.tags);
+    if (patch.benefits) job.benefits = cleanList(patch.benefits);
     for (const key of ['profile', 'offer'] as const) if (!job[key]?.trim()) job[key] = null;
     job.description = composeDescription(job.missions, job.profile, job.offer);
     save();
@@ -323,6 +387,7 @@ export const mockJobsApi: JobsApi = {
       updatedAt: now(),
       applicationDeadline: null,
       moderationReason: null,
+      coverUrl: null,
     };
     db.jobs.push(copy);
     save();
@@ -337,6 +402,7 @@ export const mockJobsApi: JobsApi = {
       throw new HttpError(409, 'Seule une offre en brouillon peut être supprimée : clôturez plutôt une offre publiée.');
     }
     db.jobs = db.jobs.filter((j) => j.id !== jobId);
+    dropCover(jobId);
     save();
   },
 

@@ -1,16 +1,24 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Route, Routes } from 'react-router-dom';
+import { companiesApi } from '../../api/companies';
 import { jobsApi } from '../../api/jobs';
 import { HttpError } from '../../lib/errors';
-import { makeAccount, makeJob } from '../../test/fixtures';
+import { makeAccount, makeCompany, makeJob } from '../../test/fixtures';
 import { renderAt } from '../../test/render';
 import type { Job } from '../../types';
 import { EditJobPage } from './EditJobPage';
+import { NewJobPage } from './NewJobPage';
 
 vi.mock('../../api/jobs', async (original) => ({
   ...(await original<typeof import('../../api/jobs')>()),
-  jobsApi: { get: vi.fn(), create: vi.fn(), update: vi.fn() },
+  jobsApi: { get: vi.fn(), create: vi.fn(), update: vi.fn(), uploadCover: vi.fn(), removeCover: vi.fn(), getCover: vi.fn() },
+}));
+
+vi.mock('../../api/companies', async (original) => ({
+  ...(await original<typeof import('../../api/companies')>()),
+  companiesApi: { getMine: vi.fn() },
 }));
 
 const jobs = vi.mocked(jobsApi);
@@ -176,5 +184,98 @@ describe('category and tags (FE-JOB-23)', () => {
     await user.type(tags, 'a,b,B,c,d,e,f,');
     await save(user);
     expect(await sentPatch()).toEqual({ category: 'DATA', tags: ['a', 'b', 'c', 'd', 'e'] });
+  });
+});
+
+describe('benefits and cover (FE-JOB-24)', () => {
+  const COVER = '/api/v1/jobs/job-1/cover?v=1';
+  const file = (type = 'image/png', size = 4) => new File([new Uint8Array(size)], 'cover.png', { type });
+  const pick = (picked: File) => fireEvent.change(screen.getByLabelText('Image de couverture'), { target: { files: [picked] } });
+
+  beforeEach(() => {
+    URL.createObjectURL = vi.fn(() => 'blob:cover');
+    URL.revokeObjectURL = vi.fn();
+    jobs.getCover.mockResolvedValue(new Blob(['x']));
+  });
+
+  it('sends the benefits of the offer', async () => {
+    const user = await edit();
+    await user.click(screen.getByRole('button', { name: 'Télétravail' }));
+    await save(user);
+    expect(await sentPatch()).toEqual({ benefits: ['Télétravail'] });
+  });
+
+  it('refuses a wrong type and a file over 2 MB before sending', async () => {
+    await edit();
+    pick(file('image/svg+xml'));
+    expect(screen.getByText('Choisissez une image PNG, JPEG ou WebP.')).toBeInTheDocument();
+    pick(file('image/png', 0));
+    expect(screen.getByText('Ce fichier est vide.')).toBeInTheDocument();
+    pick(file('image/png', 2 * 1024 * 1024 + 1));
+    expect(screen.getByText('L’image ne doit pas dépasser 2 Mo.')).toBeInTheDocument();
+    pick(file());
+    expect(screen.getByText('« cover.png » sera envoyée à l’enregistrement.')).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('img.cover')?.getAttribute('src')).toMatch(/^data:image\/png/));
+  });
+
+  it('sends only the image when nothing else changed', async () => {
+    const user = await edit();
+    jobs.uploadCover.mockResolvedValue(makeJob({ coverUrl: COVER }));
+    const image = file();
+    pick(image);
+    await save(user);
+    expect(await screen.findByText('Les modifications sont enregistrées.')).toBeInTheDocument();
+    expect(jobs.uploadCover).toHaveBeenCalledWith('job-1', image);
+    expect(jobs.update).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Retirer l’image' })).toBeInTheDocument();
+  });
+
+  it('removes the image on save, unless the recruiter changes their mind', async () => {
+    const user = await edit({ coverUrl: COVER });
+    jobs.removeCover.mockResolvedValue();
+    await user.click(await screen.findByRole('button', { name: 'Retirer l’image' }));
+    await user.click(screen.getByRole('button', { name: 'Garder l’image' }));
+    await user.click(screen.getByRole('button', { name: 'Retirer l’image' }));
+    await save(user);
+    await waitFor(() => expect(jobs.removeCover).toHaveBeenCalledWith('job-1'));
+    await waitFor(() => expect(document.querySelector('img.cover')).toBeNull());
+  });
+
+  it('says what was saved when only the image failed, and sends just the image again', async () => {
+    const user = await edit();
+    jobs.uploadCover.mockRejectedValueOnce(new HttpError(413));
+    await user.type(screen.getByLabelText('Lieu'), ' Nord');
+    pick(file());
+    await save(user);
+    expect(await screen.findByText(/Les autres modifications sont enregistrées, mais l’image n’a pas été envoyée/)).toBeInTheDocument();
+    jobs.uploadCover.mockResolvedValue(makeJob({ coverUrl: COVER }));
+    await save(user);
+    expect(await screen.findByText('Les modifications sont enregistrées.')).toBeInTheDocument();
+    expect(jobs.update).toHaveBeenCalledTimes(1);
+    expect(jobs.uploadCover).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the new offer when its image cannot be sent', async () => {
+    const user = userEvent.setup();
+    vi.mocked(companiesApi.getMine).mockResolvedValue(makeCompany());
+    jobs.create.mockResolvedValue(makeJob());
+    jobs.get.mockResolvedValue(makeJob());
+    jobs.uploadCover.mockRejectedValue(new HttpError(503));
+    renderAt(
+      <Routes>
+        <Route path="new" element={<NewJobPage />} />
+        <Route path=":jobId/edit" element={<EditJobPage />} />
+      </Routes>,
+      { route: '/recruiter/jobs/new', path: '/recruiter/jobs/*', account: makeAccount('RECRUITER') },
+    );
+    await user.type(await screen.findByLabelText('Intitulé du poste'), 'Développeur Go');
+    await user.type(screen.getByLabelText('Lieu'), 'Tunis');
+    await user.type(screen.getByLabelText('Missions'), 'Vous développez nos services Go avec une équipe de cinq personnes.');
+    await user.type(screen.getByLabelText('Nouvelle compétence'), 'Go{Enter}');
+    pick(file());
+    await user.click(screen.getByRole('button', { name: 'Publier l’offre' }));
+    expect(await screen.findByRole('heading', { name: 'Modifier l’offre' })).toBeInTheDocument();
+    expect(screen.getByText(/L’offre est publiée, mais son image n’a pas été envoyée/)).toBeInTheDocument();
+    expect(jobs.create).toHaveBeenCalledTimes(1);
   });
 });

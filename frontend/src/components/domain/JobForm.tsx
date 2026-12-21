@@ -2,12 +2,15 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { toUiError } from '../../lib/errors';
 import { CATEGORY_LABEL, CONTRACT_LABEL, EDUCATION_LABEL, isoDay, LEVEL_LABEL, pluralize, WORK_MODE_LABEL } from '../../lib/format';
 import { EMPTY_JOB, hasDuration, toFormState, toFormValues, validateJobForm, type JobFormState, type JobFormValues } from '../../lib/jobForm';
-import { MAX_TAGS } from '../../lib/offerLists';
-import type { ContractType, EducationLevel, ExperienceLevel, JobCategory, WorkMode } from '../../types';
+import type { CoverChange } from '../../lib/coverRules';
+import { MAX_BENEFITS, MAX_TAGS } from '../../lib/offerLists';
+import type { ContractType, EducationLevel, ExperienceLevel, Job, JobCategory, WorkMode } from '../../types';
 import { Button, ButtonLink } from '../ui/Button';
 import { SelectField, TextAreaField, TextField } from '../ui/Field';
 import { Alert } from '../ui/States';
 import { TagInput } from '../ui/TagInput';
+import { BenefitsEditor } from './BenefitsEditor';
+import { CoverField } from './CoverField';
 import { FormSection, OptionalSection } from './FormSection';
 import { JobLanguagesEditor } from './JobLanguagesEditor';
 import { SkillsEditor } from './SkillsEditor';
@@ -19,7 +22,11 @@ interface Props {
   submitLabel: string;
   cancelTo: string;
   /** A rejection is shown as a form message plus the `fieldErrors` of a 400, under their field. */
-  onSubmit(values: JobFormValues): Promise<void>;
+  onSubmit(values: JobFormValues, cover: CoverChange): Promise<void>;
+  /** The saved offer and its cover; absent when publishing a new one. */
+  coverOf?: Pick<Job, 'id' | 'coverUrl'>;
+  /** Cover of a just created offer that could not be sent. */
+  coverError?: string;
 }
 
 /** Error of a list field, or the first one on its items (`requiredSkills[0].weight`…), shown under its editor. */
@@ -29,9 +36,10 @@ const listError = (errors: Record<string, string>, name: string) =>
 const toOptions = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 
 /** The job offer form shared by the publication and the edit pages (validation, server errors, saving state). */
-export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit }: Props) {
+export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit, coverOf, coverError }: Props) {
   const [form, setForm] = useState<JobFormState>(() => toFormState(initial));
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Record<string, string>>(coverError ? { cover: coverError } : {});
+  const [cover, setCover] = useState<CoverChange>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -51,7 +59,8 @@ export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit }
     setSaving(true);
     setFormError(null);
     try {
-      await onSubmit(toFormValues(form));
+      await onSubmit(toFormValues(form), cover);
+      setCover(null);
     } catch (err) {
       const ui = toUiError(err);
       setErrors(ui.fieldErrors);
@@ -251,6 +260,31 @@ export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit }
         invalid={Boolean(listError(errors, 'recruitmentSteps'))}
       >
         <StepsEditor values={form.recruitmentSteps} onChange={(v) => set({ recruitmentSteps: v })} errors={errors} />
+      </OptionalSection>
+
+      <OptionalSection
+        title="Avantages"
+        summary={form.benefits.length ? pluralize(form.benefits.length, 'avantage') : ''}
+        invalid={Boolean(listError(errors, 'benefits'))}
+      >
+        <BenefitsEditor
+          values={form.benefits}
+          onChange={(benefits) => set({ benefits })}
+          hint={`Propres à cette offre, ${MAX_BENEFITS} au maximum. Sans précision, ceux de l’entreprise sont affichés.`}
+          error={listError(errors, 'benefits')}
+        />
+      </OptionalSection>
+
+      <OptionalSection title="Couverture" summary={cover instanceof File || (coverOf?.coverUrl && !cover) ? '1 image' : ''} invalid={Boolean(errors.cover)}>
+        <CoverField
+          job={coverOf}
+          change={cover}
+          onChange={setCover}
+          error={errors.cover}
+          onError={(message) =>
+            setErrors(({ cover: _previous, ...others }) => (message ? { ...others, cover: message } : others))
+          }
+        />
       </OptionalSection>
 
       {formError && <Alert tone="error">{formError}</Alert>}

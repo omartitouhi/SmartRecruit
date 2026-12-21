@@ -133,7 +133,7 @@ function CompanyForm({ initial, onSaved }: { initial: Company | null; onSaved: (
         hint="Facultative. Image large affichée en haut de votre page et de vos offres sans couverture."
         error={errors.bannerUrl}
       />
-      {form.bannerUrl && isImageUrl(form.bannerUrl) && <CoverImage src={form.bannerUrl} className="cover--small" />}
+      {form.bannerUrl && isImageUrl(form.bannerUrl) && <CoverImage sources={[form.bannerUrl]} className="cover--small" />}
       <div className="detail-actions">
         <Button type="submit" loading={saving}>
           {initial ? 'Enregistrer' : 'Créer mon entreprise'}

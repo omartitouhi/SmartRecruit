@@ -7,7 +7,7 @@ import { companiesApi } from '../../api/companies';
 import { jobsApi } from '../../api/jobs';
 import { HttpError } from '../../lib/errors';
 import { isoDay } from '../../lib/format';
-import { makeAccount, makeApplication, makeJob, makeMatch, makeProfile } from '../../test/fixtures';
+import { makeAccount, makeApplication, makeCompany, makeJob, makeMatch, makeProfile } from '../../test/fixtures';
 import { renderAt } from '../../test/render';
 import { ApplicationsPage } from './ApplicationsPage';
 import { CandidateDashboardPage } from './CandidateDashboardPage';
@@ -17,7 +17,7 @@ import { RecommendationsPage } from './RecommendationsPage';
 
 vi.mock('../../api/jobs', async (original) => ({
   ...(await original<typeof import('../../api/jobs')>()),
-  jobsApi: {
+  jobsApi: { getCover: vi.fn(),
     search: vi.fn(),
     get: vi.fn(),
     recommendations: vi.fn(),
@@ -168,6 +168,30 @@ describe('job detail page', () => {
     applications.mine.mockResolvedValue([makeApplication({ status: 'INTERVIEW' })]);
     show();
     expect((await screen.findByText('Étape en cours')).closest('li')).toHaveTextContent('Entretien');
+  });
+
+  it('loads the cover with the session, frees it on leaving and shows the benefits of the offer (FE-JOB-24)', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:cover');
+    URL.revokeObjectURL = vi.fn();
+    companies.get.mockResolvedValue(makeCompany({ benefits: ['Mutuelle'], bannerUrl: 'https://x.tn/b.png' }));
+    jobs.get.mockResolvedValue(makeJob({ coverUrl: '/api/v1/jobs/job-1/cover?v=2', benefits: ['Crèche'] }));
+    jobs.getCover.mockResolvedValue(new Blob(['x']));
+    const { unmount } = show();
+    await waitFor(() => expect(document.querySelector('img.cover')).toHaveAttribute('src', 'blob:cover'));
+    expect(jobs.getCover).toHaveBeenCalledWith({ id: 'job-1', coverUrl: '/api/v1/jobs/job-1/cover?v=2' });
+    expect(screen.getByRole('list', { name: 'Avantages' })).toHaveTextContent(/^Crèche$/);
+    unmount();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:cover');
+  });
+
+  it('falls back on the banner and the benefits of the company', async () => {
+    companies.get.mockResolvedValue(makeCompany({ benefits: ['Mutuelle'], bannerUrl: 'https://x.tn/b.png' }));
+    jobs.get.mockResolvedValue(makeJob({ coverUrl: '/api/v1/jobs/job-1/cover?v=2', benefits: [] }));
+    jobs.getCover.mockRejectedValue(new HttpError(404));
+    show();
+    await waitFor(() => expect(document.querySelector('img.cover')).toHaveAttribute('src', 'https://x.tn/b.png'));
+    expect(screen.getByRole('list', { name: 'Avantages' })).toHaveTextContent('Mutuelle');
+    expect(screen.getByText(/Proposés par l’entreprise/)).toBeInTheDocument();
   });
 
   it('shows no prerequisites section and does not read the profile when the offer has none', async () => {

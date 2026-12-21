@@ -50,7 +50,7 @@ export function CompanyPage() {
         <span aria-current="page">{name}</span>
       </nav>
 
-      {bannerUrl && <CoverImage src={bannerUrl} />}
+      {bannerUrl && <CoverImage sources={[bannerUrl]} />}
 
       <header className="page-head company-head">
         <div className="company-head__id">
@@ -75,7 +75,12 @@ export function CompanyPage() {
             À propos
           </h2>
           {description && <p className="company-intro__text">{description}</p>}
-          <BenefitsList items={benefits} title="Avantages" />
+          {benefits.length > 0 && (
+            <>
+              <h3 className="job-description__sub">Avantages</h3>
+              <BenefitsList items={benefits} />
+            </>
+          )}
         </section>
       )}
 

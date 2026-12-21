@@ -79,6 +79,8 @@ export interface JobCreateRequest {
   /** BE-JOB-23 : domaine et 5 mots-clés au plus (30 caractères chacun). */
   category?: JobCategory | null;
   tags?: string[];
+  /** 20 avantages au plus ; liste vide = ceux de l'entreprise. */
+  benefits?: string[];
 }
 
 export interface JobsApi {
@@ -100,6 +102,11 @@ export interface JobsApi {
   unsave(jobId: string): Promise<void>;
   /** Candidat : favoris encore PUBLISHED ou CLOSED, plus récemment ajoutés d'abord. */
   saved(): Promise<JobSummary[]>;
+  /** BE-JOB-24 : PNG, JPEG ou WebP de 2 Mo au plus ; 400 type refusé ou vide, 413 trop lourd, 403 autre entreprise. */
+  uploadCover(jobId: string, file: File): Promise<Job>;
+  removeCover(jobId: string): Promise<void>;
+  /** Octets de l'image, même visibilité que l'offre ; 404 sans image. */
+  getCover(job: Pick<Job, 'id' | 'coverUrl'>): Promise<Blob>;
 }
 
 const clean = (params: object) =>
@@ -144,6 +151,19 @@ export const httpJobsApi: JobsApi = {
   },
   async saved() {
     return (await apiClient.get<JobSummary[]>('/jobs/saved')).data;
+  },
+  async uploadCover(jobId, file) {
+    const form = new FormData();
+    form.append('file', file);
+    return (await apiClient.put<Job>(`/jobs/${jobId}/cover`, form)).data;
+  },
+  async removeCover(jobId) {
+    await apiClient.delete(`/jobs/${jobId}/cover`);
+  },
+  // The path is rebuilt from the id: `coverUrl` only gives the version, which busts the cache.
+  async getCover({ id, coverUrl }) {
+    const v = new URLSearchParams(coverUrl?.split('?')[1]).get('v') ?? undefined;
+    return (await apiClient.get<Blob>(`/jobs/${id}/cover`, { params: { v }, responseType: 'blob' })).data;
   },
 };
 

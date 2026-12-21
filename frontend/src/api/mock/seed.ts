@@ -20,6 +20,7 @@ import type {
   SkillLevel,
 } from '../../types';
 import bannerImage from '../../assets/tunis-avenue-habib-bourguiba.jpg';
+import coverImage from '../../assets/demo-cover.jpg';
 import { composeDescription } from '../../lib/jobForm';
 import { EMPTY_PREFERENCES } from '../../lib/preferences';
 import { computeMatch } from './scoring';
@@ -50,6 +51,8 @@ export interface MockDb {
   invitations: (Invitation & { companyId: string; token: string })[];
   /** Offres favorites des candidats (EXT-SAVED-01). */
   savedJobs: { candidateId: string; jobId: string; savedAt: string }[];
+  /** Couvertures des offres (BE-JOB-24) : URL `data:`, ou adresse d'une image de démonstration. */
+  covers: Record<string, string>;
   /** Notes d'équipe sur les candidatures (EXT-APP-03). */
   notes: ApplicationNote[];
   /** Évaluations d'entretien de l'équipe (BE-INT-03), une par recruteur et candidature. */
@@ -442,6 +445,11 @@ export function createSeed(): MockDb {
     6: { startDate: dayFromNow(50), durationMonths: 12 },
     8: { minEducation: 'BAC_3', startDate: dayFromNow(75), durationMonths: 24 },
   };
+  // The two offers show both cases: a cover and benefits of their own, or those of the company.
+  jobs[4].coverUrl = `/api/v1/jobs/${jobs[4].id}/cover?v=1`;
+  const covers = { [jobs[4].id]: new URL(coverImage, location.origin).href };
+  jobs[4].benefits = ['Télétravail', 'Formation', 'Congés supplémentaires'];
+  jobs[2].benefits = ['Transport', 'Tickets restaurant'];
   const topics: [category: JobCategory, ...tags: string[]][] = [
     ['IT', 'backend', 'microservices'],
     ['IT', 'frontend', 'accessibilité'],
@@ -600,6 +608,7 @@ export function createSeed(): MockDb {
     audit,
     cvFiles: Object.fromEntries(profiles.map((p) => [p.id, `CV-${p.firstName}-${p.lastName}.pdf`])),
     cvUploadedAt: {},
+    covers,
     savedJobs: [
       { candidateId: amira.id, jobId: backend.id, savedAt: '2026-10-12T08:00:00Z' },
       { candidateId: amira.id, jobId: jobs[8].id, savedAt: '2026-10-14T18:30:00Z' },

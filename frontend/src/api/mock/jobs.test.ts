@@ -3,7 +3,7 @@ import { EMAIL, jobByTitle, loginAs, loginAsNew, resetDb, statusOf } from '../..
 import type { JobSearchParams, JobCreateRequest } from '../jobs';
 import { skillOf } from '../../lib/jobForm';
 import { mockJobsApi as jobs } from './jobs';
-import { db } from './store';
+import { coverBlobs, db } from './store';
 
 const valid: JobCreateRequest = {
   title: 'Développeur Go',
@@ -202,6 +202,29 @@ describe('mock enriched offers', () => {
     // Neither offer has benefits of its own: those of the company apply.
     expect(await ids({ benefit: 'mutuelle' })).toHaveLength(2);
     expect(await ids({ benefit: 'mutu' })).toEqual([]);
+  });
+
+  it('keeps, serves and removes a cover (BE-JOB-24)', async () => {
+    const png = (size = 4, type = 'image/png') => new File([new Uint8Array(size)], 'c.png', { type });
+    const { id } = await jobs.create({ ...valid, benefits: ['Mutuelle', ' mutuelle'] });
+    expect(await statusOf(jobs.uploadCover(id, png(4, 'image/svg+xml')))).toBe(400);
+    expect(await statusOf(jobs.uploadCover(id, png(0)))).toBe(400);
+    expect(await statusOf(jobs.uploadCover(id, png(2 * 1024 * 1024 + 1)))).toBe(413);
+
+    const { coverUrl, benefits } = await jobs.uploadCover(id, png());
+    expect(coverUrl).toMatch(new RegExp(`^/api/v1/jobs/${id}/cover\\?v=`));
+    expect(benefits).toEqual(['Mutuelle']);
+    expect((await jobs.getCover({ id, coverUrl })).size).toBe(4);
+    coverBlobs.clear(); // after a reload: a small image comes back from the storage
+    expect(await jobs.getCover({ id, coverUrl })).toMatchObject({ size: 4, type: 'image/png' });
+    expect((await jobs.duplicate(id)).coverUrl).toBeNull();
+
+    loginAs(EMAIL.otherRecruiter);
+    expect(await statusOf(jobs.uploadCover(id, png()))).toBe(403);
+    loginAs(EMAIL.recruiter);
+    await jobs.removeCover(id);
+    expect((await jobs.get(id)).coverUrl).toBeNull();
+    expect(await statusOf(jobs.getCover({ id, coverUrl }))).toBe(404);
   });
 
   it('fills the stage of the recruitment steps and checks them (BE-JOB-22)', async () => {

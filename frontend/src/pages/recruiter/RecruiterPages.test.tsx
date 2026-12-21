@@ -225,6 +225,7 @@ describe('publication form', () => {
       recruitmentSteps: [],
       category: null,
       tags: [],
+      benefits: [],
     });
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/recruiter/jobs'));
   });

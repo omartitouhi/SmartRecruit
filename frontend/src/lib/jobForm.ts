@@ -1,7 +1,7 @@
 import type { JobCreateRequest } from '../api/jobs';
 import { FIXED_TERM_CONTRACTS, type ContractType, type EducationLevel, type Job, type JobCategory, type JobSkill } from '../types';
 import { isoDay } from './format';
-import { listIssue, MAX_TAGS, TAG_MAX } from './offerLists';
+import { BENEFIT_MAX, listIssue, MAX_BENEFITS, MAX_TAGS, TAG_MAX } from './offerLists';
 import { toStepDrafts, toSteps, type StepDraft } from './recruitment';
 
 /** Tous les champs du formulaire d'offre, y compris ceux facultatifs à la création (EXT-JOB-01). */
@@ -28,6 +28,7 @@ export const EMPTY_JOB: JobFormValues = {
   recruitmentSteps: [],
   category: null,
   tags: [],
+  benefits: [],
 };
 
 /** Un CDI ou un freelance n'a pas de durée : le champ est masqué et vidé. */
@@ -147,6 +148,8 @@ export function validateJobForm(form: JobFormState, initialDeadline: string | nu
   });
   const tagsIssue = listIssue(form.tags, MAX_TAGS, TAG_MAX);
   if (tagsIssue) found.tags = tagsIssue;
+  const benefitsIssue = listIssue(form.benefits, MAX_BENEFITS, BENEFIT_MAX);
+  if (benefitsIssue) found.benefits = benefitsIssue;
   const min = toNumber(form.salaryMin);
   const max = toNumber(form.salaryMax);
   const badSalary = (n: number | null) => n !== null && (!Number.isInteger(n) || n < 0 || n > SALARY_MAX);

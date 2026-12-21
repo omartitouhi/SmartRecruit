@@ -1,6 +1,6 @@
 import { tokenStore } from '../api/client';
 import { createSeed, DEMO_ACCOUNTS } from '../api/mock/seed';
-import { cvBlobs, db } from '../api/mock/store';
+import { coverBlobs, cvBlobs, db } from '../api/mock/store';
 import type { Role } from '../types';
 
 export const EMAIL = {
@@ -13,6 +13,7 @@ export const EMAIL = {
 export function resetDb() {
   Object.assign(db, createSeed());
   cvBlobs.clear();
+  coverBlobs.clear();
   tokenStore.clear();
 }
 
