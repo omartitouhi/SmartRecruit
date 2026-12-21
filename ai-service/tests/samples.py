@@ -4,9 +4,9 @@ import uuid
 from datetime import date
 
 from app.schemas.common import (
-    CVParsingResult, JobAnalysisResult, JobFacts, JobSkillSpec, ParsedEducation, ParsedExperience,
+    CVParsingResult, JobAnalysisResult, JobFacts, JobLanguageSpec, JobSkillSpec, ParsedEducation, ParsedExperience,
 )
-from app.schemas.enums import ExperienceLevel
+from app.schemas.enums import EducationLevel, ExperienceLevel
 from app.services.job_analysis_service import AnalyzedJob
 
 CV = CVParsingResult(
@@ -21,9 +21,11 @@ CV = CVParsingResult(
 
 
 def job(required_skills=("Java", "Spring Boot", "PostgreSQL", "Kubernetes"), title="Développeur Backend",
-        level=ExperienceLevel.SENIOR, job_id=None, declared=None, facts=None) -> AnalyzedJob:
+        level=ExperienceLevel.SENIOR, job_id=None, declared=None, facts=None, languages=None,
+        min_education=None) -> AnalyzedJob:
     """`declared` : compétences structurées (AI-MATCH-05), dicts JobSkillSpec ; elles remplacent alors
-    `required_skills`, comme à l'analyse. `facts` : dict JobFacts (AI-REC-05)."""
+    `required_skills`, comme à l'analyse. `facts` : dict JobFacts (AI-REC-05).
+    `languages` : couples (langue, niveau minimum) (AI-MATCH-06)."""
     specs = [JobSkillSpec.model_validate(d) for d in declared or []]
     if specs:
         required_skills = tuple(spec.name for spec in specs)
@@ -34,6 +36,8 @@ def job(required_skills=("Java", "Spring Boot", "PostgreSQL", "Kubernetes"), tit
         analysis=JobAnalysisResult(required_skills=list(required_skills), experience_level=level, seniority=level),
         declared_skills=specs,
         facts=JobFacts.model_validate(facts) if facts else None,
+        required_languages=[JobLanguageSpec(language=name, min_level=minimum) for name, minimum in languages or []],
+        min_education=EducationLevel(min_education) if min_education else None,
     )
 
 

@@ -9,7 +9,7 @@ from app.core.database import get_session
 from app.core.metrics import MATCH_REQUESTS, MATCH_SCORE
 from pydantic import Field
 
-from app.schemas.common import CamelModel, CandidateSkill, MatchScore
+from app.schemas.common import CamelModel, CandidateLanguage, CandidateSkill, MatchScore
 from app.services.cv_store import find_parsed_cv
 from app.services.job_analysis_service import find_job
 from app.services.llm_client import OpenRouterClient, get_llm_client
@@ -25,6 +25,9 @@ class MatchRequest(CamelModel):
     # Compétences déclarées sur le profil avec leur niveau (BE-USER-10), transmises par application-service
     # (AI-MATCH-05). Absentes : seul le CV compte, comme avant.
     candidate_skills: list[CandidateSkill] | None = Field(None, max_length=100)
+    # Langues du profil avec leur niveau CECRL (BE-USER-11), pour les offres avec langues requises (AI-MATCH-06).
+    # Absentes : seules celles du CV comptent, niveau à confirmer.
+    candidate_languages: list[CandidateLanguage] | None = Field(None, max_length=100)
 
 
 @router.post(
@@ -49,7 +52,8 @@ async def compute_match_score(
     (AI-MATCH-02) et sa décomposition (AI-MATCH-03). Réponse sous 15 s
     (MATCHING_TIMEOUT_SECONDS). Offre aux compétences structurées (AI-MATCH-05) : chaque compétence pèse
     selon son poids, le niveau du candidat est comparé au niveau minimum, et une compétence obligatoire
-    absente plafonne le score à 49 (`cappedAt`, `missingMandatorySkills`). Aucune décision de recrutement n'est automatisée :
+    absente plafonne le score à 49 (`cappedAt`, `missingMandatorySkills`). Offre avec langues
+    requises (AI-MATCH-06) : un 4e critère « Langues » est calculé par le code. Aucune décision de recrutement n'est automatisée :
     le score est un outil d'aide à la décision.
     """
     cv = await run_in_threadpool(find_parsed_cv, session, payload.cv_id)
@@ -61,7 +65,7 @@ async def compute_match_score(
 
     engine = settings.ai_engine
     try:
-        result = await score_match(cv, job, llm, payload.candidate_skills)
+        result = await score_match(cv, job, llm, payload.candidate_skills, payload.candidate_languages)
     except InsufficientDataError as exc:
         MATCH_REQUESTS.labels(engine=engine, outcome="insufficient_data").inc()
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc

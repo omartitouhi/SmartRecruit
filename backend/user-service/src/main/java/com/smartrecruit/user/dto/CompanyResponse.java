@@ -23,6 +23,9 @@ public class CompanyResponse {
     private String sector;
     private String description;
     private String logoUrl;
+    private String bannerUrl;
+    /** BE-COMP-14: never null. */
+    private List<String> benefits;
     private List<UUID> members;
 
     public static CompanyResponse from(Company company) {
@@ -32,6 +35,8 @@ public class CompanyResponse {
                 .sector(company.getSector())
                 .description(company.getDescription())
                 .logoUrl(company.getLogoUrl())
+                .bannerUrl(company.getBannerUrl())
+                .benefits(List.copyOf(company.getBenefits()))
                 .members(company.getMembers())
                 .build();
     }

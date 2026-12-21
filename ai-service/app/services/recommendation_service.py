@@ -25,6 +25,11 @@ SYSTEM_PROMPT = f"""Tu recommandes des offres d'emploi à un candidat. Tu répon
 - jobId : recopie exactement un identifiant de la liste fournie ; n'en invente aucun.
 - score : pertinence entre 0 et 100. N'inclus pas les offres sans rapport avec le profil."""
 
+# Ajouté seulement si une offre a des langues requises ou un diplôme minimum (AI-MATCH-06).
+REQUIREMENTS_PROMPT = """
+- requiredLanguages (niveau CECRL minimum) et minEducation (BAC_3 = bac +3) sont des exigences de l'offre :
+  une langue absente du profil ou un diplôme inférieur baisse le score."""
+
 
 class _LLMRecommendation(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -50,6 +55,19 @@ def shortlist(cv: CVParsingResult, jobs: list[AnalyzedJob]) -> list[AnalyzedJob]
     return sorted(jobs, key=lambda job: _skill_overlap(cv, job), reverse=True)[:MAX_CANDIDATE_JOBS]
 
 
+def _has_requirements(jobs: list[AnalyzedJob]) -> bool:
+    return any(job.required_languages or job.min_education for job in jobs)
+
+
+def _offer(job: AnalyzedJob) -> dict:
+    offer = {"jobId": str(job.job_id), "title": job.title, **job.analysis.model_dump(mode="json", by_alias=True)}
+    if job.required_languages:
+        offer["requiredLanguages"] = [s.model_dump(mode="json", by_alias=True) for s in job.required_languages]
+    if job.min_education:
+        offer["minEducation"] = job.min_education.value
+    return offer
+
+
 def _prompt(cv: CVParsingResult, jobs: list[AnalyzedJob]) -> str:
     profile = {
         "skills": cv.skills,
@@ -60,10 +78,9 @@ def _prompt(cv: CVParsingResult, jobs: list[AnalyzedJob]) -> str:
         ],
         "education": [{"degree": e.degree, "year": e.year} for e in cv.education],
     }
-    offers = [
-        {"jobId": str(job.job_id), "title": job.title, **job.analysis.model_dump(mode="json", by_alias=True)}
-        for job in jobs
-    ]
+    if _has_requirements(jobs):
+        profile["languages"] = cv.languages
+    offers = [_offer(job) for job in jobs]
     return (
         f"Profil du candidat (JSON) :\n{json.dumps(profile, ensure_ascii=False)}\n\n"
         f"Offres publiées (JSON) :\n{json.dumps(offers, ensure_ascii=False)}"
@@ -103,6 +120,7 @@ async def recommend_jobs(
     if settings.ai_engine == "rules":
         return recommend_rules(cv, jobs, rules)
     candidates = shortlist(cv, jobs)
-    output = await llm.complete_json(SYSTEM_PROMPT, _prompt(cv, candidates), LLMRecommendations)
+    system = SYSTEM_PROMPT + (REQUIREMENTS_PROMPT if _has_requirements(candidates) else "")
+    output = await llm.complete_json(system, _prompt(cv, candidates), LLMRecommendations)
     recommendations = keep_known_jobs(output, candidates)
     return RecommendationResult(recommendations=rules.apply(recommendations, candidates) if rules else recommendations)

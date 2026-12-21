@@ -1,5 +1,8 @@
 server:
   port: ${SERVER_PORT:8083}
+  tomcat:
+    # BE-JOB-23: read the rest of an oversized upload, so that the client gets the 413 and not a connection reset.
+    max-swallow-size: 10MB
 
 spring:
   # Auth is JWT + internal headers: no default in-memory user (and no generated password in the logs).
@@ -7,6 +10,11 @@ spring:
     exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   application:
     name: job-service
+  servlet:
+    multipart:
+      # BE-JOB-23: cover image limited to 2 MB; the request limit leaves room for the multipart envelope.
+      max-file-size: 2MB
+      max-request-size: 3MB
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:job_db}
     username: ${DB_USER:smartrecruit}
