@@ -7,6 +7,7 @@ import com.smartrecruit.job.dto.JobResponse;
 import com.smartrecruit.job.dto.JobSkillRequest;
 import com.smartrecruit.job.exception.ApiException;
 import com.smartrecruit.job.exception.RequestValidationException;
+import com.smartrecruit.job.model.ContractType;
 import com.smartrecruit.job.model.Job;
 import com.smartrecruit.job.model.JobSections;
 import com.smartrecruit.job.model.JobSkill;
@@ -58,6 +59,7 @@ public class JobService {
         checkSections(sections, errors);
         checkMandatorySkill(request.getRequiredSkills(), errors);
         checkLanguages(request.getRequiredLanguages(), errors);
+        checkDuration(request.getContractType(), request.getDurationMonths(), errors);
         if (!errors.isEmpty()) {
             throw new RequestValidationException(errors);
         }
@@ -78,6 +80,8 @@ public class JobService {
                 .positions(request.getPositions() == null ? 1 : request.getPositions())
                 .requiredLanguages(new ArrayList<>(JobLanguageRequest.toLanguages(request.getRequiredLanguages())))
                 .minEducation(request.getMinEducation())
+                .startDate(request.getStartDate())
+                .durationMonths(request.getDurationMonths())
                 .status(JobStatus.PUBLISHED)
                 .publishedAt(now)
                 .updatedAt(now)
@@ -193,6 +197,8 @@ public class JobService {
                     .positions(source.getPositions() == null ? 1 : source.getPositions())
                     .requiredLanguages(new ArrayList<>(source.getRequiredLanguages()))
                     .minEducation(source.getMinEducation())
+                    .startDate(source.getStartDate())
+                    .durationMonths(source.getDurationMonths())
                     .status(JobStatus.DRAFT)
                     .updatedAt(now)
                     .build();
@@ -226,7 +232,7 @@ public class JobService {
         }
     }
 
-    /** The deadline sent must not be past; the salary range is checked on the values after the patch. */
+    /** The deadline sent must not be past; the salary range and the duration are checked on the values after the patch. */
     private void checkPatchedRules(Job job, JobPatchRequest patch) {
         Map<String, String> errors = new LinkedHashMap<>();
         if (patch.has("applicationDeadline")) {
@@ -242,6 +248,8 @@ public class JobService {
             checkMandatorySkill(patch.requiredSkills(), errors);
         }
         checkLanguages(patch.requiredLanguages(), errors);
+        checkDuration(patch.has("contractType") ? patch.contractType() : job.getContractType(),
+                patch.has("durationMonths") ? patch.durationMonths() : job.getDurationMonths(), errors);
         if (!errors.isEmpty()) {
             throw new RequestValidationException(errors);
         }
@@ -258,6 +266,12 @@ public class JobService {
     private static void checkMandatorySkill(List<JobSkillRequest> skills, Map<String, String> errors) {
         if (!JobSkillRequest.anyMandatory(skills)) {
             errors.put("requiredSkills", "Au moins une compétence doit être obligatoire");
+        }
+    }
+
+    private static void checkDuration(ContractType contractType, Integer durationMonths, Map<String, String> errors) {
+        if (durationMonths != null && !contractType.isFixedTerm()) {
+            errors.put("durationMonths", "La durée ne concerne que les CDD, les stages et les alternances");
         }
     }
 
@@ -373,6 +387,14 @@ public class JobService {
         }
         if (patch.has("minEducation") && patch.minEducation() != job.getMinEducation()) {
             job.setMinEducation(patch.minEducation());
+            changed = true;
+        }
+        if (patch.has("startDate") && !Objects.equals(patch.startDate(), job.getStartDate())) {
+            job.setStartDate(patch.startDate());
+            changed = true;
+        }
+        if (patch.has("durationMonths") && !Objects.equals(patch.durationMonths(), job.getDurationMonths())) {
+            job.setDurationMonths(patch.durationMonths());
             changed = true;
         }
         return changed;

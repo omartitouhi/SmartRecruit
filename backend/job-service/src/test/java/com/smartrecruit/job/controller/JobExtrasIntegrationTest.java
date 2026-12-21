@@ -23,7 +23,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Enriched offer: required languages and minimum education (BE-JOB-19). */
+/** Enriched offer: required languages and minimum education (BE-JOB-19), start and duration (BE-JOB-20). */
 class JobExtrasIntegrationTest extends JobApiTest {
 
     private static final String ANALYZE = "/api/v1/ai/job-analysis/analyze";
@@ -165,6 +165,52 @@ class JobExtrasIntegrationTest extends JobApiTest {
         assertSearchFinds("language", "Angl");
     }
 
+    // --- start date and duration (BE-JOB-20)
+
+    @Test
+    void fixedTermOffersCarryAStartDateAndADuration() throws Exception {
+        for (String contract : List.of("CDD", "STAGE", "ALTERNANCE")) {
+            publish(contract, "\"startDate\": \"2027-02-01\", \"durationMonths\": 6")
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.startDate").value("2027-02-01"))
+                    .andExpect(jsonPath("$.durationMonths").value(6));
+        }
+        publish("CDI", "\"startDate\": \"2027-02-01\"").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.durationMonths").value(nullValue()));
+    }
+
+    @Test
+    void durationIsRefusedOnOpenEndedContractsAndOutOfRange() throws Exception {
+        for (String contract : List.of("CDI", "FREELANCE")) {
+            publish(contract, "\"durationMonths\": 6").andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors.durationMonths").isNotEmpty());
+        }
+        for (int months : new int[]{0, 61}) {
+            publish("CDD", "\"durationMonths\": " + months).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors.durationMonths").isNotEmpty());
+        }
+        publish("CDD", "\"startDate\": \"demain\"").andExpect(status().isBadRequest());
+        assertThat(jobRepository.count()).isZero();
+    }
+
+    @Test
+    void patchChecksTheDurationAgainstTheContractAfterThePatch() throws Exception {
+        UUID id = published("CDD", "\"durationMonths\": 12");
+
+        patchJob(id, "{\"contractType\": \"CDI\"}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.durationMonths").isNotEmpty());
+        patchJob(id, "{\"contractType\": \"CDI\", \"durationMonths\": null, \"startDate\": \"2027-03-01\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.durationMonths").value(nullValue()))
+                .andExpect(jsonPath("$.startDate").value("2027-03-01"));
+        patchJob(id, "{\"durationMonths\": 3}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.durationMonths").isNotEmpty());
+        patchJob(id, "{\"contractType\": \"STAGE\", \"durationMonths\": 3, \"startDate\": null}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.durationMonths").value(3))
+                .andExpect(jsonPath("$.startDate").value(nullValue()));
+    }
+
     @Test
     void offersCreatedBeforeTheFeatureStayReadableAndEditable() throws Exception {
         Job legacy = saveJob(companyId, "Ancienne offre", JobStatus.PUBLISHED);
@@ -176,10 +222,13 @@ class JobExtrasIntegrationTest extends JobApiTest {
 
     @Test
     void duplicateCopiesTheEnrichedFields() throws Exception {
-        UUID source = published("CDI", """
-                "requiredLanguages": [{"language": "Anglais", "minLevel": "B2"}], "minEducation": "BAC_5\"""");
+        UUID source = published("STAGE", """
+                "requiredLanguages": [{"language": "Anglais", "minLevel": "B2"}], "minEducation": "BAC_5",
+                "startDate": "2027-02-01", "durationMonths": 6""");
 
         duplicate(source).andExpect(jsonPath("$.requiredLanguages[0].language").value("Anglais"))
-                .andExpect(jsonPath("$.minEducation").value("BAC_5"));
+                .andExpect(jsonPath("$.minEducation").value("BAC_5"))
+                .andExpect(jsonPath("$.startDate").value("2027-02-01"))
+                .andExpect(jsonPath("$.durationMonths").value(6));
     }
 }

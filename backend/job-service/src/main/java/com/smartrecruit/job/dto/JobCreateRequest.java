@@ -93,6 +93,14 @@ public class JobCreateRequest {
     /** BE-JOB-19: minimum education, optional. */
     private EducationLevel minEducation;
 
+    /** BE-JOB-20: expected start of the contract, optional. */
+    private LocalDate startDate;
+
+    /** BE-JOB-20: only for a CDD, STAGE or ALTERNANCE (checked by the service). */
+    @Min(value = 1, message = "La durée doit être comprise entre 1 et 60 mois")
+    @Max(value = 60, message = "La durée doit être comprise entre 1 et 60 mois")
+    private Integer durationMonths;
+
     /** The missions, or the description sent by a client predating BE-JOB-17. */
     @NotBlank(message = "Les missions sont obligatoires")
     @Size(min = 20, max = 20000, message = "Les missions doivent contenir entre 20 et 20000 caractères")

@@ -125,6 +125,12 @@ public class Job {
     @Column(length = 10)
     private EducationLevel minEducation;
 
+    /** Expected first day of the contract (BE-JOB-20), optional. */
+    private LocalDate startDate;
+
+    /** Length of the contract, 1 to 60 months (BE-JOB-20): only for {@link ContractType#isFixedTerm()} contracts. */
+    private Integer durationMonths;
+
     /** @return true when the deadline exists and {@code today} is after it */
     public boolean isPastDeadline(LocalDate today) {
         return applicationDeadline != null && today.isAfter(applicationDeadline);

@@ -52,6 +52,9 @@ public class JobResponse {
     /** BE-JOB-19: never null, empty when the offer asks for no language. */
     private List<JobLanguageResponse> requiredLanguages;
     private EducationLevel minEducation;
+    private LocalDate startDate;
+    /** BE-JOB-20: in months, always null for a CDI or a FREELANCE offer. */
+    private Integer durationMonths;
 
     /** Public view of the offer: without the moderation reason. */
     public static JobResponse from(Job job) {
@@ -84,6 +87,8 @@ public class JobResponse {
                 .positions(job.getPositions() == null ? 1 : job.getPositions())
                 .requiredLanguages(job.getRequiredLanguages().stream().map(JobLanguageResponse::from).toList())
                 .minEducation(job.getMinEducation())
+                .startDate(job.getStartDate())
+                .durationMonths(job.getDurationMonths())
                 .build();
     }
 }
