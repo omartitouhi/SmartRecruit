@@ -4,8 +4,10 @@
 // AI-MATCH-05: weighted skills, candidate levels against the offer's minimum, mandatory cap at 49.
 
 import { SKILL_LEVEL_LABEL } from '../../lib/jobForm';
+import { EDUCATION_LABEL } from '../../lib/format';
+import { degreeYears } from '../../lib/prerequisites';
 import { languageLevelShort, languageRank, nameKey, SKILL_LEVEL_SCALE } from '../../lib/skills';
-import type { CandidateProfile, ExperienceLevel, Job, JobLanguage, MatchCriterion, MatchScore } from '../../types';
+import type { CandidateProfile, EducationLevel, ExperienceLevel, Job, JobLanguage, MatchCriterion, MatchScore } from '../../types';
 
 const LEVEL_YEARS: Record<ExperienceLevel, { min: number; max: number; label: string }> = {
   JUNIOR: { min: 0, max: 2, label: 'Junior (0 à 2 ans)' },
@@ -99,6 +101,7 @@ function languagesCriterion(profile: CandidateProfile, required: JobLanguage[], 
     const own = !spoken ? 'absente du profil' : spoken.level ? languageLevelShort(spoken.level) : 'niveau à confirmer';
     return { credit, text: `${language} : ${own} (demandé : ${languageLevelShort(minLevel)})` };
   });
+  if (!profile.languages.length) return notEvaluated('Langues', 'aucune langue n’est renseignée dans le profil.');
   const ratio = rows.reduce((sum, r) => sum + r.credit, 0) / rows.length;
   return {
     label: 'Langues',
@@ -108,8 +111,59 @@ function languagesCriterion(profile: CandidateProfile, required: JobLanguage[], 
   };
 }
 
+/** A criterion without data has no weight: the score is spread over the others (AI-MATCH-03). */
+const notEvaluated = (label: string, reason: string): MatchCriterion => ({
+  label,
+  weight: 0,
+  contribution: 0,
+  explanation: `Données insuffisantes : ${reason}`,
+});
+
+function spreadWeights(criteria: MatchCriterion[]): MatchCriterion[] {
+  const total = criteria.reduce((sum, c) => sum + c.weight, 0);
+  if (total > 0.999) return criteria;
+  return criteria.map((c) => ({
+    ...c,
+    weight: Math.round((c.weight / total) * 10_000) / 10_000,
+    contribution: round1(c.contribution / total),
+  }));
+}
+
+const EDUCATION_RANKS: Record<EducationLevel, number> = { BAC: 1, BAC_2: 2, BAC_3: 3, BAC_5: 5, BAC_8: 8 };
+
+/** Best degree of the candidate against the minimum of the offer, pro rata below it (AI-MATCH-06). */
+function minimumEducationCriterion(profile: CandidateProfile, minimum: EducationLevel, weight: number): MatchCriterion {
+  const asked = EDUCATION_LABEL[minimum];
+  const best = profile.education
+    .flatMap(({ degree }) => {
+      const years = degreeYears(degree);
+      return years === null ? [] : [{ degree, rank: Math.max(1, years) }];
+    })
+    .sort((a, b) => b.rank - a.rank)[0];
+  if (!best) return notEvaluated('Formation', `niveau de diplôme non identifiable, à confirmer (minimum demandé : ${asked}).`);
+  const ratio = Math.min(1, best.rank / EDUCATION_RANKS[minimum]);
+  return {
+    label: 'Formation',
+    weight: weight / 100,
+    contribution: round1(weight * ratio),
+    explanation: `Diplôme le plus élevé : ${best.degree}, ${ratio === 1 ? 'conforme' : 'inférieur'} au minimum demandé (${asked}).`,
+  };
+}
+
+function plainEducationCriterion(profile: CandidateProfile, weight: number): MatchCriterion {
+  const best = [...profile.education].sort((a, b) => b.year - a.year)[0];
+  let eduRatio = 0;
+  let eduText = 'Aucune formation renseignée dans le profil.';
+  if (best) {
+    const d = nameKey(best.degree);
+    eduRatio = /master|ingenieur|doctorat|mba/.test(d) ? 1 : /licence|bachelor/.test(d) ? 0.7 : 0.45;
+    eduText = `${best.degree}, ${best.institution}, ${best.year}.` + (eduRatio === 1 ? ' Bac+5 ou équivalent.' : ' En dessous d’un bac+5.');
+  }
+  return { label: 'Formation', weight: weight / 100, contribution: round1(weight * eduRatio), explanation: eduText };
+}
+
 export function computeMatch(profile: CandidateProfile, job: Job): MatchScore {
-  const criteria: MatchCriterion[] = [];
+  let criteria: MatchCriterion[] = [];
   const languages = job.requiredLanguages ?? [];
   const weights = languages.length ? LANGUAGE_WEIGHTS : BASE_WEIGHTS;
 
@@ -131,18 +185,12 @@ export function computeMatch(profile: CandidateProfile, job: Job): MatchScore {
       (ratio > 0.99 ? '' : years < level.min ? ' En dessous du niveau demandé.' : ' Profil plus expérimenté que demandé.'),
   });
 
-  const best = [...profile.education].sort((a, b) => b.year - a.year)[0];
-  let eduRatio = 0;
-  let eduText = 'Aucune formation renseignée dans le profil.';
-  if (best) {
-    const d = nameKey(best.degree);
-    eduRatio = /master|ingenieur|doctorat|mba/.test(d) ? 1 : /licence|bachelor/.test(d) ? 0.7 : 0.45;
-    eduText = `${best.degree}, ${best.institution}, ${best.year}.` + (eduRatio === 1 ? ' Bac+5 ou équivalent.' : ' En dessous d’un bac+5.');
-  }
-  criteria.push({ label: 'Formation', weight: weights.education / 100, contribution: round1(weights.education * eduRatio), explanation: eduText });
+  if (job.minEducation) criteria.push(minimumEducationCriterion(profile, job.minEducation, weights.education));
+  else criteria.push(plainEducationCriterion(profile, weights.education));
   if (languages.length) criteria.push(languagesCriterion(profile, languages, weights.languages));
+  criteria = spreadWeights(criteria);
 
-  const score = round1(criteria.reduce((sum, c) => sum + c.contribution, 0));
+  const score = Math.min(100, round1(criteria.reduce((sum, c) => sum + c.contribution, 0)));
   const mandatory = missingMandatorySkills(profile, job);
   if (!mandatory.length) return { score, criteria };
   // AI-MATCH-05: a missing mandatory skill caps the global score.

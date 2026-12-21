@@ -53,6 +53,17 @@ describe('ScoreBreakdown', () => {
     expect(screen.getAllByText(/^Poids/).map((e) => e.textContent)).toEqual(weights.map((w) => `Poids ${w} %`));
   });
 
+  it('says when a criterion could not be evaluated', () => {
+    const criteria = [
+      { label: 'Compétences techniques', weight: 1, contribution: 80, explanation: '' },
+      { label: 'Langues', weight: 0, contribution: 0, explanation: 'Données insuffisantes : aucune langue.' },
+    ];
+    render(<ScoreBreakdown match={{ score: 80, criteria }} />);
+    expect(screen.getByText('Non évalué')).toBeInTheDocument();
+    expect(screen.getByRole('meter', { name: 'Langues : non évalué' })).toBeInTheDocument();
+    expect(screen.getByText('Données insuffisantes : aucune langue.')).toBeInTheDocument();
+  });
+
   it('can hide the explanations and the maximum in compact lists', () => {
     render(<ScoreBreakdown match={makeMatch()} compact showExplanations={false} />);
     expect(screen.queryByText('Anglais manquant.')).not.toBeInTheDocument();

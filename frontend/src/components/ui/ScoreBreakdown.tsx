@@ -16,26 +16,28 @@ export function ScoreBreakdown({ match, compact = false, showExplanations = true
       <ScoreCap match={match} compact={compact} />
       {match.criteria.map((c, i) => {
         const max = c.weight * 100;
+        // No data for this criterion: ai-service gives it no weight and says why.
+        const evaluated = max > 0;
         const ratio = max > 0 ? Math.min(1, c.contribution / max) : 0;
         return (
           <div className="criterion" key={c.label}>
             <div>
               <div className="criterion__label">{c.label}</div>
-              <div className="criterion__weight">Poids {Math.round(c.weight * 100)} %</div>
+              <div className="criterion__weight">{evaluated ? `Poids ${Math.round(c.weight * 100)} %` : 'Non évalué'}</div>
             </div>
             <div
               className="meter"
               role="meter"
-              aria-label={`${c.label} : ${formatScore(c.contribution)} sur ${formatScore(max)}`}
+              aria-label={evaluated ? `${c.label} : ${formatScore(c.contribution)} sur ${formatScore(max)}` : `${c.label} : non évalué`}
               aria-valuemin={0}
-              aria-valuemax={max}
+              aria-valuemax={evaluated ? max : 100}
               aria-valuenow={c.contribution}
             >
               <div className="meter__fill" style={{ width: `${ratio * 100}%`, '--i': i } as CSSProperties} />
             </div>
             <div className="criterion__points">
-              {formatScore(c.contribution)}
-              {!compact && <small> / {Math.round(max)}</small>}
+              {evaluated ? formatScore(c.contribution) : '—'}
+              {evaluated && !compact && <small> / {Math.round(max)}</small>}
             </div>
             {showExplanations && <p className="criterion__text">{c.explanation}</p>}
           </div>

@@ -103,6 +103,9 @@ function validateJob(request: Partial<JobCreateRequest>, partial: boolean, curre
   // BE-JOB-20: up to 10 languages, each with a CEFR minimum level; known education level.
   const languages = request.requiredLanguages ?? [];
   if (languages.length > MAX_LANGUAGES) e.requiredLanguages = `${MAX_LANGUAGES} langues maximum`;
+  else if (new Set(languages.map((l) => normalize(l.language ?? ''))).size < languages.length) {
+    e.requiredLanguages = 'Chaque langue ne peut être demandée qu’une fois';
+  }
   languages.forEach((l, i) => {
     if (!l.language?.trim() || l.language.length > 100) e[`requiredLanguages[${i}].language`] = 'La langue est obligatoire (100 caractères maximum)';
     if (!LANGUAGE_LEVELS.includes(l.minLevel)) e[`requiredLanguages[${i}].minLevel`] = 'Niveau inconnu : A1, A2, B1, B2, C1, C2 ou NATIVE';

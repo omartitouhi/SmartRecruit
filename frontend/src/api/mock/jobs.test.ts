@@ -169,6 +169,9 @@ describe('mock enriched offers', () => {
     expect(await errorsOf({ requiredLanguages: Array.from({ length: 11 }, (_, i) => ({ language: `L${i}`, minLevel: 'A1' as const })) })).toEqual([
       'requiredLanguages',
     ]);
+    const twice = ['Anglais', 'anglais '].map((language) => ({ language, minLevel: 'B2' as const }));
+    expect(await errorsOf({ requiredLanguages: twice })).toEqual(['requiredLanguages']);
+    expect((await jobs.search({ category: 'MAGIC' as 'IT' })).content).toEqual([]);
     expect(await errorsOf({ minEducation: 'BAC_9' as 'BAC_8' })).toEqual(['minEducation']);
   });
 
