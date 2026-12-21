@@ -1,16 +1,20 @@
 import { HttpError } from '../../lib/errors';
 import type { Company, Invitation } from '../../types';
 import type { CompaniesApi, CompanyRequest } from '../companies';
+import { BENEFIT_MAX, cleanList, isImageUrl, listIssue, MAX_BENEFITS } from '../../lib/offerLists';
 import type { MockDb } from './seed';
 import { db, save, delay, now, uuid, clone, currentAccount, requireRole, recruiterCompany } from './store';
 
 function validateCompany(request: Partial<CompanyRequest>) {
   const e: Record<string, string> = {};
-  const { name, sector, description, logoUrl } = request;
+  const { name, sector, description, logoUrl, bannerUrl, benefits } = request;
   if (name !== undefined && (!name.trim() || name.length > 150)) e.name = 'Le nom est obligatoire (150 caractères maximum)';
   if (sector !== undefined && (!sector.trim() || sector.length > 100)) e.sector = 'Le secteur est obligatoire (100 caractères maximum)';
   if (description !== undefined && description.length > 5000) e.description = '5000 caractères maximum';
-  if (logoUrl && (!/^https?:\/\//.test(logoUrl) || logoUrl.length > 500)) e.logoUrl = 'L’URL du logo doit commencer par http ou https';
+  if (logoUrl && !isImageUrl(logoUrl)) e.logoUrl = 'L’URL du logo doit commencer par http ou https';
+  if (bannerUrl && !isImageUrl(bannerUrl)) e.bannerUrl = 'L’URL de la bannière doit commencer par http ou https';
+  const issue = benefits && listIssue(cleanList(benefits), MAX_BENEFITS, BENEFIT_MAX);
+  if (issue) e.benefits = issue;
   if (Object.keys(e).length) throw new HttpError(400, 'Requête invalide', e);
 }
 
@@ -41,6 +45,8 @@ export const mockCompaniesApi: CompaniesApi = {
       sector: request.sector,
       description: request.description ?? '',
       logoUrl: request.logoUrl || null,
+      benefits: cleanList(request.benefits ?? []),
+      bannerUrl: request.bannerUrl || null,
       members: [account.id],
     };
     db.companies.push(company);
@@ -71,9 +77,11 @@ export const mockCompaniesApi: CompaniesApi = {
     const account = requireRole('RECRUITER');
     const company = memberCompany(account.id, companyId);
     validateCompany(patch);
-    const { logoUrl, ...fields } = patch;
+    const { logoUrl, bannerUrl, benefits, ...fields } = patch;
     Object.assign(company, fields);
     if (logoUrl !== undefined) company.logoUrl = logoUrl || null;
+    if (bannerUrl !== undefined) company.bannerUrl = bannerUrl || null;
+    if (benefits !== undefined) company.benefits = cleanList(benefits);
     save();
     return clone(company);
   },

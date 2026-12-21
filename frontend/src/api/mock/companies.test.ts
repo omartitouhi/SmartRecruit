@@ -56,6 +56,17 @@ describe('mock company update', () => {
     expect(updated).toMatchObject({ name: mine.name, sector: mine.sector, description: 'Nouvelle présentation.' });
   });
 
+  it('cleans the benefits and checks the banner like the logo (BE-COMP-14)', async () => {
+    loginAs(EMAIL.recruiter);
+    const { id } = await companies.getMine();
+    const updated = await companies.update(id, { benefits: [' Mutuelle ', 'mutuelle', '', 'Crèche'], bannerUrl: 'https://x.tn/b.png' });
+    expect(updated).toMatchObject({ benefits: ['Mutuelle', 'Crèche'], bannerUrl: 'https://x.tn/b.png' });
+    expect((await companies.update(id, { bannerUrl: '' })).bannerUrl).toBeNull();
+    expect(await statusOf(companies.update(id, { bannerUrl: 'javascript:alert(1)' }))).toBe(400);
+    expect(await statusOf(companies.update(id, { benefits: ['x'.repeat(61)] }))).toBe(400);
+    expect(await statusOf(companies.update(id, { benefits: Array.from({ length: 21 }, (_, i) => `b${i}`) }))).toBe(400);
+  });
+
   it('answers 403 to a non-member, 404 for an unknown company, 400 for a bad value', async () => {
     const fret = db.companies[0];
     loginAs(EMAIL.otherRecruiter);

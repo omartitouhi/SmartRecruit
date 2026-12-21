@@ -18,6 +18,7 @@ import type {
   RecruitmentStage,
   SkillLevel,
 } from '../../types';
+import bannerImage from '../../assets/tunis-avenue-habib-bourguiba.jpg';
 import { composeDescription } from '../../lib/jobForm';
 import { EMPTY_PREFERENCES } from '../../lib/preferences';
 import { computeMatch } from './scoring';
@@ -310,6 +311,9 @@ export function createSeed(): MockDb {
       sector: 'Transport et logistique',
       description: 'Transitaire basé aux Berges du Lac. Nous suivons 1 200 conteneurs par mois entre Radès, Marseille et Hambourg, et nous construisons nos propres outils de suivi.',
       logoUrl: null,
+      benefits: ['Mutuelle', 'Tickets restaurant', 'Télétravail', 'Formation'],
+      // The API only takes http(s) URLs: the bundled picture is served by the app itself.
+      bannerUrl: new URL(bannerImage, location.origin).href,
       members: [recruiter.id],
     },
     {
@@ -318,6 +322,8 @@ export function createSeed(): MockDb {
       sector: 'Données et IA',
       description: 'Cabinet de data engineering à Sfax, au service des industriels du Sahel.',
       logoUrl: null,
+      benefits: ['Télétravail', 'Horaires flexibles', 'Prime annuelle'],
+      bannerUrl: null,
       members: [kerkennahRecruiter.id],
     },
     {

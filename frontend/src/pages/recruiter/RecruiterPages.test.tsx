@@ -404,7 +404,7 @@ describe('company page', () => {
     await user.type(screen.getByLabelText('Présentation'), 'Éditeur.');
     await user.click(screen.getByRole('button', { name: 'Créer mon entreprise' }));
 
-    await waitFor(() => expect(companies.create).toHaveBeenCalledWith({ name: 'Acme', sector: 'Logiciel', description: 'Éditeur.' }));
+    await waitFor(() => expect(companies.create).toHaveBeenCalledWith({ name: 'Acme', sector: 'Logiciel', description: 'Éditeur.', benefits: [], bannerUrl: null }));
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/recruiter'));
   });
 
@@ -429,9 +429,41 @@ describe('company page', () => {
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
 
     await waitFor(() => expect(companies.update).toHaveBeenCalledTimes(1));
-    expect(companies.update).toHaveBeenCalledWith('company-1', { name: 'Carthage Fret', sector: 'Logistique', description: 'Nouveau texte.' });
+    expect(companies.update).toHaveBeenCalledWith('company-1', {
+      name: 'Carthage Fret',
+      sector: 'Logistique',
+      description: 'Nouveau texte.',
+      benefits: [],
+      bannerUrl: null,
+    });
     expect(await screen.findByText('Entreprise enregistrée.', { selector: '.toast' })).toBeInTheDocument();
     expect(screen.queryByTestId('location')).not.toBeInTheDocument();
+  });
+
+  it('edits the benefits (catalogue and free text) and the banner (FE-COMP-14)', async () => {
+    const user = userEvent.setup();
+    companies.getMine.mockResolvedValue(makeCompany({ benefits: ['Mutuelle'] }));
+    companies.update.mockImplementation(async (_id, patch) => makeCompany(patch));
+    show();
+    const suggested = within(await screen.findByRole('group', { name: 'Avantages suggérés' }));
+    expect(suggested.getByRole('button', { name: 'Mutuelle' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(suggested.getByRole('button', { name: 'Mutuelle' }));
+    await user.click(suggested.getByRole('button', { name: 'Formation' }));
+    await user.type(screen.getByLabelText('Avantages'), 'Vélo de fonction{Enter}');
+    await user.type(screen.getByLabelText('Adresse de la bannière'), 'ftp://x.tn/b.png');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    expect(screen.getByText(/doit commencer par http/)).toBeInTheDocument();
+    expect(companies.update).not.toHaveBeenCalled();
+
+    await user.clear(screen.getByLabelText('Adresse de la bannière'));
+    await user.type(screen.getByLabelText('Adresse de la bannière'), 'https://x.tn/b.png');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() =>
+      expect(companies.update).toHaveBeenCalledWith(
+        'company-1',
+        expect.objectContaining({ benefits: ['Formation', 'Vélo de fonction'], bannerUrl: 'https://x.tn/b.png' }),
+      ),
+    );
   });
 
   it('explains a 409 when the recruiter already has a company', async () => {

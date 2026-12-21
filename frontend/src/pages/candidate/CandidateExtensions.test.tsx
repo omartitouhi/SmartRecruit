@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applicationsApi } from '../../api/applications';
@@ -137,6 +137,18 @@ describe('public company page', () => {
     expect(jobs.search).toHaveBeenCalledWith({ companyId: 'company-1', page: 0, size: 10 });
     await user.click(screen.getByRole('button', { name: 'Suivant' }));
     await waitFor(() => expect(jobs.search).toHaveBeenLastCalledWith({ companyId: 'company-1', page: 1, size: 10 }));
+  });
+
+  it('shows the benefits and the banner, and hides a banner that does not load (FE-COMP-14)', async () => {
+    companies.get.mockResolvedValue(makeCompany({ benefits: ['Mutuelle', 'Crèche'], bannerUrl: 'https://x.tn/b.png' }));
+    jobs.search.mockResolvedValue(page([]));
+    show();
+    const benefits = await screen.findByRole('list', { name: 'Avantages' });
+    expect(within(benefits).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Mutuelle', 'Crèche']);
+    const banner = document.querySelector('img.cover') as HTMLImageElement;
+    expect(banner).toHaveAttribute('src', 'https://x.tn/b.png');
+    fireEvent.error(banner);
+    expect(document.querySelector('img.cover')).toBeNull();
   });
 
   it('says when the company does not exist', async () => {

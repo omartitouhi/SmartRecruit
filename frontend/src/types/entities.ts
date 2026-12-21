@@ -148,6 +148,10 @@ export interface Company {
   sector: string;
   description: string;
   logoUrl: string | null;
+  /** BE-COMP-14 — 20 au plus ; affichés sur les offres qui n'ont pas les leurs. */
+  benefits?: string[];
+  /** Même règle que `logoUrl` ; image de secours des offres sans couverture. */
+  bannerUrl?: string | null;
   members: string[];
 }
 
@@ -230,6 +234,8 @@ export interface Job {
   startDate?: string | null;
   /** 1 à 60 mois, seulement pour un contrat de FIXED_TERM_CONTRACTS. */
   durationMonths?: number | null;
+  /** BE-JOB-23 — avantages propres à l'offre ; vide = ceux de l'entreprise. */
+  benefits?: string[];
   /** BE-JOB-22 — 6 au plus, dans l'ordre. */
   recruitmentSteps?: RecruitmentStep[];
 }

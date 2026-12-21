@@ -332,3 +332,42 @@
     height: auto;
   }
 }
+
+/* FE-COMP-14 — benefits and banner. */
+.benefits-editor {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.chip--sm {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: var(--text-xs);
+}
+
+.chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.benefits ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cover {
+  display: block;
+  width: 100%;
+  height: clamp(120px, 18vw, 200px);
+  margin-bottom: var(--space-5);
+  border-radius: var(--radius-lg);
+  object-fit: cover;
+  background: var(--sunken);
+}
+
+.cover--small {
+  height: 96px;
+  margin-bottom: 0;
+  border-radius: var(--radius-md);
+}
