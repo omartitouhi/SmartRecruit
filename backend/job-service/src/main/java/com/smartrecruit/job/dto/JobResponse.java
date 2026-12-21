@@ -61,6 +61,10 @@ public class JobResponse {
     private String category;
     /** BE-JOB-22: never null. */
     private List<String> tags;
+    /** BE-JOB-23: the offer's own benefits, never null; empty = those of the company apply. */
+    private List<String> benefits;
+    /** BE-JOB-23: where to read the cover image, null without one. */
+    private String coverUrl;
 
     /** Public view of the offer: without the moderation reason. */
     public static JobResponse from(Job job) {
@@ -98,6 +102,9 @@ public class JobResponse {
                 .recruitmentSteps(job.getRecruitmentSteps().stream().map(RecruitmentStepResponse::from).toList())
                 .category(job.getCategory())
                 .tags(List.copyOf(job.getTags()))
+                .benefits(List.copyOf(job.getBenefits()))
+                .coverUrl(job.getCoverVersion() == null ? null
+                        : "/api/v1/jobs/%s/cover?v=%d".formatted(job.getId(), job.getCoverVersion()))
                 .build();
     }
 }

@@ -11,10 +11,12 @@ import com.smartrecruit.job.exception.RequestValidationException;
 import com.smartrecruit.job.model.ContractType;
 import com.smartrecruit.job.model.Job;
 import com.smartrecruit.job.model.JobCategory;
+import com.smartrecruit.job.model.JobCover;
 import com.smartrecruit.job.model.JobSections;
 import com.smartrecruit.job.model.JobSkill;
 import com.smartrecruit.job.model.JobStatus;
 import com.smartrecruit.job.model.WorkMode;
+import com.smartrecruit.job.repository.JobCoverRepository;
 import com.smartrecruit.job.repository.JobRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -43,6 +45,7 @@ import java.util.stream.Collectors;
 public class JobService {
 
     private final JobRepository jobRepository;
+    private final JobCoverRepository covers;
     private final RecruiterCompanies recruiterCompanies;
     private final Clock clock;
     private final TransactionTemplate transaction;
@@ -87,6 +90,7 @@ public class JobService {
                 .recruitmentSteps(new ArrayList<>(RecruitmentStepRequest.toSteps(request.getRecruitmentSteps())))
                 .category(nameOf(request.getCategory()))
                 .tags(new ArrayList<>(orEmpty(request.getTags())))
+                .benefits(new ArrayList<>(orEmpty(request.getBenefits())))
                 .status(JobStatus.PUBLISHED)
                 .publishedAt(now)
                 .updatedAt(now)
@@ -107,11 +111,7 @@ public class JobService {
     public JobResponse update(UUID recruiterId, UUID jobId, JobPatchRequest patch) {
         UUID companyId = recruiterCompanies.requireCompanyId(recruiterId);
         return transaction.execute(status -> {
-            Job job = ownedJob(jobId, companyId);
-            if (job.getStatus() == JobStatus.CLOSED || job.getStatus() == JobStatus.MODERATED) {
-                throw new ApiException(HttpStatus.CONFLICT,
-                        "Une offre clôturée ou retirée par modération ne peut plus être modifiée");
-            }
+            Job job = editableJob(jobId, companyId);
             checkPatchedRules(job, patch);
             JobAnalysisRequested analysedBefore = JobAnalysisRequested.of(job);
             boolean analysedContentChanged = applyAnalysedContent(job, patch);
@@ -171,13 +171,16 @@ public class JobService {
                 throw new ApiException(HttpStatus.CONFLICT,
                         "Seule une offre en brouillon peut être supprimée : clôturez plutôt une offre publiée");
             }
+            if (job.getCoverVersion() != null) {
+                covers.deleteById(jobId);
+            }
             jobRepository.delete(job);
         });
     }
 
     /**
      * Copies an offer of the recruiter's company as a new draft (EXT-JOB-01): title suffixed with
-     * "(copie)", no deadline, no publication date. A moderated offer cannot be copied (409).
+     * "(copie)", no deadline, no publication date, its own copy of the cover image (BE-JOB-23). A moderated offer cannot be copied (409).
      */
     public JobResponse duplicate(UUID recruiterId, UUID jobId) {
         UUID companyId = recruiterCompanies.requireCompanyId(recruiterId);
@@ -207,10 +210,15 @@ public class JobService {
                     .recruitmentSteps(new ArrayList<>(source.getRecruitmentSteps()))
                     .category(source.getCategory())
                     .tags(new ArrayList<>(source.getTags()))
+                    .benefits(new ArrayList<>(source.getBenefits()))
                     .status(JobStatus.DRAFT)
                     .updatedAt(now)
                     .build();
             JobSections.of(source).applyTo(copy);
+            covers.findById(jobId).ifPresent(cover -> {
+                covers.save(new JobCover(copy.getId(), cover.getContentType(), cover.getContent()));
+                copy.setCoverVersion(now.toEpochMilli());
+            });
             jobRepository.save(copy);
             events.publishEvent(JobAnalysisRequested.of(copy));
             return JobResponse.from(copy, true);
@@ -304,6 +312,16 @@ public class JobService {
         return new JobSections(missions,
                 patch.has("profile") ? patch.profile() : current.profile(),
                 patch.has("offer") ? patch.offer() : current.offer());
+    }
+
+    /** Offer of the company that may still change: 409 once closed or moderated. */
+    Job editableJob(UUID jobId, UUID companyId) {
+        Job job = ownedJob(jobId, companyId);
+        if (job.getStatus() == JobStatus.CLOSED || job.getStatus() == JobStatus.MODERATED) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "Une offre clôturée ou retirée par modération ne peut plus être modifiée");
+        }
+        return job;
     }
 
     private Job ownedJob(UUID jobId, UUID companyId) {
@@ -423,6 +441,9 @@ public class JobService {
         }
         if (patch.has("tags")) {
             changed |= replaceIfChanged(job.getTags(), orEmpty(patch.tags()));
+        }
+        if (patch.has("benefits")) {
+            changed |= replaceIfChanged(job.getBenefits(), orEmpty(patch.benefits()));
         }
         return changed;
     }

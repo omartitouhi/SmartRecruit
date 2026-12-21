@@ -12,7 +12,7 @@ import java.util.List;
  * company UUID or {@code me}, {@code status} is only honoured for admins and a recruiter's own offers.
  * {@code workMode} and {@code minSalary} come from EXT-JOB-01,
  * {@code language} from BE-JOB-19, {@code category} and
- * {@code tag} from BE-JOB-22.
+ * {@code tag} from BE-JOB-22, {@code benefit} from BE-JOB-23.
  */
 public record JobSearchCriteria(
         String keyword,
@@ -26,6 +26,7 @@ public record JobSearchCriteria(
         Integer minSalary,
         String language,
         String category,
-        String tag
+        String tag,
+        String benefit
 ) {
 }

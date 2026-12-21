@@ -14,6 +14,7 @@ import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Function;
@@ -101,6 +102,20 @@ public final class JobSpecifications {
     /** BE-JOB-22. */
     public static Specification<Job> isTagged(String tag) {
         return JobSpecifications.<String>hasElement("tags", element -> element.as(String.class), tag);
+    }
+
+    /**
+     * BE-JOB-23: the offer lists the benefit or, listing none, belongs to a company that offers it.
+     *
+     * @param companies companies offering the benefit, empty when unknown
+     */
+    public static Specification<Job> offersBenefit(String benefit, Collection<UUID> companies) {
+        Specification<Job> own = JobSpecifications.<String>hasElement("benefits", element -> element.as(String.class), benefit);
+        if (companies.isEmpty()) {
+            return own;
+        }
+        return own.or((root, query, cb) -> cb.and(
+                cb.isEmpty(root.<List<String>>get("benefits")), root.get("companyId").in(companies)));
     }
 
     /** One element of the collection {@code attribute} equals {@code value}, ignoring case and outer spaces. */

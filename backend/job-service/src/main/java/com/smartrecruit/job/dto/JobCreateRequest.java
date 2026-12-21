@@ -112,6 +112,12 @@ public class JobCreateRequest {
     /** BE-JOB-22, optional: validated through {@link #getTags()}, which cleans the list. */
     private List<String> tags;
 
+    /**
+     * BE-JOB-23, optional: the offer's own benefits, empty = those of the company apply. Validated through
+     * {@link #getBenefits()}, which cleans the list.
+     */
+    private List<String> benefits;
+
     /** The missions, or the description sent by a client predating BE-JOB-17. */
     @NotBlank(message = "Les missions sont obligatoires")
     @Size(min = 20, max = 20000, message = "Les missions doivent contenir entre 20 et 20000 caractères")
@@ -124,6 +130,13 @@ public class JobCreateRequest {
     public List<@NotBlank(message = "Un mot-clé ne peut pas être vide")
             @Size(max = 30, message = "Un mot-clé ne doit pas dépasser 30 caractères") String> getTags() {
         return Labels.clean(tags);
+    }
+
+    /** Trimmed, unique ignoring case. */
+    @Size(max = 20, message = "20 avantages au plus")
+    public List<@NotBlank(message = "Un avantage ne peut pas être vide")
+            @Size(max = 60, message = "Un avantage ne doit pas dépasser 60 caractères") String> getBenefits() {
+        return Labels.clean(benefits);
     }
 
     public JobSections sections() {

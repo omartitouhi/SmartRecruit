@@ -92,12 +92,23 @@ public class JobQueryService {
         JobResponse job = transaction.execute(status -> jobRepository.findById(jobId)
                         .map(found -> JobResponse.from(found, found.getStatus() != JobStatus.PUBLISHED)))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Offre introuvable"));
-        if (job.getStatus() != JobStatus.PUBLISHED && !mayViewUnpublished(user, job)) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "Offre introuvable");
-        }
+        requireVisible(user, job.getStatus(), job.getCompanyId());
         Set<UUID> saved = savedJobIds(user, List.of(job));
         return new JobSummaryResponse(job, companyNames(List.of(job)).get(job.getCompanyId()), null,
                 saved == null ? null : saved.contains(job.getId()));
+    }
+
+    /** Same rule as {@link #get}, for what is served apart from the offer such as its cover (BE-JOB-23). */
+    void requireVisible(AuthenticatedUser user, UUID jobId) {
+        Job job = jobRepository.findById(jobId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Offre introuvable"));
+        requireVisible(user, job.getStatus(), job.getCompanyId());
+    }
+
+    private void requireVisible(AuthenticatedUser user, JobStatus status, UUID companyId) {
+        if (status != JobStatus.PUBLISHED && !mayViewUnpublished(user, companyId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Offre introuvable");
+        }
     }
 
     /** EXT-SAVED-01: which of the offers the candidate bookmarked; null for other roles (no {@code saved} flag). */
@@ -108,10 +119,10 @@ public class JobQueryService {
         return savedJobs.savedAmong(user.id(), jobs.stream().map(JobResponse::getId).toList());
     }
 
-    private boolean mayViewUnpublished(AuthenticatedUser user, JobResponse job) {
+    private boolean mayViewUnpublished(AuthenticatedUser user, UUID companyId) {
         return switch (user.role()) {
             case "ADMIN" -> true;
-            case "RECRUITER" -> recruiterCompanies.companyIdOf(user.id()).filter(job.getCompanyId()::equals).isPresent();
+            case "RECRUITER" -> recruiterCompanies.companyIdOf(user.id()).filter(companyId::equals).isPresent();
             default -> false;
         };
     }
@@ -171,6 +182,9 @@ public class JobQueryService {
         if (isGiven(criteria.tag())) {
             spec = spec.and(JobSpecifications.isTagged(criteria.tag()));
         }
+        if (isGiven(criteria.benefit())) {
+            spec = spec.and(JobSpecifications.offersBenefit(criteria.benefit(), companiesOffering(criteria.benefit())));
+        }
         return spec;
     }
 
@@ -188,6 +202,16 @@ public class JobQueryService {
             return UUID.fromString(companyId.strip());
         } catch (IllegalArgumentException e) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "companyId doit être un identifiant d'entreprise valide");
+        }
+    }
+
+    /** BE-JOB-23: without user-service, only the offers listing the benefit themselves are found. */
+    private Set<UUID> companiesOffering(String benefit) {
+        try {
+            return companyClient.offeringBenefit(benefit.strip());
+        } catch (RestClientException e) {
+            log.warn("user-service indisponible, filtre par avantage limité aux avantages propres des offres : {}", e.getMessage());
+            return Set.of();
         }
     }
 

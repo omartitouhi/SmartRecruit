@@ -95,22 +95,27 @@ public record JobPatchRequest(
         List<@NotBlank(message = "Un mot-clé ne peut pas être vide")
                 @Size(max = 30, message = "Un mot-clé ne doit pas dépasser 30 caractères") String> tags,
 
+        @Size(max = 20, message = "20 avantages au plus")
+        List<@NotBlank(message = "Un avantage ne peut pas être vide")
+                @Size(max = 60, message = "Un avantage ne doit pas dépasser 60 caractères") String> benefits,
+
         Set<String> presentFields
 ) {
 
     public JobPatchRequest {
         tags = Labels.clean(tags);
+        benefits = Labels.clean(benefits);
     }
 
     public static final Set<String> FIELDS = Set.of("title", "description", "missions", "profile", "offer",
             "requiredSkills", "experienceLevel", "contractType", "location", "workMode", "salaryMin", "salaryMax",
             "applicationDeadline", "positions", "requiredLanguages", "minEducation",
-            "startDate", "durationMonths", "recruitmentSteps", "category", "tags");
+            "startDate", "durationMonths", "recruitmentSteps", "category", "tags", "benefits");
 
     /** Optional fields of an offer: sending them as {@code null} removes the value (EXT-JOB-01, BE-JOB-17). */
     public static final Set<String> NULLABLE_FIELDS = Set.of("salaryMin", "salaryMax", "applicationDeadline",
             "profile", "offer", "requiredLanguages", "minEducation", "startDate", "durationMonths",
-            "recruitmentSteps", "category", "tags");
+            "recruitmentSteps", "category", "tags", "benefits");
 
     public boolean has(String field) {
         return presentFields.contains(field);
@@ -126,6 +131,6 @@ public record JobPatchRequest(
                 contractType, location,
                 workMode, salaryMin, salaryMax, applicationDeadline, positions,
                 requiredLanguages, minEducation, startDate, durationMonths, recruitmentSteps,
-                category, tags, Set.copyOf(fields));
+                category, tags, benefits, Set.copyOf(fields));
     }
 }

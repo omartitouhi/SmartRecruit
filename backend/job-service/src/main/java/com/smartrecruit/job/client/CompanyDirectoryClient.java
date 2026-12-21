@@ -11,12 +11,14 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Company data from user-service: names by id ({@code GET /internal/v1/companies?ids=...}) and the
- * company of a recruiter ({@code GET /internal/v1/companies/by-member/{accountId}}).
+ * Company data from user-service: names by id ({@code GET /internal/v1/companies?ids=...}), the
+ * company of a recruiter ({@code GET /internal/v1/companies/by-member/{accountId}}) and the companies
+ * offering a benefit ({@code GET /internal/v1/companies/by-benefit?benefit=...}).
  */
 @Component
 public class CompanyDirectoryClient {
@@ -49,6 +51,20 @@ public class CompanyDirectoryClient {
         return companies.stream()
                 .filter(company -> company.name() != null)
                 .collect(Collectors.toMap(CompanySummary::id, CompanySummary::name, (first, second) -> first));
+    }
+
+    /**
+     * BE-JOB-23: companies offering a benefit, whose offers without benefits of their own inherit it.
+     *
+     * @throws org.springframework.web.client.RestClientException if user-service fails or is unreachable
+     */
+    public Set<UUID> offeringBenefit(String benefit) {
+        Set<UUID> ids = client.get()
+                .uri(uri -> uri.path("/internal/v1/companies/by-benefit").queryParam("benefit", "{benefit}").build(benefit))
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {
+                });
+        return ids == null ? Set.of() : ids;
     }
 
     /**

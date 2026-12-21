@@ -1,16 +1,23 @@
 package com.smartrecruit.job.controller;
 
+import jakarta.persistence.EntityManagerFactory;
 import com.jayway.jsonpath.JsonPath;
 import com.smartrecruit.job.model.Job;
+import com.smartrecruit.job.model.JobCover;
 import com.smartrecruit.job.model.JobStatus;
 import com.smartrecruit.job.support.JobApiTest;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
@@ -24,10 +31,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Enriched offer: required languages and minimum education (BE-JOB-19), start and duration (BE-JOB-20),
- * recruitment steps (BE-JOB-21), category and tags (BE-JOB-22). */
+ * recruitment steps (BE-JOB-21), category and tags (BE-JOB-22),
+ * own benefits (BE-JOB-23); the cover image is in {@link JobCoverIntegrationTest}. */
 class JobExtrasIntegrationTest extends JobApiTest {
 
     private static final String ANALYZE = "/api/v1/ai/job-analysis/analyze";
+    private static final String BY_BENEFIT = "/internal/v1/companies/by-benefit";
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     private final UUID recruiterId = UUID.randomUUID();
     private final UUID companyId = UUID.randomUUID();
@@ -302,6 +314,87 @@ class JobExtrasIntegrationTest extends JobApiTest {
                 .andExpect(jsonPath("$.content[0].tags", contains("java")));
     }
 
+    // --- own benefits (BE-JOB-23)
+
+    @Test
+    void benefitsAreCleanedAndValidated() throws Exception {
+        UUID id = published("CDI", "\"benefits\": [\" Mutuelle \", \"mutuelle\", \"Télétravail\"]");
+        detail(id).andExpect(jsonPath("$.benefits", contains("Mutuelle", "Télétravail")));
+        patchJob(id, "{\"benefits\": []}").andExpect(status().isOk()).andExpect(jsonPath("$.benefits", empty()));
+
+        patchJob(id, "{\"benefits\": [\"%s\", \"\"]}".formatted("b".repeat(61))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors['benefits[0]']").isNotEmpty())
+                .andExpect(jsonPath("$.fieldErrors['benefits[1]']").isNotEmpty());
+        publish("CDI", "\"benefits\": [" + IntStream.rangeClosed(1, 21).mapToObj(i -> "\"a" + i + "\"")
+                .collect(Collectors.joining(",")) + "]").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.benefits").isNotEmpty());
+    }
+
+    @Test
+    void benefitFilterFallsBackOnTheCompanyOnlyForOffersWithoutBenefits() throws Exception {
+        UUID own = published("CDI", "\"benefits\": [\"Prime & bonus\"]");
+        UUID inherited = published("CDI", "");
+        published("CDI", "\"benefits\": [\"Crèche\"]");
+        Job elsewhere = saveJob(UUID.randomUUID(), "Autre entreprise", JobStatus.PUBLISHED);
+        BACKENDS.respond(BY_BENEFIT, 200, "[\"" + companyId + "\"]");
+
+        assertSearchFinds("benefit", "PRIME & BONUS", own, inherited);
+        assertThat(BACKENDS.callsTo(BY_BENEFIT)).singleElement().satisfies(call -> {
+            assertThat(call.query()).isEqualTo("benefit=PRIME & BONUS");
+            assertThat(call.role()).isEqualTo("SERVICE");
+        });
+        mockMvc.perform(get("/api/v1/jobs").param("benefit", "Prime & bonus").param("companyId", elsewhere.getCompanyId().toString())
+                        .with(as(candidateId, "CANDIDATE")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void benefitFilterOnlyUsesOwnBenefitsWithoutUserService() throws Exception {
+        UUID own = published("CDI", "\"benefits\": [\"Mutuelle\"]");
+        published("CDI", "");
+        BACKENDS.respond(BY_BENEFIT, 503, "");
+
+        assertSearchFinds("benefit", "mutuelle", own);
+    }
+
+    @Test
+    void userServiceIsNotAskedWithoutTheBenefitFilter() throws Exception {
+        assertSearchFinds("tag", "java");
+        assertThat(BACKENDS.callsTo(BY_BENEFIT)).isEmpty();
+    }
+
+    // --- lists
+
+    @Test
+    void theNumberOfQueriesDoesNotGrowWithTheListAndCoversAreNotLoaded() throws Exception {
+        String extras = """
+                "requiredLanguages": [{"language": "Anglais", "minLevel": "B2"}], "tags": ["Java"], "benefits": ["Mutuelle"],
+                "recruitmentSteps": [{"name": "Entretien"}]""";
+        for (int i = 0; i < 2; i++) {
+            published("CDI", extras);
+        }
+        long few = statementsToList(2);
+        for (int i = 0; i < 10; i++) {
+            published("CDI", extras);
+        }
+
+        assertThat(statementsToList(12)).isEqualTo(few);
+        assertThat(statistics().getEntityStatistics(JobCover.class.getName()).getLoadCount()).isZero();
+    }
+
+    private Statistics statistics() {
+        return entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+    }
+
+    private long statementsToList(int expected) throws Exception {
+        statistics().setStatisticsEnabled(true);
+        statistics().clear();
+        // Several pages exist in neither case, so both runs issue the same count query (none).
+        mockMvc.perform(get("/api/v1/jobs").param("size", "50").with(as(candidateId, "CANDIDATE")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(expected));
+        return statistics().getPrepareStatementCount();
+    }
+
     @Test
     void offersCreatedBeforeTheFeatureStayReadableAndEditable() throws Exception {
         Job legacy = saveJob(companyId, "Ancienne offre", JobStatus.PUBLISHED);
@@ -310,6 +403,8 @@ class JobExtrasIntegrationTest extends JobApiTest {
                 .andExpect(jsonPath("$.recruitmentSteps", empty()))
                 .andExpect(jsonPath("$.category").value(nullValue()))
                 .andExpect(jsonPath("$.tags", empty()))
+                .andExpect(jsonPath("$.benefits", empty()))
+                .andExpect(jsonPath("$.coverUrl").value(nullValue()))
                 .andExpect(jsonPath("$.minEducation").value(nullValue()));
         patchJob(legacy.getId(), "{\"location\": \"Sfax\"}").andExpect(status().isOk());
     }
@@ -320,7 +415,8 @@ class JobExtrasIntegrationTest extends JobApiTest {
                 "requiredLanguages": [{"language": "Anglais", "minLevel": "B2"}], "minEducation": "BAC_5",
                 "startDate": "2027-02-01", "durationMonths": 6,
                 "recruitmentSteps": [{"name": "Tri des CV"}, {"name": "Décision", "duration": "2 jours"}],
-                "category": "IT", "tags": ["Spring", "Cloud"]""");
+                "category": "IT", "tags": ["Spring", "Cloud"],
+                "benefits": ["Mutuelle"]""");
 
         duplicate(source).andExpect(jsonPath("$.requiredLanguages[0].language").value("Anglais"))
                 .andExpect(jsonPath("$.minEducation").value("BAC_5"))
@@ -329,6 +425,8 @@ class JobExtrasIntegrationTest extends JobApiTest {
                 .andExpect(jsonPath("$.recruitmentSteps[*].name", contains("Tri des CV", "Décision")))
                 .andExpect(jsonPath("$.recruitmentSteps[*].stage", contains("IN_REVIEW", "ACCEPTED")))
                 .andExpect(jsonPath("$.category").value("IT"))
-                .andExpect(jsonPath("$.tags", contains("Spring", "Cloud")));
+                .andExpect(jsonPath("$.tags", contains("Spring", "Cloud")))
+                .andExpect(jsonPath("$.benefits", contains("Mutuelle")))
+                .andExpect(jsonPath("$.coverUrl").value(nullValue()));
     }
 }

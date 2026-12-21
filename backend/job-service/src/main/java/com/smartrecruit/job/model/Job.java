@@ -155,6 +155,18 @@ public class Job {
     @Builder.Default
     private List<String> tags = new ArrayList<>();
 
+    /** The offer's own benefits (BE-JOB-23), unique ignoring case; empty = those of the company apply. */
+    @ElementCollection
+    @BatchSize(size = 50)
+    @CollectionTable(name = "job_benefits", joinColumns = @JoinColumn(name = "job_id"))
+    @OrderColumn(name = "sort_order")
+    @Column(name = "benefit", length = 60)
+    @Builder.Default
+    private List<String> benefits = new ArrayList<>();
+
+    /** Null without a cover image (BE-JOB-23); otherwise changes with each upload, see {@link JobCover}. */
+    private Long coverVersion;
+
     /** @return true when the deadline exists and {@code today} is after it */
     public boolean isPastDeadline(LocalDate today) {
         return applicationDeadline != null && today.isAfter(applicationDeadline);
