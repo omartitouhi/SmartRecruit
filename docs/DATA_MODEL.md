@@ -95,6 +95,11 @@ Transitions autorisées pour `ApplicationStatus` (cf. `BE-APP-04`) :
 | experiences | Experience[] | `{ title, company, startDate, endDate\|null, description }` |
 | education | Education[] | `{ degree, institution, year }` |
 | languages | CandidateLanguage[] | `{language, level: A1\|A2\|B1\|B2\|C1\|C2\|NATIVE\|null}` (`BE-USER-11`, CECRL), table `candidate_languages` (colonnes `languages`, `level`) |
+| headline, about | string \| null | titre professionnel (≤ 120) et présentation (≤ 2000), visibles des recruteurs (`BE-USER-09`) |
+| photoUrl | string \| null | `/api/v1/users/candidates/{id}/photo?v=…`, lue avec un jeton ; `v` change avec la photo. JPEG de 512 px au plus, sans métadonnées, table `candidate_photos` (`BE-USER-09`) |
+| certifications | Certification[] | `{name, issuer, issuedAt, expiresAt\|null, credentialUrl\|null, expired}`, ≤ 30 ; dates `YYYY-MM-DD`, lien https ; `expired` calculé à la lecture (`BE-USER-12`) |
+| softSkills, interests | string[] | ≤ 10 × 50 caractères chacun, sans doublon (`BE-USER-14`) |
+| visibility | `{phone, location, expectedSalary}` \| null | `true` = visible des recruteurs, par défaut ; `null` dans la vue recruteur (`BE-USER-15`) |
 | cvUrl | string \| null | référence au fichier stocké (chiffré, cf. `BE-SEC-01`), jamais l'URL brute du stockage : endpoint de téléchargement `/api/v1/users/candidates/{id}/cv` |
 | cvParsedAt | datetime \| null | horodatage de la dernière analyse IA réussie |
 | cvAnalysisStatus | enum | `NONE` (pas de CV) \| `PENDING` (analyse en cours) \| `DONE` \| `FAILED` (IA indisponible : l'upload reste valide, mode dégradé) — `BE-CV-02` |

@@ -21,7 +21,7 @@ BE-COMP, BE-JOB, BE-APP, BE-CV-02, BE-MATCH, BE-DASH, BE-ADMIN ; le frontend s'a
 - Pas de migration : `ddl-auto: update`. Chaque module garde sa propre base.
 - Validation et assainissement des champs texte comme dans les contrôleurs existants (`@RawText`, sanitizer).
 
-## 1. user-service (BE-COMP-01..03, BE-COMP-08, BE-COMP-11..16, BE-CV-02, BE-USER-05, BE-USER-10, BE-USER-11, BE-USER-13)
+## 1. user-service (BE-COMP-01..03, BE-COMP-08, BE-COMP-11..16, BE-CV-02, BE-USER-05, BE-USER-09..15)
 
 `CompanyPublic` = `{id, name, sector, description, logoUrl|null, bannerUrl|null, benefits:[string], tagline|null, brandColor|null, size|null, foundedYear|null, website|null, socialLinks:{réseau: url}, sites:[{id,name,address,city}], photos:[{id,url}], videoUrl|null, values:[string], testimonials:[{name,jobTitle,text}], technologies:[string]}` (listes et `socialLinks` jamais null).
 `Company` = `CompanyPublic` + `members:[accountId]` (réservé aux membres). Champs de la page entreprise : §7.8.
@@ -37,6 +37,10 @@ BE-COMP, BE-JOB, BE-APP, BE-CV-02, BE-MATCH, BE-DASH, BE-ADMIN ; le frontend s'a
 | `GET /api/v1/users/companies/{id}/invitations` | RECRUITER membre | `Invitation[]` (id,email,status `PENDING|ACCEPTED|EXPIRED`,expiresAt) |
 | `POST /api/v1/users/companies/invitations/accept` | RECRUITER | `{token}` → `Company` ; rattache l'appelant ; 409 s'il a déjà une entreprise ; 400/410 jeton invalide ou expiré |
 | `PUT /api/v1/users/candidates/me/preferences` | CANDIDATE | « Ce que je recherche » (BE-USER-13) : `CandidatePreferences` = `{targetTitles[], contractTypes[ContractType], expectedSalary|null, remote[WorkMode], locations[], willingToRelocate, availability:"ACTIVE"|"OPEN"|"NOT_AVAILABLE"|null, availableFrom:"YYYY-MM-DD"|null, noticePeriodWeeks|null}` → 200 profil complet ; remplace tout (absent = vidé), listes dédoublonnées ; 400 champs invalides, 404 sans profil. `PUT/PATCH /candidates/me` n'y touchent pas. Le profil (`GET /candidates/me`, vue recruteur `GET /candidates/{id}`) expose `preferences` |
+| `PUT /api/v1/users/candidates/me/photo` | CANDIDATE | multipart `file` (BE-USER-09) : JPG ou PNG reconnu à son contenu, 2 Mo au plus → 200 profil complet avec le nouveau `photoUrl` ; redimensionnée (512 px), réencodée en JPEG sans métadonnées ; 400 autre format ou image illisible, 413 au-delà de 2 Mo, 404 sans profil |
+| `DELETE /api/v1/users/candidates/me/photo` | CANDIDATE | 204, idempotent |
+| `GET /api/v1/users/candidates/{id}/photo` | le candidat, RECRUITER, ADMIN | `image/jpeg` ; 403 pour un autre candidat, 404 sans photo |
+| `PUT /api/v1/users/candidates/me/visibility` | CANDIDATE | `{phone, location, expectedSalary}` (BE-USER-15), trois booléens obligatoires, `true` = visible → 200 profil complet ; 400 si un réglage manque, 404 sans profil |
 | `PUT /api/v1/users/recruiters/me` | RECRUITER | profil recruteur (BE-COMP-08) `{firstName(req ≤100), lastName(req ≤100), photoUrl?(http/https ≤500), jobTitle?(≤100), phone?, linkedinUrl?(linkedin.com ≤300), bio?(≤2000)}` → 201 création / 200 remplacement : `RecruiterProfile` `{id, firstName, lastName, photoUrl, jobTitle, phone, linkedinUrl, bio, createdAt, updatedAt}` ; champ facultatif vide = effacé ; 410 si le compte a été supprimé |
 | `GET /api/v1/users/recruiters/me` | RECRUITER | `RecruiterProfile` ou 404 |
 | `GET /api/v1/users/recruiters/{id}` | tout connecté | `RecruiterProfile` public ; **`phone` = null pour un CANDIDATE** ; 404 sans profil |
@@ -46,6 +50,17 @@ BE-COMP, BE-JOB, BE-APP, BE-CV-02, BE-MATCH, BE-DASH, BE-ADMIN ; le frontend s'a
 
 `CandidateProfileResponse` gagne **`cvAnalysisStatus`** : `NONE` (pas de CV) | `PENDING` (upload fait, analyse en cours) |
 `DONE` (`cvParsedAt` renseigné) | `FAILED` (l'IA a échoué : upload valide, mode dégradé). L'upload remet `PENDING`.
+
+**Profil enrichi (BE-USER-09, BE-USER-12, BE-USER-14).** `PUT/PATCH /candidates/me` acceptent aussi `headline` (≤ 120), `about` (≤ 2000),
+`certifications: [{name, issuer, issuedAt, expiresAt?, credentialUrl?}]` (≤ 30, lien https, expiration après l'obtention) et `softSkills` /
+`interests` (10 au plus). Avec `PUT`, un champ absent est vidé ; ni l'un ni l'autre ne touchent à la photo et à la visibilité. Les
+certifications sont renvoyées avec `expired`.
+
+**Visibilité (BE-USER-15).** Dans `GET /candidates/{id}` (RECRUITER, ADMIN), un champ masqué vaut `null` comme s'il n'était pas renseigné :
+`phone`, `location`, `preferences.expectedSalary` ; `visibility` vaut `null`. L'email reste toujours visible. Le CV est servi en entier.
+Les recommandations continuent d'utiliser le vrai salaire attendu.
+
+**Recrutement anonyme.** La photo devra être retirée des candidatures d'une offre anonyme avec BE-APP-09, qui crée ce mode.
 
 **Compétences et langues avec niveau (BE-USER-10, BE-USER-11).** Dans `PUT/PATCH /candidates/me` et dans toutes les réponses profil :
 - `skills: [{name(req ≤100), level: "BEGINNER"|"INTERMEDIATE"|"ADVANCED"|"EXPERT"|null, years: 0..50|null}]` ;

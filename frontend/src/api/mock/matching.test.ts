@@ -3,6 +3,7 @@ import { EMAIL, loginAs, loginAsNew, resetDb, statusOf } from '../../test/mockDb
 import { makeJob, makeProfile } from '../../test/fixtures';
 import { EMPTY_PREFERENCES } from '../../lib/preferences';
 import type { CandidatePreferences, CandidateSkill, JobLanguage, JobSkill } from '../../types';
+import { EMPTY } from '../../pages/candidate/profile/form';
 import { mockCandidatesApi as candidates } from './candidates';
 import { mockJobsApi as jobs } from './jobs';
 import { judgeOffer } from './preferences';
@@ -146,6 +147,7 @@ describe('mock preference-aware recommendations (AI-REC-05)', () => {
 
 describe('mock profile skills and languages (BE-USER-10, BE-USER-11)', () => {
   const request = {
+    ...EMPTY,
     firstName: 'Sana',
     lastName: 'Ayari',
     email: 'sana@demo.tn',

@@ -1,5 +1,6 @@
 import type { CandidateProfileRequest } from '../../../api/candidates';
 import { languageNames, skillNames, toLanguage, toSkill } from '../../../lib/skills';
+import { certificationIssues } from '../../../lib/profile';
 import type { CandidateProfile, CVParsingResult, Education, Experience } from '../../../types';
 
 export const EMPTY: CandidateProfileRequest = {
@@ -12,6 +13,11 @@ export const EMPTY: CandidateProfileRequest = {
   experiences: [],
   education: [],
   languages: [],
+  headline: null,
+  about: null,
+  certifications: [],
+  softSkills: [],
+  interests: [],
 };
 
 export const toForm = (p: CandidateProfile): CandidateProfileRequest => ({
@@ -24,6 +30,17 @@ export const toForm = (p: CandidateProfile): CandidateProfileRequest => ({
   experiences: p.experiences,
   education: p.education,
   languages: p.languages.map(toLanguage),
+  headline: p.headline ?? null,
+  about: p.about ?? null,
+  certifications: (p.certifications ?? []).map(({ name, issuer, issuedAt, expiresAt, credentialUrl }) => ({
+    name,
+    issuer,
+    issuedAt,
+    expiresAt,
+    credentialUrl,
+  })),
+  softSkills: p.softSkills ?? [],
+  interests: p.interests ?? [],
 });
 
 export function validate(form: CandidateProfileRequest) {
@@ -43,7 +60,7 @@ export function validate(form: CandidateProfileRequest) {
     if (!x.institution.trim()) e[`education[${i}].institution`] = 'L’établissement est obligatoire.';
     if (!x.year || x.year < 1950 || x.year > 2100) e[`education[${i}].year`] = 'Année entre 1950 et 2100.';
   });
-  return e;
+  return { ...e, ...certificationIssues(form.certifications) };
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();

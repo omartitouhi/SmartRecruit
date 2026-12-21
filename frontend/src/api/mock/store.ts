@@ -65,6 +65,11 @@ export const toDataUrl = (file: Blob) =>
     reader.readAsDataURL(file);
   });
 
+export function dataUrlToBlob(dataUrl: string) {
+  const [head, base64] = dataUrl.split(',');
+  return new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: head.slice(5, head.indexOf(';')) });
+}
+
 export const clone = <T>(v: T): T => structuredClone(v);
 
 /** With VITE_MOCK_MODULES the auth module may be real: its JWT then identifies the caller (sub, role). */

@@ -32,15 +32,27 @@ public class CandidateProfileResponse {
     private String email;
     private String phone;
     private String location;
+    /** Header of the profile (BE-USER-09). */
+    private String headline;
+    private String about;
+    /** Read with a token, like the CV; null without photo. */
+    private String photoUrl;
     private List<CandidateSkill> skills;
     private List<Experience> experiences;
     private List<Education> education;
     private List<CandidateLanguage> languages;
+    /** BE-USER-12. */
+    private List<CertificationResponse> certifications;
+    /** BE-USER-14. */
+    private List<String> softSkills;
+    private List<String> interests;
     private String cvUrl;
     private Instant cvParsedAt;
     private CvAnalysisStatus cvAnalysisStatus;
     /** Job preferences and availability (BE-USER-13), also shown to recruiters. */
     private CandidatePreferences preferences;
+    /** What recruiters see (BE-USER-15), told to the candidate only: null in the view of the others. */
+    private ProfileVisibility visibility;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -60,16 +72,44 @@ public class CandidateProfileResponse {
                 .email(profile.getEmail())
                 .phone(profile.getPhone())
                 .location(profile.getLocation())
+                .headline(profile.getHeadline())
+                .about(profile.getAbout())
+                .photoUrl(profile.getPhotoVersion() == null ? null
+                        : "/api/v1/users/candidates/%s/photo?v=%s".formatted(profile.getId(), profile.getPhotoVersion()))
                 .skills(List.copyOf(profile.getSkills()))
                 .experiences(List.copyOf(profile.getExperiences()))
                 .education(List.copyOf(profile.getEducation()))
                 .languages(List.copyOf(profile.getLanguages()))
+                .certifications(profile.getCertifications().stream().map(CertificationResponse::from).toList())
+                .softSkills(List.copyOf(profile.getSoftSkills()))
+                .interests(List.copyOf(profile.getInterests()))
                 .cvUrl(profile.getCvUrl())
                 .cvParsedAt(profile.getCvParsedAt())
                 .cvAnalysisStatus(profile.analysisStatus())
                 .preferences(CandidatePreferences.from(profile))
+                .visibility(ProfileVisibility.from(profile))
                 .createdAt(profile.getCreatedAt())
                 .updatedAt(profile.getUpdatedAt())
                 .build();
+    }
+
+    /**
+     * Profile as seen by recruiters and admins (BE-USER-15): the fields hidden by the candidate are null, as if
+     * they had not been filled in. The email always stays, to contact the candidate.
+     */
+    public static CandidateProfileResponse forRecruiters(CandidateProfile profile) {
+        CandidateProfileResponse view = from(profile);
+        ProfileVisibility visibility = view.visibility;
+        view.visibility = null;
+        if (!visibility.phone()) {
+            view.phone = null;
+        }
+        if (!visibility.location()) {
+            view.location = null;
+        }
+        if (!visibility.expectedSalary()) {
+            view.preferences = view.preferences.withoutSalary();
+        }
+        return view;
     }
 }

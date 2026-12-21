@@ -72,6 +72,18 @@ export interface CandidateProfile {
   email: string;
   phone: string | null;
   location: string | null;
+  // En-tête du profil (BE-USER-09).
+  headline?: string | null;
+  about?: string | null;
+  /** Lue avec le jeton, comme le CV ; change avec la photo. */
+  photoUrl?: string | null;
+  /** BE-USER-12 — `expired` est calculé par user-service. */
+  certifications?: (Certification & { expired?: boolean })[];
+  /** BE-USER-14 — 10 au plus, comme les centres d'intérêt. */
+  softSkills?: string[];
+  interests?: string[];
+  /** BE-USER-15 — connue du candidat seulement ; null dans la vue recruteur. */
+  visibility?: CandidateProfileVisibility | null;
   /** Compétences avec niveau et années (BE-USER-10) ; level null = « à confirmer ». */
   skills: CandidateSkill[];
   experiences: Experience[];
@@ -87,6 +99,24 @@ export interface CandidateProfile {
   createdAt: string;
   updatedAt: string;
   deleted: false;
+}
+
+/** Certification du profil (BE-USER-12), dates `YYYY-MM-DD`. */
+export interface Certification {
+  name: string;
+  issuer: string;
+  issuedAt: string;
+  /** Dernier jour de validité ; null si elle n'expire pas. */
+  expiresAt: string | null;
+  /** https uniquement. */
+  credentialUrl: string | null;
+}
+
+/** Champs montrés aux recruteurs (BE-USER-15), corps de PUT /users/candidates/me/visibility ; true = visible. */
+export interface CandidateProfileVisibility {
+  phone: boolean;
+  location: boolean;
+  expectedSalary: boolean;
 }
 
 /** Compétence du profil (BE-USER-10). */

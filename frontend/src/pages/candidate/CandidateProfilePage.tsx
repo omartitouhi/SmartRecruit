@@ -3,18 +3,23 @@ import { useLocation, useSearchParams } from 'react-router-dom';
 import { candidatesApi, type CandidateProfileRequest } from '../../api/candidates';
 import { useAuth } from '../../auth/context';
 import { Button } from '../../components/ui/Button';
-import { TextField } from '../../components/ui/Field';
+import { TextAreaField, TextField } from '../../components/ui/Field';
 import { Alert, ErrorState, PageSkeleton } from '../../components/ui/States';
+import { TagInput } from '../../components/ui/TagInput';
 import { useToast } from '../../components/ui/toast';
 import { toUiError } from '../../lib/errors';
 import { formatDate } from '../../lib/format';
+import { ABOUT_MAX, HEADLINE_MAX, MAX_INTERESTS, MAX_SOFT_SKILLS, SOFT_SKILL_SUGGESTIONS } from '../../lib/profile';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 import { storage } from '../../lib/storage';
 import type { CandidateProfile, CVParsingResult } from '../../types';
+import { CertificationsEditor } from './profile/CertificationsEditor';
 import { CvPanel } from './profile/CvPanel';
 import { DeleteAccountPanel } from './profile/DeleteAccountPanel';
 import { ExportDataPanel } from './profile/ExportDataPanel';
+import { PhotoField } from './profile/PhotoField';
 import { PreferencesPanel } from './profile/PreferencesPanel';
+import { VisibilityPanel } from './profile/VisibilityPanel';
 import { CvSuggestions } from './profile/CvSuggestions';
 import { EducationEditor, ExperienceEditor } from './profile/Editors';
 import { LanguagesEditor, SkillLevelsEditor } from './profile/LevelEditors';
@@ -42,7 +47,7 @@ export function CandidateProfilePage() {
 const STEPS = ['Informations', 'Expérience', 'Compétences'];
 
 /** Étape qui contient le champ en erreur (clés de validate() : « experiences[0].title », « email »…). */
-const stepOf = (key: string) => (/^(experiences|education)/.test(key) ? 1 : /^(skills|languages)/.test(key) ? 2 : 0);
+const stepOf = (key: string) => (/^(experiences|education|certifications)/.test(key) ? 1 : /^(skills|languages|softSkills|interests)/.test(key) ? 2 : 0);
 
 function readDraft(key: string): { form: CandidateProfileRequest; step: number } | null {
   try {
@@ -58,7 +63,8 @@ function ProfileEditor({ existing, onSaved }: {
 }) {
   const notify = useToast();
   const [params] = useSearchParams();
-  const notice = (useLocation().state as { notice?: string } | null)?.notice;
+  const { state, hash } = useLocation();
+  const notice = (state as { notice?: string } | null)?.notice;
   const { account } = useAuth();
   const baseline = existing ? toForm(existing) : EMPTY;
   const baselineJson = JSON.stringify(baseline);
@@ -66,11 +72,19 @@ function ProfileEditor({ existing, onSaved }: {
   const draftKey = `smartrecruit_profile_draft:${account?.id}`;
   const [restored] = useState(() => readDraft(draftKey));
   const [discarded, setDiscarded] = useState(false);
-  const [form, setForm] = useState<CandidateProfileRequest>(() => restored?.form ?? baseline);
-  const [step, setStep] = useState(restored?.step ?? 0);
+  const [form, setForm] = useState<CandidateProfileRequest>(
+    // A draft older than a field of the form does not have it.
+    () => ({ ...baseline, ...restored?.form }),
+  );
+  const [step, setStep] = useState(() => (STEPS[Number(params.get('step')) - 1] ? Number(params.get('step')) - 1 : (restored?.step ?? 0)));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // Links of the dashboard (FE-USER-14) lead to a panel of this page: #cv, #recherche.
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView?.();
+  }, [hash]);
 
   useEffect(() => {
     if (JSON.stringify(form) === baselineJson) storage.remove(draftKey);
@@ -96,6 +110,8 @@ function ProfileEditor({ existing, onSaved }: {
         ...next,
         phone: next.phone?.trim() || null,
         location: next.location?.trim() || null,
+        headline: next.headline?.trim() || null,
+        about: next.about?.trim() || null,
       });
       storage.remove(draftKey);
       onSaved(saved);
@@ -245,6 +261,7 @@ function ProfileEditor({ existing, onSaved }: {
             <h2 className="panel__title" id="id-title">
               Identité
             </h2>
+            <PhotoField profile={existing} onSaved={onSaved} />
             <div className="form-row">
               <TextField label="Prénom" autoComplete="given-name" value={form.firstName} onChange={(e) => set('firstName', e.target.value)} error={fieldError('firstName')} required />
               <TextField label="Nom" autoComplete="family-name" value={form.lastName} onChange={(e) => set('lastName', e.target.value)} error={fieldError('lastName')} required />
@@ -263,6 +280,24 @@ function ProfileEditor({ existing, onSaved }: {
               <TextField label="Téléphone" type="tel" autoComplete="tel" placeholder="+216 22 418 730" value={form.phone ?? ''} onChange={(e) => set('phone', e.target.value)} error={fieldError('phone')} />
               <TextField label="Ville" autoComplete="address-level2" placeholder="Tunis" value={form.location ?? ''} onChange={(e) => set('location', e.target.value)} error={fieldError('location')} />
             </div>
+            <TextField
+              label="Titre professionnel"
+              placeholder="Développeuse backend Java"
+              maxLength={HEADLINE_MAX}
+              value={form.headline ?? ''}
+              onChange={(e) => set('headline', e.target.value)}
+              hint="Affiché sous votre nom dans le classement des candidats."
+              error={fieldError('headline')}
+            />
+            <TextAreaField
+              label="Présentation"
+              rows={5}
+              maxLength={ABOUT_MAX}
+              value={form.about ?? ''}
+              onChange={(e) => set('about', e.target.value)}
+              hint={`Ce que vous faites et ce qui vous motive, en quelques phrases. ${(form.about ?? '').length} / ${ABOUT_MAX}`}
+              error={fieldError('about')}
+            />
           </section>
           )}
 
@@ -273,6 +308,25 @@ function ProfileEditor({ existing, onSaved }: {
             </h2>
             <SkillLevelsEditor values={form.skills} onChange={(v) => set('skills', v)} error={listError('skills')} />
             <LanguagesEditor values={form.languages} onChange={(v) => set('languages', v)} error={listError('languages')} />
+            <TagInput
+              label="Soft skills"
+              values={form.softSkills}
+              onChange={(v) => set('softSkills', v)}
+              placeholder="Rigueur, Écoute…"
+              max={MAX_SOFT_SKILLS}
+              suggestions={SOFT_SKILL_SUGGESTIONS}
+              hint={`${MAX_SOFT_SKILLS} au maximum : choisissez une suggestion ou ajoutez la vôtre avec Entrée.`}
+              error={listError('softSkills')}
+            />
+            <TagInput
+              label="Centres d’intérêt"
+              values={form.interests}
+              onChange={(v) => set('interests', v)}
+              placeholder="Échecs, Randonnée…"
+              max={MAX_INTERESTS}
+              hint={`${MAX_INTERESTS} au maximum.`}
+              error={listError('interests')}
+            />
           </section>
           )}
 
@@ -280,6 +334,7 @@ function ProfileEditor({ existing, onSaved }: {
             <>
               <ExperienceEditor items={form.experiences} onChange={(v) => set('experiences', v)} errors={errors} />
               <EducationEditor items={form.education} onChange={(v) => set('education', v)} errors={errors} />
+              <CertificationsEditor items={form.certifications} onChange={(v) => set('certifications', v)} errors={errors} />
             </>
           )}
 
@@ -303,10 +358,13 @@ function ProfileEditor({ existing, onSaved }: {
           </div>
         </form>
         {existing && <PreferencesPanel profile={existing} onSaved={onSaved} />}
+        {existing && <VisibilityPanel profile={existing} onSaved={onSaved} />}
         </div>
 
         <aside className="stack sticky">
-          <CvPanel profile={existing} onChange={onSaved} />
+          <div id="cv">
+            <CvPanel profile={existing} onChange={onSaved} />
+          </div>
           <ExportDataPanel />
           {existing && <DeleteAccountPanel />}
         </aside>

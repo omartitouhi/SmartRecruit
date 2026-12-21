@@ -1,8 +1,11 @@
-import { useId, useState, type KeyboardEvent } from 'react';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Tag } from './Tag';
 
+/** Comparaison sans casse ni accents : « ecoute » trouve « Écoute ». */
+const fold = (s: string) => s.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
 /** Saisie d'une liste de mots (compétences, langues) : Entrée ou virgule pour ajouter. */
-export function TagInput({ label, values, onChange, placeholder, hint, error, max = 100 }: {
+export function TagInput({ label, values, onChange, placeholder, hint, error, max = 100, suggestions = [] }: {
   label: string;
   values: string[];
   onChange: (values: string[]) => void;
@@ -10,9 +13,17 @@ export function TagInput({ label, values, onChange, placeholder, hint, error, ma
   hint?: string;
   error?: string;
   max?: number;
+  /** Valeurs proposées pendant la saisie ; une valeur libre reste possible. */
+  suggestions?: string[];
 }) {
   const id = useId();
+  const boxRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState('');
+
+  const typed = fold(draft);
+  const proposed = typed
+    ? suggestions.filter((s) => fold(s).includes(typed) && !values.some((v) => fold(v) === fold(s))).slice(0, 6)
+    : [];
 
   function add(raw: string) {
     const items = raw
@@ -58,9 +69,19 @@ export function TagInput({ label, values, onChange, placeholder, hint, error, ma
         placeholder={placeholder}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={onKeyDown}
-        onBlur={() => draft.trim() && add(draft)}
+        onBlur={(e) => {
+          // Going to a suggestion must not add the few letters typed so far.
+          if (draft.trim() && !boxRef.current?.contains(e.relatedTarget)) add(draft);
+        }}
         aria-invalid={error ? true : undefined}
       />
+      <div className="tag-suggestions" ref={boxRef} role="group" aria-label={`${label} : suggestions`} hidden={!proposed.length || values.length >= max}>
+        {proposed.map((s) => (
+          <button key={s} type="button" className="chip chip--sm" onMouseDown={(e) => e.preventDefault()} onClick={() => add(s)}>
+            {s}
+          </button>
+        ))}
+      </div>
       {hint && !error && <span className="field__hint">{hint}</span>}
       {error && (
         <span className="field__error" role="alert">

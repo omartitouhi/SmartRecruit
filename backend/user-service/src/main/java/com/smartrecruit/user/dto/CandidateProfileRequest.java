@@ -43,6 +43,23 @@ public record CandidateProfileRequest(
         List<@Valid EducationRequest> education,
 
         @Size(max = 30, message = "30 langues maximum")
-        List<@NotNull(message = "Une langue ne peut pas être vide") @Valid CandidateLanguageRequest> languages
+        List<@NotNull(message = "Une langue ne peut pas être vide") @Valid CandidateLanguageRequest> languages,
+
+        @Size(max = 120, message = "Le titre ne doit pas dépasser 120 caractères")
+        String headline,
+
+        @Size(max = 2000, message = "La présentation ne doit pas dépasser 2000 caractères")
+        String about,
+
+        @Size(max = 30, message = "30 certifications maximum")
+        List<@NotNull(message = "Certification vide") @Valid CertificationRequest> certifications,
+
+        @Size(max = 10, message = "10 soft skills maximum")
+        List<@NotBlank(message = "Une soft skill ne peut pas être vide")
+        @Size(max = 50, message = "Une soft skill ne doit pas dépasser 50 caractères") String> softSkills,
+
+        @Size(max = 10, message = "10 centres d'intérêt maximum")
+        List<@NotBlank(message = "Un centre d'intérêt ne peut pas être vide")
+        @Size(max = 50, message = "Un centre d'intérêt ne doit pas dépasser 50 caractères") String> interests
 ) {
 }

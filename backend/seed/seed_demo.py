@@ -543,6 +543,43 @@ def seed_skill_levels(candidates):
         assert response.status_code == 200, response.text[:200]
 
 
+# --------------------------------------------------------------------------- profil enrichi (BE-USER-09, 12, 14, 15)
+
+SOFT_SKILLS = ["Rigueur", "Écoute", "Autonomie", "Esprit d'équipe", "Créativité", "Organisation", "Pédagogie"]
+INTERESTS = ["Randonnée", "Échecs", "Photographie", "Football", "Lecture", "Cuisine"]
+PORTRAIT_COLORS = ["#2f5d62", "#7a4b2a", "#3d4f7d", "#6b3a5b", "#4a6b2f"]
+
+
+def portrait(index):
+    """Silhouette neutre sur un fond uni : aucune vraie personne."""
+    image = Image.new("RGB", (600, 600), PORTRAIT_COLORS[index % len(PORTRAIT_COLORS)])
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((200, 130, 400, 350), fill="#f1e4d3")
+    draw.ellipse((90, 390, 510, 900), fill="#f1e4d3")
+    output = io.BytesIO()
+    image.save(output, "PNG")
+    return output.getvalue()
+
+
+def seed_rich_profiles(candidates):
+    """Déterministe ; PATCH, donc sans toucher au reste du profil. Une photo sur deux candidats."""
+    for index, ((_, headers, _), spec) in enumerate(zip(candidates, CANDIDATES)):
+        title, skill = spec[3], spec[4][0]
+        response = call("PATCH", "/users/candidates/me", headers=headers, json={
+            "headline": f"{title}, spécialiste {skill}",
+            "about": f"Je travaille avec {skill} au quotidien et j'aime les équipes qui livrent souvent.",
+            "certifications": [{"name": f"Certification {skill}", "issuer": "Organisme de démonstration", "issuedAt": "2022-06-15",
+                                "expiresAt": "2024-06-15" if index % 4 == 0 else None}] if index % 2 == 0 else [],
+            "softSkills": [SOFT_SKILLS[(index + i) % len(SOFT_SKILLS)] for i in range(3)],
+            "interests": [INTERESTS[(index + i) % len(INTERESTS)] for i in range(2)]})
+        assert response.status_code == 200, response.text[:200]
+        if index % 2 == 0:
+            response = call("PUT", "/users/candidates/me/photo", headers=headers, files={"file": ("photo.png", portrait(index), "image/png")})
+            assert response.status_code == 200, response.text[:200]
+        if index % 5 == 0:
+            call("PUT", "/users/candidates/me/visibility", headers=headers, json={"phone": False, "location": True, "expectedSalary": False})
+
+
 COVER_LETTERS = [
     "Bonjour,\n\nVotre offre correspond exactement au poste que je recherche. J'ai mené des projets similaires "
     "et je serais ravi d'en discuter lors d'un entretien.\n\nCordialement",
@@ -668,6 +705,7 @@ if __name__ == "__main__":
     print(f"{len(candidates)} candidats avec CV analysé")
     seed_preferences(candidates)
     seed_skill_levels(candidates)
+    seed_rich_profiles(candidates)
     print(f"{seed_applications(job_ids, candidates, owners)} candidatures créées")
     print(f"{seed_reviews(candidates)} avis déposés")
     seed_saved_jobs(job_ids, candidates)

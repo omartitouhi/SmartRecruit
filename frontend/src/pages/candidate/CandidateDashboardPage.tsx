@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { applicationsApi } from '../../api/applications';
 import { candidatesApi } from '../../api/candidates';
 import { jobsApi } from '../../api/jobs';
+import { CompletenessCard } from '../../components/domain/CompletenessCard';
 import { JobMeta } from '../../components/domain/JobMeta';
 import { ButtonLink } from '../../components/ui/Button';
 import { ScoreChip } from '../../components/ui/ScoreBreakdown';
@@ -84,6 +85,8 @@ export function CandidateDashboardPage() {
           </Alert>
         </div>
       )}
+
+      {profile.data && <CompletenessCard profile={profile.data} />}
 
       {applications.error ? (
         <ErrorState error={applications.error} onRetry={applications.reload} />

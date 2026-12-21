@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CandidateProfileRequest } from '../candidates';
 import { EMAIL, loginAs, loginAsNew, resetDb, statusOf } from '../../test/mockDb';
+import { EMPTY } from '../../pages/candidate/profile/form';
 import { mockCandidatesApi as candidates } from './candidates';
 import { db } from './store';
 
 const pdf = (name = 'cv.pdf') => new File(['%PDF-1.4'], name, { type: 'application/pdf' });
 const profileRequest: CandidateProfileRequest = {
+  ...EMPTY,
   firstName: 'Sana',
   lastName: 'Ayari',
   email: 'sana@demo.tn',
@@ -133,5 +135,67 @@ describe('mock recruiter view and erasure', () => {
     const stored = db.accounts.find((a) => a.id === account.id)!;
     expect(stored.status).toBe('DELETED');
     expect(stored.email).toMatch(/^deleted\+/);
+  });
+});
+
+describe('mock rich profile (BE-USER-09, 12, 14, 15)', () => {
+  const photo = (type = 'image/jpeg', size = 10) => new File([new Uint8Array(size)], 'photo', { type });
+
+  it('saves the header, certifications and lists, and flags expired certifications', async () => {
+    loginAsNew('CANDIDATE');
+    const certification = { name: 'CKA', issuer: 'CNCF', issuedAt: '2020-01-01', expiresAt: '2023-01-01', credentialUrl: null };
+    const saved = await candidates.saveMyProfile({
+      ...profileRequest,
+      headline: ' Dev backend ',
+      certifications: [certification, { ...certification, expiresAt: null }],
+      softSkills: ['Écoute', ' écoute'],
+    });
+    expect(saved).toMatchObject({ headline: 'Dev backend', about: null, softSkills: ['Écoute'], photoUrl: null });
+    expect(saved.certifications?.map((c) => c.expired)).toEqual([true, false]);
+  });
+
+  it('refuses what user-service refuses', async () => {
+    loginAsNew('CANDIDATE');
+    const names = Array.from({ length: 11 }, (_, i) => `n${i}`);
+    const certification = { name: 'CKA', issuer: 'CNCF', issuedAt: '2020-01-01', expiresAt: null, credentialUrl: 'http://x.tn' };
+    await expect(
+      candidates.saveMyProfile({ ...profileRequest, headline: 'x'.repeat(121), about: 'x'.repeat(2001), softSkills: names, interests: names, certifications: [certification] }),
+    ).rejects.toMatchObject({
+      status: 400,
+      fieldErrors: {
+        headline: expect.any(String),
+        about: expect.any(String),
+        softSkills: expect.any(String),
+        interests: expect.any(String),
+        'certifications[0].credentialUrl': expect.any(String),
+      },
+    });
+    expect(await statusOf(candidates.uploadPhoto(photo()))).toBe(404);
+  });
+
+  it('stores a photo that recruiters can read, until it is removed', async () => {
+    const amira = loginAs(EMAIL.candidate);
+    expect(await statusOf(candidates.uploadPhoto(photo('image/gif')))).toBe(400);
+    expect(await statusOf(candidates.uploadPhoto(photo('image/png', 2 * 1024 * 1024 + 1)))).toBe(413);
+    const { photoUrl } = await candidates.uploadPhoto(photo());
+    expect(photoUrl).toContain(`/candidates/${amira.id}/photo?v=`);
+
+    loginAs(EMAIL.recruiter);
+    expect((await candidates.getPhoto(photoUrl!)).type).toBe('image/jpeg');
+    loginAs(EMAIL.skander);
+    expect(await statusOf(candidates.getPhoto(photoUrl!))).toBe(403);
+    loginAs(EMAIL.candidate);
+    await candidates.deletePhoto();
+    expect((await candidates.getMyProfile()).photoUrl).toBeNull();
+    expect(await statusOf(candidates.getPhoto(photoUrl!))).toBe(404);
+  });
+
+  it('hides the chosen fields from recruiters only', async () => {
+    const amira = loginAs(EMAIL.candidate);
+    const own = await candidates.saveVisibility({ phone: false, location: true, expectedSalary: false });
+    expect(own.phone).toBe('+216 22 418 730');
+    loginAs(EMAIL.recruiter);
+    const seen = await candidates.getCandidate(amira.id);
+    expect(seen).toMatchObject({ phone: null, location: 'Tunis', email: 'amira.trabelsi@demo.tn', visibility: null, preferences: { expectedSalary: null } });
   });
 });

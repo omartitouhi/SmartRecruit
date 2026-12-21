@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { EMPTY } from '../pages/candidate/profile/form';
 import { mockHttp, sentBody } from '../test/http';
 import { httpApplicationsApi } from './applications';
 import { httpAuthApi } from './auth';
@@ -62,6 +63,7 @@ describe('user-service candidate calls', () => {
     const calls = mockHttp(() => ({ data: { skills: ['Java'], experiences: [], education: [], languages: [] } }));
     await httpCandidatesApi.getMyProfile();
     await httpCandidatesApi.saveMyProfile({
+      ...EMPTY,
       firstName: 'A',
       lastName: 'B',
       email: 'a@b.tn',
@@ -271,5 +273,22 @@ describe('dashboard-service calls', () => {
     expect(sentBody(calls[0])).toEqual({ reason: 'Doublon' });
     expect(calls[1]).toMatchObject({ method: 'get', url: '/dashboard/admin/audit-log' });
     expect(calls[1].params).toEqual({ from: '2026-10-01T00:00:00.000Z', action: 'CV_VIEWED', page: 0, size: 20 });
+  });
+});
+
+describe('candidate photo and visibility (BE-USER-09, BE-USER-15)', () => {
+  it('calls user-service', async () => {
+    const calls = mockHttp(() => ({ data: {} }));
+    await httpCandidatesApi.uploadPhoto(new File(['x'], 'photo.jpg', { type: 'image/jpeg' }));
+    await httpCandidatesApi.deletePhoto();
+    await httpCandidatesApi.getPhoto('/api/v1/users/candidates/c1/photo?v=2');
+    await httpCandidatesApi.saveVisibility({ phone: false, location: true, expectedSalary: true });
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      'put /users/candidates/me/photo',
+      'delete /users/candidates/me/photo',
+      'get /users/candidates/c1/photo?v=2',
+      'put /users/candidates/me/visibility',
+    ]);
+    expect(sentBody(calls[3])).toEqual({ phone: false, location: true, expectedSalary: true });
   });
 });

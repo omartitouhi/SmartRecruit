@@ -24,4 +24,10 @@ public record CandidatePreferences(List<String> targetTitles, List<ContractType>
                 List.copyOf(profile.getPreferredLocations()), Boolean.TRUE.equals(profile.getWillingToRelocate()),
                 profile.getAvailability(), profile.getAvailableFrom(), profile.getNoticePeriodWeeks());
     }
+
+    /** Same preferences for recruiters when the candidate hides the salary (BE-USER-15). */
+    public CandidatePreferences withoutSalary() {
+        return new CandidatePreferences(targetTitles, contractTypes, null, remote, locations, willingToRelocate,
+                availability, availableFrom, noticePeriodWeeks);
+    }
 }

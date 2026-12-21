@@ -55,6 +55,8 @@ export interface MockDb {
   savedJobs: { candidateId: string; jobId: string; savedAt: string }[];
   /** Couvertures des offres (BE-JOB-24) : URL `data:`, ou adresse d'une image de démonstration. */
   covers: Record<string, string>;
+  /** Photo of each candidate who has one, as a data URL (BE-USER-09). */
+  photos: Record<string, string>;
   /** Notes d'équipe sur les candidatures (EXT-APP-03). */
   notes: ApplicationNote[];
   /** Évaluations d'entretien de l'équipe (BE-INT-03), une par recruteur et candidature. */
@@ -67,7 +69,7 @@ export interface MockDb {
   emailVerifications: { token: string; accountId: string; expiresAt: string; usedAt: string | null }[];
 }
 
-export const DB_VERSION = 12;
+export const DB_VERSION = 13;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -156,6 +158,13 @@ function profile(
   const { since, cv = true, skills, languages, ...rest } = p;
   return {
     preferences: structuredClone(EMPTY_PREFERENCES),
+    headline: null,
+    about: null,
+    photoUrl: null,
+    certifications: [],
+    softSkills: [],
+    interests: [],
+    visibility: { phone: true, location: true, expectedSalary: true },
     ...rest,
     skills: skills.map(sk),
     languages: languages.map(lg),
@@ -195,6 +204,13 @@ export function createSeed(): MockDb {
       email: 'amira.trabelsi@demo.tn',
       phone: '+216 22 418 730',
       location: 'Tunis',
+      headline: 'Développeuse backend Java / Spring Boot',
+      about: 'Quatre ans à construire des API de facturation.\nJ’aime les bases de données bien modélisées et les tests qui servent vraiment.',
+      certifications: [
+        { name: 'Oracle Certified Professional Java SE 17', issuer: 'Oracle', issuedAt: '2024-05-14', expiresAt: null, credentialUrl: 'https://catalog-education.oracle.com/', expired: false },
+      ],
+      softSkills: ['Rigueur', 'Esprit d’équipe', 'Pédagogie'],
+      interests: ['Échecs', 'Course à pied'],
       skills: ['Java:ADVANCED:4', 'Spring Boot:ADVANCED:4', 'PostgreSQL:INTERMEDIATE:3', 'Docker:INTERMEDIATE:2', 'REST:ADVANCED:4', 'Git:ADVANCED:5', 'JUnit:INTERMEDIATE:3', 'Maven:INTERMEDIATE:3', 'Python:BEGINNER:1', 'SQL'],
       experiences: [
         { title: 'Développeuse backend', company: 'Medina Soft', startDate: '2022-01', endDate: null, description: 'API Spring Boot pour la facturation de 40 agences, migration vers PostgreSQL 15.' },
@@ -222,6 +238,13 @@ export function createSeed(): MockDb {
       email: 'skander.jaziri@demo.tn',
       phone: '+216 98 102 554',
       location: 'Tunis',
+      headline: 'Ingénieur backend, systèmes temps réel',
+      about: 'Sept ans de Java, dont quatre sur des flux Kafka à fort volume.',
+      certifications: [
+        { name: 'Certified Kubernetes Administrator', issuer: 'CNCF', issuedAt: '2022-03-08', expiresAt: '2025-03-08', credentialUrl: 'https://training.linuxfoundation.org/certification/verify/', expired: true },
+        { name: 'Confluent Certified Developer for Apache Kafka', issuer: 'Confluent', issuedAt: '2025-09-20', expiresAt: '2027-09-20', credentialUrl: null, expired: false },
+      ],
+      softSkills: ['Leadership', 'Résolution de problèmes'],
       skills: ['Java:EXPERT:7', 'Spring Boot:EXPERT:6', 'PostgreSQL:ADVANCED:5', 'Docker:ADVANCED:4', 'REST:EXPERT:7', 'Git:ADVANCED:7', 'JUnit:ADVANCED:5', 'Maven:ADVANCED:5', 'Kubernetes:INTERMEDIATE:2', 'Kafka:ADVANCED:3'],
       experiences: [
         { title: 'Ingénieur backend', company: 'Cap Bon Logistics', startDate: '2020-03', endDate: null, description: 'Suivi des conteneurs en temps réel, 2 millions d’événements par jour.' },
@@ -249,6 +272,7 @@ export function createSeed(): MockDb {
       email: 'nour.benamor@demo.tn',
       phone: null,
       location: 'Ariana',
+      headline: 'Développeuse full-stack React / Spring Boot',
       skills: ['Java:ADVANCED:5', 'Spring Boot:ADVANCED:4', 'PostgreSQL:INTERMEDIATE:3', 'Docker:INTERMEDIATE:3', 'REST:ADVANCED:5', 'Git:ADVANCED:5', 'JUnit:INTERMEDIATE:3', 'Maven', 'Kubernetes:BEGINNER:1', 'React:ADVANCED:4'],
       experiences: [
         { title: 'Développeuse full-stack', company: 'Hannibal Systems', startDate: '2021-09', endDate: null, description: 'Portail client React + Spring Boot.' },
@@ -644,6 +668,7 @@ export function createSeed(): MockDb {
     cvFiles: Object.fromEntries(profiles.map((p) => [p.id, `CV-${p.firstName}-${p.lastName}.pdf`])),
     cvUploadedAt: {},
     covers,
+    photos: {},
     savedJobs: [
       { candidateId: amira.id, jobId: backend.id, savedAt: '2026-10-12T08:00:00Z' },
       { candidateId: amira.id, jobId: jobs[8].id, savedAt: '2026-10-14T18:30:00Z' },

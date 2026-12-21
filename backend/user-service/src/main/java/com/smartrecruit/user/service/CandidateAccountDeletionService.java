@@ -5,6 +5,7 @@ import com.smartrecruit.user.exception.ApiException;
 import com.smartrecruit.user.gdpr.ErasureTriggers;
 import com.smartrecruit.user.gdpr.GdprErasureProperties;
 import com.smartrecruit.user.model.DeletedCandidate;
+import com.smartrecruit.user.repository.CandidatePhotoRepository;
 import com.smartrecruit.user.repository.CandidateProfileRepository;
 import com.smartrecruit.user.repository.CompanyRepository;
 import com.smartrecruit.user.repository.DeletedCandidateRepository;
@@ -35,6 +36,7 @@ import java.util.UUID;
 public class CandidateAccountDeletionService {
 
     private final CandidateProfileRepository profileRepository;
+    private final CandidatePhotoRepository photoRepository;
     private final RecruiterProfileRepository recruiterProfileRepository;
     private final CompanyRepository companyRepository;
     private final DeletedCandidateRepository deletedCandidateRepository;
@@ -55,6 +57,7 @@ public class CandidateAccountDeletionService {
         }
         profileRepository.findById(accountId).ifPresent(profile -> {
             cvService.deleteFileAfterCommit(profile.getCvStorageKey());
+            photoRepository.deleteById(accountId);
             profileRepository.delete(profile);
         });
         recruiterProfileRepository.findById(accountId).ifPresent(recruiterProfileRepository::delete);
@@ -73,6 +76,7 @@ public class CandidateAccountDeletionService {
 
     /**
      * Candidate profile as seen by a recruiter or an admin, e.g. from an application.
+     * Fields the candidate hides are left out (BE-USER-15).
      * A deleted account is shown as "compte supprimé" without any personal data.
      */
     @Transactional(readOnly = true)
@@ -81,7 +85,7 @@ public class CandidateAccountDeletionService {
             return CandidateProfileResponse.deletedAccount(candidateId);
         }
         return profileRepository.findById(candidateId)
-                .map(CandidateProfileResponse::from)
+                .map(CandidateProfileResponse::forRecruiters)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Candidat introuvable"));
     }
 }

@@ -40,7 +40,7 @@ vi.mock('../../api/applications', async (original) => ({
 }));
 vi.mock('../../api/candidates', async (original) => ({
   ...(await original<typeof import('../../api/candidates')>()),
-  candidatesApi: { getCandidate: vi.fn(), downloadCv: vi.fn() },
+  candidatesApi: { getCandidate: vi.fn(), downloadCv: vi.fn(), getPhoto: vi.fn() },
 }));
 
 const jobs = vi.mocked(jobsApi);
@@ -641,5 +641,37 @@ describe('interview preparation and evaluation (FE-INT-02, FE-INT-03)', () => {
     const detail = await select(user, 'Ines Iv');
     expect(await within(detail).findByText(/s’ouvre une fois l’entretien confirmé/)).toBeInTheDocument();
     expect(within(detail).queryByRole('button', { name: 'Évaluer l’entretien' })).not.toBeInTheDocument();
+  });
+});
+
+describe('rich candidate profile (FE-USER-08, FE-USER-11)', () => {
+  it('shows photo and title in the ranking, and the certifications in the detail', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:photo');
+    URL.revokeObjectURL = vi.fn();
+    applications.forJob.mockResolvedValue([high]);
+    candidates.getPhoto.mockResolvedValue(new Blob(['x']));
+    candidates.getCandidate.mockResolvedValue(
+      makeProfile({
+        id: 'c-high',
+        headline: 'Ingénieur backend',
+        about: 'Sept ans de Java.',
+        photoUrl: '/api/v1/users/candidates/c-high/photo?v=1',
+        certifications: [
+          { name: 'CKA', issuer: 'CNCF', issuedAt: '2020-01-01', expiresAt: '2023-01-01', credentialUrl: 'https://cncf.io/v', expired: true },
+        ],
+        softSkills: ['Écoute'],
+        interests: ['Échecs'],
+      }),
+    );
+    const { container } = show();
+    const table = within(await screen.findByRole('table'));
+    expect(table.getByText('Ingénieur backend')).toBeInTheDocument();
+    await waitFor(() => expect(container.querySelector('table img')).toHaveAttribute('src', 'blob:photo'));
+    const detail = within(screen.getByRole('complementary', { name: 'Détail du candidat' }));
+    expect(detail.getByText('Sept ans de Java.')).toBeInTheDocument();
+    expect(detail.getByText('Expirée')).toBeInTheDocument();
+    expect(detail.getByRole('link', { name: /Vérifier CKA/ })).toHaveAttribute('target', '_blank');
+    expect(detail.getByText('Écoute')).toBeInTheDocument();
+    expect(detail.getByText(/Échecs/)).toBeInTheDocument();
   });
 });

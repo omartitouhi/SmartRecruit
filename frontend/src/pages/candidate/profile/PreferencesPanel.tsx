@@ -80,7 +80,7 @@ export function PreferencesPanel({ profile, onSaved }: { profile: CandidateProfi
   }
 
   return (
-    <form className="panel form" aria-labelledby="prefs-title" onSubmit={onSubmit} noValidate>
+    <form className="panel form" id="recherche" aria-labelledby="prefs-title" onSubmit={onSubmit} noValidate>
       <div className="panel__head" style={{ marginBottom: 0 }}>
         <h2 className="panel__title" id="prefs-title">
           Ce que je recherche

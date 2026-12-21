@@ -877,6 +877,250 @@
           ]
         },
         {
+          "name": "Profil enrichi",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/candidates/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "candidates",
+                "me"
+              ]
+            },
+            "description": "BE-USER-09, BE-USER-12, BE-USER-14 : titre, présentation, certifications (lien https), soft skills et centres d'intérêt (10 au plus).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{candidateToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"headline\": \"Développeur backend Java\",\n  \"about\": \"Cinq ans d'API Spring Boot.\",\n  \"certifications\": [\n    {\n      \"name\": \"CKA\",\n      \"issuer\": \"CNCF\",\n      \"issuedAt\": \"2020-01-01\",\n      \"expiresAt\": \"2023-01-01\",\n      \"credentialUrl\": \"https://training.linuxfoundation.org/\"\n    }\n  ],\n  \"softSkills\": [\n    \"Rigueur\"\n  ],\n  \"interests\": [\n    \"Échecs\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('certification expirée', () => pm.expect(pm.response.json().certifications[0].expired).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Photo : envoyer",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/candidates/me/photo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "candidates",
+                "me",
+                "photo"
+              ]
+            },
+            "description": "BE-USER-09 : JPG ou PNG de 2 Mo au plus, redimensionnée.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{candidateToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "couverture-exemple.png"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('photoCandidateId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Photo : lire",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/candidates/{{photoCandidateId}}/photo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "candidates",
+                "{{photoCandidateId}}",
+                "photo"
+              ]
+            },
+            "description": "BE-USER-09 : le candidat, les recruteurs et les admins.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{candidateToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200]', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Photo : retirer",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/candidates/me/photo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "candidates",
+                "me",
+                "photo"
+              ]
+            },
+            "description": "BE-USER-09.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{candidateToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [204]', () => pm.expect([204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Visibilité du profil",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/candidates/me/visibility",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "candidates",
+                "me",
+                "visibility"
+              ]
+            },
+            "description": "BE-USER-15 : true = visible des recruteurs. L'email l'est toujours.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{candidateToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": false,\n  \"location\": true,\n  \"expectedSalary\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('statut [200]', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Télécharger mes données (RGPD, export JSON)",
           "request": {
             "method": "GET",
@@ -5331,6 +5575,10 @@
     },
     {
       "key": "reviewId",
+      "value": ""
+    },
+    {
+      "key": "photoCandidateId",
       "value": ""
     }
   ]

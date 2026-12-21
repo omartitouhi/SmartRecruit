@@ -38,7 +38,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiError> handleTooLarge(MaxUploadSizeExceededException ex, HttpServletRequest request) {
-        if (isPhoto(request)) { // BE-COMP-15: same answer as a photo between 2 MB and the multipart limit
+        if (isPhoto(request)) { // BE-COMP-15, BE-USER-09: same answer as a photo between 2 MB and the multipart limit
             return build(HttpStatus.CONTENT_TOO_LARGE, "La photo dépasse la taille maximale de 2 Mo", request, null);
         }
         return build(HttpStatus.BAD_REQUEST, "Le CV dépasse la taille maximale de 5 Mo", request, null);
@@ -57,7 +57,8 @@ public class GlobalExceptionHandler {
     }
 
     private static boolean isPhoto(HttpServletRequest request) {
-        return request.getRequestURI().endsWith("/photos");
+        String uri = request.getRequestURI();
+        return uri.endsWith("/photos") || uri.endsWith("/photo");
     }
 
     private ResponseEntity<ApiError> build(HttpStatus status, String message, HttpServletRequest request,

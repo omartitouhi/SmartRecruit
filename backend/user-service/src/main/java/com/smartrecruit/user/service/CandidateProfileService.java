@@ -7,12 +7,15 @@ import com.smartrecruit.user.dto.CandidateProfilePatchRequest;
 import com.smartrecruit.user.dto.CandidateProfileRequest;
 import com.smartrecruit.user.dto.CandidateProfileResponse;
 import com.smartrecruit.user.dto.CandidateSkillRequest;
+import com.smartrecruit.user.dto.CertificationRequest;
 import com.smartrecruit.user.dto.EducationRequest;
 import com.smartrecruit.user.dto.ExperienceRequest;
+import com.smartrecruit.user.dto.ProfileVisibility;
 import com.smartrecruit.user.exception.ApiException;
 import com.smartrecruit.user.model.CandidateLanguage;
 import com.smartrecruit.user.model.CandidateProfile;
 import com.smartrecruit.user.model.CandidateSkill;
+import com.smartrecruit.user.model.Certification;
 import com.smartrecruit.user.repository.CandidateProfileRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -58,6 +61,12 @@ public class CandidateProfileService {
                 nullToEmpty(request.experiences()).stream().map(ExperienceRequest::toEntity).toList());
         CandidateProfile.replace(profile.getEducation(),
                 nullToEmpty(request.education()).stream().map(EducationRequest::toEntity).toList());
+
+        profile.setHeadline(blankToNull(request.headline()));
+        profile.setAbout(blankToNull(request.about()));
+        CandidateProfile.replace(profile.getCertifications(), certifications(request.certifications()));
+        CandidateProfile.replace(profile.getSoftSkills(), distinctNames(request.softSkills()));
+        CandidateProfile.replace(profile.getInterests(), distinctNames(request.interests()));
 
         CandidateProfile saved = profileRepository.saveAndFlush(profile);
         return new SaveResult(CandidateProfileResponse.from(saved), created);
@@ -105,6 +114,31 @@ public class CandidateProfileService {
             CandidateProfile.replace(profile.getEducation(),
                     nullToEmpty(request.education()).stream().map(EducationRequest::toEntity).toList());
         }
+        if (request.has("headline")) {
+            profile.setHeadline(blankToNull(request.headline()));
+        }
+        if (request.has("about")) {
+            profile.setAbout(blankToNull(request.about()));
+        }
+        if (request.has("certifications")) {
+            CandidateProfile.replace(profile.getCertifications(), certifications(request.certifications()));
+        }
+        if (request.has("softSkills")) {
+            CandidateProfile.replace(profile.getSoftSkills(), distinctNames(request.softSkills()));
+        }
+        if (request.has("interests")) {
+            CandidateProfile.replace(profile.getInterests(), distinctNames(request.interests()));
+        }
+        return CandidateProfileResponse.from(profileRepository.saveAndFlush(profile));
+    }
+
+    /** Which fields recruiters see (BE-USER-15). */
+    @Transactional
+    public CandidateProfileResponse updateVisibility(UUID accountId, ProfileVisibility visibility) {
+        CandidateProfile profile = findOrThrow(accountId);
+        profile.setPhoneVisible(visibility.phone());
+        profile.setLocationVisible(visibility.location());
+        profile.setExpectedSalaryVisible(visibility.expectedSalary());
         return CandidateProfileResponse.from(profileRepository.saveAndFlush(profile));
     }
 
@@ -153,6 +187,18 @@ public class CandidateProfileService {
         Map<String, CandidateLanguage> byName = new LinkedHashMap<>();
         nullToEmpty(requests).stream().map(CandidateLanguageRequest::toEntity)
                 .forEach(language -> byName.putIfAbsent(language.getLanguage().toLowerCase(Locale.ROOT), language));
+        return List.copyOf(byName.values());
+    }
+
+    private static List<Certification> certifications(List<CertificationRequest> requests) {
+        return nullToEmpty(requests).stream().map(CertificationRequest::toEntity).toList();
+    }
+
+    /** BE-USER-14: trimmed, one entry per name (case-insensitive, the first one wins). */
+    static List<String> distinctNames(List<String> values) {
+        Map<String, String> byName = new LinkedHashMap<>();
+        nullToEmpty(values).stream().map(String::trim)
+                .forEach(value -> byName.putIfAbsent(value.toLowerCase(Locale.ROOT), value));
         return List.copyOf(byName.values());
     }
 

@@ -13,6 +13,7 @@ import { computeMatch } from './scoring';
 import {
   assertOwnsJob,
   coverBlobs,
+  dataUrlToBlob,
   clone,
   closeExpiredJobs,
   currentAccount,
@@ -278,8 +279,7 @@ export const mockJobsApi: JobsApi = {
     const source = db.covers[id];
     if (!source) throw new HttpError(404, 'Cette offre n’a pas d’image de couverture.');
     if (!source.startsWith('data:')) return (await fetch(source)).blob();
-    const [head, base64] = source.split(',');
-    return new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: head.slice(5, head.indexOf(';')) });
+    return dataUrlToBlob(source);
   },
 
   async get(jobId) {

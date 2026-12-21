@@ -1,0 +1,112 @@
+/* Rich candidate profile (FE-USER-08, 11, 13, 14, 15) */
+
+.photo-field__current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.photo-field__current .input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.photo-field__crop {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+.photo-field__canvas {
+  width: min(240px, 100%);
+  aspect-ratio: 1;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  cursor: grab;
+  touch-action: none;
+}
+
+.photo-field__canvas[data-grabbed] {
+  cursor: grabbing;
+}
+
+.photo-field__zoom {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Rows of a .props list keep its two columns. */
+.props__row {
+  display: contents;
+}
+
+.tag-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.candidate-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.candidate-cell__headline {
+  display: block;
+  max-width: 26ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+}
+
+.detail__about {
+  margin: 0 0 var(--space-3);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.completeness {
+  margin-bottom: var(--space-5);
+}
+
+.completeness__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.visibility {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: var(--space-5);
+}
+
+.visibility__preview {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+/* Targets of the dashboard links stay clear of the sticky header. */
+#cv,
+#recherche,
+#visibilite {
+  scroll-margin-top: 100px;
+}
+
+@media (max-width: 640px) {
+  .candidate-cell__headline {
+    max-width: 18ch;
+  }
+}

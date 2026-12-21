@@ -4,6 +4,8 @@ import { applicationsApi, type StatusChangeOptions } from '../../api/application
 import { candidatesApi, fullName } from '../../api/candidates';
 import { jobsApi } from '../../api/jobs';
 import { AvailableTag } from '../../components/domain/AvailableTag';
+import { CandidateAvatar } from '../../components/domain/CandidateAvatar';
+import { CandidateExtras, CandidateFacts } from '../../components/domain/CandidateSummary';
 import { InterviewEvaluationPanel } from '../../components/domain/InterviewEvaluationPanel';
 import { InterviewFields } from '../../components/domain/InterviewFields';
 import { InterviewPrepPanel } from '../../components/domain/InterviewPrepPanel';
@@ -24,10 +26,8 @@ import { toUiError } from '../../lib/errors';
 import { isEvaluable } from '../../lib/evaluation';
 import {
   APPLICATION_STATUS,
-  AVAILABILITY,
   CONTRACT_LABEL,
   formatDateShort,
-  formatDayShort,
   formatScore,
   formatYearMonth,
   isoDay,
@@ -38,7 +38,7 @@ import {
 import { icsFilename } from '../../lib/ics';
 import { draftErrors, draftToRequest, interviewDraft, interviewState, STATUS_MESSAGE_MAX, type InterviewDraft } from '../../lib/interview';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
-import { APPLICATION_STATUS_TRANSITIONS, type Application, type ApplicationStatus, type CandidatePreferences } from '../../types';
+import { APPLICATION_STATUS_TRANSITIONS, type Application, type ApplicationStatus, type CandidateView } from '../../types';
 import { buildRankingCsv, type RankingRow } from './rankingCsv';
 
 type Row = RankingRow;
@@ -68,6 +68,16 @@ function TeamRating({ application }: { application: Application }) {
     <span className="team-rating">
       {application.averageRating !== null && <Stars value={application.averageRating} />}
       <span className="muted">{pluralize(application.notesCount, 'note')}</span>
+    </span>
+  );
+}
+
+/** Titre professionnel sous le nom (FE-USER-08). */
+function Headline({ candidate }: { candidate: CandidateView | null }) {
+  if (!candidate || candidate.deleted || !candidate.headline) return null;
+  return (
+    <span className="candidate-cell__headline muted" title={candidate.headline}>
+      {candidate.headline}
     </span>
   );
 }
@@ -216,10 +226,14 @@ export function CandidateRankingPage() {
             }}
             renderCard={({ application, candidate }) => (
               <>
-                <span className="board__name">
-                  <span className="muted num">#{rank.get(application.id)}</span>{' '}
-                  <span className={candidate?.deleted ? 'muted' : 'cell-strong'}>{candidate ? fullName(candidate) : 'Profil indisponible'}</span>{' '}
-                  <AvailableTag candidate={candidate} />
+                <span className="board__name candidate-cell">
+                  <CandidateAvatar candidate={candidate} />
+                  <span>
+                    <span className="muted num">#{rank.get(application.id)}</span>{' '}
+                    <span className={candidate?.deleted ? 'muted' : 'cell-strong'}>{candidate ? fullName(candidate) : 'Profil indisponible'}</span>{' '}
+                    <AvailableTag candidate={candidate} />
+                    <Headline candidate={candidate} />
+                  </span>
                 </span>
                 <span className="board__meta">
                   <ScoreChip score={application.matchScore?.score} />
@@ -256,8 +270,14 @@ export function CandidateRankingPage() {
                     >
                       <td className="muted num">{rank.get(application.id)}</td>
                       <td>
-                        <span className={candidate?.deleted ? 'muted' : 'cell-strong'}>{candidate ? fullName(candidate) : 'Profil indisponible'}</span>{' '}
-                        <AvailableTag candidate={candidate} />
+                        <span className="candidate-cell">
+                          <CandidateAvatar candidate={candidate} />
+                          <span>
+                            <span className={candidate?.deleted ? 'muted' : 'cell-strong'}>{candidate ? fullName(candidate) : 'Profil indisponible'}</span>{' '}
+                            <AvailableTag candidate={candidate} />
+                            <Headline candidate={candidate} />
+                          </span>
+                        </span>
                       </td>
                       <td>
                         <ScoreChip score={application.matchScore?.score} /> <ScoreBandTag score={application.matchScore?.score} />
@@ -283,17 +303,6 @@ export function CandidateRankingPage() {
       )}
     </div>
   );
-}
-
-/** « À l'écoute · dès le 4 janv. 2027 · préavis 8 sem. » */
-function availabilityText(p: CandidatePreferences) {
-  return [
-    p.availability ? AVAILABILITY[p.availability].label : null,
-    p.availableFrom ? `dès le ${formatDayShort(p.availableFrom)}` : null,
-    p.noticePeriodWeeks !== null ? `préavis ${p.noticePeriodWeeks} sem.` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
 }
 
 function CandidateDetail({ row, requestedStatus, onUpdated }: {
@@ -435,12 +444,16 @@ function CandidateDetail({ row, requestedStatus, onUpdated }: {
   return (
     <aside className="panel sticky detail" aria-label="Détail du candidat">
       <div className="panel__head">
-        <div>
-          <h2 className="panel__title">{candidate ? fullName(candidate) : 'Profil indisponible'}</h2>
-          <p className="panel__sub">
-            {application.matchScore ? `Score ${formatScore(application.matchScore.score)} / 100 · ` : ''}
-            <ApplicationStatusTag status={application.status} /> <AvailableTag candidate={candidate} />
-          </p>
+        <div className="candidate-cell">
+          <CandidateAvatar candidate={candidate} size="lg" />
+          <div>
+            <h2 className="panel__title">{candidate ? fullName(candidate) : 'Profil indisponible'}</h2>
+            {live?.headline && <p className="panel__sub">{live.headline}</p>}
+            <p className="panel__sub">
+              {application.matchScore ? `Score ${formatScore(application.matchScore.score)} / 100 · ` : ''}
+              <ApplicationStatusTag status={application.status} /> <AvailableTag candidate={candidate} />
+            </p>
+          </div>
         </div>
       </div>
 
@@ -451,38 +464,10 @@ function CandidateDetail({ row, requestedStatus, onUpdated }: {
       )}
 
       {live && (
-        <dl className="props detail__props">
-          <dt>Email</dt>
-          <dd>
-            <a className="text-link" href={`mailto:${live.email}`}>
-              {live.email}
-            </a>
-          </dd>
-          {live.phone && (
-            <>
-              <dt>Téléphone</dt>
-              <dd>{live.phone}</dd>
-            </>
-          )}
-          {live.location && (
-            <>
-              <dt>Ville</dt>
-              <dd>{live.location}</dd>
-            </>
-          )}
-          {live.preferences?.availability && (
-            <>
-              <dt>Disponibilité</dt>
-              <dd>{availabilityText(live.preferences)}</dd>
-            </>
-          )}
-          {live.preferences && live.preferences.targetTitles.length > 0 && (
-            <>
-              <dt>Recherche</dt>
-              <dd>{live.preferences.targetTitles.join(', ')}</dd>
-            </>
-          )}
-        </dl>
+        <>
+          {live.about && <p className="detail__about">{live.about}</p>}
+          <CandidateFacts candidate={live} />
+        </>
       )}
 
       {application.matchScore && <ScoreBreakdown match={application.matchScore} compact />}
@@ -600,6 +585,8 @@ function CandidateDetail({ row, requestedStatus, onUpdated }: {
           )}
         </>
       )}
+
+      {live && <CandidateExtras candidate={live} />}
 
       <h3 className="detail-sub">Historique</h3>
       <StatusTimeline history={application.statusHistory} />

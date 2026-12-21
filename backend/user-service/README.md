@@ -65,6 +65,8 @@ Lorsqu'un RECRUITER ou un ADMIN lit `GET /candidates/{id}` ou télécharge un CV
 - `PUT /api/v1/users/candidates/me` — (CANDIDATE) crée (`201`) ou remplace entièrement (`200`) le profil du candidat connecté (BE-USER-01)
 - `POST /api/v1/users/candidates/me/cv` — (CANDIDATE) upload du CV en `multipart/form-data`, champ `file`, PDF uniquement (type + signature `%PDF-` vérifiés), 5 Mo max ; remplace le CV précédent (BE-USER-02)
 - `GET /api/v1/users/candidates/{id}/cv` — téléchargement du CV (cible de `cvUrl`) : le candidat lui-même, RECRUITER ou ADMIN
+- `PUT` / `DELETE /api/v1/users/candidates/me/photo` — (CANDIDATE) photo JPG ou PNG de 2 Mo max, champ `file`, redimensionnée et réencodée sans métadonnées ; lue sur `GET /api/v1/users/candidates/{id}/photo` par le candidat, les recruteurs et les admins (BE-USER-09)
+- `PUT /api/v1/users/candidates/me/visibility` — (CANDIDATE) téléphone, ville et salaire attendu montrés ou non aux recruteurs (BE-USER-15)
 - `DELETE /api/v1/users/candidates/me?confirm=true` — (CANDIDATE) droit à l'oubli : profil et CV supprimés immédiatement, seul un marqueur sans donnée personnelle est conservé ; toute réécriture ultérieure renvoie `410` (BE-USER-04)
 - `GET /api/v1/users/candidates/{id}` — (RECRUITER, ADMIN) profil d'un candidat ; pour un compte supprimé : `{"id": ..., "deleted": true}` sans aucune donnée personnelle
 - `GET /api/v1/users/candidates/me/cv-suggestions` — (CANDIDATE) données extraites du dernier CV analysé (ai-service), dates en `YYYY-MM`, à valider puis enregistrer via PUT/PATCH ; `404` sans CV analysé, `503` si l'IA est indisponible (BE-CV-02). `cvAnalysisStatus` (`NONE|PENDING|DONE|FAILED`) du profil indique l'état de l'analyse

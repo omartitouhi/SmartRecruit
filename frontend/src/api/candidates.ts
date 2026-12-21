@@ -2,8 +2,10 @@ import type {
   CandidateLanguage,
   CandidatePreferences,
   CandidateProfile,
+  CandidateProfileVisibility,
   CandidateSkill,
   CandidateView,
+  Certification,
   CVParsingResult,
   Education,
   Experience,
@@ -24,6 +26,11 @@ export interface CandidateProfileRequest {
   experiences: Experience[];
   education: Education[];
   languages: CandidateLanguage[];
+  headline: string | null;
+  about: string | null;
+  certifications: Certification[];
+  softSkills: string[];
+  interests: string[];
 }
 
 export const CV_MAX_BYTES = 5 * 1024 * 1024;
@@ -43,6 +50,13 @@ export interface CandidatesApi {
   saveMyProfile(request: CandidateProfileRequest): Promise<CandidateProfile>;
   /** Remplace « Ce que je recherche » et la disponibilité (BE-USER-13) ; 404 tant que le profil n'existe pas. */
   savePreferences(preferences: CandidatePreferences): Promise<CandidateProfile>;
+  /** Champs visibles des recruteurs (BE-USER-15) ; 404 tant que le profil n'existe pas. */
+  saveVisibility(visibility: CandidateProfileVisibility): Promise<CandidateProfile>;
+  /** JPG ou PNG de 2 Mo au plus (BE-USER-09), redimensionnée par user-service. */
+  uploadPhoto(file: File): Promise<CandidateProfile>;
+  deletePhoto(): Promise<void>;
+  /** Image de `photoUrl`, lue avec le jeton. */
+  getPhoto(photoUrl: string): Promise<Blob>;
   /** `onProgress` reçoit un pourcentage (0-100) pendant l'envoi. L'upload remet cvAnalysisStatus à PENDING. */
   uploadCv(file: File, onProgress?: (percent: number) => void): Promise<CandidateProfile>;
   /** Données extraites du dernier CV analysé, à valider ; 404 sans CV analysé, 503 si l'IA est indisponible. */
@@ -65,6 +79,21 @@ export const httpCandidatesApi: CandidatesApi = {
   },
   async savePreferences(preferences) {
     return (await apiClient.put<CandidateProfile>('/users/candidates/me/preferences', preferences)).data;
+  },
+  async saveVisibility(visibility) {
+    return (await apiClient.put<CandidateProfile>('/users/candidates/me/visibility', visibility)).data;
+  },
+  async uploadPhoto(file) {
+    const form = new FormData();
+    form.append('file', file);
+    return (await apiClient.put<CandidateProfile>('/users/candidates/me/photo', form)).data;
+  },
+  async deletePhoto() {
+    await apiClient.delete('/users/candidates/me/photo');
+  },
+  async getPhoto(photoUrl) {
+    const path = photoUrl.replace(/^\/api\/v1/, '');
+    return (await apiClient.get<Blob>(path, { responseType: 'blob' })).data;
   },
   async uploadCv(file, onProgress) {
     const form = new FormData();

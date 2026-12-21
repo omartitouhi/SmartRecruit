@@ -468,3 +468,20 @@ describe('candidate dashboard', () => {
   });
 });
 
+
+describe('profile completeness (FE-USER-14)', () => {
+  it('shows the gauge and the three actions worth the most', async () => {
+    candidates.getMyProfile.mockResolvedValue(makeProfile({ cvUrl: null }));
+    jobs.recommendations.mockResolvedValue([]);
+    renderAt(<CandidateDashboardPage />, { route: '/candidate', account });
+    const card = within(await screen.findByRole('region', { name: /Profil complet à/ }));
+    // Only a language is filled in.
+    expect(card.getByRole('meter')).toHaveAttribute('aria-valuenow', '5');
+    expect(card.getAllByRole('link').map((l) => l.textContent)).toEqual([
+      'Déposer votre CV',
+      'Ajouter au moins 3 compétences',
+      'Ajouter une expérience',
+    ]);
+    expect(card.getByRole('link', { name: 'Déposer votre CV' })).toHaveAttribute('href', '/candidate/profile#cv');
+  });
+});

@@ -56,6 +56,18 @@ public class CandidateProfile {
     /** Ville, utilisée pour le filtre de recherche d'offres (cf. DATA_MODEL.md §3.2). */
     private String location;
 
+    // ───── Header of the profile (BE-USER-09) ─────
+
+    /** Professional title, e.g. "Développeuse backend Java". */
+    @Column(length = 120)
+    private String headline;
+
+    @Column(length = 2000)
+    private String about;
+
+    /** Changes with the photo ({@link CandidatePhoto}); null without photo. */
+    private UUID photoVersion;
+
     @ElementCollection
     @CollectionTable(name = "candidate_skills", joinColumns = @JoinColumn(name = "candidate_id"))
     @OrderColumn(name = "position")
@@ -79,6 +91,28 @@ public class CandidateProfile {
     @OrderColumn(name = "position")
     @Builder.Default
     private List<CandidateLanguage> languages = new ArrayList<>();
+
+    /** BE-USER-12. */
+    @ElementCollection
+    @CollectionTable(name = "candidate_certifications", joinColumns = @JoinColumn(name = "candidate_id"))
+    @OrderColumn(name = "position")
+    @Builder.Default
+    private List<Certification> certifications = new ArrayList<>();
+
+    /** BE-USER-14: 10 at most, like the interests. */
+    @ElementCollection
+    @CollectionTable(name = "candidate_soft_skills", joinColumns = @JoinColumn(name = "candidate_id"))
+    @OrderColumn(name = "position")
+    @Column(name = "soft_skill", length = 50)
+    @Builder.Default
+    private List<String> softSkills = new ArrayList<>();
+
+    @ElementCollection
+    @CollectionTable(name = "candidate_interests", joinColumns = @JoinColumn(name = "candidate_id"))
+    @OrderColumn(name = "position")
+    @Column(name = "interest", length = 50)
+    @Builder.Default
+    private List<String> interests = new ArrayList<>();
 
     /** Référence au fichier stocké (chiffré, cf. BE-SEC-01) — jamais l'URL brute du stockage. */
     private String cvUrl;
@@ -139,6 +173,14 @@ public class CandidateProfile {
     private LocalDate availableFrom;
 
     private Integer noticePeriodWeeks;
+
+    // ───── What recruiters see (BE-USER-15): null = visible ─────
+
+    private Boolean phoneVisible;
+
+    private Boolean locationVisible;
+
+    private Boolean expectedSalaryVisible;
 
     private Instant createdAt;
 

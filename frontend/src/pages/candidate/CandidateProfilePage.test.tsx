@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { candidatesApi } from '../../api/candidates';
@@ -13,6 +13,10 @@ vi.mock('../../api/candidates', async (original) => ({
     getMyProfile: vi.fn(),
     saveMyProfile: vi.fn(),
     savePreferences: vi.fn(),
+    saveVisibility: vi.fn(),
+    uploadPhoto: vi.fn(),
+    deletePhoto: vi.fn(),
+    getPhoto: vi.fn(),
     uploadCv: vi.fn(),
     cvSuggestions: vi.fn(),
     downloadCv: vi.fn(),
@@ -473,5 +477,135 @@ describe('skill levels and languages (FE-USER-09, FE-USER-10)', () => {
     await openSkillsStep(user);
     await user.click(screen.getByRole('button', { name: 'Enregistrer le profil' }));
     expect(await screen.findByText('Niveau inconnu : A1, A2, B1, B2, C1, C2 ou NATIVE')).toBeInTheDocument();
+  });
+});
+
+describe('rich profile (FE-USER-08, 11, 13, 15)', () => {
+  const at = (route: string) => renderAt(<CandidateProfilePage />, { route, account });
+
+  it('crops a photo before sending it, then can remove it', async () => {
+    const user = userEvent.setup();
+    const context = { fillRect: vi.fn(), drawImage: vi.fn(), fillStyle: '' };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(new Blob(['x'], { type: 'image/jpeg' })));
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 1000, height: 600, close: vi.fn() })));
+    api.getMyProfile.mockResolvedValue(makeProfile());
+    api.uploadPhoto.mockResolvedValue(makeProfile({ photoUrl: '/api/v1/users/candidates/candidate-id/photo?v=1' }));
+    api.getPhoto.mockResolvedValue(new Blob(['x']));
+    show();
+
+    await user.upload(await screen.findByLabelText('Photo'), new File(['x'], 'moi.png', { type: 'image/png' }));
+    const canvas = await screen.findByRole('img', { name: /Recadrage/ });
+    // The largest centred square, then one step to the right (600 / 20).
+    expect(context.drawImage.mock.lastCall?.slice(1, 5)).toEqual([200, 0, 600, 600]);
+    canvas.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(context.drawImage.mock.lastCall?.slice(1, 5)).toEqual([230, 0, 600, 600]);
+    fireEvent.change(screen.getByLabelText('Zoom'), { target: { value: '2' } });
+    expect(context.drawImage.mock.lastCall?.slice(3, 5)).toEqual([300, 300]);
+    fireEvent.pointerDown(canvas, { clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(canvas, { clientX: -5000, clientY: 0 });
+    fireEvent.pointerUp(canvas);
+
+    await user.click(screen.getByRole('button', { name: 'Enregistrer la photo' }));
+    expect(await screen.findByText('Photo enregistrée.')).toBeInTheDocument();
+    expect(api.uploadPhoto.mock.calls[0][0].type).toBe('image/jpeg');
+    await user.click(await screen.findByRole('button', { name: 'Retirer la photo' }));
+    await waitFor(() => expect(api.deletePhoto).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Retirer la photo' })).not.toBeInTheDocument());
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('refuses another format and an unreadable image', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    vi.stubGlobal('createImageBitmap', vi.fn().mockRejectedValue(new Error('bad')));
+    api.getMyProfile.mockResolvedValue(makeProfile());
+    show();
+    const input = await screen.findByLabelText('Photo');
+    await user.upload(input, new File(['x'], 'a.gif', { type: 'image/gif' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Choisissez une photo JPG ou PNG.');
+    await user.upload(input, new File(['x'], 'a.png', { type: 'image/png' }));
+    expect(await screen.findByText(/Cette image est illisible/)).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it('adds, checks and removes a certification', async () => {
+    const user = userEvent.setup();
+    api.getMyProfile.mockResolvedValue(makeProfile());
+    api.saveMyProfile.mockImplementation(async (request) => makeProfile({ ...request }));
+    at('/candidate/profile?step=2');
+    await user.click(await screen.findByRole('button', { name: 'Ajouter une certification' }));
+    await user.type(screen.getByLabelText('Nom de la certification'), 'CKA');
+    await user.type(screen.getByLabelText('Organisme'), 'CNCF');
+    fireEvent.change(screen.getByLabelText('Obtenue le'), { target: { value: '2020-02-01' } });
+    fireEvent.change(screen.getByLabelText(/Expire le/), { target: { value: '2019-02-01' } });
+    await user.type(screen.getByLabelText(/Lien de vérification/), 'http://cncf.io');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer le profil' }));
+    expect(screen.getByText('Le lien doit commencer par https://.')).toBeInTheDocument();
+    expect(screen.getByText('L’expiration précède l’obtention.')).toBeInTheDocument();
+    expect(api.saveMyProfile).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/Expire le/), { target: { value: '2023-02-01' } });
+    await user.clear(screen.getByLabelText(/Lien de vérification/));
+    await user.type(screen.getByLabelText(/Lien de vérification/), 'https://cncf.io/v');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer le profil' }));
+    await waitFor(() =>
+      expect(api.saveMyProfile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          certifications: [{ name: 'CKA', issuer: 'CNCF', issuedAt: '2020-02-01', expiresAt: '2023-02-01', credentialUrl: 'https://cncf.io/v' }],
+        }),
+      ),
+    );
+    expect(await screen.findByText('Expirée')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /nouvel onglet/ })).toHaveAttribute('target', '_blank');
+    await user.click(screen.getByRole('button', { name: 'Retirer cette certification' }));
+    expect(screen.queryByLabelText('Organisme')).not.toBeInTheDocument();
+  });
+
+  it('suggests soft skills while typing and accepts a free one', async () => {
+    const user = userEvent.setup();
+    api.getMyProfile.mockResolvedValue(makeProfile());
+    api.saveMyProfile.mockImplementation(async (request) => makeProfile({ ...request }));
+    at('/candidate/profile?step=3');
+    const input = await screen.findByLabelText('Soft skills');
+    await user.type(input, 'ecou');
+    await user.click(screen.getByRole('button', { name: 'Écoute' }));
+    await user.type(input, 'Humour{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer le profil' }));
+    await waitFor(() => expect(api.saveMyProfile).toHaveBeenCalledWith(expect.objectContaining({ softSkills: ['Écoute', 'Humour'] })));
+  });
+
+  it('previews what a recruiter sees before saving the visibility', async () => {
+    const user = userEvent.setup();
+    const profile = makeProfile({ phone: '+216 22 418 730', headline: 'Dev backend' });
+    api.getMyProfile.mockResolvedValue(profile);
+    api.saveVisibility.mockRejectedValueOnce(new HttpError(503)).mockImplementation(async (visibility) => ({ ...profile, visibility }));
+    show();
+    const preview = within(await screen.findByRole('region', { name: 'Aperçu vu par un recruteur' }));
+    expect(preview.getByText('+216 22 418 730')).toBeInTheDocument();
+    const save = screen.getByRole('button', { name: 'Enregistrer la visibilité' });
+    expect(save).toBeDisabled();
+
+    await user.click(screen.getByRole('checkbox', { name: 'Montrer mon téléphone' }));
+    expect(preview.queryByText('+216 22 418 730')).not.toBeInTheDocument();
+    expect(preview.getByText('amira@demo.tn')).toBeInTheDocument();
+    await user.click(save);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await user.click(save);
+    expect(api.saveVisibility).toHaveBeenLastCalledWith({ phone: false, location: true, expectedSalary: true });
+    expect(await screen.findByText('Visibilité enregistrée.')).toBeInTheDocument();
+    expect(save).toBeDisabled();
+  });
+
+  it('opens a draft saved before the new fields existed', async () => {
+    const { firstName, lastName, email } = makeProfile();
+    localStorage.setItem(
+      'smartrecruit_profile_draft:candidate-id',
+      JSON.stringify({ step: 2, form: { firstName, lastName, email, phone: null, location: 'Sfax', skills: [], experiences: [], education: [], languages: [] } }),
+    );
+    api.getMyProfile.mockResolvedValue(makeProfile());
+    show();
+    expect(await screen.findByLabelText('Soft skills')).toBeInTheDocument();
   });
 });

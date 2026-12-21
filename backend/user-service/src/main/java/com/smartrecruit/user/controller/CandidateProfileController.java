@@ -5,6 +5,7 @@ import com.smartrecruit.user.audit.AuditEmitter;
 import com.smartrecruit.user.dto.CandidatePreferencesRequest;
 import com.smartrecruit.user.dto.CandidateProfileRequest;
 import com.smartrecruit.user.dto.CandidateProfileResponse;
+import com.smartrecruit.user.dto.ProfileVisibility;
 import com.smartrecruit.user.exception.ApiException;
 import com.smartrecruit.user.gdpr.PersonalDataExportService;
 import com.smartrecruit.user.security.AuthenticatedUser;
@@ -70,6 +71,13 @@ public class CandidateProfileController {
     public CandidateProfileResponse updatePreferences(@AuthenticationPrincipal AuthenticatedUser user,
                                                       @Valid @RequestBody CandidatePreferencesRequest request) {
         return profileService.updatePreferences(user.id(), request);
+    }
+
+    /** Which fields recruiters see — BE-USER-15. 404 until the profile is created. */
+    @PutMapping("/visibility")
+    public CandidateProfileResponse updateVisibility(@AuthenticationPrincipal AuthenticatedUser user,
+                                                     @Valid @RequestBody ProfileVisibility request) {
+        return profileService.updateVisibility(user.id(), request);
     }
 
     /**

@@ -191,6 +191,38 @@ check("preferences du candidat enregistrees (200)", r.status_code == 200 and r.j
 check("preferences invalides refusees (400)", c.put(f"{GW}/users/candidates/me/preferences", headers=HC1, json={**PREFS, "noticePeriodWeeks": 99}).status_code == 400)
 r = c.get(f"{GW}/users/candidates/{c1_id}", headers=H1)
 check("disponibilite visible du recruteur", r.status_code == 200 and r.json().get("preferences", {}).get("availability") == "ACTIVE", r.text[:150])
+
+section("Profil candidat enrichi (BE-USER-09, 12, 14, 15)")
+ME, SEEN = f"{GW}/users/candidates/me", f"{GW}/users/candidates/{c1_id}"
+RICH = {"headline": "Developpeur backend", "about": "J'aime les API.", "softSkills": ["Rigueur", "rigueur"], "interests": ["Echecs"],
+        "certifications": [{"name": "CKA", "issuer": "CNCF", "issuedAt": "2020-01-01", "expiresAt": "2023-01-01", "credentialUrl": "https://cncf.test/v?a=1&reg=2"}]}
+check("profil enrichi enregistre (200)", c.patch(ME, headers=HC1, json=RICH).status_code == 200)
+r = c.get(SEEN, headers=H1)
+seen = r.json() if r.status_code == 200 else {}
+check("titre et presentation visibles du recruteur", seen.get("headline") == RICH["headline"] and seen.get("about") == RICH["about"], r.text[:200])
+check("certification expiree marquee expiree", [x["expired"] for x in seen.get("certifications", [])] == [True]
+      and seen["certifications"][0]["credentialUrl"].endswith("&reg=2"), seen.get("certifications"))
+check("soft skills sans doublon", seen.get("softSkills") == ["Rigueur"], seen.get("softSkills"))
+check("lien de certification non https refuse (400)", c.patch(ME, headers=HC1, json={"certifications": [{**RICH["certifications"][0], "credentialUrl": "http://cncf.test"}]}).status_code == 400)
+check("11 soft skills refusees (400)", c.patch(ME, headers=HC1, json={"softSkills": [f"s{i}" for i in range(11)]}).status_code == 400)
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "quality", "postman", "couverture-exemple.png"), "rb") as f:
+    PICTURE = f.read()
+r = c.put(f"{ME}/photo", headers=HC1, files={"file": ("moi.png", PICTURE, "image/png")})
+check("photo enregistree (200)", r.status_code == 200 and r.json().get("photoUrl"), r.text[:200])
+r = c.get(f"{SEEN}/photo", headers=H1)
+check("photo lue par le recruteur, en JPEG", r.status_code == 200 and r.content[:3] == b"\xff\xd8\xff", r.status_code)
+_, _, HO = register("CANDIDATE", "curieux")
+check("photo d'un autre candidat interdite (403)", c.get(f"{SEEN}/photo", headers=HO).status_code == 403)
+check("photo sans jeton refusee (401)", c.get(f"{SEEN}/photo").status_code == 401)
+check("photo au format refuse (400)", c.put(f"{ME}/photo", headers=HC1, files={"file": ("a.gif", b"GIF89a", "image/gif")}).status_code == 400)
+r = c.put(f"{ME}/visibility", headers=HC1, json={"phone": False, "location": False, "expectedSalary": False})
+check("visibilite enregistree, le candidat garde ses valeurs", r.status_code == 200 and r.json()["preferences"]["expectedSalary"] == 3500, r.text[:200])
+seen = c.get(SEEN, headers=H1).json()
+check("champs masques non renvoyes au recruteur, email conserve", seen["phone"] is None and seen["location"] is None
+      and seen["preferences"]["expectedSalary"] is None and bool(seen["email"]), seen)
+check("reglage de visibilite manquant refuse (400)", c.put(f"{ME}/visibility", headers=HC1, json={"phone": True}).status_code == 400)
+c.put(f"{ME}/visibility", headers=HC1, json={"phone": True, "location": True, "expectedSalary": True})
+
 _, rx_id, HX = register("RECRUITER", "recx")
 c.put(f"{GW}/users/recruiters/me", headers=HX, json=RP)
 check("suppression du compte recruteur (204)", c.delete(f"{GW}/users/recruiters/me", headers=HX, params={"confirm": "true"}).status_code == 204)

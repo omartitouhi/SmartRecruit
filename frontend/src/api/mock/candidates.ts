@@ -3,8 +3,10 @@ import type { CandidateProfile, CVParsingResult } from '../../types';
 import { EMPTY_PREFERENCES } from '../../lib/preferences';
 import { LANGUAGE_LEVELS, languageNames, SKILL_LEVELS, skillNames, toLanguage, toSkill } from '../../lib/skills';
 import { exportFilename, type CandidatesApi } from '../candidates';
+import { certificationIssues, isExpired, MAX_INTERESTS, MAX_SOFT_SKILLS, recruiterView } from '../../lib/profile';
+import { sameText } from '../../lib/offerLists';
 import { buildPersonalDataArchive } from './personalData';
-import { db, cvBlobs, CV_PARSE_DELAY_MS, save, delay, now, uuid, clone, currentAccount, requireRole, audit, findProfile } from './store';
+import { db, cvBlobs, CV_PARSE_DELAY_MS, save, delay, now, uuid, clone, currentAccount, requireRole, audit, findProfile, PERSISTED_IMAGE_MAX, dataUrlToBlob, toDataUrl } from './store';
 
 function withParsingState(profile: CandidateProfile) {
   // The AI parses the CV a few seconds after upload; a file whose name contains "fail" or "echec" makes it fail.
@@ -15,8 +17,17 @@ function withParsingState(profile: CandidateProfile) {
     profile.updatedAt = now();
     save();
   }
-  return clone(profile);
+  return present(profile);
 }
+
+/** A certification expires with time: computed on each read, like user-service. */
+const present = (profile: CandidateProfile): CandidateProfile => ({
+  ...clone(profile),
+  certifications: (profile.certifications ?? []).map((c) => ({ ...c, expired: isExpired(c.expiresAt) })),
+});
+
+const cleanNames = (names: string[]) =>
+  names.map((n) => n.trim()).filter((n, i, all) => all.findIndex((other) => sameText(other, n)) === i);
 
 /** What the AI "read" in the CV: the profile plus a few extras, so the validation screen has something to apply. */
 function demoSuggestions(profile: CandidateProfile): CVParsingResult {
@@ -30,6 +41,12 @@ function demoSuggestions(profile: CandidateProfile): CVParsingResult {
     education: clone(profile.education),
     languages: unique([...languageNames(profile.languages), 'Allemand']),
   };
+}
+
+function ownProfile() {
+  const profile = findProfile(requireRole('CANDIDATE').id);
+  if (!profile) throw new HttpError(404, 'Créez d’abord votre profil.');
+  return profile;
 }
 
 export const mockCandidatesApi: CandidatesApi = {
@@ -65,6 +82,11 @@ export const mockCandidatesApi: CandidatesApi = {
         fieldErrors[`languages[${i}].level`] = 'Niveau inconnu : A1, A2, B1, B2, C1, C2 ou NATIVE';
       }
     });
+    if ((request.headline?.length ?? 0) > 120) fieldErrors.headline = 'Le titre ne doit pas dépasser 120 caractères';
+    if ((request.about?.length ?? 0) > 2000) fieldErrors.about = 'La présentation ne doit pas dépasser 2000 caractères';
+    if (request.softSkills.length > MAX_SOFT_SKILLS) fieldErrors.softSkills = '10 soft skills maximum';
+    if (request.interests.length > MAX_INTERESTS) fieldErrors.interests = '10 centres d’intérêt maximum';
+    Object.assign(fieldErrors, certificationIssues(request.certifications));
     if (Object.keys(fieldErrors).length) throw new HttpError(400, 'Requête invalide', fieldErrors);
     const firstByName = <T>(items: T[], key: (item: T) => string) =>
       items.filter((item, i) => items.findIndex((other) => key(other).toLowerCase() === key(item).toLowerCase()) === i);
@@ -75,6 +97,14 @@ export const mockCandidatesApi: CandidatesApi = {
       ...request,
       skills: firstByName(skills.map((x) => ({ ...x, name: x.name.trim() })), (x) => x.name),
       languages: firstByName(languages.map((x) => ({ ...x, language: x.language.trim() })), (x) => x.language),
+      headline: request.headline?.trim() || null,
+      about: request.about?.trim() || null,
+      certifications: request.certifications.map((c) => ({ ...c, expired: isExpired(c.expiresAt) })),
+      softSkills: cleanNames(request.softSkills),
+      interests: cleanNames(request.interests),
+      // Saved apart, like the preferences.
+      photoUrl: existing?.photoUrl ?? null,
+      visibility: existing?.visibility ?? { phone: true, location: true, expectedSalary: true },
       id: account.id,
       cvUrl: existing?.cvUrl ?? null,
       cvParsedAt: existing?.cvParsedAt ?? null,
@@ -87,7 +117,7 @@ export const mockCandidatesApi: CandidatesApi = {
     };
     db.profiles = [...db.profiles.filter((p) => p.id !== account.id), profile];
     save();
-    return clone(profile);
+    return present(profile);
   },
 
   async savePreferences(preferences) {
@@ -121,6 +151,46 @@ export const mockCandidatesApi: CandidatesApi = {
     return withParsingState(profile);
   },
 
+  async saveVisibility(visibility) {
+    await delay();
+    const profile = ownProfile();
+    profile.visibility = clone(visibility);
+    profile.updatedAt = now();
+    save();
+    return withParsingState(profile);
+  },
+
+  async uploadPhoto(file) {
+    await delay();
+    const profile = ownProfile();
+    if (!['image/jpeg', 'image/png'].includes(file.type)) throw new HttpError(400, 'La photo doit être un fichier JPG ou PNG.');
+    if (file.size > 2 * 1024 * 1024) throw new HttpError(413, 'La photo dépasse la taille maximale de 2 Mo.');
+    const dataUrl = await toDataUrl(file);
+    if (dataUrl.length > PERSISTED_IMAGE_MAX) throw new HttpError(413, 'La démo ne garde que les petites photos : recadrez-la.');
+    db.photos[profile.id] = dataUrl;
+    profile.photoUrl = `/api/v1/users/candidates/${profile.id}/photo?v=${uuid()}`;
+    profile.updatedAt = now();
+    save();
+    return withParsingState(profile);
+  },
+
+  async deletePhoto() {
+    await delay();
+    const profile = ownProfile();
+    delete db.photos[profile.id];
+    profile.photoUrl = null;
+    save();
+  },
+
+  async getPhoto(photoUrl) {
+    await delay(120);
+    const account = currentAccount();
+    const id = photoUrl.split('/').at(-2)!;
+    if (account.role === 'CANDIDATE' && account.id !== id) throw new HttpError(403);
+    if (!db.photos[id]) throw new HttpError(404, 'Aucune photo pour ce candidat.');
+    return dataUrlToBlob(db.photos[id]);
+  },
+
   async uploadCv(file, onProgress) {
     for (const percent of [30, 70, 100]) {
       await delay(200);
@@ -139,7 +209,7 @@ export const mockCandidatesApi: CandidatesApi = {
     profile.cvAnalysisStatus = 'PENDING';
     profile.updatedAt = now();
     save();
-    return clone(profile);
+    return present(profile);
   },
 
   async downloadCv(candidateId) {
@@ -176,6 +246,7 @@ export const mockCandidatesApi: CandidatesApi = {
       stored.password = uuid();
     }
     cvBlobs.delete(account.id);
+    delete db.photos[account.id];
     delete db.cvFiles[account.id];
     // BE-INT-03: the team's interview evaluations of the candidate are erased with the account.
     const applicationIds = new Set(db.applications.filter((a) => a.candidateId === account.id).map((a) => a.id));
@@ -206,7 +277,7 @@ export const mockCandidatesApi: CandidatesApi = {
     if (db.deletedCandidates.includes(candidateId)) return { id: candidateId, deleted: true };
     const profile = findProfile(candidateId);
     if (!profile) throw new HttpError(404, 'Candidat introuvable.');
-    return withParsingState(profile);
+    return recruiterView(withParsingState(profile));
   },
 };
 

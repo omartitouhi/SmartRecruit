@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { EMAIL, loginAs, loginAsNew, resetDb, statusOf } from '../../test/mockDb';
+import { EMPTY } from '../../pages/candidate/profile/form';
 import { mockCandidatesApi as candidates } from './candidates';
 import { mockRecruitersApi as recruiters } from './recruiters';
 
@@ -66,7 +67,7 @@ describe('mock candidate preferences (BE-USER-13)', () => {
     const saved = await candidates.savePreferences(prefs);
     expect(saved.preferences).toMatchObject({ targetTitles: ['Tech lead'], contractTypes: ['CDI'], availability: 'ACTIVE' });
     const { firstName, lastName, email, phone, location, skills, experiences, education, languages } = saved;
-    const again = await candidates.saveMyProfile({ firstName, lastName, email, phone, location, skills, experiences, education, languages });
+    const again = await candidates.saveMyProfile({ ...EMPTY, firstName, lastName, email, phone, location, skills, experiences, education, languages });
     expect(again.preferences?.availability).toBe('ACTIVE');
   });
 
