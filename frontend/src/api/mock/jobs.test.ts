@@ -220,7 +220,9 @@ describe('mock enriched offers', () => {
     expect((await jobs.getCover({ id, coverUrl })).size).toBe(4);
     coverBlobs.clear(); // after a reload: a small image comes back from the storage
     expect(await jobs.getCover({ id, coverUrl })).toMatchObject({ size: 4, type: 'image/png' });
-    expect((await jobs.duplicate(id)).coverUrl).toBeNull();
+    const copy = await jobs.duplicate(id);
+    expect(copy.coverUrl).toContain(`/jobs/${copy.id}/cover`);
+    expect((await jobs.getCover(copy)).size).toBe(4);
 
     loginAs(EMAIL.otherRecruiter);
     expect(await statusOf(jobs.uploadCover(id, png()))).toBe(403);

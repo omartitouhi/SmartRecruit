@@ -6,7 +6,7 @@
 import { SKILL_LEVEL_LABEL } from '../../lib/jobForm';
 import { EDUCATION_LABEL } from '../../lib/format';
 import { degreeYears } from '../../lib/prerequisites';
-import { languageLevelShort, languageRank, nameKey, SKILL_LEVEL_SCALE } from '../../lib/skills';
+import { languageKey, languageLevelShort, languageRank, nameKey, SKILL_LEVEL_SCALE } from '../../lib/skills';
 import type { CandidateProfile, EducationLevel, ExperienceLevel, Job, JobLanguage, MatchCriterion, MatchScore } from '../../types';
 
 const LEVEL_YEARS: Record<ExperienceLevel, { min: number; max: number; label: string }> = {
@@ -94,7 +94,7 @@ function skillsCriterion(profile: CandidateProfile, job: Job, weight: number): M
  */
 function languagesCriterion(profile: CandidateProfile, required: JobLanguage[], weight: number): MatchCriterion {
   const rows = required.map(({ language, minLevel }) => {
-    const spoken = profile.languages.find((l) => nameKey(l.language) === nameKey(language));
+    const spoken = profile.languages.find((l) => languageKey(l.language) === languageKey(language));
     const wanted = languageRank(minLevel) + 1;
     const level = spoken?.level ? languageRank(spoken.level) + 1 : null;
     const credit = !spoken ? 0 : level === null || level >= wanted ? 1 : level / wanted;

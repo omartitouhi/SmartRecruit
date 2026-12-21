@@ -390,8 +390,14 @@ export const mockJobsApi: JobsApi = {
       updatedAt: now(),
       applicationDeadline: null,
       moderationReason: null,
-      coverUrl: null,
     };
+    // Like job-service, the copy keeps the cover.
+    if (source.coverUrl) {
+      copy.coverUrl = `/api/v1/jobs/${copy.id}/cover?v=${uuid()}`;
+      const blob = coverBlobs.get(jobId);
+      if (blob) coverBlobs.set(copy.id, blob);
+      if (db.covers[jobId]) db.covers[copy.id] = db.covers[jobId];
+    }
     db.jobs.push(copy);
     save();
     return clone(copy);

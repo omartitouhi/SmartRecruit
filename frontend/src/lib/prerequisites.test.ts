@@ -13,6 +13,11 @@ describe('prerequisites (FE-JOB-20)', () => {
     expect(prerequisites({ requiredLanguages: [], minEducation: null }, null)).toEqual([]);
   });
 
+  it('treats the French and English names of a language as the same one', () => {
+    const job = { requiredLanguages: [{ language: 'Anglais', minLevel: 'B2' as const }] };
+    expect(statuses(job, profile([{ language: 'English', level: 'C1' }]))).toEqual(['MET']);
+  });
+
   it('compares each language with the minimum, whatever the case and accents', () => {
     const job = {
       requiredLanguages: [

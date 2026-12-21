@@ -1,6 +1,6 @@
 import type { CandidateProfile, EducationLevel, Job } from '../types';
 import { EDUCATION_LABEL, type Tone } from './format';
-import { languageLevelShort, languageRank, nameKey } from './skills';
+import { languageKey, languageLevelShort, languageRank, nameKey } from './skills';
 
 /** FE-JOB-20 — situation du candidat face à un prérequis ; UNKNOWN tant que son profil ne permet pas de trancher. */
 export type PrerequisiteStatus = 'MET' | 'NOT_MET' | 'UNKNOWN';
@@ -57,7 +57,7 @@ export function prerequisites(job: Pick<Job, 'requiredLanguages' | 'minEducation
   const spoken = profile?.languages ?? [];
   const languages = (job.requiredLanguages ?? []).map<Prerequisite>(({ language, minLevel }) => {
     const base = { key: `lang:${language}`, label: `${language} · ${languageLevelShort(minLevel)}${minLevel === 'NATIVE' ? '' : ' minimum'}` };
-    const own = spoken.find((l) => nameKey(l.language) === nameKey(language));
+    const own = spoken.find((l) => languageKey(l.language) === languageKey(language));
     if (!own) {
       return spoken.length
         ? { ...base, status: 'NOT_MET', own: 'langue absente de votre profil' }
