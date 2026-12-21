@@ -1,8 +1,10 @@
 import type {
+  JobCategory,
   AccountStatus,
   ApplicationStatus,
   Availability,
   ContractType,
+  EducationLevel,
   ExperienceLevel,
   InterviewMode,
   InterviewStatus,
@@ -33,6 +35,33 @@ export const LEVEL_LABEL: Record<ExperienceLevel, string> = {
   INTERMEDIATE: 'Confirmé·e',
   SENIOR: 'Senior',
   LEAD: 'Lead',
+};
+
+export const CATEGORY_LABEL: Record<JobCategory, string> = {
+  IT: 'Informatique',
+  DATA: 'Data et IA',
+  DESIGN: 'Design',
+  MARKETING: 'Marketing et communication',
+  SALES: 'Commerce et vente',
+  FINANCE: 'Finance et comptabilité',
+  HR: 'Ressources humaines',
+  LEGAL: 'Juridique',
+  ENGINEERING: 'Ingénierie',
+  PRODUCTION: 'Production et industrie',
+  LOGISTICS: 'Logistique et transport',
+  HEALTH: 'Santé',
+  EDUCATION: 'Enseignement et formation',
+  CUSTOMER_SERVICE: 'Relation client',
+  ADMINISTRATION: 'Administration',
+  OTHER: 'Autre',
+};
+
+export const EDUCATION_LABEL: Record<EducationLevel, string> = {
+  BAC: 'Bac',
+  BAC_2: 'Bac+2 (BTS, DUT)',
+  BAC_3: 'Bac+3 (licence)',
+  BAC_5: 'Bac+5 (master, ingénieur)',
+  BAC_8: 'Bac+8 (doctorat)',
 };
 
 export const WORK_MODE_LABEL: Record<WorkMode, string> = {

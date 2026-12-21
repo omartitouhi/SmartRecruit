@@ -92,12 +92,13 @@ tests/
 - `GET /api/v1/ai/cv-parsing/candidates/{id}` — dernier CV analysé du candidat (`404` sinon)
 - `DELETE /api/v1/ai/candidates/{id}/data` — effacement RGPD de toutes les données IA du candidat
   (`204`, idempotent — `DATA_MODEL.md` §4.6)
-- `POST /api/v1/ai/job-analysis/analyze` — IA-02 : `{ "jobId", "title"?, "description" }` ->
+- `POST /api/v1/ai/job-analysis/analyze` — IA-02 : `{ "jobId", "title"?, "description", "requiredLanguages"?, "minEducation"? }` ->
   `JobAnalysisResult` extrait par le LLM. Le résultat est stocké (table `job_analyses`) pour le
   matching, la recommandation et le skill gap : à appeler à chaque publication / modification d'offre.
-- `POST /api/v1/ai/matching/score` — IA-03 : `{ "cvId", "jobId" }` (`cvId` = identifiant du candidat
+- `POST /api/v1/ai/matching/score` — IA-03 : `{ "cvId", "jobId", "candidateSkills"?, "candidateLanguages"? }` (`cvId` = identifiant du candidat
   dont le CV est stocké) -> `MatchScore`. Le LLM note chaque critère, le code calcule le score
-  pondéré (compétences 0,5 · expérience 0,3 · formation 0,2) et les contributions. `404` si le CV ou
+  pondéré (compétences 0,5 · expérience 0,3 · formation 0,2) et les contributions. Offre avec langues
+  requises : 4e critère « Langues » calculé par le code, poids 0,45 · 0,25 · 0,15 · 0,15 (`DATA_MODEL.md` §4.1). `404` si le CV ou
   l'offre n'a pas été analysé, `422` si aucun critère n'est évaluable, `502`/`503` côté LLM.
 - `GET /api/v1/ai/recommendation/candidates/{id}/jobs` — IA-04 : `{ "recommendations": [{ "jobId", "score" }] }`
   (`DATA_MODEL.md` §4.7), 10 offres au plus classées par le LLM parmi les offres analysées

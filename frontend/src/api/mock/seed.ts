@@ -13,10 +13,14 @@ import type {
   Company,
   Invitation,
   Job,
+  JobCategory,
   LanguageLevel,
   RecruiterProfile,
+  RecruitmentStage,
   SkillLevel,
 } from '../../types';
+import bannerImage from '../../assets/tunis-avenue-habib-bourguiba.jpg';
+import coverImage from '../../assets/demo-cover.jpg';
 import { composeDescription } from '../../lib/jobForm';
 import { EMPTY_PREFERENCES } from '../../lib/preferences';
 import { computeMatch } from './scoring';
@@ -47,6 +51,8 @@ export interface MockDb {
   invitations: (Invitation & { companyId: string; token: string })[];
   /** Offres favorites des candidats (EXT-SAVED-01). */
   savedJobs: { candidateId: string; jobId: string; savedAt: string }[];
+  /** Couvertures des offres (BE-JOB-24) : URL `data:`, ou adresse d'une image de démonstration. */
+  covers: Record<string, string>;
   /** Notes d'équipe sur les candidatures (EXT-APP-03). */
   notes: ApplicationNote[];
   /** Évaluations d'entretien de l'équipe (BE-INT-03), une par recruteur et candidature. */
@@ -57,7 +63,7 @@ export interface MockDb {
   emailVerifications: { token: string; accountId: string; expiresAt: string; usedAt: string | null }[];
 }
 
-export const DB_VERSION = 10;
+export const DB_VERSION = 11;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -309,6 +315,9 @@ export function createSeed(): MockDb {
       sector: 'Transport et logistique',
       description: 'Transitaire basé aux Berges du Lac. Nous suivons 1 200 conteneurs par mois entre Radès, Marseille et Hambourg, et nous construisons nos propres outils de suivi.',
       logoUrl: null,
+      benefits: ['Mutuelle', 'Tickets restaurant', 'Télétravail', 'Formation'],
+      // The API only takes http(s) URLs: the bundled picture is served by the app itself.
+      bannerUrl: new URL(bannerImage, location.origin).href,
       members: [recruiter.id],
     },
     {
@@ -317,6 +326,8 @@ export function createSeed(): MockDb {
       sector: 'Données et IA',
       description: 'Cabinet de data engineering à Sfax, au service des industriels du Sahel.',
       logoUrl: null,
+      benefits: ['Télétravail', 'Horaires flexibles', 'Prime annuelle'],
+      bannerUrl: null,
       members: [kerkennahRecruiter.id],
     },
     {
@@ -425,6 +436,44 @@ export function createSeed(): MockDb {
     { salaryMin: 5000, salaryMax: 6500, applicationDeadline: dayFromNow(18) },
   ];
   jobs.forEach((j, i) => Object.assign(j, extras[i]));
+  // Enriched offers: languages and education; the other offers stay as they were before the feature.
+  const enriched: Record<number, Partial<Job>> = {
+    1: { requiredLanguages: [{ language: 'Français', minLevel: 'B2' }, { language: 'Anglais', minLevel: 'C1' }], minEducation: 'BAC_5', startDate: dayFromNow(60) },
+    2: { requiredLanguages: [{ language: 'Français', minLevel: 'B1' }], minEducation: 'BAC_3', startDate: dayFromNow(35) },
+    3: { startDate: dayFromNow(45), durationMonths: 6 },
+    5: { requiredLanguages: [{ language: 'Anglais', minLevel: 'B2' }], minEducation: 'BAC_5' },
+    6: { startDate: dayFromNow(50), durationMonths: 12 },
+    8: { minEducation: 'BAC_3', startDate: dayFromNow(75), durationMonths: 24 },
+  };
+  // The two offers show both cases: a cover and benefits of their own, or those of the company.
+  jobs[4].coverUrl = `/api/v1/jobs/${jobs[4].id}/cover?v=1`;
+  const covers = { [jobs[4].id]: new URL(coverImage, location.origin).href };
+  jobs[4].benefits = ['Télétravail', 'Formation', 'Congés supplémentaires'];
+  jobs[2].benefits = ['Transport', 'Tickets restaurant'];
+  const topics: [category: JobCategory, ...tags: string[]][] = [
+    ['IT', 'backend', 'microservices'],
+    ['IT', 'frontend', 'accessibilité'],
+    ['IT', 'cloud', 'automatisation'],
+  ];
+  topics.forEach(([category, ...tags], i) => Object.assign(jobs[i], { category, tags }));
+  Object.assign(jobs[4], { category: 'DATA', tags: ['data', 'temps réel', 'industrie'] });
+  Object.assign(jobs[7], { tags: ['industrie'] });
+  const steps = (...list: [name: string, duration: string | null, stage: RecruitmentStage][]) =>
+    list.map(([name, duration, stage]) => ({ name, duration, stage }));
+  jobs[0].recruitmentSteps = steps(
+    ['Étude du dossier', 'sous 5 jours', 'IN_REVIEW'],
+    ['Échange téléphonique', '20 min', 'INTERVIEW'],
+    ['Entretien technique', '1 h', 'INTERVIEW'],
+    ['Proposition', 'sous 1 semaine', 'ACCEPTED'],
+  );
+  jobs[4].recruitmentSteps = steps(
+    ['Présélection', 'sous 3 jours', 'IN_REVIEW'],
+    ['Entretien avec le lead data', '45 min', 'INTERVIEW'],
+    ['Cas pratique', '2 h', 'INTERVIEW'],
+    ['Offre', null, 'ACCEPTED'],
+  );
+  jobs[5].recruitmentSteps = steps(['Lecture du CV', null, 'IN_REVIEW'], ['Visite de site', 'une demi-journée', 'INTERVIEW'], ['Décision', null, 'ACCEPTED']);
+  Object.entries(enriched).forEach(([n, fields]) => Object.assign(jobs[Number(n) - 1], fields));
   const [backend, frontend, , , dataEng, devops, android] = jobs;
 
   const apps: Application[] = [];
@@ -559,6 +608,7 @@ export function createSeed(): MockDb {
     audit,
     cvFiles: Object.fromEntries(profiles.map((p) => [p.id, `CV-${p.firstName}-${p.lastName}.pdf`])),
     cvUploadedAt: {},
+    covers,
     savedJobs: [
       { candidateId: amira.id, jobId: backend.id, savedAt: '2026-10-12T08:00:00Z' },
       { candidateId: amira.id, jobId: jobs[8].id, savedAt: '2026-10-14T18:30:00Z' },

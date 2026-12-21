@@ -23,7 +23,7 @@ la **forme JSON exposée par ses endpoints REST doit respecter ce document**.
 | Erreurs | `{ "timestamp": "...", "status": 400, "error": "Bad Request", "message": "...", "path": "/api/v1/..." }` (format Spring Boot par défaut, à répliquer côté `ai-service`) |
 | Auth | Header `Authorization: Bearer <jwt>` sur tous les endpoints protégés. Le JWT contient `sub` (userId), `role`, `emailVerified` (BE-AUTH-08), `exp`. |
 | Base path | `/api/v1/<domaine>` partout, y compris `ai-service` (`/api/v1/ai/<module>`) — cf. table de routage dans `backend/README.md`. |
-| Fichiers | Upload en `multipart/form-data`, champ `file`. Taille max CV : 5 Mo, type : `application/pdf` uniquement. |
+| Fichiers | Upload en `multipart/form-data`, champ `file`. Taille max CV : 5 Mo, type : `application/pdf` uniquement. Couverture d'une offre (`BE-JOB-23`) : 2 Mo, PNG, JPEG ou WebP. |
 
 ---
 
@@ -38,6 +38,11 @@ JobStatus       = DRAFT | PUBLISHED | CLOSED | MODERATED
 ContractType    = CDI | CDD | STAGE | ALTERNANCE | FREELANCE
 ExperienceLevel = JUNIOR | INTERMEDIATE | SENIOR | LEAD
 ApplicationStatus = RECEIVED | IN_REVIEW | INTERVIEW | ACCEPTED | REJECTED | WITHDRAWN
+EducationLevel  = BAC | BAC_2 | BAC_3 | BAC_5 | BAC_8      (BE-JOB-19)
+LanguageLevel   = A1 | A2 | B1 | B2 | C1 | C2 | NATIVE     (BE-USER-11, BE-JOB-19)
+RecruitmentStage = IN_REVIEW | INTERVIEW | ACCEPTED        (BE-JOB-21, backend + frontend)
+JobCategory     = IT | DATA | DESIGN | MARKETING | SALES | FINANCE | HR | LEGAL | ENGINEERING | PRODUCTION | LOGISTICS
+                  | HEALTH | EDUCATION | CUSTOMER_SERVICE | ADMINISTRATION | OTHER   (BE-JOB-22, backend + frontend)
 WorkMode        = ON_SITE | HYBRID | REMOTE                (EXT-JOB-01, backend + frontend, pas l'IA)
 InterviewMode   = VIDEO | ON_SITE | PHONE                  (EXT-APP-02, backend + frontend, pas l'IA)
 InterviewStatus = PROPOSED | CONFIRMED | CANCELLED         (BE-INT-01/02, backend + frontend)
@@ -130,6 +135,8 @@ Supprimé immédiatement avec le compte (`DELETE /api/v1/users/recruiters/me?con
 | id | UUID | |
 | name, sector, description | string | |
 | logoUrl | string \| null | |
+| bannerUrl | string \| null | URL http(s) ≤ 500, affichée aussi sur les offres sans couverture (`BE-COMP-14`) |
+| benefits | string[] | avantages, 20 au plus, table `company_benefits` ; hérités par les offres qui n'en ont pas (`BE-COMP-14`) |
 | members | UUID[] | accountId des recruteurs rattachés (un recruteur n'appartient qu'à une entreprise) |
 
 Contrats complets des entreprises, invitations, offres, candidatures, statistiques et administration : [API_CONTRACTS.md](API_CONTRACTS.md).
@@ -158,8 +165,19 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 | salaryMin, salaryMax | integer \| null | salaire brut mensuel en TND, `salaryMin ≤ salaryMax` (`EXT-JOB-01`) |
 | applicationDeadline | date \| null | dernier jour de candidature ; l'offre passe en `CLOSED` le lendemain (`EXT-JOB-01`) |
 | positions | integer | nombre de postes, 1..100, défaut 1 (`EXT-JOB-01`) |
+| requiredLanguages | JobLanguage[] | `{language, minLevel}`, 10 au plus, table `job_required_languages` (`BE-JOB-19`) |
+| minEducation | EducationLevel \| null | diplôme minimum (`BE-JOB-19`) |
+| startDate | date \| null | début du contrat (`BE-JOB-20`) |
+| durationMonths | integer \| null | 1..60, seulement `CDD`, `STAGE`, `ALTERNANCE` (`BE-JOB-20`) |
+| recruitmentSteps | RecruitmentStep[] | `{name, duration\|null, stage}`, 6 au plus, ordonnées, table `job_recruitment_steps` (`BE-JOB-21`) |
+| category | JobCategory \| null | stockée en texte, sans contrainte CHECK : une catégorie s'ajoute sans migration (`BE-JOB-22`) |
+| tags | string[] | 5 au plus, table `job_tags` (`BE-JOB-22`) |
+| benefits | string[] | avantages propres, 20 au plus, table `job_benefits` ; vide = ceux de l'entreprise (`BE-JOB-23`) |
+| coverVersion | integer \| null | interne : version de l'image de couverture, exposée dans `coverUrl` ; null sans image (`BE-JOB-23`) |
 
 **JobSkill** (`BE-JOB-18`, table `job_required_skills`) : `{name, mandatory, weight, minLevel|null}` — `mandatory` obligatoire ou seulement souhaitée, `weight` 1..5 (importance, défaut 3), `minLevel` niveau minimum facultatif 1..5 (1 notions, 2 débutant, 3 intermédiaire, 4 avancé, 5 expert). Les lignes antérieures (nom seul) se lisent obligatoires, poids 3. Le poids et le niveau minimum entrent dans le score (`AI-MATCH-05`, §4.1).
+
+**JobCover** (`BE-JOB-23`, table `job_covers`) : `{jobId, contentType, content}`, une image de 2 Mo au plus par offre. Table à part, jamais liée à `Job` : lire ou lister des offres ne charge pas les octets.
 
 **SavedJob** (`EXT-SAVED-01`) : `{candidateId, jobId, savedAt}`, unique par couple, 200 au plus par candidat.
 
@@ -264,6 +282,35 @@ de la réponse sont identiques à avant ; poids égaux sans `minLevel` donnent l
 {"score": 49.0, "uncappedScore": 72.5, "cappedAt": 49, "missingMandatorySkills": ["Kubernetes"], "criteria": [...]}
 ```
 
+**Langues et diplôme minimum (`AI-MATCH-06`).** `criteria` compte 3 entrées, ou 4 quand l'offre a des langues requises
+(`requiredLanguages`, §4.3) : le critère « Langues » s'ajoute en dernier.
+
+| Critère (`label`) | Sans langue requise | Avec langues requises |
+|---|---|---|
+| Compétences techniques | 0,50 | 0,45 |
+| Expérience | 0,30 | 0,25 |
+| Formation | 0,20 | 0,15 |
+| Langues | — | 0,15 |
+
+Langues, calculées par le code même avec le moteur LLM :
+- sources : `candidateLanguages: [{language, level|null}]` de la requête (profil, envoyé par application-service) et langues du CV analysé ;
+  le niveau du profil l'emporte sur un niveau écrit dans le CV ;
+- noms comparés sans casse ni accents, formes françaises et anglaises confondues (« Anglais » = « English ») ;
+- ordre des niveaux : `A1`=1 < `A2` < `B1` < `B2` < `C1` < `C2`=6 < `NATIVE`=7 ;
+- crédit par langue : 1 si le niveau est atteint, ou si la langue est connue sans niveau (« à confirmer ») ; `niveau / minLevel` en dessous ; 0 si absente ;
+- sous-score = 100 × moyenne des crédits, arrondi à 0,1 ; l'explication nomme les niveaux insuffisants, à confirmer et les langues manquantes ;
+- aucune langue connue, ni au profil ni dans le CV : « Données insuffisantes », poids 0 réparti sur les autres critères. Les langues seules ne
+  donnent jamais de score (`422`).
+
+Diplôme minimum (`minEducation`, §4.3) : il remplace le diplôme déduit du niveau d'expérience pour le critère « Formation ».
+Rangs : `BAC`=1, `BAC_2`=2, `BAC_3`=3, `BAC_5`=5, `BAC_8`=8 ; sous-score 100 si atteint, sinon 100 × rang du candidat / rang demandé, et
+l'explication dit « inférieur au minimum demandé (bac +5) ». Un diplôme non reconnu n'est jamais annoncé comme inférieur : seul, il donne
+« Données insuffisantes » ; à côté d'un diplôme reconnu, il est signalé « à confirmer ».
+
+Le plafond des compétences obligatoires s'applique aussi à quatre critères. Non-régression : sans langue requise ni diplôme minimum,
+score, poids et explications sont identiques à avant (`tests/test_score_non_regression.py`). Les recommandations du moteur à règles
+(§4.7, §4.8) suivent les mêmes règles avec les seules langues du CV : ai-service ne connaît pas le profil à cet endroit.
+
 ### 4.2 `CVParsingResult` — réponse de `POST /api/v1/ai/cv-parsing/parse`
 
 ```json
@@ -284,7 +331,9 @@ de la réponse sont identiques à avant ; poids égaux sans `minLevel` donnent l
 La requête (job-service) porte, en plus du titre et des sections, `requiredSkills: [{name, mandatory, weight, minLevel|null}]`
 et les faits `contractType`, `workMode`, `location`, `salaryMin|null`, `salaryMax|null` (`AI-MATCH-05`, `AI-REC-05`). Ils sont
 conservés avec l'analyse (clés `declaredSkills` et `jobFacts` du JSON stocké, pas de migration) et servent au score (§4.1) et aux
-préférences (§4.7).
+préférences (§4.7). Elle porte aussi, omis quand ils sont vides, `requiredLanguages: [{language, minLevel}]` (`minLevel` `A1`..`C2` ou
+`NATIVE`, 10 au plus) et `minEducation` (`BAC` | `BAC_2` | `BAC_3` | `BAC_5` | `BAC_8`), conservés sous les mêmes clés du JSON
+(`AI-MATCH-06`). La réponse est inchangée.
 
 ```json
 {

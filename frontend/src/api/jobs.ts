@@ -1,11 +1,15 @@
 import type {
   ContractType,
+  EducationLevel,
   ExperienceLevel,
   Job,
+  JobCategory,
+  JobLanguage,
   JobSkill,
   JobStatus,
   PaginatedResponse,
   RecommendedJob,
+  RecruitmentStepRequest,
   WorkMode,
 } from '../types';
 import { apiClient, isMocked } from './client';
@@ -34,6 +38,11 @@ export interface JobSearchParams {
   workMode?: WorkMode | '';
   /** Salaire mensuel minimum (TND) : une offre sans salaire est exclue. */
   minSalary?: number | '';
+  /** BE-JOB-23 : égalité sans casse, cumulables. `benefit` lit les avantages de l'offre, sinon ceux de l'entreprise. */
+  category?: JobCategory | '';
+  tag?: string;
+  language?: string;
+  benefit?: string;
   page?: number;
   size?: number;
 }
@@ -59,6 +68,19 @@ export interface JobCreateRequest {
   applicationDeadline?: string | null;
   /** 1..100, 1 par défaut. */
   positions?: number;
+  /** BE-JOB-20 : 10 langues au plus, chacune avec son niveau minimum. */
+  requiredLanguages?: JobLanguage[];
+  minEducation?: EducationLevel | null;
+  /** BE-JOB-21 : prise de poste `YYYY-MM-DD` ; durée 1..60 mois pour les CDD, stages et alternances seulement. */
+  startDate?: string | null;
+  durationMonths?: number | null;
+  /** BE-JOB-22 : 0 à 6 étapes, dans l'ordre. */
+  recruitmentSteps?: RecruitmentStepRequest[];
+  /** BE-JOB-23 : domaine et 5 mots-clés au plus (30 caractères chacun). */
+  category?: JobCategory | null;
+  tags?: string[];
+  /** 20 avantages au plus ; liste vide = ceux de l'entreprise. */
+  benefits?: string[];
 }
 
 export interface JobsApi {
@@ -80,6 +102,11 @@ export interface JobsApi {
   unsave(jobId: string): Promise<void>;
   /** Candidat : favoris encore PUBLISHED ou CLOSED, plus récemment ajoutés d'abord. */
   saved(): Promise<JobSummary[]>;
+  /** BE-JOB-24 : PNG, JPEG ou WebP de 2 Mo au plus ; 400 type refusé ou vide, 413 trop lourd, 403 autre entreprise. */
+  uploadCover(jobId: string, file: File): Promise<Job>;
+  removeCover(jobId: string): Promise<void>;
+  /** Octets de l'image, même visibilité que l'offre ; 404 sans image. */
+  getCover(job: Pick<Job, 'id' | 'coverUrl'>): Promise<Blob>;
 }
 
 const clean = (params: object) =>
@@ -124,6 +151,19 @@ export const httpJobsApi: JobsApi = {
   },
   async saved() {
     return (await apiClient.get<JobSummary[]>('/jobs/saved')).data;
+  },
+  async uploadCover(jobId, file) {
+    const form = new FormData();
+    form.append('file', file);
+    return (await apiClient.put<Job>(`/jobs/${jobId}/cover`, form)).data;
+  },
+  async removeCover(jobId) {
+    await apiClient.delete(`/jobs/${jobId}/cover`);
+  },
+  // The path is rebuilt from the id: `coverUrl` only gives the version, which busts the cache.
+  async getCover({ id, coverUrl }) {
+    const v = new URLSearchParams(coverUrl?.split('?')[1]).get('v') ?? undefined;
+    return (await apiClient.get<Blob>(`/jobs/${id}/cover`, { params: { v }, responseType: 'blob' })).data;
   },
 };
 

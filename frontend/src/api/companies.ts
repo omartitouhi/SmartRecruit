@@ -7,6 +7,9 @@ export interface CompanyRequest {
   sector: string;
   description: string;
   logoUrl?: string | null;
+  /** BE-COMP-14 : 20 avantages au plus, 60 caractères chacun. */
+  benefits?: string[];
+  bannerUrl?: string | null;
 }
 
 export interface CompaniesApi {

@@ -168,7 +168,7 @@ export function SkillLevelsEditor({ values, onChange, error, max = 100 }: {
         </span>
       ) : (
         <span className="field__hint" id={`${id}-hint`}>
-          Entrée ou virgule pour ajouter. Comptent pour 50 % du score : votre niveau est comparé au niveau minimum de l’offre.
+          Entrée ou virgule pour ajouter. C’est le critère qui pèse le plus dans le score : votre niveau est comparé au niveau minimum de l’offre.
           {unset > 0 && ` ${unset} niveau${unset > 1 ? 'x' : ''} à confirmer.`}
         </span>
       )}
@@ -257,7 +257,7 @@ export function LanguagesEditor({ values, onChange, error, max = 30 }: {
         </span>
       ) : (
         <span className="field__hint" id={`${id}-hint`}>
-          Niveaux du cadre européen (A1 à C2) ou langue maternelle.
+          Niveaux du cadre européen (A1 à C2) ou langue maternelle, comparés aux langues demandées par les offres.
         </span>
       )}
     </fieldset>

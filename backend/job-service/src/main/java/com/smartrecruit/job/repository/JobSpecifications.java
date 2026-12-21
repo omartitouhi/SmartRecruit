@@ -14,8 +14,10 @@ import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * Filters of the offer search (BE-JOB-04). Text matches are case-insensitive "contains" and the
@@ -85,6 +87,51 @@ public final class JobSpecifications {
             matching.select(job.get("id")).where(lowered.in(skills.stream().map(s -> s.toLowerCase(Locale.ROOT)).toList()));
             return root.get("id").in(matching);
         };
+    }
+
+    /** BE-JOB-19: the offer asks for the language, whatever the level. */
+    public static Specification<Job> requiresLanguage(String language) {
+        return hasElement("requiredLanguages", element -> element.get("language"), language);
+    }
+
+    /** BE-JOB-22; a category that does not exist matches nothing. */
+    public static Specification<Job> inCategory(String category) {
+        return (root, query, cb) -> cb.equal(cb.lower(root.get("category")), normalized(category));
+    }
+
+    /** BE-JOB-22. */
+    public static Specification<Job> isTagged(String tag) {
+        return JobSpecifications.<String>hasElement("tags", element -> element.as(String.class), tag);
+    }
+
+    /**
+     * BE-JOB-23: the offer lists the benefit or, listing none, belongs to a company that offers it.
+     *
+     * @param companies companies offering the benefit, empty when unknown
+     */
+    public static Specification<Job> offersBenefit(String benefit, Collection<UUID> companies) {
+        Specification<Job> own = JobSpecifications.<String>hasElement("benefits", element -> element.as(String.class), benefit);
+        if (companies.isEmpty()) {
+            return own;
+        }
+        return own.or((root, query, cb) -> cb.and(
+                cb.isEmpty(root.<List<String>>get("benefits")), root.get("companyId").in(companies)));
+    }
+
+    /** One element of the collection {@code attribute} equals {@code value}, ignoring case and outer spaces. */
+    private static <E> Specification<Job> hasElement(String attribute, Function<Join<Job, E>, Expression<String>> text,
+                                                     String value) {
+        return (root, query, cb) -> {
+            Subquery<UUID> matching = query.subquery(UUID.class);
+            Root<Job> job = matching.from(Job.class);
+            Join<Job, E> element = job.join(attribute);
+            matching.select(job.get("id")).where(cb.equal(cb.lower(text.apply(element)), normalized(value)));
+            return root.get("id").in(matching);
+        };
+    }
+
+    private static String normalized(String value) {
+        return value.strip().toLowerCase(Locale.ROOT);
     }
 
     private static String contains(String text) {

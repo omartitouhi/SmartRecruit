@@ -1,11 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { companiesApi, type CompanyRequest } from '../../api/companies';
+import { BenefitsEditor } from '../../components/domain/BenefitsEditor';
 import { Button, ButtonLink } from '../../components/ui/Button';
+import { CoverImage } from '../../components/ui/CoverImage';
 import { TextAreaField, TextField } from '../../components/ui/Field';
 import { Alert, ErrorState, PageSkeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/toast';
 import { toUiError } from '../../lib/errors';
+import { BENEFIT_MAX, isImageUrl, listIssue, MAX_BENEFITS } from '../../lib/offerLists';
 import { useDocumentTitle } from '../../lib/useAsync';
 import { useMyCompany } from '../../lib/useCompany';
 import type { Company } from '../../types';
@@ -58,10 +61,12 @@ export function CompanyProfilePage() {
 function CompanyForm({ initial, onSaved }: { initial: Company | null; onSaved: (company: Company) => void }) {
   const notify = useToast();
   const navigate = useNavigate();
-  const [form, setForm] = useState<CompanyRequest>({
+  const [form, setForm] = useState<CompanyRequest & { benefits: string[] }>({
     name: initial?.name ?? '',
     sector: initial?.sector ?? '',
     description: initial?.description ?? '',
+    benefits: initial?.benefits ?? [],
+    bannerUrl: initial?.bannerUrl ?? null,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -72,12 +77,17 @@ function CompanyForm({ initial, onSaved }: { initial: Company | null; onSaved: (
     const found: Record<string, string> = {};
     if (!form.name.trim()) found.name = 'Le nom est obligatoire.';
     if (!form.sector.trim()) found.sector = 'Le secteur est obligatoire.';
+    const bannerUrl = form.bannerUrl?.trim() || null;
+    if (bannerUrl && !isImageUrl(bannerUrl)) found.bannerUrl = 'L’adresse doit commencer par http:// ou https://.';
+    const issue = listIssue(form.benefits, MAX_BENEFITS, BENEFIT_MAX);
+    if (issue) found.benefits = issue;
     setErrors(found);
     if (Object.keys(found).length) return;
+    const request = { ...form, bannerUrl };
     setSaving(true);
     setFormError(null);
     try {
-      const saved = await (initial ? companiesApi.update(initial.id, form) : companiesApi.create(form));
+      const saved = await (initial ? companiesApi.update(initial.id, request) : companiesApi.create(request));
       onSaved(saved);
       notify('Entreprise enregistrée.');
       if (!initial) navigate('/recruiter');
@@ -106,6 +116,24 @@ function CompanyForm({ initial, onSaved }: { initial: Company | null; onSaved: (
         hint="Ce que fait l’entreprise, où elle se trouve, comment l’équipe travaille."
         error={errors.description}
       />
+      <BenefitsEditor
+        values={form.benefits}
+        onChange={(benefits) => setForm({ ...form, benefits })}
+        hint="Affichés sur votre page et sur vos offres qui n’en précisent pas. 20 au maximum."
+        error={errors.benefits ?? Object.entries(errors).find(([field]) => field.startsWith('benefits['))?.[1]}
+      />
+      <TextField
+        label="Adresse de la bannière"
+        type="url"
+        inputMode="url"
+        placeholder="https://…"
+        value={form.bannerUrl ?? ''}
+        onChange={(e) => setForm({ ...form, bannerUrl: e.target.value })}
+        maxLength={500}
+        hint="Facultative. Image large affichée en haut de votre page et de vos offres sans couverture."
+        error={errors.bannerUrl}
+      />
+      {form.bannerUrl && isImageUrl(form.bannerUrl) && <CoverImage sources={[form.bannerUrl]} className="cover--small" />}
       <div className="detail-actions">
         <Button type="submit" loading={saving}>
           {initial ? 'Enregistrer' : 'Créer mon entreprise'}

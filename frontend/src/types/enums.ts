@@ -17,6 +17,9 @@ export type SkillLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'EXPERT';
 /** Niveau CECRL d'une langue (BE-USER-11) ; NATIVE = langue maternelle. */
 export type LanguageLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2' | 'NATIVE';
 
+/** Diplôme minimum demandé par une offre (BE-JOB-20) : bac, puis bac+2, +3, +5, +8. */
+export type EducationLevel = 'BAC' | 'BAC_2' | 'BAC_3' | 'BAC_5' | 'BAC_8';
+
 export type InvitationStatus = 'PENDING' | 'ACCEPTED' | 'EXPIRED';
 
 export type JobStatus = 'DRAFT' | 'PUBLISHED' | 'CLOSED' | 'MODERATED';
@@ -31,9 +34,31 @@ export const JOB_STATUS_TRANSITIONS: Record<JobStatus, JobStatus[]> = {
 
 export type ContractType = 'CDI' | 'CDD' | 'STAGE' | 'ALTERNANCE' | 'FREELANCE';
 
+/** Contrats à durée déterminée, stages et alternances : les seuls à accepter `durationMonths` (BE-JOB-21). */
+export const FIXED_TERM_CONTRACTS: ContractType[] = ['CDD', 'STAGE', 'ALTERNANCE'];
+
 export type ExperienceLevel = 'JUNIOR' | 'INTERMEDIATE' | 'SENIOR' | 'LEAD';
 
 /** Présentiel, hybride ou télétravail (EXT-JOB-01, API_CONTRACTS.md §7.1). */
+/** Domaine d'une offre (BE-JOB-23). */
+export type JobCategory =
+  | 'IT'
+  | 'DATA'
+  | 'DESIGN'
+  | 'MARKETING'
+  | 'SALES'
+  | 'FINANCE'
+  | 'HR'
+  | 'LEGAL'
+  | 'ENGINEERING'
+  | 'PRODUCTION'
+  | 'LOGISTICS'
+  | 'HEALTH'
+  | 'EDUCATION'
+  | 'CUSTOMER_SERVICE'
+  | 'ADMINISTRATION'
+  | 'OTHER';
+
 export type WorkMode = 'ON_SITE' | 'HYBRID' | 'REMOTE';
 
 /** Format d'un entretien planifié (EXT-APP-02, API_CONTRACTS.md §7.3). */
@@ -49,6 +74,9 @@ export type ApplicationStatus =
   | 'ACCEPTED'
   | 'REJECTED'
   | 'WITHDRAWN';
+
+/** Statut de candidature qu'une étape de recrutement représente (BE-JOB-22). */
+export type RecruitmentStage = 'IN_REVIEW' | 'INTERVIEW' | 'ACCEPTED';
 
 // Transitions autorisées pour ApplicationStatus — DATA_MODEL.md §2 (BE-APP-04).
 export const APPLICATION_STATUS_TRANSITIONS: Record<ApplicationStatus, ApplicationStatus[]> = {

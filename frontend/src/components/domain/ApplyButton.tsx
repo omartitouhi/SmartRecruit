@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { applicationsApi } from '../../api/applications';
 import { toUiError } from '../../lib/errors';
 import { formatInt } from '../../lib/format';
 import { useAsync } from '../../lib/useAsync';
+import type { ApplicationStatus } from '../../types';
 import { Button } from '../ui/Button';
 import { TextAreaField } from '../ui/Field';
 import { ApplicationStatusTag } from '../ui/Tag';
@@ -15,7 +16,11 @@ export const COVER_LETTER_MAX = 5000;
  * « Postuler » : envoie la candidature en un clic, avec une lettre de motivation facultative (EXT-APP-01),
  * puis devient « Candidature envoyée » avec un lien de suivi.
  */
-export function ApplyButton({ jobId }: { jobId: string }) {
+export function ApplyButton({ jobId, onStatus }: {
+  jobId: string;
+  /** Statut de la candidature déjà envoyée à cette offre, dès qu'il est connu. */
+  onStatus?: (status: ApplicationStatus) => void;
+}) {
   const notify = useToast();
   const navigate = useNavigate();
   const mine = useAsync(() => applicationsApi.mine(), [jobId]);
@@ -24,6 +29,11 @@ export function ApplyButton({ jobId }: { jobId: string }) {
   const [writing, setWriting] = useState(false);
   const [letter, setLetter] = useState('');
   const existing = mine.data?.find((a) => a.jobId === jobId && a.status !== 'WITHDRAWN');
+  const status = existing?.status;
+
+  useEffect(() => {
+    if (status) onStatus?.(status);
+  }, [status, onStatus]);
 
   async function apply() {
     setApplying(true);

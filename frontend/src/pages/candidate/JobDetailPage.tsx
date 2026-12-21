@@ -1,14 +1,20 @@
-import { type CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { companiesApi } from '../../api/companies';
 import { jobsApi } from '../../api/jobs';
 import { ApplyButton } from '../../components/domain/ApplyButton';
 import { JobDescription } from '../../components/domain/JobDescription';
+import { BenefitsList } from '../../components/domain/BenefitsList';
+import { JobCover } from '../../components/domain/JobCover';
+import { JobTags } from '../../components/domain/JobTags';
+import { Prerequisites } from '../../components/domain/Prerequisites';
+import { RecruitmentTimeline } from '../../components/domain/RecruitmentTimeline';
 import { SaveJobButton } from '../../components/domain/SaveJobButton';
 import { ButtonLink } from '../../components/ui/Button';
 import { EmptyState, ErrorState, PageSkeleton } from '../../components/ui/States';
 import { Tag } from '../../components/ui/Tag';
 import {
+  CATEGORY_LABEL,
   CONTRACT_LABEL,
   deadlineLabel,
   formatDate,
@@ -18,7 +24,9 @@ import {
   pluralize,
   WORK_MODE_LABEL,
 } from '../../lib/format';
+import { offerBenefits } from '../../lib/offerLists';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
+import type { ApplicationStatus } from '../../types';
 
 /** Fiche d'une offre : tout ce que le candidat doit savoir avant de postuler. */
 export function JobDetailPage() {
@@ -30,6 +38,7 @@ export function JobDetailPage() {
     () => (companyId ? companiesApi.get(companyId).catch(() => null) : Promise.resolve(null)),
     [companyId],
   );
+  const [applied, setApplied] = useState<ApplicationStatus | null>(null);
   useDocumentTitle(job.data?.title ?? 'Offre');
 
   if (job.error) {
@@ -49,6 +58,7 @@ export function JobDetailPage() {
 
   const offer = job.data;
   const salary = formatSalary(offer.salaryMin, offer.salaryMax);
+  const benefits = offerBenefits(offer, company.data);
   const deadline = deadlineLabel(offer.applicationDeadline);
   const companyLink = (
     <Link className="text-link" to={`/candidate/companies/${offer.companyId}`}>
@@ -65,9 +75,12 @@ export function JobDetailPage() {
         <span aria-current="page">{offer.title}</span>
       </nav>
 
-      <h1 className="page-head__title reveal">{offer.title}</h1>
+      <JobCover job={offer} bannerUrl={company.data?.bannerUrl} />
 
-      <dl className="props reveal" style={{ margin: '28px 0', '--i': 1 } as CSSProperties}>
+      <h1 className="page-head__title reveal">{offer.title}</h1>
+      <JobTags tags={offer.tags} />
+
+      <dl className="props props--two reveal" style={{ margin: 'var(--space-5) 0', '--i': 1 } as CSSProperties}>
         <dt>Entreprise</dt>
         <dd>{companyLink}</dd>
         <dt>Lieu</dt>
@@ -82,10 +95,24 @@ export function JobDetailPage() {
         <dd>{LEVEL_LABEL[offer.experienceLevel]}</dd>
         <dt>Salaire</dt>
         <dd>{salary ?? <span className="muted">Non communiqué</span>}</dd>
-        {(offer.positions ?? 1) > 1 && (
+        <dt>Postes</dt>
+        <dd>{pluralize(offer.positions ?? 1, 'poste ouvert', 'postes ouverts')}</dd>
+        {offer.startDate && (
           <>
-            <dt>Postes</dt>
-            <dd>{pluralize(offer.positions, 'poste ouvert', 'postes ouverts')}</dd>
+            <dt>Prise de poste</dt>
+            <dd>{formatDay(offer.startDate)}</dd>
+          </>
+        )}
+        {offer.durationMonths && (
+          <>
+            <dt>Durée</dt>
+            <dd>{offer.durationMonths} mois</dd>
+          </>
+        )}
+        {offer.category && (
+          <>
+            <dt>Catégorie</dt>
+            <dd>{CATEGORY_LABEL[offer.category]}</dd>
           </>
         )}
         <dt>Publiée le</dt>
@@ -94,7 +121,7 @@ export function JobDetailPage() {
           <>
             <dt>Candidater avant</dt>
             <dd>
-              {formatDay(offer.applicationDeadline)}{' '}
+              <span className={deadline.tone === 'grey' ? undefined : 'cell-strong'}>{formatDay(offer.applicationDeadline)}</span>{' '}
               {deadline.tone !== 'grey' && <Tag tone={deadline.tone}>{deadline.label}</Tag>}
             </dd>
           </>
@@ -102,7 +129,7 @@ export function JobDetailPage() {
       </dl>
 
       <div className="detail-actions" style={{ marginBottom: 'var(--space-6)' }}>
-        <ApplyButton jobId={offer.id} />
+        <ApplyButton jobId={offer.id} onStatus={setApplied} />
         {offer.saved !== null && offer.saved !== undefined && (
           <SaveJobButton jobId={offer.id} saved={offer.saved} onChange={(saved) => job.setData({ ...offer, saved })} />
         )}
@@ -112,6 +139,27 @@ export function JobDetailPage() {
       </div>
 
       <JobDescription job={offer} />
+
+      {benefits.items.length > 0 && (
+        <section className="detail-section" aria-labelledby="benefits-title">
+          <h2 className="section-title" id="benefits-title">
+            Avantages
+          </h2>
+          <BenefitsList items={benefits.items} />
+          {benefits.inherited && <p className="muted detail-section__note">Proposés par l’entreprise à toutes ses équipes.</p>}
+        </section>
+      )}
+
+      {(offer.requiredLanguages?.length || offer.minEducation) && <Prerequisites job={offer} />}
+
+      {offer.recruitmentSteps && offer.recruitmentSteps.length > 0 && (
+        <section className="detail-section" aria-labelledby="steps-title">
+          <h2 className="section-title" id="steps-title">
+            Étapes du recrutement
+          </h2>
+          <RecruitmentTimeline steps={offer.recruitmentSteps} status={applied} />
+        </section>
+      )}
 
       {company.data && (
         <section className="company-about" aria-labelledby="company-title">

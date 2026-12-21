@@ -4,6 +4,7 @@ import { JobForm } from '../../components/domain/JobForm';
 import { NoCompany } from '../../components/domain/NoCompany';
 import { ErrorState, PageSkeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/toast';
+import { toUiError } from '../../lib/errors';
 import { useDocumentTitle } from '../../lib/useAsync';
 import { useMyCompany } from '../../lib/useCompany';
 
@@ -49,8 +50,19 @@ export function NewJobPage() {
       <JobForm
         submitLabel="Publier l’offre"
         cancelTo="/recruiter/jobs"
-        onSubmit={async (values) => {
-          await jobsApi.create(values);
+        onSubmit={async (values, cover) => {
+          const job = await jobsApi.create(values);
+          if (cover instanceof File) {
+            // The offer exists from here on: a failed upload must not lead to publishing it twice.
+            try {
+              await jobsApi.uploadCover(job.id, cover);
+            } catch (err) {
+              const coverError = `L’offre est publiée, mais son image n’a pas été envoyée : ${toUiError(err).message} Choisissez-la à nouveau.`;
+              notify('Offre publiée, sans son image de couverture.');
+              navigate(`/recruiter/jobs/${job.id}/edit`, { replace: true, state: { coverError } });
+              return;
+            }
+          }
           notify('Offre publiée.');
           navigate('/recruiter/jobs');
         }}

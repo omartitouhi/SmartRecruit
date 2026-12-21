@@ -57,3 +57,25 @@ class SkillLevel(str, Enum):
     INTERMEDIATE = "INTERMEDIATE"
     ADVANCED = "ADVANCED"
     EXPERT = "EXPERT"
+
+
+class LanguageLevel(str, Enum):
+    """Niveau CECRL d'une langue, du plus faible au plus élevé (BE-USER-11) ; NATIVE = langue maternelle."""
+
+    A1 = "A1"
+    A2 = "A2"
+    B1 = "B1"
+    B2 = "B2"
+    C1 = "C1"
+    C2 = "C2"
+    NATIVE = "NATIVE"
+
+
+class EducationLevel(str, Enum):
+    """Diplôme minimum demandé par une offre (AI-MATCH-06)."""
+
+    BAC = "BAC"
+    BAC_2 = "BAC_2"
+    BAC_3 = "BAC_3"
+    BAC_5 = "BAC_5"
+    BAC_8 = "BAC_8"

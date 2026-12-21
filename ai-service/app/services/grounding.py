@@ -2,14 +2,15 @@ import re
 import unicodedata
 
 
-def _fold(value: str) -> str:
+def fold(value: str) -> str:
+    """Minuscules sans accents, ponctuation et espaces conservés."""
     decomposed = unicodedata.normalize("NFKD", value.lower())
     return "".join(c for c in decomposed if not unicodedata.combining(c))
 
 
 def normalize(value: str) -> str:
     """Forme de comparaison : minuscules, sans accents ni ponctuation (garde + et #, ex. C++, C#)."""
-    return re.sub(r"[^0-9a-z+#]", "", _fold(value))
+    return re.sub(r"[^0-9a-z+#]", "", fold(value))
 
 
 def appears_in(value: str, text: str) -> bool:
@@ -23,7 +24,7 @@ def appears_in(value: str, text: str) -> bool:
     if not needle:
         return False
     if len(needle) <= 3:
-        return re.search(rf"(?<![0-9a-z]){re.escape(needle)}(?![0-9a-z+#])", _fold(text)) is not None
+        return re.search(rf"(?<![0-9a-z]){re.escape(needle)}(?![0-9a-z+#])", fold(text)) is not None
     return needle in normalize(text)
 
 

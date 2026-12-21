@@ -15,7 +15,11 @@ function load(): MockDb {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as MockDb;
-      if (parsed.version === DB_VERSION) return parsed;
+      if (parsed.version === DB_VERSION) {
+        // A cover too large for the storage only lived in memory: its offer has none after a reload.
+        for (const job of parsed.jobs) if (job.coverUrl && !parsed.covers[job.id]) job.coverUrl = null;
+        return parsed;
+      }
     }
   } catch {
     // Corrupted or blocked storage: start from the seed.
@@ -25,6 +29,8 @@ function load(): MockDb {
 
 export const db: MockDb = load();
 export const cvBlobs = new Map<string, Blob>();
+/** Covers uploaded during the session, by job; small ones are also kept in `db.covers`. */
+export const coverBlobs = new Map<string, Blob>();
 
 export function save() {
   try {

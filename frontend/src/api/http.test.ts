@@ -164,6 +164,17 @@ describe('job-service calls', () => {
     expect(calls[0].params).toEqual({});
   });
 
+  it('sends, reads and removes a cover through the id of the offer (BE-JOB-24)', async () => {
+    const calls = mockHttp();
+    await httpJobsApi.uploadCover('j1', new File(['x'], 'c.png', { type: 'image/png' }));
+    // Whatever the host in coverUrl, the token only goes to the API.
+    await httpJobsApi.getCover({ id: 'j1', coverUrl: 'https://elsewhere.tn/api/v1/jobs/j1/cover?v=7' });
+    await httpJobsApi.removeCover('j1');
+    expect(summary(calls)).toEqual(['put /jobs/j1/cover', 'get /jobs/j1/cover', 'delete /jobs/j1/cover']);
+    expect((calls[0].data as FormData).get('file')).toBeInstanceOf(File);
+    expect(calls[1]).toMatchObject({ params: { v: '7' }, responseType: 'blob' });
+  });
+
   it('creates without a companyId, patches, changes status and reads one job', async () => {
     const calls = mockHttp();
     await httpJobsApi.create({

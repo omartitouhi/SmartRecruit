@@ -4,18 +4,22 @@ from datetime import date
 from pydantic import ConfigDict, Field
 
 from app.core.config import settings
-from app.schemas.common import CamelModel, CandidateSkill, CVParsingResult, MatchCriterion, MatchScore
+from app.schemas.common import (
+    CamelModel, CandidateLanguage, CandidateSkill, CVParsingResult, MatchCriterion, MatchScore,
+)
 from app.services.job_analysis_service import AnalyzedJob
+from app.services.languages import languages_criterion
 from app.services.llm_client import OpenRouterClient
 from app.services.rules_match import (
-    MANDATORY_CAP, leveled_skills, match_criteria_rules, missing_mandatory_skills, skills_criterion_rules,
+    MANDATORY_CAP, education_criterion_rules, leveled_skills, match_criteria_rules, missing_mandatory_skills, skills_criterion_rules,
 )
-from app.services.scoring import CRITERIA_WEIGHTS, compute_global_score
+from app.services.scoring import CRITERIA_WEIGHTS, compute_global_score, criteria_weights
 
 CRITERIA_LABELS = {
     "skills": "Compétences techniques",
     "experience": "Expérience",
     "education": "Formation",
+    "languages": "Langues",
 }
 INSUFFICIENT_DATA = "Données insuffisantes"
 NO_EVALUABLE_CRITERION = f"{INSUFFICIENT_DATA} : aucun critère de compatibilité n'est évaluable."
@@ -56,6 +60,13 @@ class MatchEvaluation(_Strict):
     education: CriterionEvaluation
 
 
+class FullEvaluation(MatchEvaluation):
+    """Évaluation complétée par le code : les langues (AI-MATCH-06) ne sont jamais demandées au LLM.
+    None pour une offre sans langue requise."""
+
+    languages: CriterionEvaluation | None = None
+
+
 class InsufficientDataError(Exception):
     """Aucun critère évaluable : pas de score plutôt qu'un score arbitraire -> 422."""
 
@@ -73,31 +84,39 @@ def _prompt(cv: CVParsingResult, job: AnalyzedJob) -> str:
     )
 
 
+def _criterion(result: tuple[float | None, str]) -> CriterionEvaluation:
+    score, explanation = result
+    return CriterionEvaluation(sub_score=score, explanation=explanation)
+
+
 async def evaluate_match(
-    cv: CVParsingResult, job: AnalyzedJob, llm: OpenRouterClient, candidate_skills: list[CandidateSkill] | None = None
-) -> MatchEvaluation:
+    cv: CVParsingResult, job: AnalyzedJob, llm: OpenRouterClient, candidate_skills: list[CandidateSkill] | None = None,
+    candidate_languages: list[CandidateLanguage] | None = None,
+) -> FullEvaluation:
     """Évaluation sémantique CV/offre par le LLM, critère par critère (AI-MATCH-01).
 
     Une sortie non conforme (sous-score hors 0-100, critère manquant, champ inconnu)
     ou un échec OpenRouter lève LLMError (502) / LLMNotConfiguredError (503).
     AI-MATCH-05 : pour une offre aux compétences structurées, le critère compétences est toujours
-    calculé par le code (poids, niveaux), y compris avec le LLM, pour rester déterministe.
+    calculé par le code (poids, niveaux), y compris avec le LLM, pour rester déterministe. De même pour
+    les langues requises et pour la formation quand l'offre fixe un diplôme minimum (AI-MATCH-06).
     """
     if settings.ai_engine == "rules":
-        return MatchEvaluation(**{
-            criterion: CriterionEvaluation(sub_score=score, explanation=explanation)
-            for criterion, (score, explanation) in match_criteria_rules(cv, job, candidate_skills).items()
-        })
+        criteria = match_criteria_rules(cv, job, candidate_skills, candidate_languages)
+        return FullEvaluation(**{name: _criterion(result) for name, result in criteria.items()})
     evaluation = await llm.complete_json(
         SYSTEM_PROMPT, _prompt(cv, job), MatchEvaluation, timeout_seconds=settings.matching_timeout_seconds
     )
+    computed = {}
     if job.declared_skills:
-        score, explanation = skills_criterion_rules(cv, job, candidate_skills)
-        if score is not None:
-            evaluation = evaluation.model_copy(
-                update={"skills": CriterionEvaluation(sub_score=score, explanation=explanation)}
-            )
-    return evaluation
+        skills = skills_criterion_rules(cv, job, candidate_skills)
+        if skills[0] is not None:
+            computed["skills"] = _criterion(skills)
+    if job.min_education is not None:
+        computed["education"] = _criterion(education_criterion_rules(cv, job))
+    if job.required_languages:
+        computed["languages"] = _criterion(languages_criterion(cv, job, candidate_languages))
+    return FullEvaluation(**{**dict(evaluation), **computed})
 
 
 def missing_data(
@@ -123,25 +142,28 @@ def explain_score(evaluation: MatchEvaluation, missing: dict[str, str] | None = 
     par le LLM) et explication du LLM. Un critère sans données suffisantes (constat du
     code ou sous-score null du LLM) reçoit un poids et une contribution nuls et
     l'explication « Données insuffisantes » ; le score se répartit sur les autres.
+    Offre avec langues requises : 4e critère et poids 45/25/15/15 (AI-MATCH-06). Les langues seules ne
+    suffisent pas à donner un score : il faut au moins un des trois critères historiques.
     """
     missing = dict(missing or {})
-    for criterion in CRITERIA_WEIGHTS:
+    weights = criteria_weights(with_languages=getattr(evaluation, "languages", None) is not None)
+    for criterion in weights:
         result = getattr(evaluation, criterion)
         if criterion not in missing and result.sub_score is None:
             missing[criterion] = result.explanation
 
     sub_scores = {
         criterion: getattr(evaluation, criterion).sub_score
-        for criterion in CRITERIA_WEIGHTS
+        for criterion in weights
         if criterion not in missing
     }
-    if not sub_scores:
+    if not sub_scores.keys() & CRITERIA_WEIGHTS.keys():
         raise InsufficientDataError(NO_EVALUABLE_CRITERION)
 
-    score = compute_global_score(sub_scores)
-    total_weight = sum(CRITERIA_WEIGHTS[criterion] for criterion in sub_scores)
+    score = compute_global_score(sub_scores, weights)
+    total_weight = sum(weights[criterion] for criterion in sub_scores)
     criteria = []
-    for criterion in CRITERIA_WEIGHTS:
+    for criterion in weights:
         if criterion in missing:
             criteria.append(MatchCriterion(
                 label=CRITERIA_LABELS[criterion],
@@ -150,7 +172,7 @@ def explain_score(evaluation: MatchEvaluation, missing: dict[str, str] | None = 
                 explanation=f"{INSUFFICIENT_DATA} : {missing[criterion]}",
             ))
             continue
-        weight = CRITERIA_WEIGHTS[criterion] / total_weight
+        weight = weights[criterion] / total_weight
         criteria.append(MatchCriterion(
             label=CRITERIA_LABELS[criterion],
             weight=round(weight, 4),
@@ -173,18 +195,20 @@ def apply_mandatory_cap(result: MatchScore, missing_mandatory: list[str]) -> Mat
 
 
 async def score_match(
-    cv: CVParsingResult, job: AnalyzedJob, llm: OpenRouterClient, candidate_skills: list[CandidateSkill] | None = None
+    cv: CVParsingResult, job: AnalyzedJob, llm: OpenRouterClient, candidate_skills: list[CandidateSkill] | None = None,
+    candidate_languages: list[CandidateLanguage] | None = None,
 ) -> MatchScore:
     """Évaluation LLM (AI-MATCH-01) + score pondéré (AI-MATCH-02) + explication (AI-MATCH-03).
 
     Sans aucun critère évaluable, le LLM n'est même pas appelé : InsufficientDataError.
     AI-MATCH-05 : `candidate_skills` (profil, avec niveaux) affine le critère compétences des offres aux
     compétences structurées ; une compétence obligatoire manquante plafonne le score (critère évalué).
+    AI-MATCH-06 : `candidate_languages` (profil) complète les langues du CV pour le critère « Langues ».
     """
     missing = missing_data(cv, job, candidate_skills)
     if len(missing) == len(CRITERIA_WEIGHTS):
         raise InsufficientDataError(NO_EVALUABLE_CRITERION)
-    result = explain_score(await evaluate_match(cv, job, llm, candidate_skills), missing)
+    result = explain_score(await evaluate_match(cv, job, llm, candidate_skills, candidate_languages), missing)
     if "skills" in missing or result.criteria[0].weight == 0:
         return result
     return apply_mandatory_cap(result, missing_mandatory_skills(cv, job, candidate_skills))

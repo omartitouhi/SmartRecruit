@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -47,6 +48,15 @@ public class InternalCompanyController {
     public CompanySummaryResponse findByMember(@PathVariable UUID accountId) {
         return companyRepository.findByMember(accountId).map(CompanySummaryResponse::from)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Aucune entreprise pour ce compte"));
+    }
+
+    /**
+     * Ids of the companies offering a benefit, compared ignoring case (BE-COMP-14): job-service matches the
+     * offers that inherit the benefits of their company.
+     */
+    @GetMapping("/by-benefit")
+    public List<UUID> findByBenefit(@RequestParam("benefit") String benefit) {
+        return companyRepository.findIdsOffering(benefit.strip().toLowerCase(Locale.ROOT));
     }
 
     /** Recruiter accounts of a company, notified by application-service when a candidate confirms an interview (BE-INT-02). */

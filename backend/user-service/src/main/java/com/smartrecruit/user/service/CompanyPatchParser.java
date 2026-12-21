@@ -49,7 +49,8 @@ public class CompanyPatchParser {
             }
         }
         for (ConstraintViolation<CompanyPatchRequest> violation : validator.validate(request)) {
-            errors.putIfAbsent(violation.getPropertyPath().toString(), violation.getMessage());
+            // benefits[0].<list element> → benefits[0], same names as @Valid binding errors
+            errors.putIfAbsent(violation.getPropertyPath().toString().replace(".<list element>", ""), violation.getMessage());
         }
         if (!errors.isEmpty()) {
             throw new RequestValidationException(new LinkedHashMap<>(errors));

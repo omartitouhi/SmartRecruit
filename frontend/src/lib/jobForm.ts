@@ -1,6 +1,8 @@
 import type { JobCreateRequest } from '../api/jobs';
-import type { Job, JobSkill } from '../types';
+import { FIXED_TERM_CONTRACTS, type ContractType, type EducationLevel, type Job, type JobCategory, type JobSkill } from '../types';
 import { isoDay } from './format';
+import { BENEFIT_MAX, listIssue, MAX_BENEFITS, MAX_TAGS, TAG_MAX } from './offerLists';
+import { toStepDrafts, toSteps, type StepDraft } from './recruitment';
 
 /** Tous les champs du formulaire d'offre, y compris ceux facultatifs à la création (EXT-JOB-01). */
 export type JobFormValues = Required<JobCreateRequest>;
@@ -19,7 +21,20 @@ export const EMPTY_JOB: JobFormValues = {
   salaryMax: null,
   applicationDeadline: null,
   positions: 1,
+  requiredLanguages: [],
+  minEducation: null,
+  startDate: null,
+  durationMonths: null,
+  recruitmentSteps: [],
+  category: null,
+  tags: [],
+  benefits: [],
 };
+
+/** Un CDI ou un freelance n'a pas de durée : le champ est masqué et vidé. */
+export const hasDuration = (contract: ContractType) => FIXED_TERM_CONTRACTS.includes(contract);
+
+export const MAX_LANGUAGES = 10;
 
 const SALARY_MAX = 1_000_000;
 const TEXT_MAX = 20000;
@@ -61,13 +76,21 @@ export const skillOf = (name: string): JobSkill => ({ name, mandatory: true, wei
 
 /** Numbers are typed as text so that an empty field stays empty (and « 12abc » can be reported). */
 export interface JobFormState
-  extends Omit<JobFormValues, 'salaryMin' | 'salaryMax' | 'positions' | 'applicationDeadline' | 'profile' | 'offer'> {
+  extends Omit<
+    JobFormValues,
+    'salaryMin' | 'salaryMax' | 'positions' | 'applicationDeadline' | 'profile' | 'offer' | 'minEducation' | 'startDate' | 'durationMonths' | 'recruitmentSteps' | 'category'
+  > {
   profile: string;
   offer: string;
   salaryMin: string;
   salaryMax: string;
   positions: string;
   applicationDeadline: string;
+  minEducation: EducationLevel | '';
+  startDate: string;
+  durationMonths: string;
+  recruitmentSteps: StepDraft[];
+  category: JobCategory | '';
 }
 
 export const toFormState = (v: JobFormValues): JobFormState => ({
@@ -78,6 +101,11 @@ export const toFormState = (v: JobFormValues): JobFormState => ({
   salaryMax: v.salaryMax === null ? '' : String(v.salaryMax),
   positions: String(v.positions),
   applicationDeadline: v.applicationDeadline ?? '',
+  minEducation: v.minEducation ?? '',
+  startDate: v.startDate ?? '',
+  durationMonths: v.durationMonths === null ? '' : String(v.durationMonths),
+  recruitmentSteps: toStepDrafts(v.recruitmentSteps),
+  category: v.category ?? '',
 });
 
 const toNumber = (text: string) => (text.trim() === '' ? null : Number(text.trim()));
@@ -90,6 +118,11 @@ export const toFormValues = (s: JobFormState): JobFormValues => ({
   salaryMax: toNumber(s.salaryMax),
   positions: Number(s.positions),
   applicationDeadline: s.applicationDeadline || null,
+  minEducation: s.minEducation || null,
+  startDate: s.startDate || null,
+  durationMonths: hasDuration(s.contractType) ? toNumber(s.durationMonths) : null,
+  recruitmentSteps: toSteps(s.recruitmentSteps),
+  category: s.category || null,
 });
 
 /**
@@ -104,10 +137,19 @@ export function validateJobForm(form: JobFormState, initialDeadline: string | nu
   else if (composeDescription(form.missions, form.profile, form.offer).length > TEXT_MAX) {
     found.missions = 'L’offre complète ne doit pas dépasser 20 000 caractères.';
   }
-  if (!form.requiredSkills.length) found.requiredSkills = 'Ajoutez au moins une compétence : elles comptent pour 50 % du score.';
+  if (!form.requiredSkills.length) found.requiredSkills = 'Ajoutez au moins une compétence : elles pèsent le plus dans le score.';
   else if (!form.requiredSkills.some((s) => s.mandatory)) found.requiredSkills = 'Cochez au moins une compétence obligatoire.';
   const positions = Number(form.positions);
   if (!Number.isInteger(positions) || positions < 1 || positions > 100) found.positions = 'Entre 1 et 100 postes.';
+  const duration = hasDuration(form.contractType) ? toNumber(form.durationMonths) : null;
+  if (duration !== null && (!Number.isInteger(duration) || duration < 1 || duration > 60)) found.durationMonths = 'Entre 1 et 60 mois.';
+  form.recruitmentSteps.forEach((step, i) => {
+    if (!step.name.trim()) found[`recruitmentSteps[${i}].name`] = 'Nommez cette étape ou retirez-la.';
+  });
+  const tagsIssue = listIssue(form.tags, MAX_TAGS, TAG_MAX);
+  if (tagsIssue) found.tags = tagsIssue;
+  const benefitsIssue = listIssue(form.benefits, MAX_BENEFITS, BENEFIT_MAX);
+  if (benefitsIssue) found.benefits = benefitsIssue;
   const min = toNumber(form.salaryMin);
   const max = toNumber(form.salaryMax);
   const badSalary = (n: number | null) => n !== null && (!Number.isInteger(n) || n < 0 || n > SALARY_MAX);

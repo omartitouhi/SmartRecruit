@@ -1,5 +1,6 @@
 package com.smartrecruit.application.client;
 
+import com.smartrecruit.application.client.CandidateReadinessClient.CandidateLanguage;
 import com.smartrecruit.application.client.CandidateReadinessClient.CandidateSkill;
 import com.smartrecruit.application.dto.MatchScoreDto;
 import com.smartrecruit.application.exception.ApiException;
@@ -19,6 +20,7 @@ import java.util.UUID;
 /**
  * {@code POST /api/v1/ai/matching/score} of ai-service (AI-MATCH-04); the CV id is the candidate id.
  * AI-MATCH-05: the profile skills with a declared level go along ({@code candidateSkills}).
+ * AI-MATCH-06: so do the profile languages, with or without a level ({@code candidateLanguages}).
  */
 @Component
 public class AiMatchingClient {
@@ -30,12 +32,16 @@ public class AiMatchingClient {
     }
 
     /** @throws ApiException 503 if ai-service fails, times out or answers nothing */
-    public MatchScoreDto score(UUID candidateId, UUID jobId, List<CandidateSkill> candidateSkills) {
+    public MatchScoreDto score(UUID candidateId, UUID jobId, List<CandidateSkill> candidateSkills,
+                               List<CandidateLanguage> candidateLanguages) {
         Map<String, Object> body = new HashMap<>();
         body.put("cvId", candidateId);
         body.put("jobId", jobId);
         if (!candidateSkills.isEmpty()) {
             body.put("candidateSkills", candidateSkills);
+        }
+        if (!candidateLanguages.isEmpty()) {
+            body.put("candidateLanguages", candidateLanguages);
         }
         MatchScoreDto score;
         try {

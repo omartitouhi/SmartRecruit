@@ -1,9 +1,12 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { companiesApi } from '../../api/companies';
 import { jobsApi } from '../../api/jobs';
+import { BenefitsList } from '../../components/domain/BenefitsList';
 import { JobMeta } from '../../components/domain/JobMeta';
+import { JobTags } from '../../components/domain/JobTags';
 import { SaveJobButton } from '../../components/domain/SaveJobButton';
 import { ButtonLink } from '../../components/ui/Button';
+import { CoverImage } from '../../components/ui/CoverImage';
 import { Pager } from '../../components/ui/Pager';
 import { EmptyState, ErrorState, PageSkeleton, SkeletonRows } from '../../components/ui/States';
 import { Tag } from '../../components/ui/Tag';
@@ -36,7 +39,7 @@ export function CompanyPage() {
   }
   if (company.loading || !company.data) return <PageSkeleton />;
 
-  const { name, sector, description, logoUrl } = company.data;
+  const { name, sector, description, logoUrl, bannerUrl, benefits = [] } = company.data;
   const total = jobs.data?.totalElements ?? 0;
 
   return (
@@ -46,6 +49,8 @@ export function CompanyPage() {
         <span aria-hidden="true">/</span>
         <span aria-current="page">{name}</span>
       </nav>
+
+      {bannerUrl && <CoverImage sources={[bannerUrl]} />}
 
       <header className="page-head company-head">
         <div className="company-head__id">
@@ -64,12 +69,18 @@ export function CompanyPage() {
         {jobs.data && <p className="muted">{pluralize(total, 'offre publiée', 'offres publiées')}</p>}
       </header>
 
-      {description && (
+      {(description || benefits.length > 0) && (
         <section className="panel company-intro" aria-labelledby="about-title" style={{ marginBottom: 'var(--space-6)' }}>
           <h2 className="panel__title" id="about-title">
             À propos
           </h2>
-          <p className="company-intro__text">{description}</p>
+          {description && <p className="company-intro__text">{description}</p>}
+          {benefits.length > 0 && (
+            <>
+              <h3 className="job-description__sub">Avantages</h3>
+              <BenefitsList items={benefits} />
+            </>
+          )}
         </section>
       )}
 
@@ -105,6 +116,7 @@ export function CompanyPage() {
                           workMode={job.workMode}
                           salaryMin={job.salaryMin}
                           salaryMax={job.salaryMax}
+                          category={job.category}
                         />
                       </span>
                       <span className="job-row__side">
@@ -116,6 +128,7 @@ export function CompanyPage() {
                     {job.saved !== null && job.saved !== undefined && (
                       <SaveJobButton jobId={job.id} saved={job.saved} title={job.title} compact />
                     )}
+                    <JobTags tags={job.tags} />
                   </li>
                 );
               })}

@@ -1,11 +1,17 @@
 import { HttpError } from '../../lib/errors';
-import { JOB_STATUS_TRANSITIONS, type Job } from '../../types';
+import { FIXED_TERM_CONTRACTS, JOB_STATUS_TRANSITIONS, type Job, type RecruitmentStepRequest } from '../../types';
 import type { JobCreateRequest, JobsApi } from '../jobs';
-import { composeDescription } from '../../lib/jobForm';
+import { COVER_MAX_BYTES, coverIssue } from '../../lib/coverRules';
+import { CATEGORY_LABEL } from '../../lib/format';
+import { composeDescription, MAX_LANGUAGES } from '../../lib/jobForm';
+import { BENEFIT_MAX, cleanList, listIssue, MAX_BENEFITS, MAX_TAGS, offerBenefits, sameText, TAG_MAX } from '../../lib/offerLists';
+import { defaultStage, MAX_STEPS, RECRUITMENT_STAGES, STEP_DURATION_MAX, STEP_NAME_MAX } from '../../lib/recruitment';
+import { LANGUAGE_LEVELS } from '../../lib/skills';
 import { judgeOffer } from './preferences';
 import { computeMatch } from './scoring';
 import {
   assertOwnsJob,
+  coverBlobs,
   clone,
   closeExpiredJobs,
   currentAccount,
@@ -27,6 +33,10 @@ import {
 const SALARY_MAX = 1_000_000;
 export const MAX_SAVED_JOBS = 200;
 const WORK_MODES = ['ON_SITE', 'HYBRID', 'REMOTE'];
+
+const EDUCATION_LEVELS = ['BAC', 'BAC_2', 'BAC_3', 'BAC_5', 'BAC_8'];
+
+const isIsoDate = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text));
 
 const isSalary = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= SALARY_MAX;
 
@@ -90,7 +100,72 @@ function validateJob(request: Partial<JobCreateRequest>, partial: boolean, curre
     if (!/^\d{4}-\d{2}-\d{2}$/.test(request.applicationDeadline)) e.applicationDeadline = 'Date invalide';
     else if (request.applicationDeadline < today()) e.applicationDeadline = 'La date limite doit être aujourd’hui ou plus tard';
   }
+  // BE-JOB-20: up to 10 languages, each with a CEFR minimum level; known education level.
+  const languages = request.requiredLanguages ?? [];
+  if (languages.length > MAX_LANGUAGES) e.requiredLanguages = `${MAX_LANGUAGES} langues maximum`;
+  else if (new Set(languages.map((l) => normalize(l.language ?? ''))).size < languages.length) {
+    e.requiredLanguages = 'Chaque langue ne peut être demandée qu’une fois';
+  }
+  languages.forEach((l, i) => {
+    if (!l.language?.trim() || l.language.length > 100) e[`requiredLanguages[${i}].language`] = 'La langue est obligatoire (100 caractères maximum)';
+    if (!LANGUAGE_LEVELS.includes(l.minLevel)) e[`requiredLanguages[${i}].minLevel`] = 'Niveau inconnu : A1, A2, B1, B2, C1, C2 ou NATIVE';
+  });
+  if (request.minEducation != null && !EDUCATION_LEVELS.includes(request.minEducation)) e.minEducation = 'Niveau de formation inconnu';
+  // BE-JOB-22: 0 to 6 steps, a name each, optional duration and stage.
+  const steps = request.recruitmentSteps ?? [];
+  if (steps.length > MAX_STEPS) e.recruitmentSteps = `${MAX_STEPS} étapes maximum`;
+  steps.forEach((s, i) => {
+    if (!s.name?.trim() || s.name.length > STEP_NAME_MAX) e[`recruitmentSteps[${i}].name`] = `Entre 1 et ${STEP_NAME_MAX} caractères`;
+    if ((s.duration?.length ?? 0) > STEP_DURATION_MAX) e[`recruitmentSteps[${i}].duration`] = `${STEP_DURATION_MAX} caractères maximum`;
+    if (s.stage && !RECRUITMENT_STAGES.includes(s.stage)) e[`recruitmentSteps[${i}].stage`] = 'Statut associé inconnu';
+  });
+  // BE-JOB-23: known category, 5 tags of 30 characters.
+  if (request.category != null && !(request.category in CATEGORY_LABEL)) e.category = 'Catégorie inconnue';
+  const tagsIssue = listIssue(cleanList(request.tags ?? []), MAX_TAGS, TAG_MAX);
+  if (tagsIssue) e.tags = tagsIssue;
+  const benefitsIssue = listIssue(cleanList(request.benefits ?? []), MAX_BENEFITS, BENEFIT_MAX);
+  if (benefitsIssue) e.benefits = benefitsIssue;
+  // BE-JOB-21: the duration is checked against the contract once the patch is merged.
+  if (request.startDate != null && !isIsoDate(request.startDate)) e.startDate = 'Date invalide';
+  const duration = 'durationMonths' in request ? request.durationMonths : current?.durationMonths;
+  const contract = request.contractType ?? current?.contractType;
+  if (duration != null) {
+    if (!Number.isInteger(duration) || duration < 1 || duration > 60) e.durationMonths = 'La durée va de 1 à 60 mois';
+    else if (contract && !FIXED_TERM_CONTRACTS.includes(contract)) {
+      e.durationMonths = 'La durée ne s’applique qu’aux CDD, stages et alternances';
+    }
+  }
   if (Object.keys(e).length) throw new HttpError(400, 'Requête invalide', e);
+}
+
+/** Responses always carry the stage of a step (BE-JOB-22). */
+const withStages = (steps: RecruitmentStepRequest[]) =>
+  steps.map((s, i) => ({ name: s.name.trim(), duration: s.duration?.trim() || null, stage: s.stage ?? defaultStage(i, steps.length) }));
+
+/** Largest data URL kept in localStorage; a bigger cover lives until the next reload. */
+const PERSISTED_COVER_MAX = 300_000;
+
+const toDataUrl = (file: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+
+function dropCover(jobId: string) {
+  coverBlobs.delete(jobId);
+  delete db.covers[jobId];
+}
+
+/** The caller's own offer that can still be edited, as for a patch. */
+function editableJob(jobId: string) {
+  assertOwnsJob(requireRole('RECRUITER').id, jobId);
+  const job = findJob(jobId);
+  if (job.status === 'CLOSED' || job.status === 'MODERATED') {
+    throw new HttpError(409, 'Une offre clôturée ou modérée ne peut plus être modifiée.');
+  }
+  return job;
 }
 
 const normalize = (s: string) => s.trim().toLowerCase();
@@ -127,7 +202,7 @@ export const mockJobsApi: JobsApi = {
       .slice(0, limit);
   },
 
-  async search({ keyword, location, skills, contractType, experienceLevel, companyId, status, workMode, minSalary, page = 0, size = 20 }) {
+  async search({ keyword, location, skills, contractType, experienceLevel, companyId, status, workMode, minSalary, category, tag, language, benefit, page = 0, size = 20 }) {
     await delay();
     const account = currentAccount();
     closeExpiredJobs();
@@ -149,6 +224,13 @@ export const mockJobsApi: JobsApi = {
         if (experienceLevel && j.experienceLevel !== experienceLevel) return false;
         if (workMode && j.workMode !== workMode) return false;
         if (salaryFloor !== null && !paysAtLeast(j, salaryFloor)) return false;
+        if (category && j.category !== category) return false;
+        if (tag?.trim() && !j.tags?.some((t) => sameText(t, tag))) return false;
+        if (language?.trim() && !j.requiredLanguages?.some((l) => sameText(l.language, language))) return false;
+        if (benefit?.trim()) {
+          const company = db.companies.find((c) => c.id === j.companyId);
+          if (!offerBenefits(j, company).items.some((b) => sameText(b, benefit))) return false;
+        }
         if (location && !j.location.toLowerCase().includes(location.toLowerCase())) return false;
         if (term && !`${j.title} ${j.description}`.toLowerCase().includes(term)) return false;
         if (wanted.length && !j.requiredSkills.some((s) => wanted.includes(normalize(s.name)))) return false;
@@ -162,6 +244,42 @@ export const mockJobsApi: JobsApi = {
       totalElements: filtered.length,
       totalPages: Math.ceil(filtered.length / pageSize),
     };
+  },
+
+  async uploadCover(jobId, file) {
+    await delay();
+    const job = editableJob(jobId);
+    if (file.size > COVER_MAX_BYTES) throw new HttpError(413, 'L’image ne doit pas dépasser 2 Mo.');
+    const issue = coverIssue(file);
+    if (issue) throw new HttpError(400, issue);
+    dropCover(jobId);
+    coverBlobs.set(jobId, file);
+    const dataUrl = await toDataUrl(file);
+    if (dataUrl.length <= PERSISTED_COVER_MAX) db.covers[jobId] = dataUrl;
+    job.coverUrl = `/api/v1/jobs/${jobId}/cover?v=${uuid()}`;
+    job.updatedAt = now();
+    save();
+    return clone(job);
+  },
+
+  async removeCover(jobId) {
+    await delay();
+    const job = editableJob(jobId);
+    dropCover(jobId);
+    job.coverUrl = null;
+    job.updatedAt = now();
+    save();
+  },
+
+  async getCover({ id }) {
+    await mockJobsApi.get(id); // same visibility as the offer
+    const blob = coverBlobs.get(id);
+    if (blob) return blob;
+    const source = db.covers[id];
+    if (!source) throw new HttpError(404, 'Cette offre n’a pas d’image de couverture.');
+    if (!source.startsWith('data:')) return (await fetch(source)).blob();
+    const [head, base64] = source.split(',');
+    return new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: head.slice(5, head.indexOf(';')) });
   },
 
   async get(jobId) {
@@ -197,6 +315,15 @@ export const mockJobsApi: JobsApi = {
       salaryMax: request.salaryMax ?? null,
       applicationDeadline: request.applicationDeadline ?? null,
       positions: request.positions ?? 1,
+      requiredLanguages: request.requiredLanguages ?? [],
+      minEducation: request.minEducation ?? null,
+      startDate: request.startDate ?? null,
+      durationMonths: request.durationMonths ?? null,
+      recruitmentSteps: withStages(request.recruitmentSteps ?? []),
+      category: request.category ?? null,
+      tags: cleanList(request.tags ?? []),
+      benefits: cleanList(request.benefits ?? []),
+      coverUrl: null,
       id: uuid(),
       companyId: company.id,
       status: 'PUBLISHED',
@@ -211,14 +338,12 @@ export const mockJobsApi: JobsApi = {
 
   async update(jobId, patch) {
     await delay();
-    const account = requireRole('RECRUITER');
-    assertOwnsJob(account.id, jobId);
-    const job = findJob(jobId);
-    if (job.status === 'CLOSED' || job.status === 'MODERATED') {
-      throw new HttpError(409, 'Une offre clôturée ou modérée ne peut plus être modifiée.');
-    }
+    const job = editableJob(jobId);
     validateJob(patch, true, job);
     Object.assign(job, patch, { updatedAt: now() });
+    if (patch.recruitmentSteps) job.recruitmentSteps = withStages(patch.recruitmentSteps);
+    if (patch.tags) job.tags = cleanList(patch.tags);
+    if (patch.benefits) job.benefits = cleanList(patch.benefits);
     for (const key of ['profile', 'offer'] as const) if (!job[key]?.trim()) job[key] = null;
     job.description = composeDescription(job.missions, job.profile, job.offer);
     save();
@@ -266,6 +391,13 @@ export const mockJobsApi: JobsApi = {
       applicationDeadline: null,
       moderationReason: null,
     };
+    // Like job-service, the copy keeps the cover.
+    if (source.coverUrl) {
+      copy.coverUrl = `/api/v1/jobs/${copy.id}/cover?v=${uuid()}`;
+      const blob = coverBlobs.get(jobId);
+      if (blob) coverBlobs.set(copy.id, blob);
+      if (db.covers[jobId]) db.covers[copy.id] = db.covers[jobId];
+    }
     db.jobs.push(copy);
     save();
     return clone(copy);
@@ -279,6 +411,7 @@ export const mockJobsApi: JobsApi = {
       throw new HttpError(409, 'Seule une offre en brouillon peut être supprimée : clôturez plutôt une offre publiée.');
     }
     db.jobs = db.jobs.filter((j) => j.id !== jobId);
+    dropCover(jobId);
     save();
   },
 

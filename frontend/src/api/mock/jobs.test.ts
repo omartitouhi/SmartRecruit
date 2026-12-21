@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { EMAIL, jobByTitle, loginAs, loginAsNew, resetDb, statusOf } from '../../test/mockDb';
-import type { JobCreateRequest } from '../jobs';
+import type { JobSearchParams, JobCreateRequest } from '../jobs';
 import { skillOf } from '../../lib/jobForm';
 import { mockJobsApi as jobs } from './jobs';
-import { db } from './store';
+import { coverBlobs, db } from './store';
 
 const valid: JobCreateRequest = {
   title: 'Développeur Go',
@@ -145,6 +145,105 @@ describe('mock job creation', () => {
     loginAs(EMAIL.recruiter);
     expect(await statusOf(jobs.create({ ...valid, requiredSkills: Array.from({ length: 51 }, (_, i) => skillOf(`s${i}`)) }))).toBe(400);
     expect(await statusOf(jobs.create({ ...valid, requiredSkills: [skillOf('x'.repeat(101))] }))).toBe(400);
+  });
+});
+
+describe('mock enriched offers', () => {
+  const errorsOf = async (extra: Partial<JobCreateRequest>) => {
+    const error = await jobs.create({ ...valid, ...extra }).then(
+      () => ({ fieldErrors: {} }),
+      (e) => e as { fieldErrors: Record<string, string> },
+    );
+    return Object.keys(error.fieldErrors);
+  };
+  beforeEach(() => void loginAs(EMAIL.recruiter));
+
+  it('stores languages and education, and rejects unknown levels (BE-JOB-20)', async () => {
+    const requiredLanguages = [{ language: 'Anglais', minLevel: 'B2' as const }];
+    expect(await jobs.create({ ...valid, requiredLanguages, minEducation: 'BAC_5' })).toMatchObject({ requiredLanguages, minEducation: 'BAC_5' });
+    expect(await jobs.create(valid)).toMatchObject({ requiredLanguages: [], minEducation: null });
+    expect(await errorsOf({ requiredLanguages: [{ language: ' ', minLevel: 'B3' as 'B2' }] })).toEqual([
+      'requiredLanguages[0].language',
+      'requiredLanguages[0].minLevel',
+    ]);
+    expect(await errorsOf({ requiredLanguages: Array.from({ length: 11 }, (_, i) => ({ language: `L${i}`, minLevel: 'A1' as const })) })).toEqual([
+      'requiredLanguages',
+    ]);
+    const twice = ['Anglais', 'anglais '].map((language) => ({ language, minLevel: 'B2' as const }));
+    expect(await errorsOf({ requiredLanguages: twice })).toEqual(['requiredLanguages']);
+    expect((await jobs.search({ category: 'MAGIC' as 'IT' })).content).toEqual([]);
+    expect(await errorsOf({ minEducation: 'BAC_9' as 'BAC_8' })).toEqual(['minEducation']);
+  });
+
+  it('accepts a duration only for a fixed term, on the merged state of a patch (BE-JOB-21)', async () => {
+    const internship = await jobs.create({ ...valid, contractType: 'STAGE', durationMonths: 6, startDate: '2027-02-01' });
+    expect(internship).toMatchObject({ durationMonths: 6, startDate: '2027-02-01' });
+    expect(await errorsOf({ durationMonths: 6 })).toEqual(['durationMonths']);
+    expect(await errorsOf({ contractType: 'CDD', durationMonths: 61 })).toEqual(['durationMonths']);
+    expect(await errorsOf({ startDate: 'demain' })).toEqual(['startDate']);
+    expect(await statusOf(jobs.update(internship.id, { contractType: 'CDI' }))).toBe(400);
+    expect(await jobs.update(internship.id, { contractType: 'CDI', durationMonths: null })).toMatchObject({ contractType: 'CDI', durationMonths: null });
+  });
+
+  it('stores a category and cleaned tags (BE-JOB-23)', async () => {
+    const created = await jobs.create({ ...valid, category: 'DATA', tags: [' Cloud ', 'cloud', 'IA'] });
+    expect(created).toMatchObject({ category: 'DATA', tags: ['Cloud', 'IA'] });
+    expect((await jobs.update(created.id, { tags: ['a', 'A'] })).tags).toEqual(['a']);
+    expect(await errorsOf({ category: 'MAGIC' as 'IT', tags: ['x'.repeat(31)] })).toEqual(['category', 'tags']);
+    expect(await errorsOf({ tags: ['1', '2', '3', '4', '5', '6'] })).toEqual(['tags']);
+  });
+
+  it('filters by category, tag, language and benefit, ignoring the case (BE-JOB-23)', async () => {
+    const tag = 'filtre-test';
+    const plain = await jobs.create({ ...valid, category: 'HR', tags: [tag] });
+    const spoken = await jobs.create({ ...valid, category: 'DATA', tags: [tag], requiredLanguages: [{ language: 'Allemand', minLevel: 'A2' }] });
+    loginAs(EMAIL.candidate);
+    const ids = async (params: JobSearchParams) => (await jobs.search({ tag: tag.toUpperCase(), ...params })).content.map((j) => j.id).sort();
+    expect(await ids({})).toEqual([plain.id, spoken.id].sort());
+    expect(await ids({ category: 'HR' })).toEqual([plain.id]);
+    expect(await ids({ language: 'allemand' })).toEqual([spoken.id]);
+    // Neither offer has benefits of its own: those of the company apply.
+    expect(await ids({ benefit: 'mutuelle' })).toHaveLength(2);
+    expect(await ids({ benefit: 'mutu' })).toEqual([]);
+  });
+
+  it('keeps, serves and removes a cover (BE-JOB-24)', async () => {
+    const png = (size = 4, type = 'image/png') => new File([new Uint8Array(size)], 'c.png', { type });
+    const { id } = await jobs.create({ ...valid, benefits: ['Mutuelle', ' mutuelle'] });
+    expect(await statusOf(jobs.uploadCover(id, png(4, 'image/svg+xml')))).toBe(400);
+    expect(await statusOf(jobs.uploadCover(id, png(0)))).toBe(400);
+    expect(await statusOf(jobs.uploadCover(id, png(2 * 1024 * 1024 + 1)))).toBe(413);
+
+    const { coverUrl, benefits } = await jobs.uploadCover(id, png());
+    expect(coverUrl).toMatch(new RegExp(`^/api/v1/jobs/${id}/cover\\?v=`));
+    expect(benefits).toEqual(['Mutuelle']);
+    expect((await jobs.getCover({ id, coverUrl })).size).toBe(4);
+    coverBlobs.clear(); // after a reload: a small image comes back from the storage
+    expect(await jobs.getCover({ id, coverUrl })).toMatchObject({ size: 4, type: 'image/png' });
+    const copy = await jobs.duplicate(id);
+    expect(copy.coverUrl).toContain(`/jobs/${copy.id}/cover`);
+    expect((await jobs.getCover(copy)).size).toBe(4);
+
+    loginAs(EMAIL.otherRecruiter);
+    expect(await statusOf(jobs.uploadCover(id, png()))).toBe(403);
+    loginAs(EMAIL.recruiter);
+    await jobs.removeCover(id);
+    expect((await jobs.get(id)).coverUrl).toBeNull();
+    expect(await statusOf(jobs.getCover({ id, coverUrl }))).toBe(404);
+  });
+
+  it('fills the stage of the recruitment steps and checks them (BE-JOB-22)', async () => {
+    const step = (name: string) => ({ name, duration: null });
+    const created = await jobs.create({ ...valid, recruitmentSteps: [step('CV'), step('Entretien'), step('Offre')] });
+    expect(created.recruitmentSteps?.map((s) => s.stage)).toEqual(['IN_REVIEW', 'INTERVIEW', 'ACCEPTED']);
+    const patched = await jobs.update(created.id, { recruitmentSteps: [{ ...step('Seule'), stage: 'INTERVIEW' }] });
+    expect(patched.recruitmentSteps).toEqual([{ name: 'Seule', duration: null, stage: 'INTERVIEW' }]);
+    expect(await errorsOf({ recruitmentSteps: Array.from({ length: 7 }, () => step('x')) })).toEqual(['recruitmentSteps']);
+    expect(await errorsOf({ recruitmentSteps: [{ name: ' ', duration: 'x'.repeat(61), stage: 'RECEIVED' as 'INTERVIEW' }] })).toEqual([
+      'recruitmentSteps[0].name',
+      'recruitmentSteps[0].duration',
+      'recruitmentSteps[0].stage',
+    ]);
   });
 });
 

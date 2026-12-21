@@ -166,4 +166,19 @@ class CandidateSkillsAndLanguagesIntegrationTest {
                 .andExpect(jsonPath("$.skills[0].level").value("EXPERT"))
                 .andExpect(jsonPath("$.skills[1].level").doesNotExist());
     }
+
+    @Test
+    void readinessCarriesTheLanguagesForTheMatching() throws Exception {
+        putProfile("\"languages\": [{\"language\": \"Anglais\", \"level\": \"B2\"}, \"Arabe\"]")
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/internal/v1/candidates/" + candidateId + "/readiness")
+                        .with(as(verifier, new UUID(0, 0), "SERVICE")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.languages.length()").value(2))
+                .andExpect(jsonPath("$.languages[0].language").value("Anglais"))
+                .andExpect(jsonPath("$.languages[0].level").value("B2"))
+                .andExpect(jsonPath("$.languages[1].language").value("Arabe"))
+                .andExpect(jsonPath("$.languages[1].level").doesNotExist());
+    }
 }

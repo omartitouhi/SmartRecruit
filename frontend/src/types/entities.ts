@@ -9,13 +9,16 @@ import type {
   ApplicationStatus,
   ContractType,
   CvAnalysisStatus,
+  EducationLevel,
   ExperienceLevel,
   FunnelStatus,
   InterviewMode,
   InterviewStatus,
   InvitationStatus,
+  JobCategory,
   JobStatus,
   LanguageLevel,
+  RecruitmentStage,
   Role,
   SkillLevel,
   WorkMode,
@@ -146,6 +149,10 @@ export interface Company {
   sector: string;
   description: string;
   logoUrl: string | null;
+  /** BE-COMP-14 — 20 au plus ; affichés sur les offres qui n'ont pas les leurs. */
+  benefits?: string[];
+  /** Même règle que `logoUrl` ; image de secours des offres sans couverture. */
+  bannerUrl?: string | null;
   members: string[];
 }
 
@@ -172,6 +179,23 @@ export interface JobSkill {
   weight: number;
   minLevel?: number | null;
 }
+
+/** Langue demandée par une offre, avec son niveau minimum (BE-JOB-20). */
+export interface JobLanguage {
+  language: string;
+  minLevel: LanguageLevel;
+}
+
+/** Étape du recrutement annoncée par une offre (BE-JOB-22) ; `stage` relie l'étape au statut d'une candidature. */
+export interface RecruitmentStep {
+  name: string;
+  /** Texte libre : « 45 min », « sous 5 jours ». */
+  duration: string | null;
+  stage: RecruitmentStage;
+}
+
+/** En requête, sans `stage` : la première étape vaut IN_REVIEW, la dernière ACCEPTED, les autres INTERVIEW. */
+export type RecruitmentStepRequest = Omit<RecruitmentStep, 'stage'> & { stage?: RecruitmentStage };
 
 export interface Job {
   id: string;
@@ -203,6 +227,23 @@ export interface Job {
   applicationDeadline: string | null;
   /** Nombre de postes, 1 par défaut. */
   positions: number;
+  // Offre enrichie : champs absents ou vides sur une offre antérieure.
+  /** BE-JOB-20 — 10 au plus. */
+  requiredLanguages?: JobLanguage[];
+  minEducation?: EducationLevel | null;
+  /** BE-JOB-21 — prise de poste, `YYYY-MM-DD`. */
+  startDate?: string | null;
+  /** 1 à 60 mois, seulement pour un contrat de FIXED_TERM_CONTRACTS. */
+  durationMonths?: number | null;
+  category?: JobCategory | null;
+  /** 5 au plus, 30 caractères chacun. */
+  tags?: string[];
+  /** BE-JOB-23 — avantages propres à l'offre ; vide = ceux de l'entreprise. */
+  benefits?: string[];
+  /** BE-JOB-24 — lecture seule : `/api/v1/jobs/{id}/cover?v=…`, à charger avec le jeton ; null sans image. */
+  coverUrl?: string | null;
+  /** BE-JOB-22 — 6 au plus, dans l'ordre. */
+  recruitmentSteps?: RecruitmentStep[];
 }
 
 // 3.4 application-service

@@ -8,6 +8,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -110,6 +111,61 @@ public class Job {
 
     /** Number of open positions (EXT-JOB-01); null on rows created before the field, read as 1. */
     private Integer positions;
+
+    /** Languages asked with their minimum level (BE-JOB-19); empty when the offer asks for none. */
+    @ElementCollection
+    @BatchSize(size = 50)
+    @CollectionTable(name = "job_required_languages", joinColumns = @JoinColumn(name = "job_id"))
+    @OrderColumn(name = "sort_order")
+    @Builder.Default
+    private List<JobLanguage> requiredLanguages = new ArrayList<>();
+
+    /** Minimum education (BE-JOB-19); null when none is asked, as on offers created before the field. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    private EducationLevel minEducation;
+
+    /** Expected first day of the contract (BE-JOB-20), optional. */
+    private LocalDate startDate;
+
+    /** Length of the contract, 1 to 60 months (BE-JOB-20): only for {@link ContractType#isFixedTerm()} contracts. */
+    private Integer durationMonths;
+
+    /** Recruitment process shown to candidates (BE-JOB-21), in order; empty when not described. */
+    @ElementCollection
+    @BatchSize(size = 50)
+    @CollectionTable(name = "job_recruitment_steps", joinColumns = @JoinColumn(name = "job_id"))
+    @OrderColumn(name = "sort_order")
+    @Builder.Default
+    private List<RecruitmentStep> recruitmentSteps = new ArrayList<>();
+
+    /**
+     * Name of a {@link JobCategory} (BE-JOB-22), null when not given. Kept as text: Hibernate would add a
+     * CHECK constraint to an enum column, and ddl-auto=update never extends it when a category is added.
+     */
+    @Column(length = 30)
+    private String category;
+
+    /** Free labels (BE-JOB-22), at most 5, unique ignoring case. */
+    @ElementCollection
+    @BatchSize(size = 50)
+    @CollectionTable(name = "job_tags", joinColumns = @JoinColumn(name = "job_id"))
+    @OrderColumn(name = "sort_order")
+    @Column(name = "tag", length = 30)
+    @Builder.Default
+    private List<String> tags = new ArrayList<>();
+
+    /** The offer's own benefits (BE-JOB-23), unique ignoring case; empty = those of the company apply. */
+    @ElementCollection
+    @BatchSize(size = 50)
+    @CollectionTable(name = "job_benefits", joinColumns = @JoinColumn(name = "job_id"))
+    @OrderColumn(name = "sort_order")
+    @Column(name = "benefit", length = 60)
+    @Builder.Default
+    private List<String> benefits = new ArrayList<>();
+
+    /** Null without a cover image (BE-JOB-23); otherwise changes with each upload, see {@link JobCover}. */
+    private Long coverVersion;
 
     /** @return true when the deadline exists and {@code today} is after it */
     public boolean isPastDeadline(LocalDate today) {

@@ -6,7 +6,8 @@ import { candidatesApi } from '../../api/candidates';
 import { companiesApi } from '../../api/companies';
 import { jobsApi } from '../../api/jobs';
 import { HttpError } from '../../lib/errors';
-import { makeAccount, makeApplication, makeJob, makeMatch, makeProfile } from '../../test/fixtures';
+import { isoDay } from '../../lib/format';
+import { makeAccount, makeApplication, makeCompany, makeJob, makeMatch, makeProfile } from '../../test/fixtures';
 import { renderAt } from '../../test/render';
 import { ApplicationsPage } from './ApplicationsPage';
 import { CandidateDashboardPage } from './CandidateDashboardPage';
@@ -16,7 +17,7 @@ import { RecommendationsPage } from './RecommendationsPage';
 
 vi.mock('../../api/jobs', async (original) => ({
   ...(await original<typeof import('../../api/jobs')>()),
-  jobsApi: {
+  jobsApi: { getCover: vi.fn(),
     search: vi.fn(),
     get: vi.fn(),
     recommendations: vi.fn(),
@@ -55,6 +56,12 @@ const candidates = vi.mocked(candidatesApi);
 const companies = vi.mocked(companiesApi);
 const account = makeAccount('CANDIDATE', { id: 'candidate-id' });
 const analysed = makeProfile({ cvUrl: '/cv', cvAnalysisStatus: 'DONE', cvParsedAt: '2026-10-05T09:00:00Z' });
+
+const STEPS = [
+  { name: 'Étude du CV', duration: null, stage: 'IN_REVIEW' as const },
+  { name: 'Entretien', duration: '45 min', stage: 'INTERVIEW' as const },
+  { name: 'Offre', duration: null, stage: 'ACCEPTED' as const },
+];
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -112,6 +119,87 @@ describe('job detail page', () => {
     expect(screen.getByText('Ancienne description du poste.')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Profil recherché' })).not.toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Compétences souhaitées' })).not.toBeInTheDocument();
+  });
+
+  it('compares the prerequisites with the profile of the candidate (FE-JOB-20)', async () => {
+    companies.get.mockRejectedValue(new HttpError(503));
+    jobs.get.mockResolvedValue(
+      makeJob({ requiredLanguages: [{ language: 'Anglais', minLevel: 'B2' }, { language: 'Français', minLevel: 'B2' }], minEducation: 'BAC_3' }),
+    );
+    candidates.getMyProfile.mockResolvedValue(
+      makeProfile({
+        languages: [{ language: 'Anglais', level: 'B1' }, { language: 'Français', level: null }],
+        education: [{ degree: 'Master', institution: 'ESPRIT', year: 2020 }],
+      }),
+    );
+    show();
+    const section = await screen.findByRole('region', { name: 'Prérequis' });
+    expect(within(section).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Anglais · B2 minimum · Vous : B1Non atteint',
+      'Français · B2 minimum · Vous : niveau non préciséÀ confirmer',
+      'Bac+3 (licence) minimum · Vous : MasterAtteint',
+    ]);
+    expect(within(section).getByRole('link', { name: 'Complétez votre profil' })).toHaveAttribute('href', '/candidate/profile');
+  });
+
+  it('shows the practical information and highlights a close deadline (FE-JOB-21)', async () => {
+    companies.get.mockRejectedValue(new HttpError(503));
+    jobs.get.mockResolvedValue(
+      makeJob({ category: 'DATA', tags: ['cloud'], contractType: 'STAGE', startDate: '2027-02-01', durationMonths: 6, positions: 3, applicationDeadline: isoDay(2) }),
+    );
+    show();
+    const value = async (term: string) => (await screen.findByText(term, { selector: 'dt' })).nextElementSibling;
+    expect(await value('Prise de poste')).toHaveTextContent('1 février 2027');
+    expect(await value('Catégorie')).toHaveTextContent('Data et IA');
+    expect(screen.getByRole('link', { name: 'Offres avec le mot-clé cloud' })).toHaveAttribute('href', '/candidate/jobs?tag=cloud');
+    expect(await value('Durée')).toHaveTextContent('6 mois');
+    expect(await value('Postes')).toHaveTextContent('3 postes ouverts');
+    expect(within((await value('Candidater avant')) as HTMLElement).getByText('Clôture dans 2 jours')).toHaveClass('tag--yellow');
+  });
+
+  it('shows the recruitment steps, with the current one once the candidate has applied (FE-JOB-22)', async () => {
+    companies.get.mockRejectedValue(new HttpError(503));
+    jobs.get.mockResolvedValue(makeJob({ recruitmentSteps: STEPS }));
+    const { unmount } = show();
+    expect(await screen.findByRole('list', { name: 'Étapes du recrutement' })).toHaveTextContent('Entretien45 min');
+    expect(screen.queryByText('Étape en cours')).not.toBeInTheDocument();
+    unmount();
+
+    applications.mine.mockResolvedValue([makeApplication({ status: 'INTERVIEW' })]);
+    show();
+    expect((await screen.findByText('Étape en cours')).closest('li')).toHaveTextContent('Entretien');
+  });
+
+  it('loads the cover with the session, frees it on leaving and shows the benefits of the offer (FE-JOB-24)', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:cover');
+    URL.revokeObjectURL = vi.fn();
+    companies.get.mockResolvedValue(makeCompany({ benefits: ['Mutuelle'], bannerUrl: 'https://x.tn/b.png' }));
+    jobs.get.mockResolvedValue(makeJob({ coverUrl: '/api/v1/jobs/job-1/cover?v=2', benefits: ['Crèche'] }));
+    jobs.getCover.mockResolvedValue(new Blob(['x']));
+    const { unmount } = show();
+    await waitFor(() => expect(document.querySelector('img.cover')).toHaveAttribute('src', 'blob:cover'));
+    expect(jobs.getCover).toHaveBeenCalledWith({ id: 'job-1', coverUrl: '/api/v1/jobs/job-1/cover?v=2' });
+    expect(screen.getByRole('list', { name: 'Avantages' })).toHaveTextContent(/^Crèche$/);
+    unmount();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:cover');
+  });
+
+  it('falls back on the banner and the benefits of the company', async () => {
+    companies.get.mockResolvedValue(makeCompany({ benefits: ['Mutuelle'], bannerUrl: 'https://x.tn/b.png' }));
+    jobs.get.mockResolvedValue(makeJob({ coverUrl: '/api/v1/jobs/job-1/cover?v=2', benefits: [] }));
+    jobs.getCover.mockRejectedValue(new HttpError(404));
+    show();
+    await waitFor(() => expect(document.querySelector('img.cover')).toHaveAttribute('src', 'https://x.tn/b.png'));
+    expect(screen.getByRole('list', { name: 'Avantages' })).toHaveTextContent('Mutuelle');
+    expect(screen.getByText(/Proposés par l’entreprise/)).toBeInTheDocument();
+  });
+
+  it('shows no prerequisites section and does not read the profile when the offer has none', async () => {
+    companies.get.mockRejectedValue(new HttpError(503));
+    show();
+    await screen.findByRole('heading', { level: 1, name: 'Développeur backend' });
+    expect(screen.queryByRole('region', { name: 'Prérequis' })).not.toBeInTheDocument();
+    expect(candidates.getMyProfile).not.toHaveBeenCalled();
   });
 
   it('stays usable when the company presentation cannot be loaded', async () => {
@@ -222,6 +310,20 @@ describe('my applications page', () => {
     expect(within(detail).getByText('Data engineer')).toBeInTheDocument();
     expect(within(detail).getByText('4 des 5 compétences requises.')).toBeInTheDocument();
     expect(within(detail).getByRole('link', { name: 'Voir l’offre' })).toHaveAttribute('href', '/candidate/jobs/job-2');
+  });
+
+  it.each([
+    ['RECEIVED', null, /première étape n’a pas encore commencé/],
+    ['ACCEPTED', 'Offre', null],
+    ['REJECTED', null, /candidature non retenue/],
+  ] as const)('places a %s application on the recruitment steps (FE-JOB-22)', async (status, current, note) => {
+    jobs.get.mockResolvedValue(makeJob({ recruitmentSteps: STEPS }));
+    applications.mine.mockResolvedValue([makeApplication({ status })]);
+    show();
+    const list = await screen.findByRole('list', { name: 'Étapes du recrutement' });
+    const active = within(list).getAllByRole('listitem').filter((li) => li.getAttribute('aria-current') === 'step');
+    expect(active.map((li) => li.querySelector('.recruitment__name')?.textContent)).toEqual(current ? [current] : []);
+    if (note) expect(screen.getByText(note)).toBeInTheDocument();
   });
 
   it('withdraws after a confirmation, only while the application is early enough', async () => {

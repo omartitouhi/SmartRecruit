@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { EMAIL, loginAs, loginAsNew, resetDb, statusOf } from '../../test/mockDb';
 import { makeJob, makeProfile } from '../../test/fixtures';
 import { EMPTY_PREFERENCES } from '../../lib/preferences';
-import type { CandidatePreferences, CandidateSkill, JobSkill } from '../../types';
+import type { CandidatePreferences, CandidateSkill, JobLanguage, JobSkill } from '../../types';
 import { mockCandidatesApi as candidates } from './candidates';
 import { mockJobsApi as jobs } from './jobs';
 import { judgeOffer } from './preferences';
@@ -49,6 +49,58 @@ describe('mock weighted matching (AI-MATCH-05)', () => {
     expect(match.criteria[0].explanation).toContain('Obligatoire manquante : Kubernetes.');
     expect(match.criteria[0].explanation).toContain('Souhaitée manquante : Go.');
     expect(missingMandatorySkills(profile, job)).toEqual(['Kubernetes']);
+  });
+});
+
+describe('mock languages criterion (AI-MATCH-06)', () => {
+  const candidate = {
+    ...profileWith([skill('Java')]),
+    languages: [{ language: 'Anglais', level: 'B1' as const }, { language: 'Français', level: null }],
+  };
+  const match = (requiredLanguages: JobLanguage[]) => computeMatch(candidate, makeJob({ requiredSkills: [spec('Java')], requiredLanguages }));
+
+  it('keeps three criteria at 50/30/20 without a required language', () => {
+    const plain = computeMatch(candidate, makeJob({ requiredSkills: [spec('Java')] }));
+    expect(plain.criteria.map((c) => c.weight)).toEqual([0.5, 0.3, 0.2]);
+    expect(match([])).toEqual(plain);
+  });
+
+  it('adds « Langues » with weights 45/25/15/15', () => {
+    const scored = match([{ language: 'anglais', minLevel: 'B1' }]);
+    expect(scored.criteria.map((c) => [c.label, c.weight])).toEqual([
+      ['Compétences techniques', 0.45],
+      ['Expérience', 0.25],
+      ['Formation', 0.15],
+      ['Langues', 0.15],
+    ]);
+    expect(scored.criteria[3].contribution).toBe(15);
+  });
+
+  it('spreads the weights when the candidate has no known language', () => {
+    const job = makeJob({ requiredSkills: [spec('Java')], requiredLanguages: [{ language: 'Anglais', minLevel: 'B1' }] });
+    const { criteria, score } = computeMatch({ ...candidate, languages: [] }, job);
+    expect(criteria[3]).toMatchObject({ label: 'Langues', weight: 0, contribution: 0 });
+    expect(criteria[3].explanation).toMatch(/^Données insuffisantes/);
+    expect(criteria.reduce((sum, c) => sum + c.weight, 0)).toBeCloseTo(1, 3);
+    expect(criteria[0].contribution).toBe(52.9);
+    expect(score).toBeLessThanOrEqual(100);
+  });
+
+  it('compares the best degree with the minimum education, pro rata below', () => {
+    const education = (degree: string, minEducation: 'BAC_3' | 'BAC_8') =>
+      computeMatch({ ...candidate, education: [{ degree, institution: 'X', year: 2020 }] }, makeJob({ requiredSkills: [spec('Java')], minEducation }))
+        .criteria[2];
+    expect(education('Master', 'BAC_3').contribution).toBe(20);
+    expect(education('Master', 'BAC_8').contribution).toBe(12.5);
+    expect(education('Certificat maison', 'BAC_3')).toMatchObject({ weight: 0, contribution: 0 });
+  });
+
+  it('gives part of the points below the minimum, all of them for an unknown level, none for a missing language', () => {
+    const points = (language: string, minLevel: JobLanguage['minLevel']) => match([{ language, minLevel }]).criteria[3].contribution;
+    expect(points('Anglais', 'C2')).toBe(7.5); // B1 is the 3rd step of 6
+    expect(points('Français', 'C1')).toBe(15);
+    expect(points('Allemand', 'A1')).toBe(0);
+    expect(match([{ language: 'Allemand', minLevel: 'A1' }]).criteria[3].explanation).toBe('Allemand : absente du profil (demandé : A1).');
   });
 });
 

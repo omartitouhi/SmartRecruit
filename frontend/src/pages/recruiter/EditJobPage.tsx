@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { jobsApi, type JobSummary } from '../../api/jobs';
 import { JobForm } from '../../components/domain/JobForm';
+import type { CoverChange } from '../../lib/coverRules';
 import type { JobFormValues } from '../../lib/jobForm';
+import { editableSteps } from '../../lib/recruitment';
 import type { Job } from '../../types';
 import { Alert, ErrorState, PageSkeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/toast';
@@ -25,6 +27,14 @@ const FIELDS: (keyof JobFormValues)[] = [
   'salaryMax',
   'applicationDeadline',
   'positions',
+  'requiredLanguages',
+  'minEducation',
+  'startDate',
+  'durationMonths',
+  'recruitmentSteps',
+  'category',
+  'tags',
+  'benefits',
 ];
 
 /**
@@ -45,6 +55,14 @@ const toDraft = (job: Job): JobFormValues => ({
   salaryMax: job.salaryMax ?? null,
   applicationDeadline: job.applicationDeadline ?? null,
   positions: job.positions ?? 1,
+  requiredLanguages: job.requiredLanguages ?? [],
+  minEducation: job.minEducation ?? null,
+  startDate: job.startDate ?? null,
+  durationMonths: job.durationMonths ?? null,
+  recruitmentSteps: editableSteps(job.recruitmentSteps),
+  category: job.category ?? null,
+  tags: job.tags ?? [],
+  benefits: job.benefits ?? [],
 });
 
 /** Merge patch (API_CONTRACTS.md §2, §7.1): only the fields that differ from the saved offer; null removes an optional one. */
@@ -78,29 +96,48 @@ export function EditJobPage() {
 function Editor({ job }: { job: JobSummary }) {
   const notify = useToast();
   const [saved, setSaved] = useState<JobFormValues>(toDraft(job));
+  const [coverUrl, setCoverUrl] = useState(job.coverUrl ?? null);
   const [done, setDone] = useState(false);
+  // Set by the publication page when the offer was created but its cover could not be sent.
+  const { coverError } = (useLocation().state ?? {}) as { coverError?: string };
 
   if (job.status === 'CLOSED' || job.status === 'MODERATED') {
     return <Alert tone="error">{LOCKED}</Alert>;
   }
 
-  async function save(values: JobFormValues) {
+  async function save(values: JobFormValues, cover: CoverChange) {
     const patch = changes(saved, values);
-    if (!Object.keys(patch).length) {
+    const patched = Object.keys(patch).length > 0;
+    if (!patched && !cover) {
       notify('Aucune modification à enregistrer.');
       return;
     }
     try {
-      const updated = await jobsApi.update(job.id, patch);
-      setSaved(toDraft(updated));
-      setDone(true);
-      notify('Offre mise à jour.');
+      if (patched) setSaved(toDraft(await jobsApi.update(job.id, patch)));
     } catch (err) {
       const ui = toUiError(err);
       // 403: another company's offer; 409: closed or moderated since the page was opened.
       if (ui.status === 403 || ui.status === 409) throw new HttpError(ui.status, LOCKED);
       throw err;
     }
+    try {
+      if (cover === 'remove') {
+        await jobsApi.removeCover(job.id);
+        setCoverUrl(null);
+      } else if (cover) {
+        setCoverUrl((await jobsApi.uploadCover(job.id, cover)).coverUrl ?? null);
+      }
+    } catch (err) {
+      const ui = toUiError(err);
+      const failed = cover === 'remove' ? 'l’image n’a pas été retirée' : 'l’image n’a pas été envoyée';
+      const message = patched
+        ? `Les autres modifications sont enregistrées, mais ${failed} : ${ui.message}`
+        : `${failed[0].toUpperCase()}${failed.slice(1)} : ${ui.message}`;
+      setDone(false);
+      throw new HttpError(ui.status ?? 0, message, { cover: ui.message });
+    }
+    setDone(true);
+    notify('Offre mise à jour.');
   }
 
   return (
@@ -116,7 +153,7 @@ function Editor({ job }: { job: JobSummary }) {
           Les modifications sont enregistrées.
         </Alert>
       )}
-      <JobForm initial={saved} submitLabel="Enregistrer" cancelTo="/recruiter/jobs" onSubmit={save} />
+      <JobForm initial={saved} submitLabel="Enregistrer" cancelTo="/recruiter/jobs" onSubmit={save} coverOf={{ id: job.id, coverUrl }} coverError={coverUrl ? undefined : coverError} />
     </>
   );
 }
