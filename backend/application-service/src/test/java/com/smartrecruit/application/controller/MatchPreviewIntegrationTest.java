@@ -104,6 +104,20 @@ class MatchPreviewIntegrationTest extends ApiTestSupport {
                 .satisfies(call -> assertThat(call.body()).doesNotContain("candidateSkills"));
     }
 
+    /** AI-MATCH-06 */
+    @Test
+    void profileLanguagesAreSentToTheAiAndChangingALevelRecomputes() throws Exception {
+        stubReadinessWithSkills("[],\"languages\":[{\"language\":\"Anglais\",\"level\":\"B2\"},{\"language\":\"Arabe\",\"level\":null}]");
+        preview("CANDIDATE", jobId).andExpect(status().isOk());
+        assertThat(FakeServices.calls(AI_SCORE)).singleElement().satisfies(call -> assertThat(call.body())
+                .contains("\"candidateLanguages\":[{\"language\":\"Anglais\",\"level\":\"B2\"},{\"language\":\"Arabe\",\"level\":null}]"));
+
+        stubReadinessWithSkills("[],\"languages\":[{\"language\":\"Anglais\",\"level\":\"C1\"},{\"language\":\"Arabe\",\"level\":null}]");
+        stubScore(90);
+        preview("CANDIDATE", jobId).andExpect(jsonPath("$.score").value(90.0));
+        assertThat(FakeServices.calls(AI_SCORE)).hasSize(2);
+    }
+
     private void stubReadinessWithSkills(String skillsJson) {
         FakeServices.on("GET /internal/v1/candidates/" + candidateId + "/readiness", 200,
                 "{\"profileComplete\":true,\"hasCv\":true,\"cvAnalysisStatus\":\"DONE\",\"cvParsedAt\":\"%s\",\"skills\":%s}"

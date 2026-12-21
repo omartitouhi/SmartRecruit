@@ -15,21 +15,26 @@ import java.util.UUID;
 @Component
 public class CandidateReadinessClient {
 
-    /** {@code skills}: the profile skills with their declared level (BE-USER-10), for the weighted score. */
+    /** {@code skills}: the profile skills with their declared level (BE-USER-10), for the weighted score;
+     *  {@code languages}: the spoken languages with their CEFR level (BE-USER-11), for its languages criterion. */
     public record Readiness(boolean profileComplete, boolean hasCv, String cvAnalysisStatus, Instant cvParsedAt,
-                            List<CandidateSkill> skills) {
-
-        public Readiness(boolean profileComplete, boolean hasCv, String cvAnalysisStatus, Instant cvParsedAt) {
-            this(profileComplete, hasCv, cvAnalysisStatus, cvParsedAt, List.of());
-        }
+                            List<CandidateSkill> skills, List<CandidateLanguage> languages) {
 
         public List<CandidateSkill> skillsOrEmpty() {
             return skills == null ? List.of() : skills;
+        }
+
+        public List<CandidateLanguage> languagesOrEmpty() {
+            return languages == null ? List.of() : languages;
         }
     }
 
     /** A profile skill; {@code level} BEGINNER..EXPERT or null ("à confirmer"). */
     public record CandidateSkill(String name, String level, Integer years) {
+    }
+
+    /** A spoken language; {@code level} A1..C2, NATIVE or null ("à confirmer"). */
+    public record CandidateLanguage(String language, String level) {
     }
 
     private final RestClient client;
