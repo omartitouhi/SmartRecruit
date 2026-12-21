@@ -478,6 +478,61 @@ check("favoris vides apres retrait", c.get(f"{GW}/jobs/saved", headers=HC1).json
 check("publication du brouillon duplique (200)",
       c.patch(f"{GW}/jobs/{dup.get('id')}/status", headers=H1, json={"status": "PUBLISHED"}).status_code == 200)
 
+section("Offre complete : langues, etapes, categorie, couverture, avantages (BE-JOB-19..23, BE-COMP-14)")
+r = c.patch(f"{GW}/users/companies/{co1.get('id')}", headers=H1,
+            json={"benefits": [" Mutuelle ", "mutuelle", f"Avantage {RUN}"], "bannerUrl": "https://example.com/banniere.png"})
+check("avantages (sans doublon) et banniere de l'entreprise (200)", r.status_code == 200
+      and r.json().get("benefits") == ["Mutuelle", f"Avantage {RUN}"] and r.json().get("bannerUrl", "").endswith("banniere.png"), r.text[:200])
+r = c.get(f"{GW}/users/companies/{co1.get('id')}", headers=HC1)
+check("avantages visibles sur la fiche publique", r.status_code == 200 and "Mutuelle" in r.json().get("benefits", []), r.text[:200])
+JOB4 = {**JOB, "title": f"Stage complet {RUN}", "contractType": "STAGE", "startDate": "2027-02-01", "durationMonths": 6,
+        "requiredLanguages": [{"language": f"Langue{RUN}", "minLevel": "B2"}], "minEducation": "BAC_3", "category": "DATA",
+        "tags": [f"Tag{RUN}", f"tag{RUN}", "Stage"], "recruitmentSteps": [{"name": "Tri"}, {"name": "Entretien", "duration": "1 h"}, {"name": "Decision"}]}
+r = c.post(f"{GW}/jobs", headers=H1, json=JOB4)
+job4 = r.json() if r.status_code == 201 else {}
+job4_id = job4.get("id")
+check("publication d'une offre complete (201)", r.status_code == 201 and job4.get("durationMonths") == 6 and job4.get("startDate") == "2027-02-01"
+      and job4.get("minEducation") == "BAC_3" and job4.get("requiredLanguages") == JOB4["requiredLanguages"], r.text[:200])
+check("phases des etapes completees", [s.get("stage") for s in job4.get("recruitmentSteps", [])] == ["IN_REVIEW", "INTERVIEW", "ACCEPTED"], job4.get("recruitmentSteps"))
+check("mots-cles sans doublon", job4.get("tags") == [f"Tag{RUN}", "Stage"], job4.get("tags"))
+check("offre anterieure : nouveaux champs vides", job.get("requiredLanguages") == [] and job.get("tags") == [] and job.get("category") is None
+      and job.get("coverUrl") is None, job)
+r = c.post(f"{GW}/jobs", headers=H1, json={**JOB4, "contractType": "CDI"})
+check("duree refusee sur un CDI (400 durationMonths)", r.status_code == 400 and "durationMonths" in r.json().get("fieldErrors", {}), r.text[:200])
+r = c.post(f"{GW}/jobs", headers=H1, json={**JOB4, "requiredLanguages": [{"language": "Anglais", "minLevel": "Z1"}]})
+check("niveau de langue inconnu refuse (400)", r.status_code == 400 and "requiredLanguages[0].minLevel" in r.json().get("fieldErrors", {}), r.text[:200])
+
+
+def found(**params):
+    r = c.get(f"{GW}/jobs", headers=HC1, params={"keyword": RUN, "size": 50, **params})
+    return [j["id"] for j in r.json()["content"]] if r.status_code == 200 else r.text[:200]
+
+
+for name, value in (("language", f"LANGUE{RUN}"), ("category", "data"), ("tag", f"TAG{RUN}")):
+    check(f"filtre {name}", found(**{name: value}) == [job4_id], found(**{name: value}))
+check("filtre benefit : avantages de l'entreprise", job4_id in found(benefit=f"avantage {RUN}"), found(benefit=f"avantage {RUN}"))
+check("avantages propres a l'offre (200)", c.patch(f"{GW}/jobs/{job4_id}", headers=H1, json={"benefits": [f"Propre {RUN}"]}).status_code == 200)
+check("filtre benefit : avantage propre", found(benefit=f"propre {RUN}") == [job4_id], found(benefit=f"propre {RUN}"))
+check("filtre benefit : les avantages propres remplacent ceux de l'entreprise", job4_id not in found(benefit=f"avantage {RUN}"))
+png = b"\x89PNG\r\n\x1a\n" + os.urandom(1_500_000)  # plus de 1 Mo : au-dela de la limite par defaut de Spring Boot
+cover = f"{GW}/jobs/{job4_id}/cover"
+r = c.put(cover, headers=H1, files={"file": ("c.png", png, "image/png")})
+check("couverture envoyee (200, coverUrl)", r.status_code == 200 and (r.json().get("coverUrl") or "").startswith(f"/api/v1/jobs/{job4_id}/cover?v="), r.text[:200])
+r = c.get(cover, headers=HC1)
+check("couverture lue par un candidat (image/png, nosniff)", r.status_code == 200 and r.content == png and r.headers.get("content-type") == "image/png"
+      and r.headers.get("x-content-type-options") == "nosniff", r.headers)
+check("couverture via nginx du frontend (200)", c.get(f"{WEB}/jobs/{job4_id}/cover", headers=HC1).content == png)
+check("couverture sans jeton (401)", c.get(cover).status_code == 401)
+check("couverture SVG refusee (400)", c.put(cover, headers=H1, files={"file": ("c.png", b"<svg xmlns='http://www.w3.org/2000/svg'/>", "image/png")}).status_code == 400)
+check("couverture de plus de 2 Mo refusee (413)", c.put(cover, headers=H1, files={"file": ("c.png", png + os.urandom(1_000_000), "image/png")}).status_code == 413)
+check("couverture par une autre entreprise (403)", c.put(cover, headers=H2, files={"file": ("c.png", png, "image/png")}).status_code == 403)
+copy4 = c.post(f"{GW}/jobs/{job4_id}/duplicate", headers=H1).json()
+check("duplication : nouveaux champs et couverture copies", copy4.get("tags") == job4.get("tags") and copy4.get("durationMonths") == 6
+      and copy4.get("recruitmentSteps") == job4.get("recruitmentSteps") and c.get(f"{GW}/jobs/{copy4.get('id')}/cover", headers=H1).content == png, copy4)
+check("couverture d'un brouillon invisible d'un candidat (404)", c.get(f"{GW}/jobs/{copy4.get('id')}/cover", headers=HC1).status_code == 404)
+check("suppression de la copie (204)", c.delete(f"{GW}/jobs/{copy4.get('id')}", headers=H1).status_code == 204)
+check("suppression de la couverture (204 puis 404)", c.delete(cover, headers=H1).status_code == 204 and c.get(cover, headers=HC1).status_code == 404)
+
 section("Candidature motivee, entretiens et notes (EXT-APP-01..03)")
 letter = "Bonjour,\nVotre offre correspond a mon parcours data. Disponible rapidement."
 r = c.post(f"{GW}/applications", headers=HC1, json={"jobId": job3_id, "coverLetter": letter})
