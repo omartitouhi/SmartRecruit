@@ -40,6 +40,8 @@ public class CompanyService {
                 .sector(request.sector().trim())
                 .description(CandidateProfileService.blankToNull(request.description()))
                 .logoUrl(CandidateProfileService.blankToNull(request.logoUrl()))
+                .bannerUrl(CandidateProfileService.blankToNull(request.bannerUrl()))
+                .benefits(request.benefits() == null ? new ArrayList<>() : new ArrayList<>(request.benefits()))
                 .members(new ArrayList<>(List.of(accountId)))
                 .build();
         try {
@@ -73,6 +75,13 @@ public class CompanyService {
         }
         if (request.has("logoUrl")) {
             company.setLogoUrl(CandidateProfileService.blankToNull(request.logoUrl()));
+        }
+        if (request.has("bannerUrl")) {
+            company.setBannerUrl(CandidateProfileService.blankToNull(request.bannerUrl()));
+        }
+        if (request.has("benefits")) {
+            company.getBenefits().clear();
+            company.getBenefits().addAll(request.benefits() == null ? List.of() : request.benefits());
         }
         return CompanyResponse.from(companyRepository.saveAndFlush(company));
     }
