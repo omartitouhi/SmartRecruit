@@ -1,7 +1,9 @@
 package com.smartrecruit.job.dto;
 
 import com.smartrecruit.job.model.ContractType;
+import com.smartrecruit.job.model.EducationLevel;
 import com.smartrecruit.job.model.ExperienceLevel;
+import com.smartrecruit.job.model.JobCategory;
 import com.smartrecruit.job.model.JobSections;
 import com.smartrecruit.job.model.WorkMode;
 import jakarta.validation.Valid;
@@ -85,11 +87,56 @@ public class JobCreateRequest {
     @Max(value = 100, message = "100 postes au plus")
     private Integer positions;
 
+    /** BE-JOB-19: languages with their minimum level, optional. */
+    @Size(max = 10, message = "10 langues requises au plus")
+    private List<@NotNull(message = "Une langue ne peut pas être vide") @Valid JobLanguageRequest> requiredLanguages;
+
+    /** BE-JOB-19: minimum education, optional. */
+    private EducationLevel minEducation;
+
+    /** BE-JOB-20: expected start of the contract, optional. */
+    private LocalDate startDate;
+
+    /** BE-JOB-20: only for a CDD, STAGE or ALTERNANCE (checked by the service). */
+    @Min(value = 1, message = "La durée doit être comprise entre 1 et 60 mois")
+    @Max(value = 60, message = "La durée doit être comprise entre 1 et 60 mois")
+    private Integer durationMonths;
+
+    /** BE-JOB-21: steps of the recruitment process, in order, optional. */
+    @Size(max = 6, message = "6 étapes de recrutement au plus")
+    private List<@NotNull(message = "Une étape ne peut pas être vide") @Valid RecruitmentStepRequest> recruitmentSteps;
+
+    /** BE-JOB-22, optional. */
+    private JobCategory category;
+
+    /** BE-JOB-22, optional: validated through {@link #getTags()}, which cleans the list. */
+    private List<String> tags;
+
+    /**
+     * BE-JOB-23, optional: the offer's own benefits, empty = those of the company apply. Validated through
+     * {@link #getBenefits()}, which cleans the list.
+     */
+    private List<String> benefits;
+
     /** The missions, or the description sent by a client predating BE-JOB-17. */
     @NotBlank(message = "Les missions sont obligatoires")
     @Size(min = 20, max = 20000, message = "Les missions doivent contenir entre 20 et 20000 caractères")
     public String getMissions() {
         return missions != null ? missions : description;
+    }
+
+    /** Trimmed, unique ignoring case. */
+    @Size(max = 5, message = "5 mots-clés au plus")
+    public List<@NotBlank(message = "Un mot-clé ne peut pas être vide")
+            @Size(max = 30, message = "Un mot-clé ne doit pas dépasser 30 caractères") String> getTags() {
+        return Labels.clean(tags);
+    }
+
+    /** Trimmed, unique ignoring case. */
+    @Size(max = 20, message = "20 avantages au plus")
+    public List<@NotBlank(message = "Un avantage ne peut pas être vide")
+            @Size(max = 60, message = "Un avantage ne doit pas dépasser 60 caractères") String> getBenefits() {
+        return Labels.clean(benefits);
     }
 
     public JobSections sections() {

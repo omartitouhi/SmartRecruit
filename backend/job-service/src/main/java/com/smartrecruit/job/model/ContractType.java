@@ -8,5 +8,10 @@ public enum ContractType {
     CDD,
     STAGE,
     ALTERNANCE,
-    FREELANCE
+    FREELANCE;
+
+    /** Contracts that end: only these offers may announce a duration in months (BE-JOB-20). */
+    public boolean isFixedTerm() {
+        return this == CDD || this == STAGE || this == ALTERNANCE;
+    }
 }

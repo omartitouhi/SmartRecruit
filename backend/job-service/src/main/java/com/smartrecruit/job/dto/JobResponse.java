@@ -1,6 +1,7 @@
 package com.smartrecruit.job.dto;
 
 import com.smartrecruit.job.model.ContractType;
+import com.smartrecruit.job.model.EducationLevel;
 import com.smartrecruit.job.model.ExperienceLevel;
 import com.smartrecruit.job.model.Job;
 import com.smartrecruit.job.model.JobSections;
@@ -48,6 +49,22 @@ public class JobResponse {
     private LocalDate applicationDeadline;
     /** EXT-JOB-01: never null, 1 for offers created before the field existed. */
     private Integer positions;
+    /** BE-JOB-19: never null, empty when the offer asks for no language. */
+    private List<JobLanguageResponse> requiredLanguages;
+    private EducationLevel minEducation;
+    private LocalDate startDate;
+    /** BE-JOB-20: in months, always null for a CDI or a FREELANCE offer. */
+    private Integer durationMonths;
+    /** BE-JOB-21: never null, in order. */
+    private List<RecruitmentStepResponse> recruitmentSteps;
+    /** BE-JOB-22: name of a {@link com.smartrecruit.job.model.JobCategory}, or null. */
+    private String category;
+    /** BE-JOB-22: never null. */
+    private List<String> tags;
+    /** BE-JOB-23: the offer's own benefits, never null; empty = those of the company apply. */
+    private List<String> benefits;
+    /** BE-JOB-23: where to read the cover image, null without one. */
+    private String coverUrl;
 
     /** Public view of the offer: without the moderation reason. */
     public static JobResponse from(Job job) {
@@ -78,6 +95,16 @@ public class JobResponse {
                 .salaryMax(job.getSalaryMax())
                 .applicationDeadline(job.getApplicationDeadline())
                 .positions(job.getPositions() == null ? 1 : job.getPositions())
+                .requiredLanguages(job.getRequiredLanguages().stream().map(JobLanguageResponse::from).toList())
+                .minEducation(job.getMinEducation())
+                .startDate(job.getStartDate())
+                .durationMonths(job.getDurationMonths())
+                .recruitmentSteps(job.getRecruitmentSteps().stream().map(RecruitmentStepResponse::from).toList())
+                .category(job.getCategory())
+                .tags(List.copyOf(job.getTags()))
+                .benefits(List.copyOf(job.getBenefits()))
+                .coverUrl(job.getCoverVersion() == null ? null
+                        : "/api/v1/jobs/%s/cover?v=%d".formatted(job.getId(), job.getCoverVersion()))
                 .build();
     }
 }

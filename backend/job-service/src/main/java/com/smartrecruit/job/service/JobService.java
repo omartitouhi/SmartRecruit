@@ -1,16 +1,22 @@
 package com.smartrecruit.job.service;
 
 import com.smartrecruit.job.dto.JobCreateRequest;
+import com.smartrecruit.job.dto.JobLanguageRequest;
 import com.smartrecruit.job.dto.JobPatchRequest;
 import com.smartrecruit.job.dto.JobResponse;
 import com.smartrecruit.job.dto.JobSkillRequest;
+import com.smartrecruit.job.dto.RecruitmentStepRequest;
 import com.smartrecruit.job.exception.ApiException;
 import com.smartrecruit.job.exception.RequestValidationException;
+import com.smartrecruit.job.model.ContractType;
 import com.smartrecruit.job.model.Job;
+import com.smartrecruit.job.model.JobCategory;
+import com.smartrecruit.job.model.JobCover;
 import com.smartrecruit.job.model.JobSections;
 import com.smartrecruit.job.model.JobSkill;
 import com.smartrecruit.job.model.JobStatus;
 import com.smartrecruit.job.model.WorkMode;
+import com.smartrecruit.job.repository.JobCoverRepository;
 import com.smartrecruit.job.repository.JobRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -39,6 +45,7 @@ import java.util.stream.Collectors;
 public class JobService {
 
     private final JobRepository jobRepository;
+    private final JobCoverRepository covers;
     private final RecruiterCompanies recruiterCompanies;
     private final Clock clock;
     private final TransactionTemplate transaction;
@@ -56,6 +63,8 @@ public class JobService {
         JobSections sections = request.sections();
         checkSections(sections, errors);
         checkMandatorySkill(request.getRequiredSkills(), errors);
+        checkLanguages(request.getRequiredLanguages(), errors);
+        checkDuration(request.getContractType(), request.getDurationMonths(), errors);
         if (!errors.isEmpty()) {
             throw new RequestValidationException(errors);
         }
@@ -74,6 +83,14 @@ public class JobService {
                 .salaryMax(request.getSalaryMax())
                 .applicationDeadline(request.getApplicationDeadline())
                 .positions(request.getPositions() == null ? 1 : request.getPositions())
+                .requiredLanguages(new ArrayList<>(JobLanguageRequest.toLanguages(request.getRequiredLanguages())))
+                .minEducation(request.getMinEducation())
+                .startDate(request.getStartDate())
+                .durationMonths(request.getDurationMonths())
+                .recruitmentSteps(new ArrayList<>(RecruitmentStepRequest.toSteps(request.getRecruitmentSteps())))
+                .category(nameOf(request.getCategory()))
+                .tags(new ArrayList<>(orEmpty(request.getTags())))
+                .benefits(new ArrayList<>(orEmpty(request.getBenefits())))
                 .status(JobStatus.PUBLISHED)
                 .publishedAt(now)
                 .updatedAt(now)
@@ -94,11 +111,7 @@ public class JobService {
     public JobResponse update(UUID recruiterId, UUID jobId, JobPatchRequest patch) {
         UUID companyId = recruiterCompanies.requireCompanyId(recruiterId);
         return transaction.execute(status -> {
-            Job job = ownedJob(jobId, companyId);
-            if (job.getStatus() == JobStatus.CLOSED || job.getStatus() == JobStatus.MODERATED) {
-                throw new ApiException(HttpStatus.CONFLICT,
-                        "Une offre clôturée ou retirée par modération ne peut plus être modifiée");
-            }
+            Job job = editableJob(jobId, companyId);
             checkPatchedRules(job, patch);
             JobAnalysisRequested analysedBefore = JobAnalysisRequested.of(job);
             boolean analysedContentChanged = applyAnalysedContent(job, patch);
@@ -107,7 +120,7 @@ public class JobService {
                 job.setUpdatedAt(clock.instant());
                 jobRepository.save(job);
             }
-            // Text, skills, or a fact compared with candidate preferences (AI-REC-05) changed.
+            // Text, skills, or a fact compared with candidate preferences (AI-REC-05), or the languages and education (BE-JOB-19) changed.
             JobAnalysisRequested analysedAfter = JobAnalysisRequested.of(job);
             if (analysedContentChanged || !analysedAfter.equals(analysedBefore)) {
                 events.publishEvent(analysedAfter);
@@ -158,13 +171,16 @@ public class JobService {
                 throw new ApiException(HttpStatus.CONFLICT,
                         "Seule une offre en brouillon peut être supprimée : clôturez plutôt une offre publiée");
             }
+            if (job.getCoverVersion() != null) {
+                covers.deleteById(jobId);
+            }
             jobRepository.delete(job);
         });
     }
 
     /**
      * Copies an offer of the recruiter's company as a new draft (EXT-JOB-01): title suffixed with
-     * "(copie)", no deadline, no publication date. A moderated offer cannot be copied (409).
+     * "(copie)", no deadline, no publication date, its own copy of the cover image (BE-JOB-23). A moderated offer cannot be copied (409).
      */
     public JobResponse duplicate(UUID recruiterId, UUID jobId) {
         UUID companyId = recruiterCompanies.requireCompanyId(recruiterId);
@@ -187,10 +203,22 @@ public class JobService {
                     .salaryMin(source.getSalaryMin())
                     .salaryMax(source.getSalaryMax())
                     .positions(source.getPositions() == null ? 1 : source.getPositions())
+                    .requiredLanguages(new ArrayList<>(source.getRequiredLanguages()))
+                    .minEducation(source.getMinEducation())
+                    .startDate(source.getStartDate())
+                    .durationMonths(source.getDurationMonths())
+                    .recruitmentSteps(new ArrayList<>(source.getRecruitmentSteps()))
+                    .category(source.getCategory())
+                    .tags(new ArrayList<>(source.getTags()))
+                    .benefits(new ArrayList<>(source.getBenefits()))
                     .status(JobStatus.DRAFT)
                     .updatedAt(now)
                     .build();
             JobSections.of(source).applyTo(copy);
+            covers.findById(jobId).ifPresent(cover -> {
+                covers.save(new JobCover(copy.getId(), cover.getContentType(), cover.getContent()));
+                copy.setCoverVersion(now.toEpochMilli());
+            });
             jobRepository.save(copy);
             events.publishEvent(JobAnalysisRequested.of(copy));
             return JobResponse.from(copy, true);
@@ -220,7 +248,7 @@ public class JobService {
         }
     }
 
-    /** The deadline sent must not be past; the salary range is checked on the values after the patch. */
+    /** The deadline sent must not be past; the salary range and the duration are checked on the values after the patch. */
     private void checkPatchedRules(Job job, JobPatchRequest patch) {
         Map<String, String> errors = new LinkedHashMap<>();
         if (patch.has("applicationDeadline")) {
@@ -235,6 +263,9 @@ public class JobService {
         if (patch.has("requiredSkills")) {
             checkMandatorySkill(patch.requiredSkills(), errors);
         }
+        checkLanguages(patch.requiredLanguages(), errors);
+        checkDuration(patch.has("contractType") ? patch.contractType() : job.getContractType(),
+                patch.has("durationMonths") ? patch.durationMonths() : job.getDurationMonths(), errors);
         if (!errors.isEmpty()) {
             throw new RequestValidationException(errors);
         }
@@ -254,6 +285,18 @@ public class JobService {
         }
     }
 
+    private static void checkDuration(ContractType contractType, Integer durationMonths, Map<String, String> errors) {
+        if (durationMonths != null && !contractType.isFixedTerm()) {
+            errors.put("durationMonths", "La durée ne concerne que les CDD, les stages et les alternances");
+        }
+    }
+
+    private static void checkLanguages(List<JobLanguageRequest> languages, Map<String, String> errors) {
+        if (JobLanguageRequest.anyDuplicate(languages)) {
+            errors.put("requiredLanguages", "Chaque langue ne peut être demandée qu'une fois");
+        }
+    }
+
     /**
      * Sections of the offer once the patch is applied. A {@code description} sent without
      * {@code missions} (clients predating BE-JOB-17) replaces the missions.
@@ -269,6 +312,16 @@ public class JobService {
         return new JobSections(missions,
                 patch.has("profile") ? patch.profile() : current.profile(),
                 patch.has("offer") ? patch.offer() : current.offer());
+    }
+
+    /** Offer of the company that may still change: 409 once closed or moderated. */
+    Job editableJob(UUID jobId, UUID companyId) {
+        Job job = ownedJob(jobId, companyId);
+        if (job.getStatus() == JobStatus.CLOSED || job.getStatus() == JobStatus.MODERATED) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "Une offre clôturée ou retirée par modération ne peut plus être modifiée");
+        }
+        return job;
     }
 
     private Job ownedJob(UUID jobId, UUID companyId) {
@@ -310,6 +363,24 @@ public class JobService {
         return changed;
     }
 
+    private static String nameOf(JobCategory category) {
+        return category == null ? null : category.name();
+    }
+
+    private static List<String> orEmpty(List<String> labels) {
+        return labels == null ? List.of() : labels;
+    }
+
+    /** Replaces the content of a stored collection; untouched (no SQL) when both lists hold the same elements. */
+    private static <T> boolean replaceIfChanged(List<T> stored, List<T> next) {
+        if (List.copyOf(stored).equals(next)) {
+            return false;
+        }
+        stored.clear();
+        stored.addAll(next);
+        return true;
+    }
+
     private boolean applyDetails(Job job, JobPatchRequest patch) {
         boolean changed = false;
         if (patch.has("experienceLevel") && !Objects.equals(patch.experienceLevel(), job.getExperienceLevel())) {
@@ -343,6 +414,36 @@ public class JobService {
         if (patch.has("positions") && !Objects.equals(patch.positions(), job.getPositions())) {
             job.setPositions(patch.positions());
             changed = true;
+        }
+        if (patch.has("requiredLanguages")) {
+            changed |= replaceIfChanged(job.getRequiredLanguages(),
+                    JobLanguageRequest.toLanguages(patch.requiredLanguages()));
+        }
+        if (patch.has("minEducation") && patch.minEducation() != job.getMinEducation()) {
+            job.setMinEducation(patch.minEducation());
+            changed = true;
+        }
+        if (patch.has("startDate") && !Objects.equals(patch.startDate(), job.getStartDate())) {
+            job.setStartDate(patch.startDate());
+            changed = true;
+        }
+        if (patch.has("durationMonths") && !Objects.equals(patch.durationMonths(), job.getDurationMonths())) {
+            job.setDurationMonths(patch.durationMonths());
+            changed = true;
+        }
+        if (patch.has("recruitmentSteps")) {
+            changed |= replaceIfChanged(job.getRecruitmentSteps(),
+                    RecruitmentStepRequest.toSteps(patch.recruitmentSteps()));
+        }
+        if (patch.has("category") && !Objects.equals(nameOf(patch.category()), job.getCategory())) {
+            job.setCategory(nameOf(patch.category()));
+            changed = true;
+        }
+        if (patch.has("tags")) {
+            changed |= replaceIfChanged(job.getTags(), orEmpty(patch.tags()));
+        }
+        if (patch.has("benefits")) {
+            changed |= replaceIfChanged(job.getBenefits(), orEmpty(patch.benefits()));
         }
         return changed;
     }

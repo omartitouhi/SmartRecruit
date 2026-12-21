@@ -1,11 +1,14 @@
 package com.smartrecruit.job.dto;
 
 import com.smartrecruit.job.model.ContractType;
+import com.smartrecruit.job.model.EducationLevel;
 import com.smartrecruit.job.model.ExperienceLevel;
+import com.smartrecruit.job.model.JobCategory;
 import com.smartrecruit.job.model.WorkMode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -24,6 +27,7 @@ import java.util.Set;
  * BE-JOB-17: {@code missions}, {@code profile} and {@code offer} (the last two removable with
  * {@code null}); a {@code description} sent without {@code missions} replaces the missions.
  * BE-JOB-18: skills are {@link JobSkillRequest}s.
+ * BE-JOB-19: the fields added to enrich the offer are all optional; {@code null} empties a list.
  */
 public record JobPatchRequest(
         @Pattern(regexp = ".*\\S.*", message = "Le titre est obligatoire")
@@ -71,16 +75,47 @@ public record JobPatchRequest(
         @Max(value = 100, message = "100 postes au plus")
         Integer positions,
 
+        @Size(max = 10, message = "10 langues requises au plus")
+        List<@NotNull(message = "Une langue ne peut pas être vide") @Valid JobLanguageRequest> requiredLanguages,
+
+        EducationLevel minEducation,
+
+        LocalDate startDate,
+
+        @Min(value = 1, message = "La durée doit être comprise entre 1 et 60 mois")
+        @Max(value = 60, message = "La durée doit être comprise entre 1 et 60 mois")
+        Integer durationMonths,
+
+        @Size(max = 6, message = "6 étapes de recrutement au plus")
+        List<@NotNull(message = "Une étape ne peut pas être vide") @Valid RecruitmentStepRequest> recruitmentSteps,
+
+        JobCategory category,
+
+        @Size(max = 5, message = "5 mots-clés au plus")
+        List<@NotBlank(message = "Un mot-clé ne peut pas être vide")
+                @Size(max = 30, message = "Un mot-clé ne doit pas dépasser 30 caractères") String> tags,
+
+        @Size(max = 20, message = "20 avantages au plus")
+        List<@NotBlank(message = "Un avantage ne peut pas être vide")
+                @Size(max = 60, message = "Un avantage ne doit pas dépasser 60 caractères") String> benefits,
+
         Set<String> presentFields
 ) {
 
+    public JobPatchRequest {
+        tags = Labels.clean(tags);
+        benefits = Labels.clean(benefits);
+    }
+
     public static final Set<String> FIELDS = Set.of("title", "description", "missions", "profile", "offer",
             "requiredSkills", "experienceLevel", "contractType", "location", "workMode", "salaryMin", "salaryMax",
-            "applicationDeadline", "positions");
+            "applicationDeadline", "positions", "requiredLanguages", "minEducation",
+            "startDate", "durationMonths", "recruitmentSteps", "category", "tags", "benefits");
 
     /** Optional fields of an offer: sending them as {@code null} removes the value (EXT-JOB-01, BE-JOB-17). */
     public static final Set<String> NULLABLE_FIELDS = Set.of("salaryMin", "salaryMax", "applicationDeadline",
-            "profile", "offer");
+            "profile", "offer", "requiredLanguages", "minEducation", "startDate", "durationMonths",
+            "recruitmentSteps", "category", "tags", "benefits");
 
     public boolean has(String field) {
         return presentFields.contains(field);
@@ -94,6 +129,8 @@ public record JobPatchRequest(
     public JobPatchRequest withPresentFields(Set<String> fields) {
         return new JobPatchRequest(title, description, missions, profile, offer, requiredSkills, experienceLevel,
                 contractType, location,
-                workMode, salaryMin, salaryMax, applicationDeadline, positions, Set.copyOf(fields));
+                workMode, salaryMin, salaryMax, applicationDeadline, positions,
+                requiredLanguages, minEducation, startDate, durationMonths, recruitmentSteps,
+                category, tags, benefits, Set.copyOf(fields));
     }
 }
