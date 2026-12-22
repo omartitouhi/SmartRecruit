@@ -117,6 +117,12 @@ class PersonalDataExportIntegrationTest {
 
     private final UUID candidateId = UUID.randomUUID();
 
+    /** Audits are sent asynchronously: one of the previous test may arrive late and must not count here. */
+    private List<Call> calls() {
+        return CALLS.stream().filter(call -> !call.path().equals("/internal/v1/audit-events")
+                || call.body().contains(candidateId.toString())).toList();
+    }
+
     @BeforeEach
     void setUp() {
         CALLS.clear();
@@ -156,7 +162,7 @@ class PersonalDataExportIntegrationTest {
     private boolean auditReceived() throws InterruptedException {
         long deadline = System.currentTimeMillis() + 10_000;
         while (System.currentTimeMillis() < deadline) {
-            if (CALLS.stream().anyMatch(call -> call.path().equals("/internal/v1/audit-events"))) {
+            if (calls().stream().anyMatch(call -> call.path().equals("/internal/v1/audit-events"))) {
                 return true;
             }
             Thread.sleep(25);
@@ -195,11 +201,11 @@ class PersonalDataExportIntegrationTest {
                 .andExpect(jsonPath("$.skillBadges.length()").value(0))
                 .andExpect(content().string(not(containsString("cvStorageKey"))));
 
-        assertThat(CALLS).filteredOn(call -> !call.path().equals("/internal/v1/audit-events"))
+        assertThat(calls()).filteredOn(call -> !call.path().equals("/internal/v1/audit-events"))
                 .extracting(Call::method, Call::role)
                 .containsOnly(org.assertj.core.groups.Tuple.tuple("GET", "SERVICE"));
         assertThat(auditReceived()).isTrue();
-        assertThat(CALLS).filteredOn(call -> call.path().equals("/internal/v1/audit-events")).singleElement()
+        assertThat(calls()).filteredOn(call -> call.path().equals("/internal/v1/audit-events")).singleElement()
                 .satisfies(call -> assertThat(call.body()).contains("\"actorId\":\"" + candidateId
                         + "\",\"action\":\"PERSONAL_DATA_EXPORTED\",\"resourceType\":\"CANDIDATE\",\"resourceId\":\""
                         + candidateId + "\""));
@@ -246,6 +252,6 @@ class PersonalDataExportIntegrationTest {
             mockMvc.perform(get("/api/v1/users/candidates/me/export").with(as(verifier, candidateId, role)))
                     .andExpect(status().isForbidden());
         }
-        assertThat(CALLS).isEmpty();
+        assertThat(calls()).isEmpty();
     }
 }
