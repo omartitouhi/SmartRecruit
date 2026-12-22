@@ -1,12 +1,12 @@
 import { HttpError } from '../../lib/errors';
-import type { CandidateProfile, CVParsingResult } from '../../types';
+import type { CandidateProfile, CVParsingResult, SkillLevel } from '../../types';
 import { EMPTY_PREFERENCES } from '../../lib/preferences';
-import { LANGUAGE_LEVELS, languageNames, SKILL_LEVELS, skillNames, toLanguage, toSkill } from '../../lib/skills';
+import { LANGUAGE_LEVELS, languageNames, nameKey, SKILL_LEVELS, skillNames, toLanguage, toSkill } from '../../lib/skills';
 import { exportFilename, type CandidatesApi } from '../candidates';
-import { certificationIssues, isExpired, MAX_INTERESTS, MAX_SOFT_SKILLS, recruiterView } from '../../lib/profile';
+import { certificationIssues, DEFAULT_VISIBILITY, isExpired, MAX_INTERESTS, MAX_SOFT_SKILLS, recruiterView } from '../../lib/profile';
 import { sameText } from '../../lib/offerLists';
 import { buildPersonalDataArchive } from './personalData';
-import { db, cvBlobs, CV_PARSE_DELAY_MS, save, delay, now, uuid, clone, currentAccount, requireRole, audit, findProfile, PERSISTED_IMAGE_MAX, dataUrlToBlob, toDataUrl } from './store';
+import { db, cvBlobs, CV_PARSE_DELAY_MS, save, delay, now, uuid, clone, currentAccount, requireRole, audit, findProfile, PERSISTED_IMAGE_MAX, dataUrlToBlob, toDataUrl, paginate } from './store';
 
 function withParsingState(profile: CandidateProfile) {
   // The AI parses the CV a few seconds after upload; a file whose name contains "fail" or "echec" makes it fail.
@@ -104,7 +104,7 @@ export const mockCandidatesApi: CandidatesApi = {
       interests: cleanNames(request.interests),
       // Saved apart, like the preferences.
       photoUrl: existing?.photoUrl ?? null,
-      visibility: existing?.visibility ?? { phone: true, location: true, expectedSalary: true },
+      visibility: existing?.visibility ?? clone(DEFAULT_VISIBILITY),
       id: account.id,
       cvUrl: existing?.cvUrl ?? null,
       cvParsedAt: existing?.cvParsedAt ?? null,
@@ -267,6 +267,33 @@ export const mockCandidatesApi: CandidatesApi = {
       file: new Blob([JSON.stringify(archive, null, 2)], { type: 'application/json' }),
       filename: exportFilename(),
     };
+  },
+
+  async search({ skills = [], minLevel = '', location = '', page, size }) {
+    await delay();
+    requireRole('RECRUITER', 'ADMIN');
+    if (skills.length > 10) throw new HttpError(400, '10 compétences maximum par recherche');
+    const highEnough = (level: SkillLevel | null) =>
+      !minLevel || (level !== null && SKILL_LEVELS.indexOf(level) >= SKILL_LEVELS.indexOf(minLevel));
+    const found = db.profiles
+      .filter((p) => p.visibility?.searchable)
+      .map((p) => recruiterView(p)) // a hidden city never matches
+      .filter((p) => skills.every((name) => p.skills.some((s) => nameKey(s.name) === nameKey(name) && highEnough(s.level))))
+      .filter((p) => !minLevel || p.skills.some((s) => highEnough(s.level)))
+      .filter((p) => !location.trim() || nameKey(p.location ?? '').includes(nameKey(location)))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .map((p) => ({
+        id: p.id,
+        firstName: p.firstName,
+        lastName: p.lastName,
+        headline: p.headline ?? null,
+        location: p.location,
+        photoUrl: p.photoUrl ?? null,
+        skills: p.skills,
+        targetTitles: p.preferences?.targetTitles ?? [],
+        availability: p.preferences?.availability ?? null,
+      }));
+    return paginate(found, page, size);
   },
 
   async getCandidate(candidateId) {

@@ -576,8 +576,9 @@ def seed_rich_profiles(candidates):
         if index % 2 == 0:
             response = call("PUT", "/users/candidates/me/photo", headers=headers, files={"file": ("photo.png", portrait(index), "image/png")})
             assert response.status_code == 200, response.text[:200]
-        if index % 5 == 0:
-            call("PUT", "/users/candidates/me/visibility", headers=headers, json={"phone": False, "location": True, "expectedSalary": False})
+        # Deux candidats sur trois acceptent d'être trouvés dans la CVthèque (BE-USER-06).
+        shown = index % 5 != 0
+        call("PUT", "/users/candidates/me/visibility", headers=headers, json={"phone": shown, "location": True, "expectedSalary": shown, "searchable": index % 3 != 0})
 
 
 COVER_LETTERS = [

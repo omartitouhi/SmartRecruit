@@ -215,13 +215,28 @@ _, _, HO = register("CANDIDATE", "curieux")
 check("photo d'un autre candidat interdite (403)", c.get(f"{SEEN}/photo", headers=HO).status_code == 403)
 check("photo sans jeton refusee (401)", c.get(f"{SEEN}/photo").status_code == 401)
 check("photo au format refuse (400)", c.put(f"{ME}/photo", headers=HC1, files={"file": ("a.gif", b"GIF89a", "image/gif")}).status_code == 400)
-r = c.put(f"{ME}/visibility", headers=HC1, json={"phone": False, "location": False, "expectedSalary": False})
+r = c.put(f"{ME}/visibility", headers=HC1, json={"phone": False, "location": False, "expectedSalary": False, "searchable": False})
 check("visibilite enregistree, le candidat garde ses valeurs", r.status_code == 200 and r.json()["preferences"]["expectedSalary"] == 3500, r.text[:200])
 seen = c.get(SEEN, headers=H1).json()
 check("champs masques non renvoyes au recruteur, email conserve", seen["phone"] is None and seen["location"] is None
       and seen["preferences"]["expectedSalary"] is None and bool(seen["email"]), seen)
 check("reglage de visibilite manquant refuse (400)", c.put(f"{ME}/visibility", headers=HC1, json={"phone": True}).status_code == 400)
-c.put(f"{ME}/visibility", headers=HC1, json={"phone": True, "location": True, "expectedSalary": True})
+
+TALENTS = f"{GW}/users/candidates/search"
+SKILL = f"Competence{int(time.time())}"
+def talents(**params):
+    return [x["id"] for x in c.get(TALENTS, headers=H1, params=params).json()["content"]]
+MY_SKILLS = c.get(ME, headers=HC1).json()["skills"]
+c.patch(ME, headers=HC1, json={"skills": [*MY_SKILLS, {"name": SKILL, "level": "ADVANCED"}]})
+check("candidat absent de la CVtheque sans accord", talents(skills=SKILL) == [])
+c.put(f"{ME}/visibility", headers=HC1, json={"phone": True, "location": True, "expectedSalary": True, "searchable": True})
+check("candidat trouve par competence et niveau", talents(skills=SKILL.lower(), minLevel="INTERMEDIATE") == [c1_id])
+check("niveau trop bas ecarte", talents(skills=SKILL, minLevel="EXPERT") == [])
+check("resultats sans coordonnees", "email" not in c.get(TALENTS, headers=H1, params={"skills": SKILL}).json()["content"][0])
+check("CVtheque interdite aux candidats (403)", c.get(TALENTS, headers=HC1).status_code == 403)
+c.put(f"{ME}/visibility", headers=HC1, json={"phone": True, "location": True, "expectedSalary": True, "searchable": False})
+check("candidat retire de la CVtheque aussitot", talents(skills=SKILL) == [])
+c.patch(ME, headers=HC1, json={"skills": MY_SKILLS})
 
 _, rx_id, HX = register("RECRUITER", "recx")
 c.put(f"{GW}/users/recruiters/me", headers=HX, json=RP)

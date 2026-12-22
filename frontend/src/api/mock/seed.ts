@@ -24,6 +24,7 @@ import bannerImage from '../../assets/tunis-avenue-habib-bourguiba.jpg';
 import coverImage from '../../assets/demo-cover.jpg';
 import { siteLocation } from '../../lib/companyPage';
 import { composeDescription } from '../../lib/jobForm';
+import { DEFAULT_VISIBILITY } from '../../lib/profile';
 import { EMPTY_PREFERENCES } from '../../lib/preferences';
 import { computeMatch } from './scoring';
 
@@ -69,7 +70,7 @@ export interface MockDb {
   emailVerifications: { token: string; accountId: string; expiresAt: string; usedAt: string | null }[];
 }
 
-export const DB_VERSION = 13;
+export const DB_VERSION = 14;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -164,7 +165,7 @@ function profile(
     certifications: [],
     softSkills: [],
     interests: [],
-    visibility: { phone: true, location: true, expectedSalary: true },
+    visibility: structuredClone(DEFAULT_VISIBILITY),
     ...rest,
     skills: skills.map(sk),
     languages: languages.map(lg),
@@ -233,6 +234,7 @@ export function createSeed(): MockDb {
     }),
     profile({
       id: accounts[3].id,
+      visibility: { ...DEFAULT_VISIBILITY, searchable: true },
       firstName: 'Skander',
       lastName: 'Jaziri',
       email: 'skander.jaziri@demo.tn',
@@ -267,6 +269,7 @@ export function createSeed(): MockDb {
     }),
     profile({
       id: accounts[4].id,
+      visibility: { ...DEFAULT_VISIBILITY, searchable: true },
       firstName: 'Nour',
       lastName: 'Ben Amor',
       email: 'nour.benamor@demo.tn',
@@ -291,6 +294,7 @@ export function createSeed(): MockDb {
     }),
     profile({
       id: accounts[5].id,
+      visibility: { ...DEFAULT_VISIBILITY, searchable: true },
       firstName: 'Malek',
       lastName: 'Gharbi',
       email: 'malek.gharbi@demo.tn',

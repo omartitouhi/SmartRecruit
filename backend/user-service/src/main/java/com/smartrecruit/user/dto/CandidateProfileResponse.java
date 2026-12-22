@@ -64,6 +64,11 @@ public class CandidateProfileResponse {
         return CandidateProfileResponse.builder().id(id).deleted(true).build();
     }
 
+    static String photoUrl(CandidateProfile profile) {
+        return profile.getPhotoVersion() == null ? null
+                : "/api/v1/users/candidates/%s/photo?v=%s".formatted(profile.getId(), profile.getPhotoVersion());
+    }
+
     public static CandidateProfileResponse from(CandidateProfile profile) {
         return CandidateProfileResponse.builder()
                 .id(profile.getId())
@@ -74,8 +79,7 @@ public class CandidateProfileResponse {
                 .location(profile.getLocation())
                 .headline(profile.getHeadline())
                 .about(profile.getAbout())
-                .photoUrl(profile.getPhotoVersion() == null ? null
-                        : "/api/v1/users/candidates/%s/photo?v=%s".formatted(profile.getId(), profile.getPhotoVersion()))
+                .photoUrl(photoUrl(profile))
                 .skills(List.copyOf(profile.getSkills()))
                 .experiences(List.copyOf(profile.getExperiences()))
                 .education(List.copyOf(profile.getEducation()))

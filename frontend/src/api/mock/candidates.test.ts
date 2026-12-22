@@ -192,10 +192,27 @@ describe('mock rich profile (BE-USER-09, 12, 14, 15)', () => {
 
   it('hides the chosen fields from recruiters only', async () => {
     const amira = loginAs(EMAIL.candidate);
-    const own = await candidates.saveVisibility({ phone: false, location: true, expectedSalary: false });
+    const own = await candidates.saveVisibility({ phone: false, location: true, expectedSalary: false, searchable: false });
     expect(own.phone).toBe('+216 22 418 730');
     loginAs(EMAIL.recruiter);
     const seen = await candidates.getCandidate(amira.id);
     expect(seen).toMatchObject({ phone: null, location: 'Tunis', email: 'amira.trabelsi@demo.tn', visibility: null, preferences: { expectedSalary: null } });
+  });
+
+  it('lists only the candidates who opted in, and never leaks a hidden city (BE-USER-06)', async () => {
+    const amira = loginAs(EMAIL.candidate);
+    const names = async (params = {}) => (await candidates.search(params)).content.map((c) => c.firstName);
+    expect(await statusOf(candidates.search({}))).toBe(403);
+    loginAs(EMAIL.recruiter);
+    expect(await names()).not.toContain('Amira');
+    expect(await names({ skills: ['java'], minLevel: 'EXPERT' })).toEqual(['Skander']);
+
+    loginAs(EMAIL.candidate);
+    await candidates.saveVisibility({ phone: true, location: false, expectedSalary: true, searchable: true });
+    loginAs(EMAIL.recruiter);
+    const found = (await candidates.search({ skills: ['Java', 'Python'] })).content;
+    expect(found).toMatchObject([{ id: amira.id, location: null }]);
+    expect(found[0]).not.toHaveProperty('email');
+    expect(await names({ location: 'tunis' })).toEqual(['Skander']);
   });
 });

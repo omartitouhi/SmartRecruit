@@ -1,19 +1,8 @@
 import { HttpError } from '../../lib/errors';
-import { FUNNEL_STATUSES, type Account, type Application, type ApplicationsByStatus, type Job, type PaginatedResponse, type Role } from '../../types';
+import { FUNNEL_STATUSES, type Account, type Application, type ApplicationsByStatus, type Job, type Role } from '../../types';
 import type { StatsPeriod } from '../../lib/period';
 import type { DashboardApi } from '../dashboard';
-import { audit, clone, closeExpiredJobs, db, delay, findJob, now, recruiterCompany, requireRole, save, today } from './store';
-
-function paginate<T>(rows: T[], page = 0, size = 20): PaginatedResponse<T> {
-  const pageSize = Math.min(Math.max(size, 1), 50);
-  return {
-    content: clone(rows.slice(page * pageSize, (page + 1) * pageSize)),
-    page,
-    size: pageSize,
-    totalElements: rows.length,
-    totalPages: Math.ceil(rows.length / pageSize),
-  };
-}
+import { audit, clone, closeExpiredJobs, db, delay, findJob, now, recruiterCompany, requireRole, save, today, paginate } from './store';
 
 const publicAccount = ({ password: _password, ...account }: Account & { password: string }): Account => {
   void _password;

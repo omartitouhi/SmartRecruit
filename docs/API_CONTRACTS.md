@@ -40,7 +40,8 @@ BE-COMP, BE-JOB, BE-APP, BE-CV-02, BE-MATCH, BE-DASH, BE-ADMIN ; le frontend s'a
 | `PUT /api/v1/users/candidates/me/photo` | CANDIDATE | multipart `file` (BE-USER-09) : JPG ou PNG reconnu à son contenu, 2 Mo au plus → 200 profil complet avec le nouveau `photoUrl` ; redimensionnée (512 px), réencodée en JPEG sans métadonnées ; 400 autre format ou image illisible, 413 au-delà de 2 Mo, 404 sans profil |
 | `DELETE /api/v1/users/candidates/me/photo` | CANDIDATE | 204, idempotent |
 | `GET /api/v1/users/candidates/{id}/photo` | le candidat, RECRUITER, ADMIN | `image/jpeg` ; 403 pour un autre candidat, 404 sans photo |
-| `PUT /api/v1/users/candidates/me/visibility` | CANDIDATE | `{phone, location, expectedSalary}` (BE-USER-15), trois booléens obligatoires, `true` = visible → 200 profil complet ; 400 si un réglage manque, 404 sans profil |
+| `PUT /api/v1/users/candidates/me/visibility` | CANDIDATE | `{phone, location, expectedSalary, searchable}` (BE-USER-15, BE-USER-06), quatre booléens obligatoires, `true` = visible ; `searchable` = présent dans la CVthèque, `false` par défaut → 200 profil complet ; 400 si un réglage manque, 404 sans profil |
+| `GET /api/v1/users/candidates/search` | RECRUITER, ADMIN | CVthèque (BE-USER-06) : `?skills=Java,Docker&minLevel=ADVANCED&location=Tunis&page=0&size=20` → page de `CandidateSearchResult` (voir ci-dessous), derniers profils mis à jour d'abord ; `size` ramené à 50 au plus ; 400 si plus de 10 compétences ou niveau inconnu |
 | `PUT /api/v1/users/recruiters/me` | RECRUITER | profil recruteur (BE-COMP-08) `{firstName(req ≤100), lastName(req ≤100), photoUrl?(http/https ≤500), jobTitle?(≤100), phone?, linkedinUrl?(linkedin.com ≤300), bio?(≤2000)}` → 201 création / 200 remplacement : `RecruiterProfile` `{id, firstName, lastName, photoUrl, jobTitle, phone, linkedinUrl, bio, createdAt, updatedAt}` ; champ facultatif vide = effacé ; 410 si le compte a été supprimé |
 | `GET /api/v1/users/recruiters/me` | RECRUITER | `RecruiterProfile` ou 404 |
 | `GET /api/v1/users/recruiters/{id}` | tout connecté | `RecruiterProfile` public ; **`phone` = null pour un CANDIDATE** ; 404 sans profil |
@@ -59,6 +60,13 @@ certifications sont renvoyées avec `expired`.
 **Visibilité (BE-USER-15).** Dans `GET /candidates/{id}` (RECRUITER, ADMIN), un champ masqué vaut `null` comme s'il n'était pas renseigné :
 `phone`, `location`, `preferences.expectedSalary` ; `visibility` vaut `null`. L'email reste toujours visible. Le CV est servi en entier.
 Les recommandations continuent d'utiliser le vrai salaire attendu.
+
+**CVthèque (BE-USER-06).** Seuls les candidats ayant enregistré `visibility.searchable = true` sont renvoyés ; un profil qui n'a jamais répondu
+n'y figure pas, un retrait ou une suppression de compte prend effet aussitôt. Filtres facultatifs et cumulés : `skills` (le candidat les a **toutes**,
+casse ignorée), `minLevel` (`BEGINNER|INTERMEDIATE|ADVANCED|EXPERT`, appliqué à chaque compétence demandée, sinon à l'une de ses compétences ; un niveau
+« à confirmer » ne passe pas), `location` (contient, casse ignorée ; une ville masquée ne correspond jamais). `CandidateSearchResult` =
+`{id, firstName, lastName, headline, location|null, photoUrl, skills[], targetTitles[], availability}`, sans email ni téléphone : ils se lisent sur
+`GET /candidates/{id}`, qui émet l'audit `PROFILE_VIEWED`. La recherche elle-même n'est pas auditée.
 
 **Recrutement anonyme.** La photo devra être retirée des candidatures d'une offre anonyme avec BE-APP-09, qui crée ce mode.
 

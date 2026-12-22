@@ -92,6 +92,7 @@ src/
 | Nouvelle offre | `/recruiter/jobs/new` | recruteur | FE-JOB-01 |
 | Modifier une offre (brouillon ou publiée) | `/recruiter/jobs/:jobId/edit` | recruteur | FE-JOB-01 |
 | Candidatures reçues, classées par score | `/recruiter/jobs/:jobId/candidates` | recruteur | FE-APP-03, FE-MATCH-02 |
+| CVthèque | `/recruiter/talents` | recruteur | FE-COMP-03 |
 | Entreprise | `/recruiter/company` | recruteur | FE-COMP-01 |
 | Équipe et invitations | `/recruiter/team` | recruteur | FE-COMP-02 |
 | Accepter une invitation | `/accept-invitation?token=` | recruteur | FE-COMP-02 |

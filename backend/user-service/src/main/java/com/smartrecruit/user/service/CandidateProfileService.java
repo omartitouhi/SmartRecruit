@@ -132,13 +132,14 @@ public class CandidateProfileService {
         return CandidateProfileResponse.from(profileRepository.saveAndFlush(profile));
     }
 
-    /** Which fields recruiters see (BE-USER-15). */
+    /** Which fields recruiters see (BE-USER-15) and whether the talent search lists the candidate (BE-USER-06). */
     @Transactional
     public CandidateProfileResponse updateVisibility(UUID accountId, ProfileVisibility visibility) {
         CandidateProfile profile = findOrThrow(accountId);
         profile.setPhoneVisible(visibility.phone());
         profile.setLocationVisible(visibility.location());
         profile.setExpectedSalaryVisible(visibility.expectedSalary());
+        profile.setSearchable(visibility.searchable());
         return CandidateProfileResponse.from(profileRepository.saveAndFlush(profile));
     }
 

@@ -35,6 +35,7 @@ import { RecruiterJobsPage } from "./pages/recruiter/RecruiterJobsPage";
 import { SharedCompanyPage, SharedJobPage } from "./pages/public/SharedPages";
 import { RecruiterProfilePage } from "./pages/recruiter/RecruiterProfilePage";
 import { CalendarCallbackPage } from "./pages/recruiter/CalendarCallbackPage";
+import { TalentSearchPage } from "./pages/recruiter/TalentSearchPage";
 import { TeamPage } from "./pages/recruiter/TeamPage";
 
 /** Scroll to the top on page change (not on query-string changes such as filters). */
@@ -79,6 +80,7 @@ function App() {
         <Route element={<RequireRole roles={["RECRUITER"]}><AppLayout /></RequireRole>}>
           <Route path="recruiter" element={<RecruiterDashboardPage />} />
           <Route path="recruiter/jobs" element={<RecruiterJobsPage />} />
+          <Route path="recruiter/talents" element={<TalentSearchPage />} />
           <Route path="recruiter/company" element={<CompanyProfilePage />} />
           <Route path="recruiter/team" element={<TeamPage />} />
           <Route path="recruiter/profile" element={<RecruiterProfilePage />} />

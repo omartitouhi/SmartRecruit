@@ -593,9 +593,23 @@ describe('rich profile (FE-USER-08, 11, 13, 15)', () => {
     await user.click(save);
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     await user.click(save);
-    expect(api.saveVisibility).toHaveBeenLastCalledWith({ phone: false, location: true, expectedSalary: true });
+    expect(api.saveVisibility).toHaveBeenLastCalledWith({ phone: false, location: true, expectedSalary: true, searchable: false });
     expect(await screen.findByText('Visibilité enregistrée.')).toBeInTheDocument();
     expect(save).toBeDisabled();
+  });
+
+  it('stays out of the talent search until the candidate accepts, and explains what it means', async () => {
+    const user = userEvent.setup();
+    const profile = makeProfile();
+    api.getMyProfile.mockResolvedValue(profile);
+    api.saveVisibility.mockImplementation(async (visibility) => ({ ...profile, visibility }));
+    show();
+    const optIn = await screen.findByRole('checkbox', { name: 'Profil visible par les recruteurs' });
+    expect(optIn).not.toBeChecked();
+    expect(optIn).toHaveAccessibleDescription(/sans que vous ayez postulé/);
+    await user.click(optIn);
+    await user.click(screen.getByRole('button', { name: 'Enregistrer la visibilité' }));
+    expect(api.saveVisibility).toHaveBeenCalledWith({ phone: true, location: true, expectedSalary: true, searchable: true });
   });
 
   it('opens a draft saved before the new fields existed', async () => {

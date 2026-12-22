@@ -35,6 +35,13 @@ export function downloadBlob(filename: string, blob: Blob) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Ouvre un fichier (CV) dans un nouvel onglet. */
+export function openBlob(blob: Blob) {
+  const url = URL.createObjectURL(blob);
+  window.open(url, '_blank', 'noopener');
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 /** « Développeur·se backend Java » → « developpeur-se-backend-java » pour un nom de fichier. */
 export function slugify(text: string) {
   return (

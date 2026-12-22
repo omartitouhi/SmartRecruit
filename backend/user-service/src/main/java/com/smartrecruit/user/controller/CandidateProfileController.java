@@ -73,7 +73,7 @@ public class CandidateProfileController {
         return profileService.updatePreferences(user.id(), request);
     }
 
-    /** Which fields recruiters see — BE-USER-15. 404 until the profile is created. */
+    /** Which fields recruiters see — BE-USER-15 — and the talent search opt-in — BE-USER-06. 404 until the profile is created. */
     @PutMapping("/visibility")
     public CandidateProfileResponse updateVisibility(@AuthenticationPrincipal AuthenticatedUser user,
                                                      @Valid @RequestBody ProfileVisibility request) {
