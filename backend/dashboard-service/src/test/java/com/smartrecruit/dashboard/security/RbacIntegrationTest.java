@@ -165,4 +165,27 @@ class RbacIntegrationTest {
         mockMvc.perform(get("/api/v1/ping")).andExpect(status().isOk());
         mockMvc.perform(get("/actuator/health")).andExpect(status().isOk());
     }
+
+    @Test
+    void incompleteOrMalformedIdentityHeadersGet401() throws Exception {
+        String id = UUID.randomUUID().toString();
+        long now = Instant.now().getEpochSecond();
+        String[] names = {InternalIdentityVerifier.USER_ID, InternalIdentityVerifier.USER_ROLE,
+                InternalIdentityVerifier.TIMESTAMP, InternalIdentityVerifier.SIGNATURE};
+        String[] values = {id, "ADMIN", Long.toString(now), verifier.sign(id, "ADMIN", now)};
+        for (int missing = 0; missing < names.length; missing++) {
+            MockHttpServletRequestBuilder request = get("/api/v1/rbac-test/any");
+            for (int i = 0; i < names.length; i++) {
+                if (i != missing) {
+                    request.header(names[i], values[i]);
+                }
+            }
+            mockMvc.perform(request).andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(get("/api/v1/rbac-test/any").header(names[0], id).header(names[1], "ADMIN")
+                .header(names[2], "yesterday").header(names[3], values[3])).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/rbac-test/any").header(names[0], "not-a-uuid").header(names[1], "ADMIN")
+                .header(names[2], values[2]).header(names[3], verifier.sign("not-a-uuid", "ADMIN", now)))
+                .andExpect(status().isUnauthorized());
+    }
 }

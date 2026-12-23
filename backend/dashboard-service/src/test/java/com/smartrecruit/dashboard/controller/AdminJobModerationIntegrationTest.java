@@ -11,7 +11,9 @@ import org.springframework.http.MediaType;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -19,6 +21,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AdminJobModerationIntegrationTest extends AbstractUpstreamIntegrationTest {
 
     private static final String URL = "/api/v1/dashboard/admin/jobs/{id}/moderation";
+
+    private static final String REPORTS = "/api/v1/dashboard/admin/jobs/reports";
 
     @Autowired
     private AuditLogRepository auditLog;
@@ -111,5 +115,45 @@ class AdminJobModerationIntegrationTest extends AbstractUpstreamIntegrationTest 
         mockMvc.perform(patch(URL, jobId).contentType(MediaType.APPLICATION_JSON).content(reason("x")))
                 .andExpect(status().isUnauthorized());
         assertThat(FAKE.calls()).isEmpty();
+    }
+
+    /** BE-ADMIN-04. */
+    @Test
+    void adminsReadTheReportedOffers() throws Exception {
+        FAKE.respond("GET", "/internal/v1/jobs/reports", 200, "[{\"jobId\": \"%s\", \"reports\": 3}]".formatted(jobId));
+
+        asAdmin(get(REPORTS)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].jobId").value(jobId.toString()))
+                .andExpect(jsonPath("$[0].reports").value(3));
+        perform(get(REPORTS), UUID.randomUUID(), "RECRUITER").andExpect(status().isForbidden());
+
+        FAKE.respond("GET", "/internal/v1/jobs/reports", 500, "");
+        asAdmin(get(REPORTS)).andExpect(status().isBadGateway());
+    }
+
+    @Test
+    void dismissingReportsIsRelayedAndAuditedOnlyWhenItSucceeds() throws Exception {
+        String dismissal = "/internal/v1/jobs/" + jobId + "/reports/dismissal";
+        String url = "/api/v1/dashboard/admin/jobs/{id}/reports/dismissal";
+        UUID admin = UUID.randomUUID();
+
+        // refusals of job-service are relayed, with a default message when it gives none
+        asAdmin(post(url, jobId)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Ressource introuvable"));
+        FAKE.respond("POST", dismissal, 409, "not json");
+        asAdmin(post(url, jobId)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Requête refusée"));
+        FAKE.respond("POST", dismissal, 400, "{\"error\": \"sans message\"}");
+        asAdmin(post(url, jobId)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Requête refusée"));
+        perform(post(url, jobId), admin, "CANDIDATE").andExpect(status().isForbidden());
+        assertThat(auditLog.count()).isZero();
+
+        FAKE.respond("POST", dismissal, 204, "");
+        perform(post(url, jobId), admin, "ADMIN").andExpect(status().isNoContent());
+        AuditLogEntry entry = auditLog.findAll().getFirst();
+        assertThat(entry.getAction()).isEqualTo("JOB_REPORTS_DISMISSED");
+        assertThat(entry.getActorId()).isEqualTo(admin);
+        assertThat(entry.getResourceId()).isEqualTo(jobId);
     }
 }
