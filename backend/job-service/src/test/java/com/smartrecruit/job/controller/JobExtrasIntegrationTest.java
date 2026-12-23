@@ -47,8 +47,20 @@ class JobExtrasIntegrationTest extends JobApiTest {
 
     @BeforeEach
     void recruiterHasACompany() {
-        memberOf(recruiterId, companyId, "Acme");
+        memberOfPremium(recruiterId, companyId, "Acme");
         BACKENDS.respond(ANALYZE, 200, "{}");
+    }
+
+    @Test
+    void theFreePlanStopsAtThreePublishedOffers() throws Exception {
+        memberOf(recruiterId, companyId, "Acme");
+        for (int i = 0; i < 3; i++) {
+            published("CDI", "");
+        }
+        publish("CDI", "").andExpect(status().isPaymentRequired());
+
+        memberOfPremium(recruiterId, companyId, "Acme");
+        publish("CDI", "").andExpect(status().isCreated());
     }
 
     private ResultActions publish(String contract, String extraFields) throws Exception {
@@ -386,7 +398,16 @@ class JobExtrasIntegrationTest extends JobApiTest {
         return entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
     }
 
+    /** The lowest of a few runs: the background jobs share the statistics and may add their own queries. */
     private long statementsToList(int expected) throws Exception {
+        long lowest = Long.MAX_VALUE;
+        for (int i = 0; i < 5; i++) {
+            lowest = Math.min(lowest, countStatementsToList(expected));
+        }
+        return lowest;
+    }
+
+    private long countStatementsToList(int expected) throws Exception {
         statistics().setStatisticsEnabled(true);
         statistics().clear();
         // Several pages exist in neither case, so both runs issue the same count query (none).

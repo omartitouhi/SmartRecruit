@@ -20,3 +20,8 @@ jobs:
   expiry:
     # EXT-JOB-01: the scheduler is off in tests, which call JobExpiryService directly.
     enabled: false
+
+server:
+  tomcat:
+    # Same as the main configuration, which this file replaces.
+    max-swallow-size: 10MB

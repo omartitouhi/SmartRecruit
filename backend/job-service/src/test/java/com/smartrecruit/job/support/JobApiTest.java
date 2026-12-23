@@ -7,20 +7,25 @@ import com.smartrecruit.job.model.JobSkill;
 import com.smartrecruit.job.model.JobStatus;
 import com.smartrecruit.job.repository.JobRepository;
 import com.smartrecruit.job.security.InternalIdentityVerifier;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+
+import static org.awaitility.Awaitility.await;
 
 /**
  * Base of the job API integration tests: MockMvc over the real application on H2, with the other
@@ -50,6 +55,16 @@ public abstract class JobApiTest {
 
     @Autowired
     private TransactionTemplate transaction;
+
+    @Autowired
+    private ThreadPoolTaskExecutor backgroundTasks;
+
+    /** Analyses and notifications run in the background: a late one must not reach the next test. */
+    @AfterEach
+    protected void finishBackgroundTasks() {
+        await().atMost(Duration.ofSeconds(20))
+                .until(() -> backgroundTasks.getActiveCount() == 0 && backgroundTasks.getQueueSize() == 0);
+    }
 
     @BeforeEach
     void resetBackendsAndData() {
@@ -84,6 +99,12 @@ public abstract class JobApiTest {
     protected void memberOf(UUID accountId, UUID companyId, String companyName) {
         BACKENDS.respond("/internal/v1/companies/by-member/" + accountId, 200,
                 "{\"id\": \"%s\", \"name\": \"%s\", \"logoUrl\": null}".formatted(companyId, companyName));
+    }
+
+    /** Same, for a company without the free plan's limit on published offers (BE-SUB-01). */
+    protected void memberOfPremium(UUID accountId, UUID companyId, String companyName) {
+        BACKENDS.respond("/internal/v1/companies/by-member/" + accountId, 200,
+                "{\"id\": \"%s\", \"name\": \"%s\", \"logoUrl\": null, \"plan\": \"PREMIUM\"}".formatted(companyId, companyName));
     }
 
     /** user-service directory answering the batch lookup used for {@code companyName}. */
