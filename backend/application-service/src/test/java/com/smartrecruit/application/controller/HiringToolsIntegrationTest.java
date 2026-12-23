@@ -179,6 +179,8 @@ class HiringToolsIntegrationTest extends ApiTestSupport {
         call(get("/internal/v1/applications/identity").param("candidateId", candidate.toString())
                 .param("companyId", fromCompany.toString()), service, "SERVICE", null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.*").value(expected));
+        call(get("/internal/v1/applications/hidden-candidates").param("companyId", fromCompany.toString()), service, "SERVICE", null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(expected ? 1 : 0));
     }
 
     @Test

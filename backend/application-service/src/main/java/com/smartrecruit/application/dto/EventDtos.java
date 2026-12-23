@@ -46,7 +46,10 @@ public final class EventDtos {
         }
     }
 
-    /** {@code candidateName}: null when the account no longer exists. */
-    public record Registration(UUID candidateId, String candidateName, Instant registeredAt, Place place) {
+    /**
+     * {@code candidateName}: null when the account no longer exists. {@code anonymous} (BE-APP-09): neither name nor id,
+     * the id would lead to the application.
+     */
+    public record Registration(UUID candidateId, String candidateName, boolean anonymous, Instant registeredAt, Place place) {
     }
 }

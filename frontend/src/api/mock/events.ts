@@ -2,7 +2,7 @@ import { HttpError } from '../../lib/errors';
 import type { RecruitmentEvent, RecruitmentEventInput } from '../../types';
 import type { EventsApi } from '../events';
 import type { MockEvent } from './seed';
-import { clone, db, delay, findProfile, now, recruiterCompany, requireRole, save, uuid } from './store';
+import { clone, db, delay, findProfile, hiddenFromCompany, now, recruiterCompany, requireRole, save, uuid } from './store';
 
 function myCompany() {
   const company = recruiterCompany(requireRole('RECRUITER').id);
@@ -123,8 +123,11 @@ export const mockEventsApi: EventsApi = {
     await delay();
     const event = owned(id);
     return event.registrations.map((r, i) => {
+      if (hiddenFromCompany(event.companyId, r.candidateId)) {
+        return { registeredAt: r.registeredAt, candidateId: null, candidateName: null, anonymous: true, place: place(event, i) };
+      }
       const profile = findProfile(r.candidateId);
-      return { ...r, candidateName: profile ? `${profile.firstName} ${profile.lastName}` : null, place: place(event, i) };
+      return { ...r, candidateName: profile ? `${profile.firstName} ${profile.lastName}` : null, anonymous: false, place: place(event, i) };
     });
   },
 };

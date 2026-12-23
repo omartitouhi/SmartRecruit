@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -29,6 +30,12 @@ public class AnonymousHiringGuard {
         return enabled && "RECRUITER".equals(viewer.role())
                 && companies.findByMember(viewer.id())
                 .map(company -> identities.hiddenFrom(company.getId(), candidateId)).orElse(false);
+    }
+
+    /** The candidates left out of the viewer's talent search: a row without a name would still give the id and the city away. */
+    public Set<UUID> hiddenFrom(AuthenticatedUser viewer) {
+        return !enabled || !"RECRUITER".equals(viewer.role()) ? Set.of()
+                : companies.findByMember(viewer.id()).map(company -> identities.hiddenFrom(company.getId())).orElse(Set.of());
     }
 
     /** @throws ApiException 403 while the identity is hidden */

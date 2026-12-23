@@ -54,7 +54,7 @@ class AnonymousHiringIntegrationTest {
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
-        APPLICATIONS.createContext("/internal/v1/applications/identity", exchange -> {
+        APPLICATIONS.createContext("/internal/v1/applications/", exchange -> {
             boolean service = "SERVICE".equals(exchange.getRequestHeaders().getFirst(InternalIdentityVerifier.USER_ROLE));
             query = exchange.getRequestURI().getQuery();
             byte[] body = answer.getBytes(StandardCharsets.UTF_8);
@@ -147,6 +147,36 @@ class AnonymousHiringIntegrationTest {
                 // What the recruiter needs to assess the application remains.
                 .andExpect(jsonPath("$.skills[0].name").value("Java")).andExpect(jsonPath("$.languages[0].language").value("Anglais"))
                 .andExpect(jsonPath("$.experiences[0].company").value("Globex"));
+    }
+
+    private ResultActions search(UUID viewer, String role) throws Exception {
+        return mockMvc.perform(get("/api/v1/users/candidates/search").with(as(verifier, viewer, role)));
+    }
+
+    @Test
+    void theTalentSearchLeavesOutWhoeverIsHiddenFromTheCompany() throws Exception {
+        answer = "[\"%s\"]".formatted(candidate);
+        search(recruiter, "RECRUITER").andExpect(status().isOk()).andExpect(jsonPath("$.content", empty()))
+                .andExpect(jsonPath("$.totalElements").value(0));
+        assertThat(query).isEqualTo("companyId=" + company);
+
+        answer = "[\"%s\"]".formatted(UUID.randomUUID());
+        search(recruiter, "RECRUITER").andExpect(jsonPath("$.content[0].firstName").value("Alice"));
+        answer = "[]";
+        search(recruiter, "RECRUITER").andExpect(jsonPath("$.content[0].firstName").value("Alice"));
+    }
+
+    @Test
+    void theTalentSearchShowsNobodyWhenApplicationServiceDoesNotAnswer() throws Exception {
+        for (String unusable : List.of("", "not json")) {
+            answer = unusable;
+            search(recruiter, "RECRUITER").andExpect(status().isServiceUnavailable()).andExpect(content().string(not(containsString("Alice"))));
+        }
+        answerStatus = 500;
+        search(recruiter, "RECRUITER").andExpect(status().isServiceUnavailable());
+
+        search(UUID.randomUUID(), "RECRUITER").andExpect(jsonPath("$.content[0].firstName").value("Alice"));
+        search(UUID.randomUUID(), "ADMIN").andExpect(jsonPath("$.content[0].firstName").value("Alice"));
     }
 
     @Test

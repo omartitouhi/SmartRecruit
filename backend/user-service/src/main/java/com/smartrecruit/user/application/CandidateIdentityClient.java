@@ -1,14 +1,19 @@
 package com.smartrecruit.user.application;
 
+import com.smartrecruit.user.exception.ApiException;
 import com.smartrecruit.user.gdpr.GdprErasureProperties;
 import com.smartrecruit.user.security.InternalIdentityVerifier;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.Set;
 import java.util.UUID;
 
 /** Asks application-service whether a candidate applied to a company under anonymous hiring (BE-APP-09). */
@@ -30,6 +35,24 @@ public class CandidateIdentityClient {
         this.applicationService = RestClient.builder().baseUrl(properties.applicationServiceUri())
                 .requestFactory(requestFactory).build();
         this.signer = signer;
+    }
+
+    /** The candidates to leave out of the talent search. @throws ApiException 503 without an answer: nobody may be shown by mistake */
+    public Set<UUID> hiddenFrom(UUID companyId) {
+        try {
+            Set<UUID> hidden = applicationService.get()
+                    .uri("/internal/v1/applications/hidden-candidates?companyId={company}", companyId)
+                    .headers(signer::addServiceIdentity)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() {
+                    });
+            if (hidden != null) {
+                return hidden;
+            }
+        } catch (RestClientException e) {
+            log.warn("CVthèque indisponible : application-service ne répond pas ({})", e.getClass().getSimpleName());
+        }
+        throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "La CVthèque est momentanément indisponible");
     }
 
     /** Hidden too when application-service does not answer: nothing says the identity may be shown. */

@@ -99,17 +99,19 @@ describe('company events (FE-EVT-01)', () => {
   it('shows who registered and who waits, then hides the list', async () => {
     routes['get /events/ev-1/registrations'] = {
       data: [
-        { candidateId: 'c1', candidateName: 'Amira Trabelsi', registeredAt: '2026-10-01T09:00:00Z', place: 'REGISTERED' },
-        { candidateId: 'c2', candidateName: null, registeredAt: '2026-10-02T09:00:00Z', place: 'WAITING' },
+        { candidateId: 'c1', candidateName: 'Amira Trabelsi', anonymous: false, registeredAt: '2026-10-01T09:00:00Z', place: 'REGISTERED' },
+        { candidateId: 'c2', candidateName: null, anonymous: false, registeredAt: '2026-10-02T09:00:00Z', place: 'WAITING' },
+        { candidateId: null, candidateName: null, anonymous: true, registeredAt: '2026-10-03T09:00:00Z', place: 'WAITING' },
       ],
     };
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'Voir les inscrits' }));
-    const [first, second] = await screen.findAllByRole('listitem');
+    const [first, second, third] = await screen.findAllByRole('listitem');
     expect(within(first).getByText('Amira Trabelsi')).toBeInTheDocument();
     expect(within(first).getByText('Inscrit·e')).toBeInTheDocument();
     expect(within(second).getByText('Compte supprimé')).toBeInTheDocument();
     expect(within(second).getByText('Liste d’attente')).toBeInTheDocument();
+    expect(within(third).getByText('Candidat anonyme')).toBeInTheDocument();
     fireEvent.click(button('Masquer les inscrits'));
     expect(screen.queryByText('Amira Trabelsi')).not.toBeInTheDocument();
   });
