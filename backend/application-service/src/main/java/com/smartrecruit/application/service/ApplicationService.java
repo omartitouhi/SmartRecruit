@@ -17,6 +17,7 @@ import com.smartrecruit.application.dto.InterviewProposalRequest;
 import com.smartrecruit.application.dto.InterviewRequest;
 import com.smartrecruit.application.dto.MatchScoreDto;
 import com.smartrecruit.application.exception.ApiException;
+import com.smartrecruit.application.mail.MailDeliveryProperties;
 import com.smartrecruit.application.model.Application;
 import com.smartrecruit.application.model.ApplicationStatus;
 import com.smartrecruit.application.model.Interview;
@@ -70,6 +71,7 @@ public class ApplicationService {
     private final RecruiterSettingsClient recruiterSettings;
     private final ReferralService referrals;
     private final WebhookService webhooks;
+    private final MailDeliveryProperties mail;
     private final Clock clock;
 
     /**
@@ -288,6 +290,7 @@ public class ApplicationService {
                 .durationMinutes(request.durationMinutes() == null ? DEFAULT_INTERVIEW_MINUTES : request.durationMinutes())
                 .mode(request.mode())
                 .location(blankToNull(request.location()))
+                .type(request.type())
                 .status(InterviewStatus.CONFIRMED)
                 .build();
     }
@@ -306,6 +309,7 @@ public class ApplicationService {
                 .durationMinutes(request.durationMinutes() == null ? DEFAULT_INTERVIEW_MINUTES : request.durationMinutes())
                 .mode(request.mode())
                 .location(blankToNull(request.location()))
+                .type(request.type())
                 .status(InterviewStatus.PROPOSED)
                 .slots(request.slots().stream().sorted().map(at -> new InterviewSlot(UUID.randomUUID(), at)).toList())
                 .proposedBy(recruiterId)
@@ -399,9 +403,7 @@ public class ApplicationService {
             requireMemberOf(user.id(), application.getCompanyId());
         }
         Interview interview = application.getInterview();
-        boolean confirmed = interview != null && interview.getScheduledAt() != null
-                && (interview.getStatus() == null || interview.getStatus() == InterviewStatus.CONFIRMED);
-        if (!confirmed) {
+        if (interview == null || !interview.confirmed()) {
             throw new ApiException(HttpStatus.CONFLICT, "Aucun entretien confirmé pour cette candidature");
         }
         String jobTitle;
@@ -410,9 +412,10 @@ public class ApplicationService {
         } catch (ApiException e) {
             jobTitle = null;
         }
-        int minutes = interview.getDurationMinutes() == null ? DEFAULT_INTERVIEW_MINUTES : interview.getDurationMinutes();
-        return InterviewCalendar.render(new InterviewCalendar.Event(application.getId(), interview.getScheduledAt(), minutes,
-                interview.getMode(), interview.getLocation(), jobTitle, clock.instant()));
+        // BE-INT-05: the link of the room, for an interview held in SmartRecruit.
+        String location = interview.heldInApp() ? mail.link("/interviews/" + application.getId()) : interview.getLocation();
+        return InterviewCalendar.render(new InterviewCalendar.Event(application.getId(), interview.getScheduledAt(),
+                interview.minutes(), interview.getMode(), location, jobTitle, clock.instant()));
     }
 
     private Application requireInterviewStage(UUID recruiterId, UUID applicationId) {

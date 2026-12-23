@@ -153,6 +153,40 @@ Puis `docker compose up -d --build application-service`. Les appels aux fourniss
 (sortie HTTPS vers `oauth2.googleapis.com`, `www.googleapis.com`, `login.microsoftonline.com`, `graph.microsoft.com`).
 Un refus de rafraîchissement passe la connexion en « À reconnecter » et notifie le recruteur dans l'application.
 
+## Salle de visio : STUN et TURN (BE-INT-05)
+
+Les navigateurs s'envoient directement l'image et le son. La caméra et le micro ne s'ouvrent qu'en **HTTPS** (ou sur `localhost`).
+
+| Variable (application-service) | Défaut | Rôle |
+|---|---|---|
+| `INTERVIEW_STUN_URLS` | `stun:stun.l.google.com:19302` | Découverte de l'adresse publique. **Google voit l'adresse IP des participants** : mettre son propre serveur pour l'éviter, ou vide sur un réseau local |
+| `INTERVIEW_TURN_URLS`, `INTERVIEW_TURN_SECRET` | vides | Relais pour les réseaux d'entreprise et mobiles qui bloquent la connexion directe |
+| `INTERVIEW_ROOM_OPEN_BEFORE`, `INTERVIEW_ROOM_CLOSE_AFTER` | `15m`, `1h` | Ouverture avant l'heure, fermeture après la fin prévue |
+
+**Sans TURN, une partie des appels n'aboutira pas** entre réseaux différents : en installer un avant la mise en production, par exemple
+coturn sur une machine à adresse publique (ports 3478 et 49152-65535/udp ouverts) :
+
+```bash
+docker run -d --network host coturn/coturn -n --use-auth-secret --static-auth-secret=<secret> --realm=smartrecruit
+# application-service : INTERVIEW_TURN_URLS=turn:<adresse>:3478  INTERVIEW_TURN_SECRET=<secret>
+```
+
+## Simulation d'entretien en vidéo : LFM3-VL-2B (AI-INT-03)
+
+Deux serveurs locaux, facultatifs : **LFM3-VL-2B** (Liquid AI, llama.cpp) joue le recruteur et regarde le cadrage ; **Whisper**
+(whisper.cpp) transcrit les réponses, car LFM3-VL n'accepte pas le son. Sans eux, le candidat écrit ses réponses, notées par règles.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.interview-ai.yml up -d --build
+# Avec une carte NVIDIA (environ 3 Go de mémoire vidéo) :
+docker compose -f docker-compose.yml -f docker-compose.interview-ai.yml \
+  -f docker-compose.interview-ai.gpu.yml up -d --build
+```
+
+Le premier démarrage télécharge environ 1,5 Go de modèles dans le volume `ai_models` ; ensuite, rien ne sort de la plateforme. Sans ces
+fichiers Compose, renseigner `VLM_BASE_URL` (`http://…/v1`) et `STT_BASE_URL` d'ai-service. Vérifier la licence de LFM3-VL-2B sur sa
+page Hugging Face avant un usage commercial.
+
 ## Déployer sur une VM cloud (Azure for Students)
 
 `deploy/scripts/deploy-vm.sh` déploie tout depuis ce poste (Git Bash, WSL, Linux, macOS), sans jeton GitHub :

@@ -38,7 +38,12 @@ public class Interview {
     @Column(name = "interview_mode")
     private InterviewMode mode;
 
-    /** Address or video-call link; optional. */
+    /** HR, technical… (BE-INT-05); null on interviews planned before it existed. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "interview_type")
+    private InterviewType type;
+
+    /** Address, or link of a video call held outside SmartRecruit; optional. */
     @Column(name = "interview_location", length = 500)
     private String location;
 
@@ -58,4 +63,18 @@ public class Interview {
     /** Recruiter who proposed the slots, notified when the candidate confirms (BE-INT-02). */
     @Column(name = "interview_proposed_by")
     private UUID proposedBy;
+
+    /** A date is set and nobody cancelled; an interview from before the slots has no status. */
+    public boolean confirmed() {
+        return scheduledAt != null && (status == null || status == InterviewStatus.CONFIRMED);
+    }
+
+    /** BE-INT-05: a video interview takes place in SmartRecruit, unless it was planned with an external link. */
+    public boolean heldInApp() {
+        return mode == InterviewMode.VIDEO && (location == null || !location.strip().matches("(?i)https?://\\S+"));
+    }
+
+    public int minutes() {
+        return durationMinutes == null ? 60 : durationMinutes;
+    }
 }

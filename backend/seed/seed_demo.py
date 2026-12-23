@@ -613,10 +613,11 @@ def interview_slot():
     while day.weekday() >= 5:
         day += dt.timedelta(days=1)
     mode = rng.choice(["VIDEO", "ON_SITE", "PHONE"])
-    location = {"VIDEO": "https://meet.smartrecruit.test/" + format(rng.getrandbits(32), "x"),
-                "ON_SITE": "Siège, Les Berges du Lac, Tunis", "PHONE": None}[mode]
+    # BE-INT-05 : en visio, l'entretien a lieu dans SmartRecruit, sans lien.
+    location = {"VIDEO": None, "ON_SITE": "Siège, Les Berges du Lac, Tunis", "PHONE": None}[mode]
     return {"scheduledAt": f"{day.isoformat()}T{rng.randint(9, 16):02d}:00:00Z",
-            "durationMinutes": rng.choice([30, 45, 60, 90]), "mode": mode, "location": location}
+            "durationMinutes": rng.choice([30, 45, 60, 90]), "mode": mode, "type": rng.choice(["HR", "TECHNICAL", "MANAGER"]),
+            "location": location}
 
 
 def seed_applications(job_ids, candidates, owners):

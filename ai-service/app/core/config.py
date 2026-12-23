@@ -25,6 +25,16 @@ class Settings(BaseSettings):
     # Le scoring (AI-MATCH-04) doit répondre sous 15 s, latence du LLM comprise.
     matching_timeout_seconds: float = 14.0
 
+    # Simulation d'entretien en vidéo (AI-INT-03) : deux serveurs locaux, aucune donnée ne sort de la plateforme.
+    # Vides = simulation écrite seulement. VLM : LFM3-VL-2B derrière l'API d'OpenAI (llama.cpp, vLLM…).
+    vlm_base_url: str | None = None
+    vlm_model: str = "LiquidAI/LFM3-VL-2B"
+    vlm_timeout_seconds: float = 40.0
+    # Transcription : serveur whisper.cpp (LFM3-VL n'accepte pas le son).
+    stt_base_url: str | None = None
+    stt_language: str = "fr"
+    stt_timeout_seconds: float = 60.0
+
     @property
     def database_url(self) -> str:
         return (

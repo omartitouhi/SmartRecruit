@@ -51,7 +51,10 @@ public class AiAccessFilter extends OncePerRequestFilter {
     private static final String SALARY_ESTIMATE = "/api/v1/ai/salary/estimate";
     /** AI-INT-02, AI-CHAT-01: candidates only; the ai-service reads their id from the identity header, not from the body. */
     private static final Set<String> CANDIDATE_POSTS = Set.of("/api/v1/ai/interview/practice",
-            "/api/v1/ai/interview/practice/feedback", "/api/v1/ai/assistant/chat");
+            "/api/v1/ai/interview/practice/feedback", "/api/v1/ai/assistant/chat",
+            "/api/v1/ai/interview/practice/video/transcribe", "/api/v1/ai/interview/practice/video/answer");
+    /** AI-INT-03: tells a candidate whether the video practice is installed. */
+    private static final String VIDEO_PRACTICE_STATUS = "/api/v1/ai/interview/practice/video/status";
     /** AI-APP-01: a candidate, for themselves only. */
     private static final String COVER_LETTER = "/api/v1/ai/cover-letter";
     private static final int MAX_BODY_BYTES = 4096;
@@ -76,6 +79,10 @@ public class AiAccessFilter extends OncePerRequestFilter {
         }
 
         if ("GET".equals(request.getMethod())) {
+            if (VIDEO_PRACTICE_STATUS.equals(uri) && "CANDIDATE".equals(role)) {
+                chain.doFilter(request, response);
+                return;
+            }
             for (Pattern pattern : CANDIDATE_READS) {
                 Matcher matcher = pattern.matcher(uri);
                 if (matcher.matches()) {

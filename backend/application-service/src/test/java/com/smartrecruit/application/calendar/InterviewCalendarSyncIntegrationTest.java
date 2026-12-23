@@ -129,7 +129,7 @@ class InterviewCalendarSyncIntegrationTest extends CalendarTestSupport {
         String graphStart = start.toString().replace("Z", "");
         assertThat(created.body()).contains("\"subject\":\"Entretien SmartRecruit – Dev Java\"")
                 .contains("\"dateTime\":\"" + graphStart + "\"").contains("\"timeZone\":\"UTC\"")
-                .contains("\"displayName\":\"visioconférence\"").contains("\"contentType\":\"text\"");
+                .contains("\"displayName\":\"http://frontend.test/interviews/" + applicationId + "\"").contains("\"contentType\":\"text\"");
         assertThat(ProviderStub.calls("PATCH " + MS_EVENTS + "/AAMk-1")).hasSize(1);
     }
 

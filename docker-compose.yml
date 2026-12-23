@@ -134,6 +134,10 @@ services:
       MS_CALENDAR_TENANT: ${MS_CALENDAR_TENANT:-common}
       CALENDAR_REDIRECT_BASE_URL: ${CALENDAR_REDIRECT_BASE_URL:-${FRONTEND_BASE_URL:-http://localhost:5173}}
       CALENDAR_TOKEN_ENCRYPTION_KEY: ${CALENDAR_TOKEN_ENCRYPTION_KEY:-}
+      # BE-INT-05 : salle de visioconférence (STUN / TURN, voir docs/DEVOPS.md).
+      INTERVIEW_STUN_URLS: ${INTERVIEW_STUN_URLS-stun:stun.l.google.com:19302}
+      INTERVIEW_TURN_URLS: ${INTERVIEW_TURN_URLS:-}
+      INTERVIEW_TURN_SECRET: ${INTERVIEW_TURN_SECRET:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -170,6 +174,9 @@ services:
       AI_ENGINE: ${AI_ENGINE:-rules}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-anthropic/claude-haiku-5.5}
+      # AI-INT-03 : simulation d'entretien en vidéo (vides = entraînement écrit seulement, voir docs/DEVOPS.md).
+      VLM_BASE_URL: ${VLM_BASE_URL:-}
+      STT_BASE_URL: ${STT_BASE_URL:-}
     depends_on:
       postgres:
         condition: service_healthy

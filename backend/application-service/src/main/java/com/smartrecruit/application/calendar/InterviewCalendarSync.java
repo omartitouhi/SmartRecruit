@@ -190,7 +190,8 @@ public class InterviewCalendarSync {
         String title = jobTitle == null ? "Entretien SmartRecruit" : "Entretien SmartRecruit – " + jobTitle;
         String description = "Entretien planifié avec SmartRecruit (" + modeLabel(interview.getMode()) + ").\n"
                 + "Candidatures de l'offre : " + mail.link("/recruiter/jobs/" + application.getJobId() + "/candidates");
-        String location = interview.getLocation() != null ? interview.getLocation() : modeLabel(interview.getMode());
+        String location = interview.heldInApp() ? mail.link("/interviews/" + application.getId())
+                : interview.getLocation() != null ? interview.getLocation() : modeLabel(interview.getMode());
         return new CalendarApiClient.EventDetails(title, description, start, start.plus(Duration.ofMinutes(minutes)), location);
     }
 

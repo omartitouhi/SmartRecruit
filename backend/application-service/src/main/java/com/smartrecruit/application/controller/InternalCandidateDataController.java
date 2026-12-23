@@ -8,6 +8,8 @@ import com.smartrecruit.application.repository.CompanyReviewRepository;
 import com.smartrecruit.application.repository.InterviewEvaluationRepository;
 import com.smartrecruit.application.repository.NotificationRepository;
 import com.smartrecruit.application.repository.ReferralRepository;
+import com.smartrecruit.application.room.RoomMessageRepository;
+import com.smartrecruit.application.room.RoomPeerRepository;
 import com.smartrecruit.application.service.RecruitmentEventService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -40,6 +42,8 @@ public class InternalCandidateDataController {
     private final CompanyReviewRepository reviews;
     private final ReferralRepository referrals;
     private final ApplicationMessageRepository messages;
+    private final RoomPeerRepository roomPeers;
+    private final RoomMessageRepository roomMessages;
     private final RecruitmentEventService events;
 
     @DeleteMapping("/{candidateId}/data")
@@ -52,6 +56,8 @@ public class InternalCandidateDataController {
             messages.deleteByApplicationIds(ids);
             evaluations.deleteByApplicationIds(ids);
             referrals.deleteByApplicationIdIn(ids);
+            roomPeers.deleteByApplicationIds(ids);
+            roomMessages.deleteByApplicationIds(ids);
         }
         applications.clearCoverLetters(candidateId);
         notifications.deleteByUserId(candidateId);

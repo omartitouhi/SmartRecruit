@@ -1,0 +1,39 @@
+# Carte NVIDIA (pilote et NVIDIA Container Toolkit, inclus dans Docker Desktop) : environ 3 Go de mémoire vidéo.
+# À placer après docker-compose.interview-ai.yml. Transcription par un modèle Whisper plus grand,
+# meilleur en français (WHISPER_MODEL pour en changer).
+x-gpu: &gpu
+  resources:
+    reservations:
+      devices:
+        - driver: nvidia
+          count: 1
+          capabilities: [gpu]
+
+services:
+  models:
+    environment:
+      WHISPER_MODEL: ${WHISPER_MODEL:-ggml-large-v3-turbo-q5_0.bin}
+
+  vlm:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    command: >-
+      -m /models/LFM3-VL-2B-QAD-Q4_0.gguf --mmproj /models/mmproj-LFM3-VL-2B-Q8_0.gguf --jinja
+      --host 0.0.0.0 --port 8080 --parallel 2 --ctx-size 8192 --n-gpu-layers 99
+    deploy: *gpu
+
+  stt:
+    image: ghcr.io/ggml-org/whisper.cpp:main-cuda
+    # Sur une carte récente, la première transcription compile le programme de la carte (jusqu'à 2 minutes) : elle est faite
+    # au démarrage, et gardée dans le volume. Le premier candidat n'attend pas.
+    environment:
+      CUDA_CACHE_PATH: /cuda-cache
+    volumes:
+      - cuda_cache:/cuda-cache
+    command:
+      - |
+        (until curl -fs -m 600 -o /dev/null -F file=@/app/samples/jfk.wav http://127.0.0.1:8080/inference; do sleep 3; done) &
+        exec whisper-server -m /models/${WHISPER_MODEL:-ggml-large-v3-turbo-q5_0.bin} --host 0.0.0.0 --port 8080 -l fr
+    deploy: *gpu
+
+volumes:
+  cuda_cache:

@@ -368,6 +368,26 @@ favoris les plus récents d'abord (`title` null si l'offre n'existe plus).
 `Application` gagne `coverLetter|null`, `interview|null` (`{scheduledAt, durationMinutes, mode, location|null}`) ;
 chaque entrée de `statusHistory` gagne `message|null`. Le candidat voit sa lettre, ses messages et son entretien.
 
+**Salle de visio (`BE-INT-05`, `FE-INT-06`).** `Interview` gagne `type|null` (`HR | TECHNICAL | MANAGER | OTHER`), accepté par
+`POST` / `PUT …/interview` et renvoyé par `…/interviews/upcoming`. Un entretien `VIDEO` **sans lien http(s) dans `location`** a lieu
+dans SmartRecruit, à l'adresse `/interviews/{applicationId}` (agenda et `.ics` y renvoient) ; avec un lien externe, rien ne change.
+La salle ouvre 15 min avant l'heure et ferme 1 h après la fin prévue. Base `/api/v1/applications/{id}/interview/room`, réservée au
+candidat et aux recruteurs de l'entreprise (403 sinon ; 409 sans entretien confirmé tenu dans l'application) :
+
+| Endpoint | Réponse |
+|---|---|
+| `GET` | `{applicationId, jobId, candidateId, jobTitle\|null, candidateName\|null, type\|null, scheduledAt, durationMinutes, opensAt, closesAt, open}` |
+| `POST /peers` `{micOn, camOn, sharing}` | 201 `{peerId, iceServers: RTCIceServer[]}` ; salle fermée ou complète (6) → 409. Remplace la connexion précédente du même compte |
+| `POST /peers/{peerId}/sync` `{media, received: id[], chatCount}` | `{participants[], signals[], chat[]\|null, closesAt}`, appelé chaque seconde ; `received` acquitte les signaux ; 404 = remplacé par une autre fenêtre, 409 = salle fermée |
+| `POST /peers/{peerId}/signals` `{to, data}` | 204 ; `data` = description de session ou candidats ICE en JSON, transmis tels quels |
+| `POST /peers/{peerId}/chat` `{content ≤ 2000}` | 204 |
+| `DELETE /peers/{peerId}` | 204, idempotent |
+
+L'image et le son vont directement d'un navigateur à l'autre (WebRTC) : ils ne passent pas par le serveur et ne sont pas enregistrés.
+Entre deux participants, celui dont `peerId` est le plus grand propose la connexion. Les recruteurs apparaissent sous le nom de
+l'entreprise. L'autre partie reçoit une notification `INTERVIEW_ROOM_WAITING` à la première arrivée. Un participant silencieux depuis
+20 s est absent ; signaux et discussion sont effacés après 24 h, ou avec les données du candidat.
+
 ### 7.4 Notes et évaluation d'équipe — application-service (`EXT-APP-03`)
 
 Réservé aux recruteurs de l'entreprise propriétaire (et à l'admin en lecture) ; **jamais visible du candidat**.
@@ -679,6 +699,18 @@ Publier au-delà de **3 offres actives** avec l'offre gratuite → **402**.
 **ai-service** (préfixe `/api/v1/ai`) : `job-analysis/draft`, `job-analysis/bias`, `job-analysis/attractiveness`, `salary/estimate`,
 `interview/practice` et `interview/practice/feedback`, `skill-gap/candidates/{id}/jobs/{id}/plan`, `assistant/chat` (20 messages par minute),
 résumé de candidature et lettre de motivation (`routers/applications.py`).
+
+**Simulation d'entretien en vidéo** (`AI-INT-03`, `FE-INT-07`, préfixe `/api/v1/ai/interview/practice/video`, CANDIDATE, 20 appels par
+minute). Les questions viennent de `interview/practice`.
+
+| Endpoint | Réponse |
+|---|---|
+| `GET /status` | `{interviewer, speech}` : modèles installés. Sans eux, les réponses sont écrites et notées par règles |
+| `POST /transcribe`, corps WAV PCM 16 bits mono 16 kHz, 3 min au plus | `{text, durationSeconds}` ; 413 trop long, 422 illisible, 502 / 503 transcription injoignable / non installée |
+| `POST /answer` `{jobId, question, skills, answer ≤ 3000, frame\|null (JPEG base64), followUpAllowed}` | `{question, score, strengths[], improvements[], followUp\|null, presence\|null, engine: lfm3-vl \| rules}` |
+
+`presence` = `{faceVisible, centered, lookingAtCamera, lighting: GOOD \| DARK \| BACKLIT, tidyBackground}` : cadrage seulement, sans effet
+sur `score` (moyenne du modèle et des règles). Ni émotion, ni personnalité, ni apparence. Rien n'est conservé ni montré au recruteur.
 
 ### 7.12 API publique et webhooks (offre Premium)
 

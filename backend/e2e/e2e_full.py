@@ -632,6 +632,24 @@ check("entretiens a venir du recruteur", r.status_code == 200 and any(i["applica
 check("entretiens a venir d'une autre entreprise (vide)", all(i["applicationId"] != app_x.get("id") for i in c.get(f"{GW}/applications/interviews/upcoming", headers=H2).json()))
 mine = c.get(f"{GW}/applications/me", headers=HC1).json()
 mine_x = next((a for a in mine if a["id"] == app_x.get("id")), {})
+# BE-INT-05 : salle de visio
+soon = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 300))
+room = f"{GW}/applications/{app_x.get('id')}/interview/room"
+check("pas de salle pour un entretien sur place (409)", c.get(room, headers=H1).status_code == 409)
+c.put(f"{GW}/applications/{app_x.get('id')}/interview", headers=H1, json={"scheduledAt": soon, "durationMinutes": 30, "mode": "VIDEO", "type": "TECHNICAL"})
+r = c.get(room, headers=HC1)
+check("la salle est ouverte 5 minutes avant (200)", r.status_code == 200 and r.json()["open"] and r.json()["type"] == "TECHNICAL", r.text[:200])
+check("salle refusee a une autre entreprise (403)", c.get(room, headers=H2).status_code == 403)
+media = {"micOn": True, "camOn": True, "sharing": False}
+peer_c = c.post(f"{room}/peers", headers=HC1, json=media).json().get("peerId")
+peer_r = c.post(f"{room}/peers", headers=H1, json=media).json().get("peerId")
+check("mise en relation (204)", c.post(f"{room}/peers/{peer_c}/signals", headers=HC1, json={"to": peer_r, "data": "{}"}).status_code == 204)
+r = c.post(f"{room}/peers/{peer_r}/sync", headers=H1, json={"media": media, "received": [], "chatCount": 0})
+check("le recruteur recoit le signal et voit deux participants", r.status_code == 200 and len(r.json()["signals"]) == 1
+      and len(r.json()["participants"]) == 2, r.text[:300])
+for peer, headers in ((peer_c, HC1), (peer_r, H1)):
+    c.delete(f"{room}/peers/{peer}", headers=headers)
+c.put(f"{GW}/applications/{app_x.get('id')}/interview", headers=H1, json={**interview, "mode": "ON_SITE", "location": "Siege, Tunis"})
 check("le candidat voit son entretien et le message", (mine_x.get("interview") or {}).get("mode") == "ON_SITE" and any(h.get("message") for h in mine_x.get("statusHistory", [])), mine_x)
 r = c.post(f"{GW}/applications/{app_x.get('id')}/notes", headers=H1, json={"content": "Bon niveau SQL", "rating": 4})
 note = r.json() if r.status_code == 201 else {}

@@ -91,3 +91,12 @@ calendar:
     # Microsoft identity platform has no token revocation endpoint: disconnecting forgets the tokens.
     revoke-uri: ${MS_CALENDAR_REVOKE_URI:}
     api-base-uri: ${MS_CALENDAR_API_BASE_URI:https://graph.microsoft.com/v1.0}
+
+interview-room:
+  # BE-INT-05: video room of the interviews. Browsers connect to each other; STUN tells them their public address
+  # (empty = same network only). TURN (coturn) relays for the networks that block direct connections, see docs/DEVOPS.md.
+  open-before: ${INTERVIEW_ROOM_OPEN_BEFORE:15m}
+  close-after: ${INTERVIEW_ROOM_CLOSE_AFTER:1h}
+  stun-urls: ${INTERVIEW_STUN_URLS:stun:stun.l.google.com:19302}
+  turn-urls: ${INTERVIEW_TURN_URLS:}
+  turn-secret: ${INTERVIEW_TURN_SECRET:}

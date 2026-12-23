@@ -126,6 +126,21 @@ class AiAccessIntegrationTest {
     }
 
     @Test
+    void videoPracticeIsForCandidatesOnly() throws Exception {
+        String base = "/api/v1/ai/interview/practice/video";
+        assertThat(call("GET", base + "/status", bearer(candidate, "CANDIDATE"), null).statusCode()).isEqualTo(200);
+        assertThat(call("POST", base + "/answer", bearer(candidate, "CANDIDATE"), "{}").statusCode()).isEqualTo(200);
+        assertThat(call("POST", base + "/transcribe", bearer(candidate, "CANDIDATE"), "RIFF").statusCode()).isEqualTo(200);
+        assertThat(LAST_HEADERS.get("x-auth-user-id")).isEqualTo(candidate.toString());
+        HITS.set(0);
+        for (String role : List.of("RECRUITER", "ADMIN")) {
+            assertThat(call("GET", base + "/status", bearer(otherCandidate, role), null).statusCode()).isEqualTo(403);
+            assertThat(call("POST", base + "/answer", bearer(otherCandidate, role), "{}").statusCode()).isEqualTo(403);
+        }
+        assertThat(HITS.get()).isZero();
+    }
+
+    @Test
     void candidateReadsOwnSkillGap() throws Exception {
         HttpResponse<String> response = call("GET", skillGap(candidate), bearer(candidate, "CANDIDATE"), null);
 

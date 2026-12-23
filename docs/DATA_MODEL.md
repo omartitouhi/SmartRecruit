@@ -45,6 +45,7 @@ JobCategory     = IT | DATA | DESIGN | MARKETING | SALES | FINANCE | HR | LEGAL 
                   | HEALTH | EDUCATION | CUSTOMER_SERVICE | ADMINISTRATION | OTHER   (BE-JOB-22, backend + frontend)
 WorkMode        = ON_SITE | HYBRID | REMOTE                (EXT-JOB-01, backend + frontend, pas l'IA)
 InterviewMode   = VIDEO | ON_SITE | PHONE                  (EXT-APP-02, backend + frontend, pas l'IA)
+InterviewType   = HR | TECHNICAL | MANAGER | OTHER         (BE-INT-05, backend + frontend)
 InterviewStatus = PROPOSED | CONFIRMED | CANCELLED         (BE-INT-01/02, backend + frontend)
 Availability    = ACTIVE | OPEN | NOT_AVAILABLE            (BE-USER-13, backend + frontend ; lue par l'IA via user-service)
 ```
@@ -228,7 +229,7 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 | appliedAt | datetime | |
 | statusHistory | `{ status, changedAt, changedBy, message\|null }[]` | pour l'audit (`BE-ADMIN-03`) ; `message` = explication au candidat (`EXT-APP-01`) |
 | coverLetter | string \| null | lettre de motivation, ≤ 5000 caractères (`EXT-APP-01`) |
-| interview | `{ scheduledAt\|null, durationMinutes, mode: InterviewMode, location\|null, status: InterviewStatus\|null, slots: { id, startsAt }[]\|null, proposedBy\|null }` \| null | entretien (`EXT-APP-02`) ; créneaux proposés par le recruteur (`BE-INT-01`), `scheduledAt` = créneau confirmé par le candidat (`BE-INT-02`) ; `status` null = entretien planifié avant les créneaux, traité comme confirmé |
+| interview | `{ scheduledAt\|null, durationMinutes, mode: InterviewMode, type: InterviewType\|null, location\|null, status: InterviewStatus\|null, slots: { id, startsAt }[]\|null, proposedBy\|null }` \| null | entretien (`EXT-APP-02`) ; créneaux proposés par le recruteur (`BE-INT-01`), `scheduledAt` = créneau confirmé par le candidat (`BE-INT-02`) ; `status` null = entretien planifié avant les créneaux, traité comme confirmé |
 | notesCount, averageRating | integer, number \| null | vue recruteur/admin seulement, `null` pour le candidat (`EXT-APP-03`) |
 
 **ApplicationNote** (`EXT-APP-03`) : `{id, applicationId, authorId, content, rating (1..5)|null, createdAt}`, jamais visible du candidat.
@@ -242,6 +243,10 @@ supprimée avec ses données (droit à l'oubli). Contrat : `API_CONTRACTS.md` §
 `{id, applicationId, companyId, candidateId, ratings: {PROCESS, COMMUNICATION, TRANSPARENCY, WELCOME} (1..5, JSON), comment (≤ 2000),
 status: PENDING | PUBLISHED | HIDDEN, createdAt, reportedAt|null, reportReason|null, moderatedAt|null, moderationReason|null}` — `candidateId`
 n'est jamais exposé ; exportée et supprimée avec les données du candidat. Contrat : `API_CONTRACTS.md` §7.8.
+
+**Salle de visio** (`BE-INT-05`, stockage interne, effacé après 24 h et avec les données du candidat) : `interview_room_peers`
+(participants présents, état du micro et de la caméra) et `interview_room_messages` (mise en relation WebRTC et discussion). L'image et
+le son ne sont jamais stockés. Contrat : `API_CONTRACTS.md` §7.3.
 
 **Agendas connectés** (`BE-INT-04`, stockage interne, jamais exposé tel quel) :
 
