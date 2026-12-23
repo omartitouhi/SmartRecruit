@@ -84,6 +84,6 @@ class ImmediateErasureIntegrationTest {
             Thread.sleep(50);
         }
         assertThat(deletedRepository.findById(candidateId).orElseThrow().isFullyErased()).isTrue();
-        assertThat(HITS.get()).isEqualTo(4);
+        assertThat(HITS.get()).isEqualTo(5);
     }
 }

@@ -131,6 +131,8 @@ class PersonalDataErasureIntegrationTest {
                 org.assertj.core.groups.Tuple.tuple("DELETE", "/internal/v1/accounts/" + candidateId),
                 org.assertj.core.groups.Tuple.tuple("DELETE", "/api/v1/ai/candidates/" + candidateId + "/data"),
                 org.assertj.core.groups.Tuple.tuple("DELETE", "/internal/v1/candidates/" + candidateId + "/saved-jobs"),
+                // application-service, then dashboard-service (support requests, BE-SUP-01).
+                org.assertj.core.groups.Tuple.tuple("DELETE", "/internal/v1/candidates/" + candidateId + "/data"),
                 org.assertj.core.groups.Tuple.tuple("DELETE", "/internal/v1/candidates/" + candidateId + "/data"));
         for (Call call : CALLS) {
             assertThat(call.h2cUpgrade()).as("HTTP/1.1 only: no h2c upgrade towards uvicorn").isFalse();
@@ -176,7 +178,8 @@ class PersonalDataErasureIntegrationTest {
         assertThat(afterFailure.getAiErasedAt()).isNotNull();
         assertThat(afterFailure.getJobsErasedAt()).isNull();
         assertThat(afterFailure.getApplicationsErasedAt()).isNull();
-        assertThat(afterFailure.getLastErasureError()).contains("job-service").contains("application-service");
+        assertThat(afterFailure.getLastErasureError()).contains("job-service").contains("application-service")
+                .contains("dashboard-service");
 
         STATUS_BY_PREFIX.clear();
         CALLS.clear();
@@ -184,6 +187,7 @@ class PersonalDataErasureIntegrationTest {
 
         assertThat(CALLS).extracting(Call::path).containsExactlyInAnyOrder(
                 "/internal/v1/candidates/" + candidateId + "/saved-jobs",
+                "/internal/v1/candidates/" + candidateId + "/data",
                 "/internal/v1/candidates/" + candidateId + "/data");
         assertThat(deletedRepository.findById(candidateId).orElseThrow().isFullyErased()).isTrue();
     }

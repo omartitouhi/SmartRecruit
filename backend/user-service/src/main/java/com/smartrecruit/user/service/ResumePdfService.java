@@ -212,10 +212,12 @@ public class ResumePdfService {
                 return null;
             }
             String line = printable(text);
-            while (line.length() > 1 && width(line, font, size) > textWidth()) {
-                line = line.substring(0, line.length() - 1);
+            // Grown from the start, not shortened from the end: a long text without spaces would take seconds.
+            int end = Math.min(1, line.length());
+            while (end < line.length() && width(line.substring(0, end + 1), font, size) <= textWidth()) {
+                end++;
             }
-            return line;
+            return line.substring(0, end);
         }
 
         private void lines(String text, PDFont font, float size, Color color) throws IOException {
