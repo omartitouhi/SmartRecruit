@@ -7,8 +7,6 @@ metadata:
     app.kubernetes.io/part-of: smartrecruit
 spec:
   replicas: 1
-  strategy:
-    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: user-service
@@ -53,8 +51,16 @@ spec:
           env:
             - name: DB_NAME
               value: user_db
-            - name: CV_STORAGE_DIR
-              value: /data/cvs
+            # BE-OPS-17 : CV chiffrés dans le stockage objet, partagé par toutes les répliques.
+            - name: CV_S3_ENDPOINT
+              value: http://object-storage:8333
+            - name: CV_S3_ACCESS_KEY
+              value: cv-storage
+            - name: CV_S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: CV_S3_SECRET_KEY
             - name: DB_USER
               value: user_db
             - name: DB_PASSWORD
@@ -104,14 +110,9 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-            - name: cv-data
-              mountPath: /data/cvs
       volumes:
         - name: tmp
           emptyDir: {}
-        - name: cv-data
-          persistentVolumeClaim:
-            claimName: cv-data
 ---
 apiVersion: v1
 kind: Service

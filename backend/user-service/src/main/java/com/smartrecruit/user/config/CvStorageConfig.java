@@ -4,19 +4,30 @@ import com.smartrecruit.user.storage.CvCipher;
 import com.smartrecruit.user.storage.CvStorage;
 import com.smartrecruit.user.storage.EncryptingCvStorage;
 import com.smartrecruit.user.storage.FileSystemCvStorage;
-import org.springframework.beans.factory.annotation.Value;
+import com.smartrecruit.user.storage.S3CvStorage;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.nio.file.Path;
 
 @Configuration
+@EnableConfigurationProperties(CvStorageConfig.CvStorageProperties.class)
 public class CvStorageConfig {
 
-    /** CVs are always encrypted at rest (BE-SEC-01); the service fails to start without a valid key. */
+    /** @param s3 used instead of {@code directory} when it has an endpoint (BE-OPS-17) */
+    @ConfigurationProperties(prefix = "cv-storage")
+    public record CvStorageProperties(Path directory, String encryptionKey, S3CvStorage.Bucket s3) {
+    }
+
+    /** CVs are always encrypted before they are stored (BE-SEC-01); the service fails to start without a valid key. */
     @Bean
-    public CvStorage cvStorage(@Value("${cv-storage.directory}") Path directory,
-                               @Value("${cv-storage.encryption-key}") String encryptionKey) {
-        return new EncryptingCvStorage(new FileSystemCvStorage(directory), new CvCipher(encryptionKey));
+    public CvStorage cvStorage(CvStorageProperties properties) {
+        S3CvStorage.Bucket s3 = properties.s3();
+        CvStorage storage = s3 == null || s3.endpoint() == null || s3.endpoint().isBlank()
+                ? new FileSystemCvStorage(properties.directory())
+                : new S3CvStorage(s3);
+        return new EncryptingCvStorage(storage, new CvCipher(properties.encryptionKey()));
     }
 }

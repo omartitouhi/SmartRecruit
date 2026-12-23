@@ -44,7 +44,8 @@ replicas:
     count: 2
   - name: frontend
     count: 2
-  # user-service reste à 1 : son volume de CV est ReadWriteOnce (voir base/cv-storage.yaml).
+  - name: user-service
+    count: 2
 patches:
   # BE-OPS-11 : le cluster refuse tout pod qui ne respecte pas le profil « restricted ».
   - target:
@@ -84,6 +85,13 @@ patches:
   - target:
       kind: StatefulSet
       name: postgres
+    patch: |-
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
+        value: 20Gi
+  - target:
+      kind: StatefulSet
+      name: object-storage
     patch: |-
       - op: replace
         path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage

@@ -199,6 +199,23 @@ Le premier démarrage télécharge environ 1,5 Go de modèles dans le volume `ai
 fichiers Compose, renseigner `VLM_BASE_URL` (`http://…/v1`) et `STT_BASE_URL` d'ai-service. Vérifier la licence de LFM3-VL-2B sur sa
 page Hugging Face avant un usage commercial.
 
+## Stockage des CV : S3 (BE-OPS-17)
+
+user-service chiffre chaque CV (AES-256-GCM, comme avant) puis le met dans un bucket S3 privé, `cvs`, créé au premier dépôt. Tous ses
+exemplaires partagent ce bucket. Le ticket demandait MinIO, mais son dépôt est archivé et ses images ne sont plus distribuées : la
+plateforme utilise **SeaweedFS**, compatible S3. Le code ne parle que S3 : MinIO, AWS, Scaleway ou OVH conviennent aussi.
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `CV_S3_ENDPOINT` | vide (compose, k8s : `http://object-storage:8333`) | Adresse du serveur S3 ; vide = fichiers dans `CV_STORAGE_DIR` (développement hors Docker) |
+| `CV_S3_BUCKET`, `CV_S3_REGION` | `cvs`, `us-east-1` | Bucket et région |
+| `CV_S3_ACCESS_KEY` / `CV_S3_SECRET_KEY` | `cv-storage` / dans `.env` | Compte ; le secret est obligatoire sous docker compose |
+
+**Installation existante** : au premier `docker compose up`, le service `cv-migration` copie les CV du volume `cv_data`, les vérifie octet
+par octet et n'efface rien ; user-service démarre ensuite. Il ne recopie plus rien après. Une fois un ancien CV téléchargé avec succès,
+supprimer l'ancien volume, qui garderait sinon les CV des comptes effacés : `docker volume rm smartrecruit_cv_data` (stack arrêtée).
+Kubernetes : [deploy/k8s/README.md](../deploy/k8s/README.md).
+
 ## Déployer sur une VM cloud (Azure for Students)
 
 `deploy/scripts/deploy-vm.sh` déploie tout depuis ce poste (Git Bash, WSL, Linux, macOS), sans jeton GitHub :
@@ -273,8 +290,8 @@ kubectl -n $NS rollout undo deploy/job-service --to-revision=1
 
 - RollingUpdate (`maxSurge: 1`, `maxUnavailable: 0`) : un nouveau pod doit être *Ready* (readinessProbe) avant qu'un
   ancien soit arrêté, donc aucune interruption.
-- Recreate (`user-service`) : tous les anciens pods s'arrêtent avant le démarrage des nouveaux. C'est obligatoire ici,
-  car le volume des CV est en ReadWriteOnce.
+- Recreate : tous les anciens pods s'arrêtent avant le démarrage des nouveaux. Obligatoire avec un volume ReadWriteOnce partagé, ce qui
+  n'est plus le cas d'aucun service depuis que les CV sont dans le stockage objet.
 - Supprimer un ancien ReplicaSet efface sa révision de `rollout history` ; supprimer le ReplicaSet courant le fait
   recréer à l'identique (même hash de template).
 - Avec Helm, `helm rollback` revient à une révision de *release* (tous les objets du chart), là où
@@ -284,12 +301,11 @@ kubectl -n $NS rollout undo deploy/job-service --to-revision=1
 
 ```bash
 kubectl get storageclass                 # (default) : provisionnement dynamique
-kubectl -n smartrecruit get pvc          # smartrecruit-cv-data, data-postgres-0
+kubectl -n smartrecruit get pvc          # data-object-storage-0, data-postgres-0
 kubectl get pv                           # PV créés automatiquement, reclaimPolicy Delete
 ```
 
-- `smartrecruit-cv-data` (ReadWriteOnce, 1 Gi en dev) : CV chiffrés de `user-service`, monté sur `/data/cvs`.
-  L'annotation `helm.sh/resource-policy: keep` le conserve après un `helm uninstall`.
+- `data-object-storage-0` (ReadWriteOnce, 1 Gi en dev) : CV chiffrés, dans le stockage objet (voir « Stockage des CV »).
 - `volumeClaimTemplates` : un PVC par pod de StatefulSet (`data-postgres-0`, Elasticsearch, Prometheus).
 - Sans `storageClassName`, le PVC prend la StorageClass par défaut (dynamique) ; pour lier un PV statique il faut
   `storageClassName: ""` et éventuellement `claimRef`, comme dans le TP PV/PVC.
@@ -438,5 +454,5 @@ Activer le déploiement (sinon les étapes 4 et 5 apparaissent « skipped ») :
   avec TLS et authentification.
 - Le déploiement en production n'est pas automatisé par la CI (images publiées, déploiement par Helm/Terraform à la main).
 - Alertmanager n'a pas de destinataire configuré (Slack, e-mail) : les alertes restent visibles dans son interface.
-- Les autres limites de la plateforme sur Kubernetes (Postgres unique, volume RWO des CV...) sont listées dans
+- Les autres limites de la plateforme sur Kubernetes (Postgres et stockage objet uniques...) sont listées dans
   [deploy/k8s/README.md](../deploy/k8s/README.md).

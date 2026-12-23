@@ -6,7 +6,7 @@ resources:
   - configmap.yaml
   - feature-flags.yaml
   - postgres.yaml
-  - cv-storage.yaml
+  - object-storage.yaml
   - auth-service.yaml
   - user-service.yaml
   - job-service.yaml

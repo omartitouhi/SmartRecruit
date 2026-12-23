@@ -27,8 +27,7 @@ services:
       requests: { cpu: 250m, memory: 512Mi }
       limits: { memory: 1Gi }
   user-service:
-    # Reste à 1 : volume des CV en ReadWriteOnce.
-    replicas: 1
+    replicas: 2
     resources:
       requests: { cpu: 250m, memory: 512Mi }
       limits: { memory: 1Gi }
@@ -64,8 +63,8 @@ postgres:
   storage:
     size: 20Gi
 
-cvStorage:
-  size: 10Gi
+objectStorage:
+  size: 20Gi
 
 ingress:
   enabled: true

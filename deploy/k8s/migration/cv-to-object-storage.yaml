@@ -1,0 +1,96 @@
+# BE-OPS-17 : à lancer une fois sur un cluster installé avant le stockage objet (voir ../README.md, « Stockage des CV »).
+# Avec le chart Helm : claimName smartrecruit-cv-data et secret smartrecruit-secrets.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cv-migration
+data:
+  # Copie de deploy/scripts/cv-migration.sh.
+  cv-migration.sh: |
+    #!/bin/sh
+    # BE-OPS-17 : copie une seule fois les CV chiffrés de l'ancien volume (/data/cvs) dans le stockage objet, puis vérifie
+    # chaque fichier octet par octet. Rien n'est supprimé. Relançable : une copie interrompue reprend. Le témoin « .migrated »
+    # empêche de recopier ensuite un CV effacé entre-temps (droit à l'oubli).
+    # Lancé par docker compose et par deploy/k8s/migration (copie du script), image rclone/rclone.
+    set -eu
+    export RCLONE_CONFIG=/tmp/rclone.conf RCLONE_CONFIG_S3_TYPE=s3 RCLONE_CONFIG_S3_PROVIDER=Other \
+      RCLONE_CONFIG_S3_ENDPOINT="$CV_S3_ENDPOINT" RCLONE_CONFIG_S3_ACCESS_KEY_ID="$CV_S3_ACCESS_KEY" \
+      RCLONE_CONFIG_S3_SECRET_ACCESS_KEY="$CV_S3_SECRET_KEY" RCLONE_CONFIG_S3_REGION="${CV_S3_REGION:-us-east-1}"
+    target="s3:${CV_S3_BUCKET:-cvs}"
+
+    rclone mkdir "$target"
+    if [ -n "$(rclone lsf "$target" --include .migrated)" ]; then
+      echo "CV déjà copiés"
+      exit 0
+    fi
+    rclone copy /data/cvs "$target" --include '*.cv'
+    rclone check /data/cvs "$target" --include '*.cv' --one-way --download
+    date | rclone rcat "$target/.migrated"
+    echo "CV copiés et vérifiés : $(rclone lsf "$target" --include '*.cv' | wc -l)"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cv-migration
+  labels:
+    app.kubernetes.io/name: cv-migration
+    app.kubernetes.io/part-of: smartrecruit
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cv-migration
+    spec:
+      restartPolicy: Never
+      # Même compte que l'ancien user-service, propriétaire des fichiers.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: rclone
+          image: rclone/rclone:1.76.1
+          command: ["sh", "/scripts/cv-migration.sh"]
+          env:
+            - name: CV_S3_ENDPOINT
+              value: http://object-storage:8333
+            - name: CV_S3_ACCESS_KEY
+              value: cv-storage
+            - name: CV_S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: CV_S3_SECRET_KEY
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: cv-data
+              mountPath: /data/cvs
+              readOnly: true
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: cv-data
+          persistentVolumeClaim:
+            claimName: cv-data
+        - name: scripts
+          configMap:
+            name: cv-migration
+        - name: tmp
+          emptyDir: {}

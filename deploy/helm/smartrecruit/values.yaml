@@ -83,6 +83,7 @@ secrets:
     AI_DB_PASSWORD: ""
     JWT_SECRET: ""
     INTERNAL_AUTH_SECRET: ""
+    CV_S3_SECRET_KEY: ""
     # 32 octets en base64 (openssl rand -base64 32)
     CV_ENCRYPTION_KEY: ""
     TWO_FACTOR_ENCRYPTION_KEY: ""
@@ -109,7 +110,7 @@ containerSecurityContext:
     drop: ["ALL"]
 
 # Stratégie de déploiement par défaut (RollingUpdate : un pod de plus, aucun de moins => zéro interruption).
-# Un service peut la remplacer (user-service : Recreate, son volume est ReadWriteOnce).
+# Un service peut la remplacer (champ `strategy`).
 defaultStrategy:
   type: RollingUpdate
   rollingUpdate:
@@ -147,15 +148,14 @@ services:
     type: spring
     tier: service
     port: 8082
-    # Toujours 1 : les CV chiffrés sont sur un volume ReadWriteOnce.
     replicas: 1
     database: user_db
-    strategy:
-      type: Recreate
-    secretEnv: [INTERNAL_AUTH_SECRET, CV_ENCRYPTION_KEY]
+    secretEnv: [INTERNAL_AUTH_SECRET, CV_ENCRYPTION_KEY, CV_S3_SECRET_KEY]
     env:
-      CV_STORAGE_DIR: /data/cvs
-    cvStorage: true
+      # BE-OPS-17 : CV chiffrés dans le stockage objet, partagé par toutes les répliques.
+      CV_S3_ENDPOINT: http://object-storage:8333
+      CV_S3_BUCKET: cvs
+      CV_S3_ACCESS_KEY: cv-storage
     resources:
       requests: { cpu: 100m, memory: 320Mi }
       limits: { memory: 640Mi }
@@ -247,11 +247,16 @@ services:
 # Un service peut définir `serviceType: NodePort` et `nodePort: 30080` (cf. Lab 1).
 serviceType: ClusterIP
 
-# --- Volume des CV chiffrés (PVC) --------------------------------------------
-cvStorage:
+# --- Stockage objet S3 des CV chiffrés (BE-OPS-17) ---------------------------
+# enabled: false avec un S3 managé (CV_S3_* de user-service, CV_S3_SECRET_KEY dans le Secret).
+objectStorage:
+  enabled: true
+  image: chrislusf/seaweedfs:4.59
   size: 2Gi
   storageClass: ""
-  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }
 
 # --- Ingress (contrôleur ingress-nginx) --------------------------------------
 # /api -> api-gateway, / -> frontend
@@ -279,8 +284,7 @@ autoscaling:
 podDisruptionBudget:
   enabled: false
   minAvailable: 1
-  # user-service absent : un seul exemplaire, son budget bloquerait la maintenance d'un nœud.
-  services: [api-gateway, auth-service, job-service, application-service, dashboard-service, ai-service, frontend]
+  services: [api-gateway, auth-service, user-service, job-service, application-service, dashboard-service, ai-service, frontend]
 
 # --- Isolation réseau (CNI compatible : Calico, Cilium...) -------------------
 networkPolicies:

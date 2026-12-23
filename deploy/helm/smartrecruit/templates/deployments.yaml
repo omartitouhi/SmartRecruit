@@ -161,21 +161,12 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-            {{- if $svc.cvStorage }}
-            - name: cv-data
-              mountPath: /data/cvs
-            {{- end }}
           {{- end }}
       {{- if ne $svc.type "web" }}
       volumes:
         # Système de fichiers racine en lecture seule : /tmp en mémoire.
         - name: tmp
           emptyDir: {}
-        {{- if $svc.cvStorage }}
-        - name: cv-data
-          persistentVolumeClaim:
-            claimName: {{ include "smartrecruit.fullname" $root }}-cv-data
-        {{- end }}
       {{- end }}
 {{- end }}
 {{- end }}

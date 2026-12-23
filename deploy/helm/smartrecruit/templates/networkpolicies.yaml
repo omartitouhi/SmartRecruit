@@ -146,6 +146,51 @@ spec:
         - protocol: TCP
           port: 5432
 ---
+# CV (BE-OPS-17) : user-service, et une fois la copie de l'ancien volume (deploy/k8s/migration), vers le stockage objet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-user-service-to-object-storage
+  labels:
+    {{- include "smartrecruit.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      tier: storage
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: ["user-service", "cv-migration"]
+      ports:
+        - protocol: TCP
+          port: 8333
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-to-object-storage
+  labels:
+    {{- include "smartrecruit.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: ["user-service", "cv-migration"]
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              tier: storage
+      ports:
+        - protocol: TCP
+          port: 8333
+---
 # Internet en HTTPS : OpenRouter (ai), agendas et webhooks (application), connexion Google / LinkedIn (auth).
 # Les plages privées restent fermées.
 apiVersion: networking.k8s.io/v1

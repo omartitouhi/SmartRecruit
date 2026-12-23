@@ -56,6 +56,7 @@ kubectl -n smartrecruit create secret generic app-secrets \
   --from-literal=DASHBOARD_DB_PASSWORD="$(openssl rand -hex 24)" \
   --from-literal=AI_DB_PASSWORD="$(openssl rand -hex 24)" \
   --from-literal=JWT_SECRET=... --from-literal=INTERNAL_AUTH_SECRET=... \
+  --from-literal=CV_S3_SECRET_KEY="$(openssl rand -hex 24)" \
   --from-literal=CV_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
   --from-literal=TWO_FACTOR_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
   --from-literal=CALENDAR_TOKEN_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
@@ -93,6 +94,27 @@ Chaque service se connecte avec un compte du même nom que sa base (`job_db`…)
 compte les tables d'une installation plus ancienne : pour en changer un, modifier le Secret, redémarrer `postgres`, puis le service.
 **Mise à jour d'un cluster existant** : ajouter d'abord les six mots de passe au Secret, sinon les pods ne démarrent pas.
 
+## Stockage des CV (BE-OPS-17)
+
+Les CV, chiffrés par user-service, sont dans le bucket privé `cvs` du StatefulSet `object-storage` : user-service n'a plus de volume et
+peut avoir plusieurs exemplaires. **Mise à jour d'un cluster existant**, dont les CV sont sur le volume `cv-data` :
+
+```bash
+# 1. Ajouter CV_S3_SECRET_KEY au Secret app-secrets, puis déployer : object-storage démarre, l'ancien volume est conservé.
+# 2. Arrêter user-service le temps de la copie, copier, puis le relancer.
+kubectl -n smartrecruit scale deploy/user-service --replicas=0
+kubectl -n smartrecruit apply -f deploy/k8s/migration/cv-to-object-storage.yaml
+kubectl -n smartrecruit wait --for=condition=complete job/cv-migration --timeout=10m
+kubectl -n smartrecruit logs job/cv-migration            # « CV copiés et vérifiés : N »
+kubectl -n smartrecruit scale deploy/user-service --replicas=2
+# 3. Une fois les téléchargements vérifiés, supprimer l'ancien volume : il garderait les CV des comptes effacés ensuite.
+kubectl -n smartrecruit delete job/cv-migration pvc/cv-data
+```
+
+Entre l'étape 1 et la fin de la copie, télécharger un ancien CV répond 404. Le `pg_dump` quotidien ne contient pas les CV : sauvegarder
+aussi le volume `data-object-storage-0`. Avec un S3 managé, retirer `object-storage` et changer `CV_S3_ENDPOINT`, la région et les
+identifiants de user-service.
+
 ## Sauvegarde et restauration (BE-OPS-08)
 
 Le CronJob `postgres-backup` fait chaque nuit à 2 h un `pg_dump` de chaque base sur le volume `postgres-backups`, gardé 7 jours.
@@ -119,7 +141,7 @@ compter dessus. Les fichiers sont dans le même cluster que la base : les copier
 
 ## Limites connues (choix du MVP, à revoir avant une vraie production)
 
-- **Un seul `user-service`** : les CV chiffrés sont sur un volume `ReadWriteOnce`. Plusieurs exemplaires exigent un stockage objet.
+- **Un seul `object-storage`**, sans réplication : son arrêt empêche de déposer et de lire les CV. En production : S3 managé.
 - **Postgres dans le cluster, sans réplication** (StatefulSet). En production : service managé ou opérateur (CloudNativePG).
 - **Schéma de base** : `ddl-auto: update`, sans migrations. Plusieurs exemplaires qui démarrent en même temps peuvent se
   disputer la création des tables : déployer d'abord avec une réplique, ou ajouter Flyway.

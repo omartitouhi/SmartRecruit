@@ -76,7 +76,11 @@ services:
       DB_USER: user_db
       DB_PASSWORD: ${USER_DB_PASSWORD:?}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
-      CV_STORAGE_DIR: /data/cvs
+      # BE-OPS-17 : CV chiffrés dans un stockage objet S3, partagé par toutes les répliques.
+      CV_S3_ENDPOINT: ${CV_S3_ENDPOINT:-http://object-storage:8333}
+      CV_S3_BUCKET: ${CV_S3_BUCKET:-cvs}
+      CV_S3_ACCESS_KEY: ${CV_S3_ACCESS_KEY:-cv-storage}
+      CV_S3_SECRET_KEY: ${CV_S3_SECRET_KEY:?}
       AUTH_SERVICE_URI: http://auth-service:8081
       AI_SERVICE_URI: http://ai-service:8000
       DASHBOARD_SERVICE_URI: http://dashboard-service:8085
@@ -89,13 +93,47 @@ services:
       SMTP_PORT: ${SMTP_PORT:-1025}
       MAIL_FROM: ${MAIL_FROM:-SmartRecruit <no-reply@smartrecruit.local>}
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:5173}
-    volumes:
-      - cv_data:/data/cvs
     depends_on:
       postgres:
         condition: service_healthy
+      cv-migration:
+        condition: service_completed_successfully
       mailhog:
         condition: service_started
+
+  # BE-OPS-17 : stockage objet compatible S3 (MinIO n'est plus maintenu ni distribué). Seul le port S3, protégé par
+  # identifiants, sort du conteneur ; les autres n'écoutent que sur 127.0.0.1.
+  object-storage:
+    image: chrislusf/seaweedfs:4.59
+    command: >-
+      server -dir=/data -ip=127.0.0.1 -ip.bind=127.0.0.1 -master.volumeSizeLimitMB=1024 -volume.max=0
+      -s3 -s3.ip.bind=0.0.0.0 -s3.port=8333 -s3.port.iceberg=0 -s3.port.lance=0
+    environment:
+      AWS_ACCESS_KEY_ID: ${CV_S3_ACCESS_KEY:-cv-storage}
+      AWS_SECRET_ACCESS_KEY: ${CV_S3_SECRET_KEY:?}
+    volumes:
+      - object_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8333/readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Copie une fois les CV de l'ancien volume cv_data, puis ne fait plus rien (voir docs/DEVOPS.md, « Stockage des CV »).
+  cv-migration:
+    image: rclone/rclone:1.76.1
+    entrypoint: ["sh", "/cv-migration.sh"]
+    environment:
+      CV_S3_ENDPOINT: ${CV_S3_ENDPOINT:-http://object-storage:8333}
+      CV_S3_BUCKET: ${CV_S3_BUCKET:-cvs}
+      CV_S3_ACCESS_KEY: ${CV_S3_ACCESS_KEY:-cv-storage}
+      CV_S3_SECRET_KEY: ${CV_S3_SECRET_KEY:?}
+    volumes:
+      - cv_data:/data/cvs:ro
+      - ./deploy/scripts/cv-migration.sh:/cv-migration.sh:ro
+    depends_on:
+      object-storage:
+        condition: service_healthy
 
   job-service:
     build: ./backend/job-service
@@ -234,4 +272,6 @@ services:
 
 volumes:
   postgres_data:
+  object_data:
+  # Ancien stockage des CV, lu une seule fois par cv-migration.
   cv_data:
