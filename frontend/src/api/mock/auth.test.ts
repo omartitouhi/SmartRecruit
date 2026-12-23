@@ -96,3 +96,69 @@ describe('mock scoring', () => {
     expect(missingSkills(profile, job)).toEqual(['Kubernetes']);
   });
 });
+
+describe('mock second factor (BE-AUTH-09)', () => {
+  it('is set up, enabled with a code, then asked for at sign-in', async () => {
+    loginAs(EMAIL.candidate);
+    expect(await statusOf(auth.enableTwoFactor('123456'))).toBe(409);
+    const { secret, otpauthUrl } = await auth.setupTwoFactor();
+    expect(secret).toMatch(/^[A-Z2-7]{32}$/);
+    expect(otpauthUrl).toContain(`secret=${secret}`);
+    expect(await auth.twoFactor()).toEqual({ enabled: false, backupCodesLeft: 0 });
+    expect(await statusOf(auth.login(EMAIL.candidate, 'demo1234'))).toBeNull();
+
+    expect(await statusOf(auth.enableTwoFactor('12'))).toBe(400);
+    const { backupCodes } = await auth.enableTwoFactor('123 456');
+    expect(backupCodes).toHaveLength(10);
+    // Neither call may replace the backup codes of an active second factor.
+    expect(await statusOf(auth.enableTwoFactor('123456'))).toBe(409);
+    expect(await statusOf(auth.setupTwoFactor())).toBe(409);
+
+    expect(await statusOf(auth.login(EMAIL.candidate, 'demo1234'))).toBe(428);
+    expect(await statusOf(auth.login(EMAIL.candidate, 'demo1234', 'nope'))).toBe(401);
+    expect(await statusOf(auth.login(EMAIL.candidate, 'demo1234', '123456'))).toBeNull();
+    expect(await statusOf(auth.login(EMAIL.candidate, 'demo1234', backupCodes[0].toLowerCase()))).toBeNull();
+    expect(await statusOf(auth.login(EMAIL.candidate, 'demo1234', backupCodes[0]))).toBe(401);
+    expect(await auth.twoFactor()).toEqual({ enabled: true, backupCodesLeft: 9 });
+  });
+
+  it('is disabled with the password only', async () => {
+    loginAs(EMAIL.candidate);
+    await auth.setupTwoFactor();
+    await auth.enableTwoFactor('123456');
+    expect(await statusOf(auth.disableTwoFactor('wrong'))).toBe(400);
+    await auth.disableTwoFactor('demo1234');
+    expect((await auth.twoFactor()).enabled).toBe(false);
+  });
+});
+
+describe('mock sessions (BE-AUTH-10)', () => {
+  it('lists the devices and signs the others out, for a signed-in user', async () => {
+    expect(await statusOf(auth.revokeOtherSessions())).toBe(401);
+    expect(await statusOf(auth.revokeSession('demo-phone'))).toBe(401);
+    loginAs(EMAIL.candidate);
+    const sessions = await auth.sessions();
+    expect(sessions.map((s) => s.current)).toEqual([true, false]);
+    await auth.revokeSession(sessions[1].id);
+    expect(await auth.sessions()).toHaveLength(1);
+    expect(await statusOf(auth.revokeSession(sessions[1].id))).toBe(404);
+    await auth.revokeOtherSessions();
+    expect(await auth.sessions()).toHaveLength(1);
+  });
+});
+
+describe('mock sign-in without a provider', () => {
+  it('offers no provider (BE-AUTH-07), and signing out or asking for a new password always succeeds', async () => {
+    expect(await auth.oauthProviders()).toEqual([]);
+    expect(await statusOf(auth.oauthAuthorization('google', null))).toBe(503);
+    expect(await statusOf(auth.oauthCallback('google', 'c', 's'))).toBe(503);
+    expect(await statusOf(auth.logout('r'))).toBeNull();
+    // The answer never tells whether the address is known.
+    expect(await statusOf(auth.forgotPassword('ghost@demo.tn'))).toBeNull();
+    expect(await statusOf(auth.refreshSession())).toBeNull();
+  });
+
+  it('refuses a new password over 72 characters', async () => {
+    expect(await statusOf(auth.resetPassword('tok', 'x'.repeat(73)))).toBe(400);
+  });
+});

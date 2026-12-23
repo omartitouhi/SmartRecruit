@@ -11,8 +11,9 @@ function mine() {
   return { account, company };
 }
 
-function owned() {
+function owned(companyId?: string) {
   const found = mine();
+  if (companyId && companyId !== found.company.id) throw new HttpError(403, 'Cette entreprise n’est pas la vôtre.');
   if (!isOwner(found.company, found.account.id)) throw new HttpError(403, 'Réservé aux propriétaires de l’entreprise.');
   return found;
 }
@@ -31,9 +32,9 @@ export const mockSubscriptionApi: SubscriptionApi = {
       limit: plan === 'PREMIUM' ? null : FREE_ACTIVE_OFFERS,
     };
   },
-  async changePlan(_companyId, plan) {
+  async changePlan(companyId, plan) {
     await delay();
-    const { account, company } = owned();
+    const { account, company } = owned(companyId);
     if ((company.plan ?? 'FREE') !== plan) {
       Object.assign(company, { plan, planSince: now() });
       audit('COMPANY_PLAN_CHANGED', 'COMPANY', company.id, account.id);
@@ -41,14 +42,15 @@ export const mockSubscriptionApi: SubscriptionApi = {
     }
     return clone(company);
   },
-  async keys() {
+  async keys(companyId) {
     await delay(150);
-    const { company } = owned();
+    const { company } = owned(companyId);
     return clone(db.apiKeys.filter((k) => k.companyId === company.id).map(({ companyId: _companyId, ...key }) => key));
   },
-  async createKey(_companyId, name) {
+  async createKey(companyId, name) {
     await delay();
-    const { account, company } = owned();
+    const { account, company } = owned(companyId);
+    if (name.length > 100) throw new HttpError(400, 'Requête invalide', { name: '100 caractères maximum' });
     if (!name.trim()) throw new HttpError(400, 'Requête invalide', { name: 'Le nom est obligatoire' });
     if (db.apiKeys.filter((k) => k.companyId === company.id).length >= 10) throw new HttpError(409, '10 clés au plus : révoquez-en une.');
     const key = `sr_demo_${random().slice(0, 36)}`;
@@ -58,9 +60,9 @@ export const mockSubscriptionApi: SubscriptionApi = {
     save();
     return { ...stored, key };
   },
-  async revokeKey(_companyId, keyId) {
+  async revokeKey(companyId, keyId) {
     await delay();
-    const { account, company } = owned();
+    const { account, company } = owned(companyId);
     if (!db.apiKeys.some((k) => k.id === keyId && k.companyId === company.id)) throw new HttpError(404, 'Clé introuvable.');
     db.apiKeys = db.apiKeys.filter((k) => k.id !== keyId);
     audit('API_KEY_REVOKED', 'COMPANY', company.id, account.id);

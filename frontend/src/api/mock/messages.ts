@@ -53,9 +53,11 @@ export const mockMessagesApi: MessagesApi = {
     await delay();
     const companyId = myCompanyId();
     if (!name.trim() || !content.trim()) throw new HttpError(400, 'Le nom et le texte sont obligatoires.');
+    if (name.length > 100 || content.length > 2000) throw new HttpError(400, 'Le nom est limité à 100 caractères, le texte à 2000.');
     let template = db.messageTemplates.find((t) => t.id === id && t.companyId === companyId);
     if (id && !template) throw new HttpError(404, 'Modèle introuvable.');
     if (!template) {
+      if (db.messageTemplates.filter((t) => t.companyId === companyId).length >= 50) throw new HttpError(409, 'Une entreprise a 50 modèles au plus.');
       template = { id: uuid(), companyId, name: '', content: '', updatedAt: '' };
       db.messageTemplates.push(template);
     }

@@ -55,7 +55,7 @@ export function ReportJobForm({ jobId }: { jobId: string }) {
         <Button type="submit" loading={state === 'sending'}>
           Envoyer le signalement
         </Button>
-        <Button variant="ghost" disabled={state === 'sending'} onClick={() => setState('closed')}>
+        <Button variant="ghost" disabled={state === 'sending'} onClick={() => (setState('closed'), setError(null))}>
           Annuler
         </Button>
       </div>

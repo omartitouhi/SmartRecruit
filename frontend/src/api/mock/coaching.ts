@@ -50,6 +50,7 @@ export const mockCoachingApi: CoachingApi = {
   async feedback(_jobId, answers) {
     await delay(700);
     requireRole('CANDIDATE');
+    if (!answers.length) throw new HttpError(422, 'Répondez à au moins une question.');
     const rated = answers.map(rate);
     return { score: Math.round(rated.reduce((sum, a) => sum + a.score, 0) / rated.length), answers: rated, engine: 'rules' };
   },

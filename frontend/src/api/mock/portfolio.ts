@@ -1,5 +1,5 @@
 import { HttpError } from '../../lib/errors';
-import { SLUG_PATTERN } from '../../lib/portfolio';
+import { MAX_PROJECTS, portfolioIssues } from '../../lib/portfolio';
 import { skillNames } from '../../lib/skills';
 import type { CandidateProfile, Portfolio, PortfolioSection } from '../../types';
 import type { PortfolioApi } from '../portfolio';
@@ -61,9 +61,9 @@ export const mockPortfolioApi: PortfolioApi = {
   async save(portfolio) {
     await delay();
     const profile = myProfile();
-    if (!SLUG_PATTERN.test(portfolio.slug)) {
-      throw new HttpError(400, 'Requête invalide', { slug: 'Lettres minuscules sans accent, chiffres et tirets seulement' });
-    }
+    const issues = portfolioIssues(portfolio);
+    if (portfolio.projects.length > MAX_PROJECTS) issues.projects = `${MAX_PROJECTS} projets maximum`;
+    if (Object.keys(issues).length) throw new HttpError(400, 'Requête invalide', issues);
     if (Object.entries(db.portfolios).some(([id, p]) => id !== profile.id && p.slug === portfolio.slug)) {
       throw new HttpError(409, 'Cette adresse est déjà prise, choisissez-en une autre.');
     }

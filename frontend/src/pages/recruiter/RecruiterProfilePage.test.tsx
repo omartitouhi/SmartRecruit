@@ -9,7 +9,7 @@ import { RecruiterProfilePage } from './RecruiterProfilePage';
 
 vi.mock('../../api/recruiters', async (original) => ({
   ...(await original<typeof import('../../api/recruiters')>()),
-  recruitersApi: { getMyProfile: vi.fn(), saveMyProfile: vi.fn(), get: vi.fn() },
+  recruitersApi: { getMyProfile: vi.fn(), saveMyProfile: vi.fn(), get: vi.fn(), getSettings: vi.fn(), saveSettings: vi.fn() },
 }));
 
 // The « Agenda » section (FE-INT-04) is covered by CalendarConnections.test.tsx.
@@ -24,6 +24,8 @@ const show = () => renderAt(<RecruiterProfilePage />, { route: '/recruiter/profi
 
 beforeEach(() => {
   vi.resetAllMocks();
+  // The settings form has its own test.
+  api.getSettings.mockReturnValue(new Promise(() => {}));
 });
 
 describe('recruiter profile (FE-COMP-08)', () => {

@@ -1,10 +1,11 @@
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applicationsApi } from '../../api/applications';
 import { HttpError } from '../../lib/errors';
 import { makeAccount, makeApplication } from '../../test/fixtures';
 import { renderAt } from '../../test/render';
+import type { ScreeningQuestion } from '../../types';
 import { ApplyButton } from './ApplyButton';
 
 vi.mock('../../api/applications', async (original) => ({
@@ -17,6 +18,7 @@ vi.mock('../../api/applications', async (original) => ({
     withdraw: vi.fn(),
     matchPreview: vi.fn(),
     skillGap: vi.fn(),
+    coverLetter: vi.fn(),
   },
 }));
 
@@ -123,5 +125,88 @@ describe('ApplyButton with a cover letter (EXT-APP-01)', () => {
     show();
     await user.click(await screen.findByRole('button', { name: 'Postuler' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('La date limite de candidature est dépassée.');
+  });
+});
+
+describe('ApplyButton with an AI draft (FE-APP-06)', () => {
+  const draft = (letter: string) => ({ letter }) as Awaited<ReturnType<typeof applicationsApi.coverLetter>>;
+  const field = () => screen.getByLabelText('Lettre de motivation (facultative)');
+  const generate = () => fireEvent.click(screen.getByRole('button', { name: 'Générer avec l’IA' }));
+  const write = async () => fireEvent.click(await screen.findByRole('button', { name: 'Joindre une lettre de motivation' }));
+
+  it('writes a draft, cut at the maximum length, and asks before replacing a text', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    api.coverLetter.mockResolvedValue(draft('x'.repeat(5001)));
+    show();
+    await write();
+    generate();
+    await waitFor(() => expect(field()).toHaveValue('x'.repeat(5000)));
+    expect(api.coverLetter).toHaveBeenCalledWith('candidate-id', 'job-1');
+    expect(confirm).not.toHaveBeenCalled();
+
+    fireEvent.change(field(), { target: { value: 'Mon texte' } });
+    generate();
+    expect(confirm).toHaveBeenCalledWith('Remplacer votre lettre par un brouillon ?');
+    expect(field()).toHaveValue('Mon texte');
+    confirm.mockReturnValue(true);
+    api.coverLetter.mockResolvedValue(draft('Nouveau'));
+    generate();
+    await waitFor(() => expect(field()).toHaveValue('Nouveau'));
+    confirm.mockRestore();
+  });
+
+  it('explains why no draft can be written', async () => {
+    api.coverLetter.mockRejectedValue(new HttpError(422, 'Déposez d’abord votre CV.'));
+    show();
+    await write();
+    generate();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Déposez d’abord votre CV.');
+    expect(field()).toHaveValue('');
+  });
+});
+
+describe('ApplyButton with screening questions (FE-JOB-14)', () => {
+  const question = (overrides: Partial<ScreeningQuestion>): ScreeningQuestion => ({
+    id: 'q1', text: 'Avez-vous le permis ?', type: 'YES_NO', options: [], required: true, expectedAnswer: null, ...overrides,
+  });
+  const questions = [
+    question({}),
+    question({ id: 'q2', text: 'Quel préavis ?', type: 'CHOICE', options: ['Aucun', '1 mois'], required: false }),
+    question({ id: 'q3', text: 'Pourquoi nous ?', type: 'TEXT', required: false }),
+  ];
+  const onStatus = vi.fn();
+  const showWith = (list: ScreeningQuestion[]) =>
+    renderAt(<ApplyButton jobId="job-1" questions={list} onStatus={onStatus} />, { route: '/candidate/jobs/job-1', account: makeAccount('CANDIDATE') });
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+  it('asks the questions first, requires the mandatory ones and sends the answers given', async () => {
+    api.apply.mockResolvedValue(makeApplication({ status: 'RECEIVED' }));
+    showWith(questions);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Postuler' })).toBeEnabled());
+    click('Postuler');
+    expect(api.apply).not.toHaveBeenCalled();
+    click('Envoyer ma candidature');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Répondez à la question : Avez-vous le permis ?');
+    expect(api.apply).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Avez-vous le permis ?'), { target: { value: 'YES' } });
+    fireEvent.change(screen.getByLabelText('Quel préavis ? (facultatif)'), { target: { value: '1 mois' } });
+    fireEvent.change(screen.getByLabelText('Pourquoi nous ? (facultatif)'), { target: { value: '  ' } });
+    click('Envoyer ma candidature');
+    expect(await screen.findByRole('button', { name: 'Candidature envoyée' })).toBeDisabled();
+    expect(api.apply).toHaveBeenCalledWith('job-1', undefined, [
+      { questionId: 'q1', answer: 'YES' },
+      { questionId: 'q2', answer: '1 mois' },
+    ]);
+    expect(onStatus).toHaveBeenCalledWith('RECEIVED');
+  });
+
+  it('sends no answers when every optional question is left empty', async () => {
+    api.apply.mockResolvedValue(makeApplication());
+    showWith([question({ required: false })]);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Postuler' })).toBeEnabled());
+    click('Postuler');
+    click('Envoyer ma candidature');
+    await waitFor(() => expect(api.apply).toHaveBeenCalledWith('job-1'));
   });
 });

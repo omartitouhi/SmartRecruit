@@ -6,6 +6,11 @@ import { audit, clone, db, delay, findJob, now, requireRole, save, uuid } from '
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const PAGE = 20;
 
+/** Same maximum lengths as dashboard-service and job-service. */
+function maxLength(text: string, max: number) {
+  if (text.length > max) throw new HttpError(400, `${max} caractères au plus.`);
+}
+
 export const mockSupportApi: SupportApi = {
   async faq(query = '') {
     await delay(150);
@@ -17,6 +22,8 @@ export const mockSupportApi: SupportApi = {
     await delay();
     requireRole('ADMIN');
     if (!question.trim() || !answer.trim()) throw new HttpError(400, 'La question et la réponse sont obligatoires.');
+    maxLength(question, 200);
+    maxLength(answer, 5000);
     let article = db.faq.find((a) => a.id === id);
     if (id && !article) throw new HttpError(404, 'Article introuvable.');
     if (!article) {
@@ -37,6 +44,8 @@ export const mockSupportApi: SupportApi = {
     await delay();
     const account = requireRole('CANDIDATE', 'RECRUITER');
     if (!subject.trim() || !message.trim()) throw new HttpError(400, 'Le sujet et le message sont obligatoires.');
+    maxLength(subject, 150);
+    maxLength(message, 3000);
     if (db.supportRequests.filter((r) => r.authorId === account.id && r.status !== 'RESOLVED').length >= 10) {
       throw new HttpError(409, 'Vous avez déjà 10 demandes en cours : attendez notre réponse.');
     }
@@ -71,6 +80,7 @@ export const mockSupportApi: SupportApi = {
     const admin = requireRole('ADMIN');
     const request = db.supportRequests.find((r) => r.id === id);
     if (!request) throw new HttpError(404, 'Demande introuvable.');
+    maxLength(reply, 3000);
     request.status = status;
     if (reply.trim()) Object.assign(request, { reply: reply.trim(), repliedAt: now() });
     audit('SUPPORT_REQUEST_HANDLED', 'SupportRequest', id, admin.id);
@@ -80,6 +90,7 @@ export const mockSupportApi: SupportApi = {
   async reportJob(jobId, reason, comment) {
     await delay();
     const account = requireRole('CANDIDATE');
+    maxLength(comment, 1000);
     if (findJob(jobId).status !== 'PUBLISHED') throw new HttpError(404, 'Offre introuvable.');
     if (db.jobReports.some((r) => r.jobId === jobId && r.candidateId === account.id)) throw new HttpError(409, 'Vous avez déjà signalé cette offre.');
     db.jobReports.unshift({ jobId, candidateId: account.id, reason, comment: comment.trim() || null, createdAt: now(), closed: false });

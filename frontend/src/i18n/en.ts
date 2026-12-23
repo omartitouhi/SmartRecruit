@@ -1353,8 +1353,8 @@ export const EN: Record<string, string> = {
   'Lien d’invitation incomplet': 'Incomplete invitation link',
   'Ouvrez le lien tel qu’il figure dans l’email d’invitation.': 'Open the link exactly as it appears in the invitation email.',
   'Vous faites maintenant partie de {}.': 'You are now part of {0}.',
-  'Cette invitation a expiré. Demandez à votre collègue de vous en envoyer une nouvelle.': 'This invitation has expired. Ask your colleague to send you a new one.',
-  'Cette invitation n’est pas valide ou a déjà été utilisée.': 'This invitation is not valid or has already been used.',
+  'Cette invitation a expiré ou a déjà été utilisée. Demandez à votre collègue de vous en envoyer une nouvelle.': 'This invitation has expired or has already been used. Ask your colleague to send you a new one.',
+  'Cette invitation n’est pas valide.': 'This invitation is not valid.',
   'Votre compte est déjà rattaché à une entreprise.': 'Your account is already attached to a company.',
   'Rejoindre une entreprise': 'Join a company',
   'Vous avez été invité·e à rejoindre une équipe de recrutement. Vous verrez ses offres et ses candidatures.': 'You have been invited to join a recruitment team. You will see its jobs and applications.',
@@ -1794,6 +1794,21 @@ export const EN: Record<string, string> = {
   'Retirer {}': 'Remove {0}',
   'Supprimer {}': 'Delete {0}',
   'Score {} / 100 ·': 'Score {0} / 100 ·',
+  'CVthèque': 'Talent pool',
+  'Profil visible par les recruteurs': 'Profile visible to recruiters',
+  'Si vous cochez cette case, tous les recruteurs inscrits peuvent vous trouver par compétences, niveau ou ville, et lire votre profil, votre email et votre CV sans que vous ayez postulé. Sinon, vous n’apparaissez pas dans leurs recherches. Vous pouvez changer d’avis à tout moment.': 'If you tick this box, every registered recruiter can find you by skills, level or city, and read your profile, your email and your CV without you having applied. Otherwise you do not appear in their searches. You can change your mind at any time.',
+  'Candidat n°{}': 'Candidate no. {0}',
+  'Candidatures · {}': 'Applications · {0}',
+  'Entretien – {}': 'Interview – {0}',
+  'Des candidats qui ont accepté d’être trouvés par les recruteurs. Chaque profil ouvert est inscrit au journal d’audit.': 'Candidates who agreed to be found by recruiters. Every profile opened is recorded in the audit log.',
+  'Aucun candidat ne correspond': 'No matching candidate',
+  'Aucun candidat dans la CVthèque': 'No candidate in the talent pool',
+  'Retirez une compétence ou baissez le niveau pour élargir la recherche.': 'Remove a skill or lower the level to widen the search.',
+  'Les candidats apparaissent ici dès qu’ils rendent leur profil visible.': 'Candidates appear here as soon as they make their profile visible.',
+  'Voir le profil de {}': 'View {0}’s profile',
+  'Choisissez un candidat pour lire son profil et ses coordonnées.': 'Choose a candidate to read their profile and contact details.',
+  'Rechercher des candidats': 'Search candidates',
+  'Le candidat doit toutes les avoir.': 'The candidate must have all of them.',
 };
 
 /** Same in both languages, or never shown (key names, browser names…): listed so that the test does not report them. */
@@ -1918,4 +1933,7 @@ export const SAME = new Set([
   'places',
   'image',
   'images',
+  'English',
+  // Request header.
+  'Bearer {}',
 ]);

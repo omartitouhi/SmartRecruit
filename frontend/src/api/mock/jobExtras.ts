@@ -1,10 +1,11 @@
 import { HttpError } from '../../lib/errors';
-import type { MyTest, TestState } from '../../types';
+import type { MyTest, SkillBadge, TechnicalTest, TestState } from '../../types';
 import type { AlertsApi, BadgesApi, TemplatesApi, TestsApi } from '../jobExtras';
-import { assertOwnsJob, clone, db, delay, findJob, now, recruiterCompany, requireRole, save, uuid } from './store';
+import { assertOwnsJob, clone, currentAccount, db, delay, findJob, now, recruiterCompany, requireRole, save, uuid } from './store';
 import type { MockTest, MockAttempt } from './seed';
 
 const MAX_ALERTS = 5;
+const MAX_TEMPLATES = 50;
 
 export const mockAlertsApi: AlertsApi = {
   async list() {
@@ -60,6 +61,11 @@ export const mockTemplatesApi: TemplatesApi = {
     await delay();
     assertOwnsJob(requireRole('RECRUITER').id, jobId);
     if (!name.trim()) throw new HttpError(400, 'Le nom du modèle est obligatoire');
+    if (name.length > 150) throw new HttpError(400, 'Le nom ne doit pas dépasser 150 caractères');
+    const companyId = myCompanyId();
+    if (db.templates.filter((t) => t.offer.companyId === companyId).length >= MAX_TEMPLATES) {
+      throw new HttpError(409, `Votre entreprise a déjà ${MAX_TEMPLATES} modèles : supprimez-en un.`);
+    }
     const template = { id: uuid(), name: name.trim(), offer: clone(findJob(jobId)), createdAt: now() };
     db.templates.push(template);
     save();
@@ -90,6 +96,21 @@ function assertNotStarted(jobId: string) {
   }
 }
 
+/** Same limits as TestDefinition in job-service. */
+function assertValid({ durationMinutes, passScore, skill, questions }: TechnicalTest) {
+  const within = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
+  if (!within(durationMinutes, 1, 180)) throw new HttpError(400, 'La durée va de 1 à 180 minutes');
+  if (!within(passScore, 0, 100)) throw new HttpError(400, 'La note minimale va de 0 à 100');
+  if ((skill?.length ?? 0) > 100) throw new HttpError(400, 'La compétence ne doit pas dépasser 100 caractères');
+  if (!within(questions.length, 1, 30)) throw new HttpError(400, 'Entre 1 et 30 questions');
+  for (const { text, options, correct } of questions) {
+    if (!text.trim() || text.length > 500) throw new HttpError(400, 'Une question compte de 1 à 500 caractères');
+    if (!within(options.length, 2, 6)) throw new HttpError(400, 'Entre 2 et 6 réponses par question');
+    if (options.some((o) => !o.trim() || o.length > 200)) throw new HttpError(400, 'Une réponse compte de 1 à 200 caractères');
+    if (!within(correct, 0, options.length - 1)) throw new HttpError(400, 'Indiquez la bonne réponse');
+  }
+}
+
 const toMine = (jobId: string, test: MockTest, attempt?: MockAttempt): MyTest => ({
   jobId,
   durationMinutes: test.durationMinutes,
@@ -101,17 +122,22 @@ const toMine = (jobId: string, test: MockTest, attempt?: MockAttempt): MyTest =>
 });
 
 /** BE-JOB-12: one badge per skill, the best passing score; the demo keeps no expiry. */
+export function badgesOf(id: string): SkillBadge[] {
+  const passed = db.testAttempts.flatMap((a) => {
+    const test = db.tests[a.jobId];
+    if (a.candidateId !== id || !a.submittedAt || a.score === null || !test?.skill || a.score < test.passScore) return [];
+    const level = a.score >= 90 ? ('EXPERT' as const) : a.score >= 75 ? ('ADVANCED' as const) : ('INTERMEDIATE' as const);
+    return [{ id: `${a.jobId}:${id}`, skill: test.skill, level, score: a.score, awardedAt: a.submittedAt, expired: false }];
+  });
+  return passed.sort((a, b) => b.score - a.score).filter((b, i, all) => all.findIndex((x) => x.skill === b.skill) === i);
+}
+
 export const mockBadgesApi: BadgesApi = {
   async list(candidateId) {
     await delay(100);
     const id = candidateId ?? requireRole('CANDIDATE').id;
-    const passed = db.testAttempts.flatMap((a) => {
-      const test = db.tests[a.jobId];
-      if (a.candidateId !== id || !a.submittedAt || a.score === null || !test?.skill || a.score < test.passScore) return [];
-      const level = a.score >= 90 ? 'EXPERT' : a.score >= 75 ? 'ADVANCED' : 'INTERMEDIATE';
-      return [{ id: `${a.jobId}:${id}`, skill: test.skill, level, score: a.score, awardedAt: a.submittedAt, expired: false }];
-    });
-    return passed.sort((a, b) => b.score - a.score).filter((b, i, all) => all.findIndex((x) => x.skill === b.skill) === i);
+    if (id !== currentAccount().id) requireRole('RECRUITER', 'ADMIN');
+    return badgesOf(id);
   },
 };
 
@@ -124,10 +150,11 @@ export const mockTestsApi: TestsApi = {
   async save(jobId, test) {
     await delay();
     assertOwnsJob(requireRole('RECRUITER').id, jobId);
+    assertValid(test);
     assertNotStarted(jobId);
-    db.tests[jobId] = clone(test);
+    db.tests[jobId] = { ...clone(test), skill: test.skill?.trim() || null };
     save();
-    return clone(test);
+    return clone(db.tests[jobId]);
   },
   async remove(jobId) {
     await delay();

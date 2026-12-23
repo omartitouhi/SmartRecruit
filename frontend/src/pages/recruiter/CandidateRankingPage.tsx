@@ -129,11 +129,11 @@ export function CandidateRankingPage() {
   const [compareIssue, setCompareIssue] = useState<string | null>(null);
   useDocumentTitle(job.data ? `Candidatures · ${job.data.title}` : 'Candidatures');
 
-  const filter = (params.get('filter') as Filter) || 'ALL';
+  const filter = FILTERS.find((f) => f.id === params.get('filter')) ?? FILTERS[0]; // the URL may carry anything
   const view: View = params.get('view') === 'board' ? 'board' : 'list';
   const all = rows.data ?? [];
   const active = all.filter((r) => r.application.status !== 'WITHDRAWN');
-  const visible = view === 'board' ? active : all.filter((r) => FILTERS.find((f) => f.id === filter)!.match(r.application.status));
+  const visible = view === 'board' ? active : all.filter((r) => filter.match(r.application.status));
   const selectedId = params.get('id') ?? visible[0]?.application.id;
   const selected = all.find((r) => r.application.id === selectedId);
   const rank = new Map(all.map((r, i) => [r.application.id, i + 1]));
@@ -237,7 +237,7 @@ export function CandidateRankingPage() {
                   key={f.id}
                   type="button"
                   role="tab"
-                  aria-selected={filter === f.id}
+                  aria-selected={filter.id === f.id}
                   className="segmented__item"
                   onClick={() => update({ filter: f.id === 'ALL' ? '' : f.id, id: '' })}
                 >

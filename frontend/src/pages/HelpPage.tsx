@@ -89,7 +89,7 @@ export function HelpPage() {
             <Button type="submit" loading={sending}>
               Envoyer
             </Button>
-            <Button variant="ghost" disabled={sending} onClick={() => setForm(null)}>
+            <Button variant="ghost" disabled={sending} onClick={() => (setForm(null), setError(null))}>
               Annuler
             </Button>
           </div>

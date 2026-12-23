@@ -2,6 +2,7 @@
 // backend's rules (roles, 401/403/404/409, status transitions, CV limits) so screens behave as they will for real.
 
 import { HttpError } from '../../lib/errors';
+import { FREE_ACTIVE_OFFERS } from '../../lib/subscription';
 import { type Account, type Application, type AuditLogEntry, type Job, type PaginatedResponse, type Role } from '../../types';
 import type { JobSummary } from '../jobs';
 import { tokenStore } from '../client';
@@ -172,13 +173,18 @@ export const today = () => new Date().toISOString().slice(0, 10);
 /** A deadline is the last day one may apply: it is passed from the next day on. */
 export const deadlinePassed = (deadline: string | null) => Boolean(deadline && deadline < today());
 
+/** BE-SUB-01: a free company already has all the online offers it may have. */
+export const quotaReached = (companyId: string) =>
+  db.companies.find((c) => c.id === companyId)?.plan !== 'PREMIUM' &&
+  db.jobs.filter((j) => j.companyId === companyId && j.status === 'PUBLISHED').length >= FREE_ACTIVE_OFFERS;
+
 /** What the scheduled jobs of job-service do: publish the offers whose date has come (BE-JOB-14), close those past their deadline. */
 export function closeExpiredJobs() {
   let changed = false;
   for (const job of db.jobs) {
     if (job.status === 'DRAFT' && job.publishAt && job.publishAt <= now() && !job.pendingApproval) {
       job.publishAt = null;
-      if (!deadlinePassed(job.applicationDeadline)) {
+      if (!deadlinePassed(job.applicationDeadline) && !quotaReached(job.companyId)) {
         job.status = 'PUBLISHED';
         job.publishedAt ??= now();
       }

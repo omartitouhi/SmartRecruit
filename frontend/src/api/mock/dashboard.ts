@@ -39,8 +39,9 @@ function closingSoon(jobs: Job[]) {
   return jobs.filter((j) => j.status === 'PUBLISHED' && j.applicationDeadline && j.applicationDeadline >= from && j.applicationDeadline <= to).length;
 }
 
-/** Candidatures déposées dans la période (dates incluses). */
+/** Candidatures déposées dans la période (dates incluses) ; 400 si elle est inversée. */
 function inPeriod(applications: Application[], { from, to }: StatsPeriod = {}) {
+  if (from && to && from > to) throw new HttpError(400, 'La date de début doit précéder la date de fin.');
   return applications.filter((a) => (!from || a.appliedAt.slice(0, 10) >= from) && (!to || a.appliedAt.slice(0, 10) <= to));
 }
 

@@ -26,6 +26,7 @@ import {
   findProfile,
   now,
   PERSISTED_IMAGE_MAX,
+  quotaReached,
   recruiterCompany,
   requireRole,
   requireVerifiedEmail,
@@ -147,9 +148,21 @@ function validateJob(request: Partial<JobCreateRequest>, partial: boolean, curre
   const questions = request.screeningQuestions ?? [];
   if (questions.length > MAX_QUESTIONS) e.screeningQuestions = `${MAX_QUESTIONS} questions de présélection au plus`;
   questions.forEach((q, i) => {
-    if (!q.text.trim()) e[`screeningQuestions[${i}].text`] = 'La question est obligatoire';
-    else if (q.type === 'CHOICE' && q.options.length < 2) e[`screeningQuestions[${i}].options`] = 'Au moins 2 réponses';
+    const options = q.type === 'CHOICE' ? cleanList(q.options) : [];
+    const answers = q.type === 'YES_NO' ? ['YES', 'NO'] : options;
+    if (!q.text.trim() || q.text.trim().length > 300) e[`screeningQuestions[${i}].text`] = 'La question est obligatoire (300 caractères maximum)';
+    else if (q.type === 'CHOICE' && options.length < 2) e[`screeningQuestions[${i}].options`] = 'Au moins 2 réponses';
+    else if (options.length > 10 || options.some((o) => o.length > 150)) e[`screeningQuestions[${i}].options`] = '10 choix de 150 caractères au plus';
+    else if (q.expectedAnswer?.trim() && !answers.includes(q.expectedAnswer.trim())) {
+      e[`screeningQuestions[${i}].expectedAnswer`] = 'La réponse attendue doit être l’une des réponses proposées';
+    }
   });
+  if (request.publishAt && current) {
+    if (current.status !== 'DRAFT') e.publishAt = 'Seul un brouillon peut être programmé';
+    else if (request.publishAt !== current.publishAt && Date.parse(request.publishAt) <= Date.now()) {
+      e.publishAt = 'La date de publication doit être dans le futur';
+    }
+  }
   const publishAt = 'publishAt' in request ? request.publishAt : current?.publishAt;
   const deadline = 'applicationDeadline' in request ? request.applicationDeadline : current?.applicationDeadline;
   if (publishAt && deadline && publishAt.slice(0, 10) > deadline) e.applicationDeadline = 'La clôture doit suivre la date de publication';
@@ -179,6 +192,13 @@ function locationOfSite(companyId: string, siteId: string) {
   return siteLocation(site);
 }
 
+/** BE-JOB-16: the contact of an offer is a member of the company. */
+function assertContact(companyId: string, contactId?: string | null) {
+  if (contactId && !db.companies.some((c) => c.id === companyId && c.members.includes(contactId))) {
+    throw new HttpError(400, 'Requête invalide', { contactRecruiterId: 'Le référent doit être membre de votre entreprise' });
+  }
+}
+
 /** Responses always carry the stage of a step (BE-JOB-22). */
 const withStages = (steps: RecruitmentStepRequest[]) =>
   steps.map((s, i) => ({ name: s.name.trim(), duration: s.duration?.trim() || null, stage: s.stage ?? defaultStage(i, steps.length) }));
@@ -206,8 +226,7 @@ const paysAtLeast = (job: Job, minSalary: number) =>
 
 /** BE-SUB-01 : 402 au-delà des offres en ligne de l'offre gratuite. */
 function checkQuota(companyId: string) {
-  const premium = db.companies.find((c) => c.id === companyId)?.plan === 'PREMIUM';
-  if (!premium && db.jobs.filter((j) => j.companyId === companyId && j.status === 'PUBLISHED').length >= FREE_ACTIVE_OFFERS) {
+  if (quotaReached(companyId)) {
     throw new HttpError(402, `L’offre gratuite est limitée à ${FREE_ACTIVE_OFFERS} offres en ligne : clôturez-en une ou passez à l’offre Premium.`);
   }
 }
@@ -337,6 +356,7 @@ export const mockJobsApi: JobsApi = {
     if (!company) throw new HttpError(403, 'Créez d’abord votre entreprise.');
     if (request.siteId) request = { ...request, location: locationOfSite(company.id, request.siteId) };
     validateJob(request, false);
+    assertContact(company.id, request.contactRecruiterId);
     const stamp = now();
     const scheduled = Boolean(request.publishAt && request.publishAt > stamp);
     const waiting = needsApproval(account.id);
@@ -391,6 +411,7 @@ export const mockJobsApi: JobsApi = {
     if (patch.siteId) patch = { ...patch, location: locationOfSite(job.companyId, patch.siteId) };
     else if (patch.location !== undefined && patch.location !== job.location) patch = { ...patch, siteId: null };
     validateJob(patch, true, job);
+    assertContact(job.companyId, patch.contactRecruiterId);
     Object.assign(job, patch, { updatedAt: now() });
     if (patch.recruitmentSteps) job.recruitmentSteps = withStages(patch.recruitmentSteps);
     if (patch.screeningQuestions) job.screeningQuestions = toQuestions(patch.screeningQuestions);
@@ -444,7 +465,7 @@ export const mockJobsApi: JobsApi = {
     const copy: Job = {
       ...clone(source),
       id: uuid(),
-      title: `${source.title} (copie)`.slice(0, 255),
+      title: `${source.title.slice(0, 247)} (copie)`,
       status: 'DRAFT',
       publishedAt: null,
       updatedAt: now(),
@@ -480,6 +501,7 @@ export const mockJobsApi: JobsApi = {
     const job = findJob(jobId);
     if (!job.pendingApproval) throw new HttpError(409, 'Cette offre n’attend pas de validation.');
     if (!approved && !reason?.trim()) throw new HttpError(400, 'Un refus doit être motivé');
+    if ((reason?.length ?? 0) > 500) throw new HttpError(400, 'Requête invalide', { reason: '500 caractères maximum' });
     if (approved && deadlinePassed(job.applicationDeadline)) {
       throw new HttpError(409, 'La date limite de candidature est dépassée : modifiez-la avant de valider.');
     }

@@ -75,6 +75,8 @@ export const mockRecruitersApi: RecruitersApi = {
   async saveSettings(settings) {
     await delay();
     const { id } = requireRole('RECRUITER');
+    if ((settings.signature?.length ?? 0) > 500) throw new HttpError(400, 'La signature ne doit pas dépasser 500 caractères');
+    if (settings.availability.length > 21) throw new HttpError(400, '21 plages horaires au plus');
     if (settings.availability.some((slot) => slot.start >= slot.end)) {
       throw new HttpError(400, 'L’heure de fin doit suivre l’heure de début');
     }

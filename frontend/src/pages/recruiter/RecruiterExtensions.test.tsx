@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applicationsApi } from '../../api/applications';
@@ -32,7 +32,7 @@ vi.mock('../../api/candidates', async (original) => ({
 }));
 vi.mock('../../api/dashboard', async (original) => ({
   ...(await original<typeof import('../../api/dashboard')>()),
-  dashboardApi: { companyStats: vi.fn(), globalStats: vi.fn() },
+  dashboardApi: { companyStats: vi.fn(), globalStats: vi.fn(), funnel: vi.fn() },
 }));
 
 const jobs = vi.mocked(jobsApi);
@@ -48,6 +48,7 @@ beforeEach(() => {
   companies.getMine.mockResolvedValue(makeCompany());
   applications.upcomingInterviews.mockResolvedValue([]);
   applications.forJob.mockResolvedValue([]);
+  dashboard.funnel.mockResolvedValue({ steps: [], rejected: 0, averageTimeToHireDays: null });
 });
 
 describe('job form extras (EXT-JOB-01)', () => {
@@ -68,8 +69,10 @@ describe('job form extras (EXT-JOB-01)', () => {
     await user.type(screen.getByLabelText('Date limite de candidature'), day(10));
     await user.click(screen.getByRole('button', { name: 'Publier l’offre' }));
 
-    expect(jobs.create).toHaveBeenCalledWith(
-      expect.objectContaining({ workMode: 'HYBRID', positions: 3, salaryMin: 2500, salaryMax: 3500, applicationDeadline: day(10) }),
+    await waitFor(() =>
+      expect(jobs.create).toHaveBeenCalledWith(
+        expect.objectContaining({ workMode: 'HYBRID', positions: 3, salaryMin: 2500, salaryMax: 3500, applicationDeadline: day(10) }),
+      ),
     );
   }, 15_000); // types into many fields: slow when the whole suite runs in parallel
 

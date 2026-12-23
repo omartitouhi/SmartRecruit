@@ -3,9 +3,9 @@ import { nameKey } from '../../lib/skills';
 import type { BiasFinding, JobAssistantApi } from '../jobAssistant';
 import { currentAccount, db, delay, requireRole } from './store';
 
-/** A few rules of ai-service (AI-JOB-03), enough for the demo. */
+/** A few rules of ai-service (AI-JOB-03), enough for the demo. `\b` only knows ASCII letters, hence the lookarounds next to an accent. */
 const BIAS: [BiasFinding['category'], RegExp, string][] = [
-  ['AGE', /\b(?:équipe|candidats?|profils?|personnes?)\s+jeunes?(?:\s+et\s+dynamiques?)?/gi, 'Décrivez l’ambiance ou l’organisation sans parler d’âge : « équipe collaborative ».'],
+  ['AGE', /(?<!\p{L})(?:équipe|candidats?|profils?|personnes?)\s+jeunes?(?:\s+et\s+dynamiques?)?(?!\p{L})/giu, 'Décrivez l’ambiance ou l’organisation sans parler d’âge : « équipe collaborative ».'],
   ['AGE', /\bjeunes?\s+(?:et\s+dynamiques?|diplômée?s?|candidats?|talents?)/gi, 'Indiquez l’expérience attendue plutôt que l’âge : « débutants acceptés ».'],
   ['ORIGIN', /\blangue\s+maternelle\b/gi, 'Indiquez un niveau de langue : « anglais C1 ».'],
   ['FAMILY', /\b(?:célibataires?|sans\s+enfants?|situation\s+familiale)\b/gi, 'Décrivez la contrainte réelle du poste : horaires, déplacements.'],
@@ -69,7 +69,7 @@ export const mockJobAssistantApi: JobAssistantApi = {
         10,
         skills > 0 && skills <= 10 && job.requiredSkills.filter((s) => s.mandatory).length <= 6,
         'requiredSkills',
-        'Trop de compétences découragent : gardez-en 10 au plus, dont 6 obligatoires.',
+        skills ? 'Trop de compétences découragent : gardez-en 10 au plus, dont 6 obligatoires.' : 'Ajoutez les compétences clés du poste.',
       ],
       [10, Boolean(job.recruitmentSteps?.length), 'recruitmentSteps', 'Présentez les étapes du recrutement.'],
       [5, title.length >= 8 && title.length <= 80 && title !== title.toUpperCase(), 'title', 'Choisissez un titre clair de 8 à 80 caractères, sans tout écrire en majuscules.'],

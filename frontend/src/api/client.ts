@@ -116,8 +116,8 @@ const NO_REFRESH = [
   '/auth/oauth',
 ];
 
-/** Lectures ouvertes aux visiteurs (BE-JOB-08) : une session expirée ne doit pas les empêcher. */
-const PUBLIC_READ = /^\/(jobs\/[0-9a-f-]{36}(\/cover)?|users\/companies\/[0-9a-f-]{36})$/i;
+/** Lectures ouvertes aux visiteurs (BE-JOB-08, BE-USER-07) : une session expirée ne doit pas les empêcher. */
+const PUBLIC_READ = /^\/(jobs\/[0-9a-f-]{36}(\/cover)?|users\/companies\/[0-9a-f-]{36}|users\/portfolios\/[a-z0-9-]{3,40})$/i;
 
 apiClient.interceptors.response.use(undefined, async (error: AxiosError) => {
   const config = error.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined;

@@ -1,5 +1,5 @@
 import { HttpError } from '../../lib/errors';
-import type { RecruitmentEvent } from '../../types';
+import type { RecruitmentEvent, RecruitmentEventInput } from '../../types';
 import type { EventsApi } from '../events';
 import type { MockEvent } from './seed';
 import { clone, db, delay, findProfile, now, recruiterCompany, requireRole, save, uuid } from './store';
@@ -44,6 +44,19 @@ function assertOpen(event: MockEvent) {
   if (event.cancelled || event.startsAt <= now()) throw new HttpError(409, 'Cet événement est annulé ou déjà passé.');
 }
 
+/** Field rules of EventRequest in application-service. */
+function checked(input: RecruitmentEventInput): RecruitmentEventInput {
+  const event = { ...clone(input), title: input.title.trim(), location: input.location?.trim() || null, onlineUrl: input.onlineUrl?.trim() || null };
+  const e: Record<string, string> = {};
+  if (!event.title || event.title.length > 150) e.title = 'Le titre est obligatoire (150 caractères maximum)';
+  if (!(Date.parse(event.startsAt) > Date.now())) e.startsAt = 'La date doit être dans le futur';
+  if (event.onlineUrl && !/^https:\/\/\S+$/.test(event.onlineUrl)) e.onlineUrl = 'Le lien doit commencer par https://';
+  if (!Number.isInteger(event.capacity) || event.capacity < 1 || event.capacity > 5000) e.capacity = 'Entre 1 et 5000 places';
+  if (Object.keys(e).length) throw new HttpError(400, 'Requête invalide', e);
+  if (!event.location && !event.onlineUrl) throw new HttpError(400, 'Indiquez un lieu ou un lien de visioconférence.');
+  return event;
+}
+
 export const mockEventsApi: EventsApi = {
   async upcoming() {
     await delay();
@@ -78,15 +91,15 @@ export const mockEventsApi: EventsApi = {
       .sort((a, b) => b.startsAt.localeCompare(a.startsAt))
       .map((e) => view(e));
   },
-  async save(id, input) {
+  async save(id, request) {
     await delay();
     const company = myCompany();
-    if (!input.location && !input.onlineUrl) throw new HttpError(400, 'Indiquez un lieu ou un lien de visioconférence.');
+    const input = checked(request);
     if (input.jobIds.some((jobId) => db.jobs.find((j) => j.id === jobId)?.companyId !== company.id)) {
       throw new HttpError(400, 'Une des offres liées n’appartient pas à votre entreprise.');
     }
     if (!id) {
-      const event: MockEvent = { ...clone(input), id: uuid(), companyId: company.id, companyName: company.name, cancelled: false, registrations: [] };
+      const event: MockEvent = { ...input, id: uuid(), companyId: company.id, companyName: company.name, cancelled: false, registrations: [] };
       db.events.push(event);
       save();
       return view(event);
@@ -95,7 +108,7 @@ export const mockEventsApi: EventsApi = {
     assertOpen(event);
     const seated = Math.min(event.registrations.length, event.capacity);
     if (input.capacity < seated) throw new HttpError(409, `${seated} personnes ont déjà une place : gardez au moins autant de places.`);
-    Object.assign(event, clone(input));
+    Object.assign(event, input);
     save();
     return view(event);
   },

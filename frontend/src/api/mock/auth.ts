@@ -110,7 +110,7 @@ export const mockAuthApi: AuthApi = {
 
   async resetPassword(token, newPassword) {
     await delay();
-    if (newPassword.length < 8) {
+    if (newPassword.length < 8 || newPassword.length > 72) {
       throw new HttpError(400, 'Requête invalide', { newPassword: 'Le mot de passe doit contenir entre 8 et 72 caractères' });
     }
     if (!token) throw new HttpError(400, 'Lien de réinitialisation invalide ou expiré.');
@@ -167,11 +167,16 @@ export const mockAuthApi: AuthApi = {
     const account = currentAccount();
     if (db.twoFactor[account.id]?.enabled) throw new HttpError(409, 'La double authentification est déjà active.');
     const secret = base32(32);
+    db.twoFactor[account.id] = { enabled: false, backupCodes: [] };
+    save();
     return { secret, otpauthUrl: `otpauth://totp/${encodeURIComponent(`SmartRecruit:${account.email}`)}?secret=${secret}&issuer=SmartRecruit` };
   },
   async enableTwoFactor(code) {
     await delay();
     const account = currentAccount();
+    const second = db.twoFactor[account.id];
+    if (second?.enabled) throw new HttpError(409, 'La double authentification est déjà active.');
+    if (!second) throw new HttpError(409, 'Commencez par ajouter le compte à votre application.');
     if (!DEMO_CODE.test(normalizeCode(code))) throw new HttpError(400, 'Code incorrect : vérifiez l’heure de votre téléphone et réessayez.');
     const backupCodes = Array.from({ length: 10 }, () => `${base32(5)}-${base32(5)}`);
     db.twoFactor[account.id] = { enabled: true, backupCodes };
@@ -192,11 +197,13 @@ export const mockAuthApi: AuthApi = {
   },
   async revokeSession(id) {
     await delay();
+    currentAccount();
     if (!otherSessions.some((s) => s.id === id)) throw new HttpError(404, 'Session introuvable.');
     otherSessions = otherSessions.filter((s) => s.id !== id);
   },
   async revokeOtherSessions() {
     await delay();
+    currentAccount();
     otherSessions = [];
   },
 

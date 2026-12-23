@@ -56,7 +56,7 @@ export function ReferralForm({ jobId }: { jobId: string }) {
         <Button type="submit" loading={sending}>
           Envoyer l’invitation
         </Button>
-        <Button variant="ghost" disabled={sending} onClick={() => setOpen(false)}>
+        <Button variant="ghost" disabled={sending} onClick={() => (setOpen(false), setErrors({}), setFormError(null))}>
           Annuler
         </Button>
       </div>

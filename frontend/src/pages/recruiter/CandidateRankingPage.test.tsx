@@ -29,6 +29,7 @@ vi.mock('../../api/applications', async (original) => ({
     proposeInterview: vi.fn(),
     cancelInterview: vi.fn(),
     interviewCalendar: vi.fn(),
+    suggestSlots: vi.fn(async () => []),
     notes: vi.fn(),
     addNote: vi.fn(),
     deleteNote: vi.fn(),
@@ -229,7 +230,7 @@ describe('status changes', () => {
     const detail = await screen.findByRole('complementary', { name: 'Détail du candidat' });
     await user.click(within(detail).getByRole('button', { name: 'Passer en revue' }));
     await user.click(within(detail).getByRole('button', { name: 'Confirmer' }));
-    expect(await within(detail).findByRole('alert')).toHaveTextContent('Transition impossible');
+    expect((await within(detail).findByText(/Transition impossible/)).closest('[role=alert]')).toBeInTheDocument();
   });
 });
 
@@ -337,8 +338,16 @@ describe('interviews and explained decisions (EXT-APP-01/02)', () => {
     await user.click(within(detail).getByRole('button', { name: 'Ne pas retenir' }));
     expect(within(detail).getByText(/Une décision expliquée est mieux reçue/)).toBeInTheDocument();
     await user.type(within(detail).getByLabelText('Message au candidat (facultatif)'), 'Profil plus senior retenu.');
+    // The reason is mandatory.
     await user.click(within(detail).getByRole('button', { name: 'Confirmer' }));
-    expect(applications.updateStatus).toHaveBeenCalledWith('iv', 'REJECTED', { message: 'Profil plus senior retenu.' });
+    expect(within(detail).getByText(/Choisissez un motif/)).toBeInTheDocument();
+    expect(applications.updateStatus).not.toHaveBeenCalled();
+    await user.selectOptions(within(detail).getByLabelText('Motif du refus'), 'SKILLS');
+    await user.click(within(detail).getByRole('button', { name: 'Confirmer' }));
+    expect(applications.updateStatus).toHaveBeenCalledWith('iv', 'REJECTED', {
+      message: 'Profil plus senior retenu.',
+      rejectionReason: 'SKILLS',
+    });
   });
 
   it('shows a confirmed interview, re-proposes slots from it, exports it and cancels it (BE-INT-01/02)', async () => {

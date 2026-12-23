@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { EMAIL, loginAs, loginAsNew, resetDb, statusOf } from '../../test/mockDb';
 import { mockCandidatesApi as candidates } from './candidates';
+import { buildPersonalDataArchive } from './personalData';
 import { db } from './store';
 
 beforeEach(resetDb);
@@ -44,5 +45,51 @@ describe('mock personal data export (FE-USER-04)', () => {
 
     loginAs(EMAIL.recruiter);
     expect(await statusOf(candidates.exportMyData())).toBe(403);
+  });
+});
+
+describe('mock personal data of the other services', () => {
+  it('gathers what the candidate did everywhere, and nothing of the others', async () => {
+    const { id } = loginAs(EMAIL.candidate);
+    const application = db.applications.find((a) => a.candidateId === id)!;
+    const companyId = db.companies[0].id;
+    const at = '2026-10-10T10:00:00Z';
+    for (const candidateId of [id, 'other']) {
+      db.alerts.push({ id: `alert-${candidateId}`, candidateId, name: null, keyword: 'java', location: null, skills: [], contractType: null, experienceLevel: null, createdAt: at });
+      db.jobReports.push({ jobId: application.jobId, candidateId, reason: 'SCAM', comment: null, createdAt: at, closed: false });
+      db.testAttempts.push({ jobId: application.jobId, candidateId, expiresAt: at, submittedAt: at, score: 80 });
+      db.events[0].registrations.push({ candidateId, registeredAt: at });
+      db.reviews.push({ id: `review-${candidateId}`, applicationId: application.id, companyId, candidateId, ratings: {}, comment: 'Bien', status: 'PUBLISHED', createdAt: at } as never);
+    }
+    db.tests[application.jobId] = { durationMinutes: 20, passScore: 50, skill: 'SQL', questions: [] };
+    db.messages.push({ id: 'm1', applicationId: application.id, senderId: 'recruiter-id', fromCandidate: false, content: 'Bonjour', sentAt: at });
+    application.statusHistory[0].message = 'Merci';
+
+    const { file } = await candidates.exportMyData();
+    const archive = await archiveOf(file);
+    expect(archive).toMatchObject({
+      skillBadges: [{ skill: 'SQL', level: 'ADVANCED' }],
+      alerts: [{ id: `alert-${id}`, keyword: 'java' }],
+      technicalTests: [{ jobId: application.jobId, submittedAt: at, score: 80 }],
+      jobReports: [{ jobId: application.jobId, reason: 'SCAM' }],
+      events: [{ eventId: db.events[0].id, registeredAt: at }],
+      conversations: [{ applicationId: application.id, fromCandidate: false, content: 'Bonjour' }],
+      portfolio: null,
+    });
+    for (const list of ['skillBadges', 'alerts', 'technicalTests', 'jobReports', 'events', 'conversations']) expect(archive[list], list).toHaveLength(1);
+    expect((archive.reviews as { comment: string }[]).filter((r) => r.comment === 'Bien')).toHaveLength(1);
+    expect(archive.messages).toContainEqual(expect.objectContaining({ applicationId: application.id, message: 'Merci' }));
+    expect(archive.interviews).toHaveLength(1);
+    expect(await file.text()).not.toMatch(/recruiter-id|proposedBy/);
+  });
+
+  it('marks the account as unavailable when it is held elsewhere', () => {
+    expect(buildPersonalDataArchive('elsewhere', null)).toMatchObject({ account: { unavailable: true }, profile: null, savedJobs: [] });
+  });
+
+  it('keeps a saved offer that no longer exists, without its title', () => {
+    const { id } = loginAs(EMAIL.candidate);
+    db.savedJobs = [{ candidateId: id, jobId: 'gone', savedAt: '2026-10-10T10:00:00Z' }];
+    expect(buildPersonalDataArchive(id, null).savedJobs).toEqual([{ jobId: 'gone', title: null, savedAt: '2026-10-10T10:00:00Z' }]);
   });
 });
