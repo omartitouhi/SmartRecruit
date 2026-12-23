@@ -11,6 +11,7 @@ import com.smartrecruit.application.dto.EventDtos.Registration;
 import com.smartrecruit.application.exception.ApiException;
 import com.smartrecruit.application.model.EventRegistration;
 import com.smartrecruit.application.model.RecruitmentEvent;
+import com.smartrecruit.application.repository.ApplicationRepository;
 import com.smartrecruit.application.repository.EventRegistrationRepository;
 import com.smartrecruit.application.repository.RecruitmentEventRepository;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -33,6 +35,7 @@ public class RecruitmentEventService {
 
     private final RecruitmentEventRepository events;
     private final EventRegistrationRepository registrations;
+    private final ApplicationRepository applications;
     private final CompanyDirectoryClient companies;
     private final JobDirectoryClient jobs;
     private final CandidateNamesClient names;
@@ -110,11 +113,15 @@ public class RecruitmentEventService {
         RecruitmentEvent event = events.findById(eventId).filter(e -> e.getCompanyId().equals(companyId))
                 .orElseThrow(RecruitmentEventService::unknown);
         List<EventRegistration> list = registrations.findByEventIdOrderByRegisteredAtAscIdAsc(eventId);
+        Set<UUID> hidden = applications.hiddenCandidates(companyId);
         // ponytail: one call per name, a batch endpoint if events reach hundreds of people
         return IntStream.range(0, list.size()).mapToObj(i -> {
             UUID candidateId = list.get(i).getCandidateId();
+            if (hidden.contains(candidateId)) {
+                return new Registration(null, null, true, list.get(i).getRegisteredAt(), place(i, event));
+            }
             String name = names.find(candidateId).map(n -> n.firstName() + " " + n.lastName()).orElse(null);
-            return new Registration(candidateId, name, list.get(i).getRegisteredAt(), place(i, event));
+            return new Registration(candidateId, name, false, list.get(i).getRegisteredAt(), place(i, event));
         }).toList();
     }
 

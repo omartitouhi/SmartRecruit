@@ -1,5 +1,7 @@
 package com.smartrecruit.application.controller;
 
+import com.smartrecruit.application.model.Application;
+import com.smartrecruit.application.model.ApplicationStatus;
 import com.smartrecruit.application.model.EventRegistration;
 import com.smartrecruit.application.model.Notification;
 import com.smartrecruit.application.model.RecruitmentEvent;
@@ -20,11 +22,14 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -319,6 +324,26 @@ class RecruitmentEventIntegrationTest extends ApiTestSupport {
                 .andExpect(jsonPath("$[0].candidateName").value("Lina Ben Ali")).andExpect(jsonPath("$[0].place").value("REGISTERED"))
                 .andExpect(jsonPath("$[1].candidateName").value(nullValue())).andExpect(jsonPath("$[1].place").value("WAITING"));
         asRecruiter(get(EVENTS + "/" + UUID.randomUUID() + "/registrations"), null).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aCandidateOfAnAnonymousOfferIsRegisteredWithoutNameNorId() throws Exception {
+        RecruitmentEvent event = event(5, nextWeek);
+        registered(event, first, second);
+        stubName(first, "Lina", "Ben Ali");
+        stubName(second, "Sami", "Trabelsi");
+        Application application = applications.save(Application.builder().id(UUID.randomUUID()).candidateId(first).companyId(company)
+                .jobId(UUID.randomUUID()).status(ApplicationStatus.IN_REVIEW).anonymous(true).appliedAt(Instant.now()).build());
+
+        asRecruiter(get(EVENTS + "/" + event.getId() + "/registrations"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].anonymous").value(true)).andExpect(jsonPath("$[0].place").value("REGISTERED"))
+                .andExpect(content().string(not(containsString("Lina")))).andExpect(content().string(not(containsString(first.toString()))))
+                .andExpect(jsonPath("$[1].anonymous").value(false)).andExpect(jsonPath("$[1].candidateName").value("Sami Trabelsi"));
+
+        application.setStatus(ApplicationStatus.INTERVIEW);
+        applications.save(application);
+        asRecruiter(get(EVENTS + "/" + event.getId() + "/registrations"), null)
+                .andExpect(jsonPath("$[0].candidateName").value("Lina Ben Ali"));
     }
 
     @Test

@@ -128,10 +128,10 @@ function Registrations({ eventId }: { eventId: string }) {
   if (!list.data.length) return <p className="muted">Personne n’est encore inscrit.</p>;
   return (
     <ol className="member-list">
-      {list.data.map((r) => (
-        <li key={r.candidateId} className="member">
+      {list.data.map((r, i) => (
+        <li key={r.candidateId ?? i} className="member">
           <span className="member__who">
-            <span className="cell-strong">{r.candidateName ?? 'Compte supprimé'}</span>
+            <span className="cell-strong">{r.anonymous ? 'Candidat anonyme' : (r.candidateName ?? 'Compte supprimé')}</span>
             <span className="muted">Inscription le {formatDateTime(r.registeredAt)}</span>
           </span>
           <Tag tone={r.place === 'REGISTERED' ? 'green' : 'yellow'}>{r.place === 'REGISTERED' ? 'Inscrit·e' : 'Liste d’attente'}</Tag>

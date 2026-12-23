@@ -105,6 +105,6 @@ public class Application {
         return Boolean.TRUE.equals(anonymous) && !IDENTITY_KNOWN.contains(status);
     }
 
-    private static final Set<ApplicationStatus> IDENTITY_KNOWN = EnumSet.of(ApplicationStatus.INTERVIEW,
+    public static final Set<ApplicationStatus> IDENTITY_KNOWN = EnumSet.of(ApplicationStatus.INTERVIEW,
             ApplicationStatus.ACCEPTED, ApplicationStatus.REJECTED);
 }

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMAIL, jobByTitle, loginAs, loginAsNew, resetDb, statusOf } from '../../test/mockDb';
 import { mockApplicationsApi as applications } from './applications';
+import { mockCandidatesApi } from './candidates';
+import { mockEventsApi } from './events';
 import { db } from './store';
 
 const backend = () => jobByTitle('Développeur·se backend');
@@ -212,15 +214,27 @@ describe('mock screening questions (BE-JOB-09)', () => {
 describe('mock anonymous offer (BE-APP-09)', () => {
   it('hides the name and the letter until the interview, then audits the reveal', async () => {
     backend().anonymous = true;
+    loginAs(EMAIL.recruiter);
+    const event = await mockEventsApi.save(undefined, {
+      title: 'Forum', description: null, startsAt: new Date(Date.now() + 86400000).toISOString(), location: 'Tunis', onlineUrl: null, capacity: 5, jobIds: [],
+    });
     loginAs(EMAIL.candidate);
+    await mockEventsApi.register(event.id);
+    await mockCandidatesApi.saveVisibility({ phone: true, location: true, expectedSalary: true, searchable: true });
     const { id } = await applications.apply(backend().id, 'Signé Amira');
     loginAs(EMAIL.recruiter);
+    const inSearch = async () => (await mockCandidatesApi.search({})).content.some((c) => c.firstName === 'Amira');
+    const registered = async () => (await mockEventsApi.registrations(event.id))[0];
+    expect(await inSearch()).toBe(false);
+    expect(await registered()).toMatchObject({ anonymous: true, candidateId: null, candidateName: null });
     const seen = async () => (await applications.forJob(backend().id)).find((a) => a.id === id)!;
     expect(await seen()).toMatchObject({ anonymous: true, coverLetter: null });
     expect(await (await applications.exportCsv(backend().id)).text()).not.toContain('Amira');
     await applications.updateStatus(id, 'IN_REVIEW');
     await applications.updateStatus(id, 'INTERVIEW');
     expect(await seen()).toMatchObject({ anonymous: false, coverLetter: 'Signé Amira' });
+    expect(await inSearch()).toBe(true);
+    expect(await registered()).toMatchObject({ anonymous: false, candidateName: 'Amira Trabelsi' });
     expect(db.audit.some((e) => e.action === 'IDENTITY_REVEALED' && e.resourceId === id)).toBe(true);
   });
 });

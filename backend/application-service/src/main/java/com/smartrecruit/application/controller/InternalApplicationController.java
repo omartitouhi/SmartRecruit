@@ -59,17 +59,17 @@ public class InternalApplicationController {
         return counts;
     }
 
-    /**
-     * BE-APP-09: is the candidate hidden from this company? True with an application under anonymous hiring that has
-     * not reached INTERVIEW, unless another application already made them known to the company.
-     */
+    /** BE-APP-09: is the candidate hidden from this company? */
     @GetMapping("/identity")
     @Transactional(readOnly = true)
     public IdentityVisibility identity(@RequestParam UUID candidateId, @RequestParam UUID companyId) {
-        List<Application> made = applications.findByCandidateIdAndCompanyId(candidateId, companyId);
-        boolean known = made.stream().anyMatch(application -> !application.identityHidden()
-                && application.getStatus() != ApplicationStatus.WITHDRAWN);
-        return new IdentityVisibility(!known && made.stream().anyMatch(Application::identityHidden));
+        return new IdentityVisibility(applications.hiddenCandidates(companyId).contains(candidateId));
+    }
+
+    /** BE-APP-09: every candidate hidden from this company, left out of its talent search. */
+    @GetMapping("/hidden-candidates")
+    public Set<UUID> hiddenCandidates(@RequestParam UUID companyId) {
+        return applications.hiddenCandidates(companyId);
     }
 
     /** BE-JOB-11: only a candidate with an active application may take the test of an offer. */

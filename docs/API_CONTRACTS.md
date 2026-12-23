@@ -41,7 +41,7 @@ BE-COMP, BE-JOB, BE-APP, BE-CV-02, BE-MATCH, BE-DASH, BE-ADMIN ; le frontend s'a
 | `DELETE /api/v1/users/candidates/me/photo` | CANDIDATE | 204, idempotent |
 | `GET /api/v1/users/candidates/{id}/photo` | le candidat, RECRUITER, ADMIN | `image/jpeg` ; 403 pour un autre candidat, 404 sans photo |
 | `PUT /api/v1/users/candidates/me/visibility` | CANDIDATE | `{phone, location, expectedSalary, searchable}` (BE-USER-15, BE-USER-06), quatre booléens obligatoires, `true` = visible ; `searchable` = présent dans la CVthèque, `false` par défaut → 200 profil complet ; 400 si un réglage manque, 404 sans profil |
-| `GET /api/v1/users/candidates/search` | RECRUITER, ADMIN | CVthèque (BE-USER-06) : `?skills=Java,Docker&minLevel=ADVANCED&location=Tunis&page=0&size=20` → page de `CandidateSearchResult` (voir ci-dessous), derniers profils mis à jour d'abord ; `size` ramené à 50 au plus ; 400 si plus de 10 compétences ou niveau inconnu |
+| `GET /api/v1/users/candidates/search` | RECRUITER, ADMIN | CVthèque (BE-USER-06) : `?skills=Java,Docker&minLevel=ADVANCED&location=Tunis&page=0&size=20` → page de `CandidateSearchResult` (voir ci-dessous), derniers profils mis à jour d'abord ; `size` ramené à 50 au plus ; 400 si plus de 10 compétences ou niveau inconnu ; les candidats encore anonymes pour l'entreprise (BE-APP-09) n'y figurent pas, 503 si application-service ne répond pas |
 | `PUT /api/v1/users/recruiters/me` | RECRUITER | profil recruteur (BE-COMP-08) `{firstName(req ≤100), lastName(req ≤100), photoUrl?(http/https ≤500), jobTitle?(≤100), phone?, linkedinUrl?(linkedin.com ≤300), bio?(≤2000)}` → 201 création / 200 remplacement : `RecruiterProfile` `{id, firstName, lastName, photoUrl, jobTitle, phone, linkedinUrl, bio, createdAt, updatedAt}` ; champ facultatif vide = effacé ; 410 si le compte a été supprimé |
 | `GET /api/v1/users/recruiters/me` | RECRUITER | `RecruiterProfile` ou 404 |
 | `GET /api/v1/users/recruiters/{id}` | tout connecté | `RecruiterProfile` public ; **`phone` = null pour un CANDIDATE** ; 404 sans profil |
@@ -518,6 +518,7 @@ La vidéo est intégrée par `youtube-nocookie.com` ou `player.vimeo.com` (seuls
   `GET /api/v1/users/candidates/{id}` renvoie `anonymous: true` avec seulement compétences, expériences (sans description) et langues ;
   CV et photo répondent 403. Le passage à `INTERVIEW` ajoute l'action d'audit `IDENTITY_REVEALED`.
 - `GET /internal/v1/applications/identity?candidateId&companyId` → `{hidden}` (user-service ; sans réponse, l'identité reste masquée).
+- `GET /internal/v1/applications/hidden-candidates?companyId` → identifiants des candidats encore anonymes pour l'entreprise (user-service, CVthèque).
   Un candidat déjà connu de l'entreprise par une autre candidature n'est pas masqué par ce contrôle.
 - `POST /api/v1/ai/applications/summary` `{candidateId, jobId}` (RECRUITER) → `{profile, strengths, concerns, engine}` ; 422 sans CV
   analysé, 404 offre non analysée.
@@ -682,7 +683,7 @@ Publier au-delà de **3 offres actives** avec l'offre gratuite → **402**.
 | `GET` / `POST /applications/message-templates`, `PUT` / `DELETE …/{templateId}` | RECRUITER | modèles de messages |
 | `GET` / `POST /applications/referrals` | RECRUITER | cooptation |
 | `GET /events`, `PUT` / `DELETE /events/{id}/registration` | CANDIDATE | événements à venir, inscription (liste d'attente si complet) |
-| `GET /events/company`, `POST /events`, `PUT /events/{id}`, `POST /events/{id}/cancellation`, `GET /events/{id}/registrations` | RECRUITER | événements de l'entreprise |
+| `GET /events/company`, `POST /events`, `PUT /events/{id}`, `POST /events/{id}/cancellation`, `GET /events/{id}/registrations` | RECRUITER | événements de l'entreprise ; un inscrit encore anonyme (BE-APP-09) n'a ni nom ni identifiant (`anonymous: true`) |
 | `GET` / `PUT` / `DELETE /webhooks/me`, `GET /webhooks/me/deliveries` | RECRUITER propriétaire | webhook et derniers envois (offre Premium) |
 
 **dashboard-service**

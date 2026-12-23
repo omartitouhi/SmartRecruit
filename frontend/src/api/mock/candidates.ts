@@ -305,12 +305,12 @@ export const mockCandidatesApi: CandidatesApi = {
 
   async search({ skills = [], minLevel = '', location = '', page, size }) {
     await delay();
-    requireRole('RECRUITER', 'ADMIN');
+    const viewer = requireRole('RECRUITER', 'ADMIN');
     if (skills.length > 10) throw new HttpError(400, '10 compétences maximum par recherche');
     const highEnough = (level: SkillLevel | null) =>
       !minLevel || (level !== null && SKILL_LEVELS.indexOf(level) >= SKILL_LEVELS.indexOf(minLevel));
     const found = db.profiles
-      .filter((p) => p.visibility?.searchable)
+      .filter((p) => p.visibility?.searchable && !hiddenFromViewer(viewer, p.id))
       .map((p) => recruiterView(p)) // a hidden city never matches
       .filter((p) => skills.every((name) => p.skills.some((s) => nameKey(s.name) === nameKey(name) && highEnough(s.level))))
       .filter((p) => !minLevel || p.skills.some((s) => highEnough(s.level)))

@@ -185,9 +185,12 @@ export interface RecruitmentEvent extends RecruitmentEventInput {
 }
 
 export interface EventRegistration {
-  candidateId: string;
+  /** null pour un candidat encore anonyme. */
+  candidateId: string | null;
   /** null quand le compte n'existe plus. */
   candidateName: string | null;
+  /** Recrutement anonyme (BE-APP-09) : ni nom ni identifiant. */
+  anonymous: boolean;
   registeredAt: string;
   place: EventPlace;
 }
