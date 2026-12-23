@@ -3,6 +3,7 @@ package com.smartrecruit.job.controller;
 import com.smartrecruit.job.dto.CandidateJobDataExport;
 import com.smartrecruit.job.model.Job;
 import com.smartrecruit.job.model.SavedJob;
+import com.smartrecruit.job.repository.JobInvitationRepository;
 import com.smartrecruit.job.repository.JobReportRepository;
 import com.smartrecruit.job.repository.JobRepository;
 import com.smartrecruit.job.repository.SavedJobRepository;
@@ -43,6 +44,7 @@ public class InternalCandidateController {
     private final TechnicalTestService testService;
     private final TestAttemptRepository attempts;
     private final JobReportRepository reports;
+    private final JobInvitationRepository invitations;
     private final SavedJobRepository savedJobs;
     private final JobRepository jobs;
 
@@ -62,6 +64,9 @@ public class InternalCandidateController {
                         .toList(),
                 reports.findByCandidateIdOrderByCreatedAtDesc(candidateId).stream()
                         .map(r -> new CandidateJobDataExport.ReportEntry(r.getJobId(), r.getReason(), r.getComment(), r.getCreatedAt()))
+                        .toList(),
+                invitations.findByCandidateIdOrderByInvitedAtDesc(candidateId).stream()
+                        .map(i -> new CandidateJobDataExport.InvitationEntry(i.getJobId(), i.getInvitedAt()))
                         .toList());
     }
 
@@ -75,5 +80,6 @@ public class InternalCandidateController {
         alertService.eraseCandidate(candidateId);
         testService.eraseCandidate(candidateId);
         reports.deleteByCandidateId(candidateId);
+        invitations.deleteByCandidateId(candidateId);
     }
 }

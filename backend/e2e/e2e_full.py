@@ -238,8 +238,15 @@ check("candidat trouve par competence et niveau", talents(skills=SKILL.lower(), 
 check("niveau trop bas ecarte", talents(skills=SKILL, minLevel="EXPERT") == [])
 check("resultats sans coordonnees", "email" not in c.get(TALENTS, headers=H1, params={"skills": SKILL}).json()["content"][0])
 check("CVtheque interdite aux candidats (403)", c.get(TALENTS, headers=HC1).status_code == 403)
+POOL = f"{GW}/users/talent-lists"
+pool_id = c.post(POOL, headers=H1, json={"name": "Backend"}).json()["id"]
+r = c.put(f"{POOL}/{pool_id}/candidates/{c1_id}", headers=H1, json={"tags": ["senior"]})
+check("candidat ajoute au vivier (204)", r.status_code == 204, r.text[:200])
+check("vivier avec ses tags", [x["tags"] for x in c.get(f"{POOL}/{pool_id}/candidates", headers=H1).json()] == [["senior"]])
+check("vivier interdit aux candidats (403)", c.get(POOL, headers=HC1).status_code == 403)
 c.put(f"{ME}/visibility", headers=HC1, json={"phone": True, "location": True, "expectedSalary": True, "searchable": False})
 check("candidat retire de la CVtheque aussitot", talents(skills=SKILL) == [])
+check("candidat retire du vivier aussitot", c.get(f"{POOL}/{pool_id}/candidates", headers=H1).json() == [])
 c.patch(ME, headers=HC1, json={"skills": MY_SKILLS})
 
 _, rx_id, HX = register("RECRUITER", "recx")
@@ -338,6 +345,18 @@ check("candidature retiree absente de la liste du recruteur", r.status_code == 2
 r = c.get(f"{GW}/jobs", headers=H1, params={"companyId": "me"})
 check("compteur de candidatures reel (1 active)", r.status_code == 200 and any(j["id"] == job_id and j["applicationsCount"] == 1 for j in r.json()["content"]), [(j["title"], j.get("applicationsCount")) for j in r.json()["content"]])
 check("recommandations du candidat (200)", c.get(f"{GW}/jobs/recommendations", headers=HC1).status_code == 200)
+SOURCING = f"{GW}/jobs/{job_id}"
+def recommended_candidates():
+    r = c.get(f"{SOURCING}/recommended-candidates", headers=H1)
+    return {x["candidate"]["id"]: x for x in r.json()} if r.status_code == 200 else r.status_code
+check("candidat non visible jamais recommande", c1_id not in recommended_candidates())
+c.put(f"{ME}/visibility", headers=HC1, json={"phone": True, "location": True, "expectedSalary": True, "searchable": True})
+found = recommended_candidates()
+check("candidat recommande pour l'offre, score et explication", c1_id in found and found[c1_id]["score"] > 0 and bool(found[c1_id]["explanation"]), str(found)[:200])
+check("candidats recommandes interdits a une autre entreprise (403)", c.get(f"{SOURCING}/recommended-candidates", headers=H2).status_code == 403)
+check("invitation a postuler (204) puis doublon (409)", [c.put(f"{SOURCING}/invitations/{c1_id}", headers=H1).status_code for _ in range(2)] == [204, 409])
+check("invitation notifiee au candidat", any(n["type"] == "JOB_INVITATION" for n in c.get(f"{GW}/notifications", headers=HC1).json()["content"]))
+c.put(f"{ME}/visibility", headers=HC1, json={"phone": True, "location": True, "expectedSalary": True, "searchable": False})
 
 # ---------------------------------------------------------------- niveaux, score pondere, preferences
 section("Niveaux, score pondere et preferences (BE-USER-10/11, AI-MATCH-05, AI-REC-05)")

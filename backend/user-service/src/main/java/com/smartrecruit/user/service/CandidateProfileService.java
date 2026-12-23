@@ -33,6 +33,7 @@ import java.util.UUID;
 public class CandidateProfileService {
 
     private final CandidateProfileRepository profileRepository;
+    private final TalentPoolService talentPool;
     private final DeletedAccountGuard deletionGuard;
 
     /** Result of a create-or-replace, so the controller can answer 201 or 200. */
@@ -140,6 +141,9 @@ public class CandidateProfileService {
         profile.setLocationVisible(visibility.location());
         profile.setExpectedSalaryVisible(visibility.expectedSalary());
         profile.setSearchable(visibility.searchable());
+        if (!visibility.searchable()) {
+            talentPool.forget(accountId);
+        }
         return CandidateProfileResponse.from(profileRepository.saveAndFlush(profile));
     }
 

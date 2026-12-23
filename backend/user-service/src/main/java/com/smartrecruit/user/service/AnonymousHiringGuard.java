@@ -35,7 +35,11 @@ public class AnonymousHiringGuard {
     /** The candidates left out of the viewer's talent search: a row without a name would still give the id and the city away. */
     public Set<UUID> hiddenFrom(AuthenticatedUser viewer) {
         return !enabled || !"RECRUITER".equals(viewer.role()) ? Set.of()
-                : companies.findByMember(viewer.id()).map(company -> identities.hiddenFrom(company.getId())).orElse(Set.of());
+                : companies.findByMember(viewer.id()).map(company -> hiddenFrom(company.getId())).orElse(Set.of());
+    }
+
+    public Set<UUID> hiddenFrom(UUID companyId) {
+        return enabled ? identities.hiddenFrom(companyId) : Set.of();
     }
 
     /** @throws ApiException 403 while the identity is hidden */

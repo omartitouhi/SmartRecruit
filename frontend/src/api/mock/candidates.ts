@@ -6,6 +6,7 @@ import { CV_TYPES, exportFilename, type CandidatesApi } from '../candidates';
 import { certificationIssues, DEFAULT_VISIBILITY, isExpired, MAX_INTERESTS, MAX_SOFT_SKILLS, recruiterView } from '../../lib/profile';
 import { sameText } from '../../lib/offerLists';
 import { buildPersonalDataArchive } from './personalData';
+import { forgetTalent, searchResult } from './talents';
 import { db, cvBlobs, CV_PARSE_DELAY_MS, save, delay, now, uuid, clone, currentAccount, requireRole, audit, findProfile, hiddenFromCompany, recruiterCompany, PERSISTED_IMAGE_MAX, dataUrlToBlob, toDataUrl, paginate } from './store';
 
 function withParsingState(profile: CandidateProfile) {
@@ -183,6 +184,7 @@ export const mockCandidatesApi: CandidatesApi = {
     await delay();
     const profile = ownProfile();
     profile.visibility = clone(visibility);
+    if (!visibility.searchable) forgetTalent(profile.id);
     profile.updatedAt = now();
     save();
     return withParsingState(profile);
@@ -269,6 +271,8 @@ export const mockCandidatesApi: CandidatesApi = {
     const account = requireRole('CANDIDATE');
     db.profiles = db.profiles.filter((p) => p.id !== account.id);
     db.deletedCandidates.push(account.id);
+    forgetTalent(account.id);
+    db.jobInvitations = db.jobInvitations.filter((i) => i.candidateId !== account.id);
     const stored = db.accounts.find((a) => a.id === account.id);
     if (stored) {
       stored.status = 'DELETED';
@@ -316,17 +320,7 @@ export const mockCandidatesApi: CandidatesApi = {
       .filter((p) => !minLevel || p.skills.some((s) => highEnough(s.level)))
       .filter((p) => !location.trim() || nameKey(p.location ?? '').includes(nameKey(location)))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .map((p) => ({
-        id: p.id,
-        firstName: p.firstName,
-        lastName: p.lastName,
-        headline: p.headline ?? null,
-        location: p.location,
-        photoUrl: p.photoUrl ?? null,
-        skills: p.skills,
-        targetTitles: p.preferences?.targetTitles ?? [],
-        availability: p.preferences?.availability ?? null,
-      }));
+      .map(searchResult);
     return paginate(found, page, size);
   },
 

@@ -15,6 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -26,8 +27,24 @@ public class CandidateSearchService {
 
     static final int MAX_PAGE_SIZE = 50;
     static final int MAX_SKILLS = 10;
+    static final int MAX_RECOMMENDABLE = 5000;
 
     private final CandidateProfileRepository profileRepository;
+
+    /** Those of {@code ids} that the talent search may show (BE-COMP-07, BE-REC-02), in no particular order. */
+    @Transactional(readOnly = true)
+    public List<CandidateSearchResult> findable(Collection<UUID> ids, Set<UUID> hidden) {
+        return profileRepository.findAllById(ids).stream()
+                .filter(profile -> Boolean.TRUE.equals(profile.getSearchable()) && !hidden.contains(profile.getId()))
+                .map(CandidateSearchResult::from).toList();
+    }
+
+    /** Every candidate the talent search may show, last updated first; at most the {@code MAX_RECOMMENDABLE} ai-service accepts. */
+    @Transactional(readOnly = true)
+    public List<UUID> findableIds(Set<UUID> hidden) {
+        return profileRepository.findSearchableIds(PageRequest.of(0, MAX_RECOMMENDABLE)).stream()
+                .filter(id -> !hidden.contains(id)).toList();
+    }
 
     /** Filters add up: the candidate has every skill, each at {@code minLevel} or above when given. */
     @Transactional(readOnly = true)

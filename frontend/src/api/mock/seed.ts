@@ -101,6 +101,9 @@ export interface MockDb {
   webhooks: Record<string, Webhook>;
   /** Portfolios (BE-USER-07), par candidat. */
   portfolios: Record<string, Portfolio>;
+  /** Vivier (BE-COMP-07) et invitations à postuler (BE-REC-02). */
+  talentLists: { id: string; companyId: string; name: string; entries: { candidateId: string; tags: string[]; addedAt: string }[] }[];
+  jobInvitations: { jobId: string; candidateId: string; invitedAt: string }[];
   /** Cooptations (BE-APP-10). */
   referrals: Referral[];
   /** Réglages personnels des recruteurs (BE-COMP-09), par compte. */
@@ -126,7 +129,7 @@ export interface MockAttempt {
   score: number | null;
 }
 
-export const DB_VERSION = 20;
+export const DB_VERSION = 21;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -733,6 +736,8 @@ export function createSeed(): MockDb {
     photos: {},
     alerts: [],
     templates: [],
+    talentLists: [],
+    jobInvitations: [],
     tests: {},
     testAttempts: [],
     messages: [],

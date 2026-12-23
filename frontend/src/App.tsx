@@ -50,6 +50,7 @@ import { SharedCompanyPage, SharedJobPage } from "./pages/public/SharedPages";
 import { RecruiterProfilePage } from "./pages/recruiter/RecruiterProfilePage";
 import { CalendarCallbackPage } from "./pages/recruiter/CalendarCallbackPage";
 import { SubscriptionPage } from "./pages/recruiter/SubscriptionPage";
+import { TalentPoolPage } from "./pages/recruiter/TalentPoolPage";
 import { TalentSearchPage } from "./pages/recruiter/TalentSearchPage";
 import { TeamPage } from "./pages/recruiter/TeamPage";
 
@@ -110,6 +111,7 @@ function App() {
           <Route path="recruiter" element={<RecruiterDashboardPage />} />
           <Route path="recruiter/jobs" element={<RecruiterJobsPage />} />
           <Route path="recruiter/talents" element={<TalentSearchPage />} />
+          <Route path="recruiter/talent-pool" element={<TalentPoolPage />} />
           <Route path="recruiter/company" element={<CompanyProfilePage />} />
           <Route path="recruiter/team" element={<TeamPage />} />
           <Route path="recruiter/profile" element={<RecruiterProfilePage />} />

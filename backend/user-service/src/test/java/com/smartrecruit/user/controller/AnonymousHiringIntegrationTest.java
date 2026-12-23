@@ -32,6 +32,7 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -164,6 +165,22 @@ class AnonymousHiringIntegrationTest {
         search(recruiter, "RECRUITER").andExpect(jsonPath("$.content[0].firstName").value("Alice"));
         answer = "[]";
         search(recruiter, "RECRUITER").andExpect(jsonPath("$.content[0].firstName").value("Alice"));
+    }
+
+    @Test
+    void anAnonymousCandidateIsNeitherRecommendedNorAddedToATalentList() throws Exception {
+        answer = "[\"%s\"]".formatted(candidate);
+        String internal = "/internal/v1/candidates/searchable";
+        mockMvc.perform(get(internal).param("companyId", company.toString()).with(as(verifier, new UUID(0, 0), "SERVICE")))
+                .andExpect(jsonPath("$", empty()));
+        mockMvc.perform(get(internal + "/profiles").param("companyId", company.toString()).param("ids", candidate.toString())
+                .with(as(verifier, new UUID(0, 0), "SERVICE"))).andExpect(jsonPath("$", empty()));
+        String list = mockMvc.perform(post("/api/v1/users/talent-lists").with(as(verifier, recruiter, "RECRUITER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"Java\"}"))
+                .andReturn().getResponse().getContentAsString();
+        mockMvc.perform(put("/api/v1/users/talent-lists/" + com.jayway.jsonpath.JsonPath.read(list, "$.id") + "/candidates/" + candidate)
+                        .with(as(verifier, recruiter, "RECRUITER")).contentType(MediaType.APPLICATION_JSON).content("{\"tags\": []}"))
+                .andExpect(status().isNotFound());
     }
 
     @Test

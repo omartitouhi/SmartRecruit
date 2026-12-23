@@ -10,7 +10,11 @@ import java.util.UUID;
  */
 public record CandidateJobDataExport(List<SavedJobEntry> savedJobs, List<SkillBadgeResponse> skillBadges,
                                      List<JobAlertResponse> alerts, List<TestEntry> technicalTests,
-                                     List<ReportEntry> jobReports) {
+                                     List<ReportEntry> jobReports, List<InvitationEntry> jobInvitations) {
+
+    /** Invited by a company to apply (BE-REC-02). */
+    public record InvitationEntry(UUID jobId, Instant invitedAt) {
+    }
 
     public record ReportEntry(UUID jobId, String reason, String comment, Instant createdAt) {
     }

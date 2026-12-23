@@ -54,6 +54,12 @@ export function buildPersonalDataArchive(candidateId: string, extractedData: CVP
       .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
       .map((s) => ({ jobId: s.jobId, title: db.jobs.find((j) => j.id === s.jobId)?.title ?? null, savedAt: s.savedAt })),
     portfolio: clone(db.portfolios[candidateId] ?? null),
+    talentPools: db.talentLists.flatMap((list) =>
+      list.entries
+        .filter((e) => e.candidateId === candidateId)
+        .map((e) => ({ company: db.companies.find((c) => c.id === list.companyId)?.name ?? null, addedAt: e.addedAt })),
+    ),
+    jobInvitations: db.jobInvitations.filter((i) => i.candidateId === candidateId).map(({ jobId, invitedAt }) => ({ jobId, invitedAt })),
     jobReports: db.jobReports.filter((r) => r.candidateId === candidateId).map(({ jobId, reason, comment, createdAt }) => ({ jobId, reason, comment, createdAt })),
     supportRequests: clone(db.supportRequests.filter((r) => r.authorId === candidateId)),
     reviews: db.reviews

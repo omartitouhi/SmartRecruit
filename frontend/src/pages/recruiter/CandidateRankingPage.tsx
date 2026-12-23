@@ -13,6 +13,7 @@ import { testsApi } from '../../api/jobExtras';
 import { recruiterName, recruitersApi } from '../../api/recruiters';
 import { MessageThread } from '../../components/domain/MessageThread';
 import { TemplatePicker } from '../../components/domain/TemplatePicker';
+import { RecommendedCandidates } from '../../components/domain/RecommendedCandidates';
 import { ReferralForm } from '../../components/domain/ReferralForm';
 import { ScreeningAnswers } from '../../components/domain/ScreeningAnswers';
 import { SkillBadges } from '../../components/domain/SkillBadges';
@@ -65,7 +66,7 @@ async function loadRows(jobId: string): Promise<Row[]> {
 const MAX_COMPARED = 3;
 
 type Filter = 'ALL' | 'TODO' | 'INTERVIEW' | 'DONE';
-type View = 'list' | 'board';
+type View = 'list' | 'board' | 'recommended';
 
 const FILTERS: { id: Filter; label: string; match: (s: ApplicationStatus) => boolean }[] = [
   { id: 'ALL', label: 'Toutes', match: (s) => s !== 'WITHDRAWN' },
@@ -130,7 +131,8 @@ export function CandidateRankingPage() {
   useDocumentTitle(job.data ? `Candidatures · ${job.data.title}` : 'Candidatures');
 
   const filter = FILTERS.find((f) => f.id === params.get('filter')) ?? FILTERS[0]; // the URL may carry anything
-  const view: View = params.get('view') === 'board' ? 'board' : 'list';
+  const asked = params.get('view');
+  const view: View = asked === 'board' || asked === 'recommended' ? asked : 'list';
   const all = rows.data ?? [];
   const active = all.filter((r) => r.application.status !== 'WITHDRAWN');
   const visible = view === 'board' ? active : all.filter((r) => filter.match(r.application.status));
@@ -249,7 +251,9 @@ export function CandidateRankingPage() {
           </div>
         ) : (
           <p className="muted ranking-bar__hint">
-            Glissez une carte vers la colonne suivante, ou utilisez ses boutons. Seules les étapes autorisées sont possibles.
+            {view === 'board'
+              ? 'Glissez une carte vers la colonne suivante, ou utilisez ses boutons. Seules les étapes autorisées sont possibles.'
+              : 'Candidats de la CVthèque les plus compatibles avec l’offre. Le score aide à trier, il ne décide pas.'}
           </p>
         )}
         <div className="segmented" role="group" aria-label="Affichage">
@@ -264,6 +268,14 @@ export function CandidateRankingPage() {
           >
             Pipeline
           </button>
+          <button
+            type="button"
+            className="segmented__item"
+            aria-pressed={view === 'recommended'}
+            onClick={() => update({ view: 'recommended', filter: '', id: '' })}
+          >
+            Candidats recommandés
+          </button>
         </div>
       </div>
 
@@ -272,7 +284,9 @@ export function CandidateRankingPage() {
         <CandidateComparison rows={all.filter((r) => checked.includes(r.application.id))} onClose={() => setComparing(false)} />
       )}
 
-      {rows.error ? (
+      {view === 'recommended' ? (
+        <RecommendedCandidates job={job.data} />
+      ) : rows.error ? (
         <ErrorState error={rows.error} onRetry={rows.reload} />
       ) : rows.loading ? (
         <div className="panel">

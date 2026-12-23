@@ -20,6 +20,7 @@ import { httpRecruitersApi, recruiterName } from './recruiters';
 import { httpReviewsApi } from './reviews';
 import { httpSubscriptionApi } from './subscription';
 import { httpSupportApi } from './support';
+import { httpSourcingApi, httpTalentPoolApi as pool } from './talents';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -368,6 +369,29 @@ describe('user-service calls', () => {
     expect(await httpPortfolioApi.publicPage('amira-t')).toEqual({ slug: 'amira-t' });
     expect(calls).toHaveLength(2);
   });
+});
+
+describe('talent pool and sourcing calls', () => {
+  it(
+    'handles the lists and their candidates (BE-COMP-07)',
+    check([
+      [() => pool.lists(), 'get /users/talent-lists'],
+      [() => pool.create('Java'), 'post /users/talent-lists', { name: 'Java' }],
+      [() => pool.rename('l1', 'Kotlin'), 'patch /users/talent-lists/l1', { name: 'Kotlin' }],
+      [() => pool.remove('l1'), 'delete /users/talent-lists/l1'],
+      [() => pool.candidates('l1'), 'get /users/talent-lists/l1/candidates'],
+      [() => pool.put('l1', 'c1', ['senior']), 'put /users/talent-lists/l1/candidates/c1', { tags: ['senior'] }],
+      [() => pool.removeCandidate('l1', 'c1'), 'delete /users/talent-lists/l1/candidates/c1'],
+    ]),
+  );
+
+  it(
+    'recommends and invites candidates (BE-REC-02)',
+    check([
+      [() => httpSourcingApi.recommended('j1'), 'get /jobs/j1/recommended-candidates'],
+      [() => httpSourcingApi.invite('j1', 'c1'), 'put /jobs/j1/invitations/c1'],
+    ]),
+  );
 });
 
 describe('dashboard-service calls', () => {

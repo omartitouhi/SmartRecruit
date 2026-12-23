@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { candidatesApi, fullName } from '../../api/candidates';
+import { AddToPool } from '../../components/domain/AddToPool';
 import { AvailableTag } from '../../components/domain/AvailableTag';
 import { CandidateAvatar } from '../../components/domain/CandidateAvatar';
 import { CandidateCareer, CandidateExtras, CandidateFacts } from '../../components/domain/CandidateSummary';
@@ -257,13 +258,14 @@ function TalentDetail({ candidateId }: { candidateId: string }) {
           <CandidateFacts candidate={candidate} />
           <CandidateCareer candidate={candidate} />
           <CandidateExtras candidate={candidate} />
-          {candidate.cvUrl && (
-            <div className="detail-actions">
+          <div className="detail-actions">
+            {candidate.cvUrl && (
               <Button variant="ghost" loading={opening} onClick={openCv}>
                 Voir le CV
               </Button>
-            </div>
-          )}
+            )}
+            {!candidate.anonymous && <AddToPool candidateId={candidateId} name={fullName(candidate)} />}
+          </div>
           {error && <Alert tone="error">{error}</Alert>}
         </>
       )}

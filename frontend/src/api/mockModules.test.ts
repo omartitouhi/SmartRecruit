@@ -10,6 +10,8 @@ async function loadApis() {
     ['companies', (await import('./companies')).companiesApi, (await import('./companies')).httpCompaniesApi],
     ['companies', (await import('./recruiters')).recruitersApi, (await import('./recruiters')).httpRecruitersApi],
     ['companies', (await import('./subscription')).subscriptionApi, (await import('./subscription')).httpSubscriptionApi],
+    ['companies', (await import('./talents')).talentPoolApi, (await import('./talents')).httpTalentPoolApi],
+    ['jobs', (await import('./talents')).sourcingApi, (await import('./talents')).httpSourcingApi],
     ['jobs', (await import('./jobs')).jobsApi, (await import('./jobs')).httpJobsApi],
     ['jobs', (await import('./jobAssistant')).jobAssistantApi, (await import('./jobAssistant')).httpJobAssistantApi],
     ['jobs', jobExtras.badgesApi, jobExtras.httpBadgesApi],

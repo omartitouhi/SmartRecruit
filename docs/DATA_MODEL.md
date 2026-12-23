@@ -208,6 +208,10 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 
 **SavedJob** (`EXT-SAVED-01`) : `{candidateId, jobId, savedAt}`, unique par couple, 200 au plus par candidat.
 
+**JobInvitation** (`BE-REC-02`) : `{jobId, candidateId, invitedAt}`, unique par couple ; exportée et effacée avec le candidat.
+
+**TalentList** (`BE-COMP-07`, user-service) : `{id, companyId, name, createdAt}` ; **TalentEntry** : `{listId, candidateId, tags[], addedAt}`, unique par liste et candidat, supprimée dès que le candidat n'est plus visible des recruteurs. L'export du candidat donne l'entreprise et la date, pas les tags.
+
 **Ajouts V2**
 - **Job** : `anonymous`, `screeningQuestions[]`, `contactRecruiterId`, `publishAt`, `expiryWarnedFor`, `approvalRequestedAt`, `approvalRequestedBy`, `approvalRefusal`.
 - **JobAlert** : `id, candidateId, name, keyword, location, skills[], contractType, experienceLevel, createdAt`.

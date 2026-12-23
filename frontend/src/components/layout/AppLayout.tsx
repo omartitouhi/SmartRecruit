@@ -49,6 +49,7 @@ const NAV: Record<Role, { to: string; label: string; icon: keyof typeof ICON; en
     { to: '/recruiter/jobs', label: 'Mes offres', icon: 'jobs', end: true },
     { to: '/recruiter/jobs/new', label: 'Publier une offre', icon: 'plus' },
     { to: '/recruiter/talents', label: 'CVthèque', icon: 'search' },
+    { to: '/recruiter/talent-pool', label: 'Vivier', icon: 'bookmark' },
     { to: '/recruiter/company', label: 'Entreprise', icon: 'building' },
     { to: '/recruiter/team', label: 'Équipe', icon: 'people' },
     { to: '/recruiter/events', label: 'Événements', icon: 'calendar' },

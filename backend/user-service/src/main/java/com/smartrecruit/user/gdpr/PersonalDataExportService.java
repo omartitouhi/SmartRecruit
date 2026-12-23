@@ -5,6 +5,7 @@ import com.smartrecruit.user.dto.PortfolioDto;
 import com.smartrecruit.user.model.CandidateProfile;
 import com.smartrecruit.user.repository.CandidateProfileRepository;
 import com.smartrecruit.user.repository.PortfolioRepository;
+import com.smartrecruit.user.service.TalentPoolService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,18 +36,21 @@ public class PersonalDataExportService {
 
     private static final String[] APPLICATION_SECTIONS = {"applications", "messages", "interviews", "notifications", "reviews",
             "conversations", "events"};
-    private static final String[] JOB_SECTIONS = {"savedJobs", "skillBadges", "alerts", "technicalTests", "jobReports"};
+    private static final String[] JOB_SECTIONS = {"savedJobs", "skillBadges", "alerts", "technicalTests", "jobReports", "jobInvitations"};
     private static final String[] SUPPORT_SECTIONS = {"supportRequests"};
     private static final String[] ACCOUNT_FIELDS = {"email", "role", "emailVerified", "createdAt"};
 
     private final CandidateProfileRepository profiles;
     private final PortfolioRepository portfolios;
+    private final TalentPoolService talentPool;
     private final PersonalDataExportClient client;
     private final Clock clock;
 
-    public PersonalDataExportService(CandidateProfileRepository profiles, PortfolioRepository portfolios, PersonalDataExportClient client, Clock clock) {
+    public PersonalDataExportService(CandidateProfileRepository profiles, PortfolioRepository portfolios,
+                                     TalentPoolService talentPool, PersonalDataExportClient client, Clock clock) {
         this.profiles = profiles;
         this.portfolios = portfolios;
+        this.talentPool = talentPool;
         this.client = client;
         this.clock = clock;
     }
@@ -68,6 +72,7 @@ public class PersonalDataExportService {
             archive.put("account", account(account.join()));
             archive.put("profile", profile == null ? null : CandidateProfileResponse.from(profile));
             archive.put("portfolio", portfolios.findById(candidateId).map(PortfolioDto::from).orElse(null));
+            archive.put("talentPools", talentPool.export(candidateId));
             archive.put("cv", cv(profile, ai.join()));
             sections(archive, applications.join(), APPLICATION_SECTIONS);
             sections(archive, jobs.join(), JOB_SECTIONS);
