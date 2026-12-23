@@ -3,6 +3,7 @@ package com.smartrecruit.user.ai;
 import com.smartrecruit.user.gdpr.GdprErasureProperties;
 import com.smartrecruit.user.security.InternalIdentityVerifier;
 import com.smartrecruit.user.service.CvFormat;
+import com.smartrecruit.user.tracing.TraceFilter;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -33,7 +34,7 @@ public class CvAnalysisClient {
         HttpClient httpClient = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(5)).build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofSeconds(75)); // LLM call: typically 3-10 s, after up to 40 s to read a photo
-        this.aiService = RestClient.builder().baseUrl(properties.aiServiceUri()).requestFactory(requestFactory).build();
+        this.aiService = TraceFilter.restClient().baseUrl(properties.aiServiceUri()).requestFactory(requestFactory).build();
         this.signer = signer;
     }
 

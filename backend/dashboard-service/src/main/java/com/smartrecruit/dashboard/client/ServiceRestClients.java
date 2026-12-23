@@ -1,6 +1,7 @@
 package com.smartrecruit.dashboard.client;
 
 import com.smartrecruit.dashboard.security.InternalIdentityVerifier;
+import com.smartrecruit.dashboard.tracing.TraceFilter;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
@@ -26,7 +27,7 @@ final class ServiceRestClients {
                 .connectTimeout(Duration.ofSeconds(3)).build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofSeconds(10));
-        return RestClient.builder()
+        return TraceFilter.restClient()
                 .baseUrl(baseUri)
                 .requestFactory(requestFactory)
                 .requestInterceptor((request, body, execution) -> {

@@ -2,6 +2,7 @@ package com.smartrecruit.user.audit;
 
 import com.smartrecruit.user.config.ServicesProperties;
 import com.smartrecruit.user.security.InternalIdentityVerifier;
+import com.smartrecruit.user.tracing.TraceFilter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -37,7 +38,7 @@ public class AuditEmitter {
                 .connectTimeout(Duration.ofSeconds(2)).build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofSeconds(3));
-        this.dashboardService = RestClient.builder().baseUrl(properties.dashboardServiceUri())
+        this.dashboardService = TraceFilter.restClient().baseUrl(properties.dashboardServiceUri())
                 .requestFactory(requestFactory).build();
         this.signer = signer;
     }

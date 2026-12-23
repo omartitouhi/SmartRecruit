@@ -102,3 +102,8 @@ mail-delivery:
 services:
   # Audit events of candidate data views (best effort, asynchronous).
   dashboard-service-uri: ${DASHBOARD_SERVICE_URI:http://localhost:8085}
+
+# BE-OPS-16: the trace of the request on every line (ECS logs contain it by themselves).
+logging:
+  pattern:
+    correlation: "[%X{traceId:--}] "

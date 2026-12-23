@@ -372,6 +372,17 @@ sum by (service) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
 - **Alertes** (PrometheusRule `smartrecruit-alerts`) : service injoignable, pods qui redémarrent en boucle, taux de 5xx
   au-dessus de 5 %, latence p95 au-dessus de 1 s, heap JVM au-dessus de 90 %.
 
+## Suivre une requête dans les logs (BE-OPS-16)
+
+La gateway donne à chaque requête un `traceId` (en-tête W3C `traceparent`), transmis aux services et aux tâches de fond, et présent
+sur chaque ligne : entre crochets en local, champ `traceId` dans les logs JSON (Kibana : `traceId : "4bf9…"`).
+
+```bash
+docker compose logs | grep 4bf92f3577b34da6a3ce929d0e0e4736
+```
+
+Les traces visuelles (OpenTelemetry et Jaeger) ne sont pas en place : elles demandent de nouvelles dépendances, et liront le même en-tête.
+
 ## Logs : ELK
 
 Détails : [deploy/helm/elk/README.md](../deploy/helm/elk/README.md).

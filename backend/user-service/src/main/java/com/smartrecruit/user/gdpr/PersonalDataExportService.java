@@ -6,6 +6,7 @@ import com.smartrecruit.user.model.CandidateProfile;
 import com.smartrecruit.user.repository.CandidateProfileRepository;
 import com.smartrecruit.user.repository.PortfolioRepository;
 import com.smartrecruit.user.service.TalentPoolService;
+import com.smartrecruit.user.tracing.TraceFilter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -92,7 +93,7 @@ public class PersonalDataExportService {
                         e.getClass().getSimpleName());
                 return null;
             }
-        }, executor);
+        }, task -> executor.execute(TraceFilter.carry(task)));
     }
 
     private static Object account(JsonNode account) {

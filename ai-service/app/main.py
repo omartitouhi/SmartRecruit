@@ -10,7 +10,11 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import get_session, init_db
 from app.core.errors import register_error_handlers
+from app.core.tracing import TraceMiddleware, configure_logging
 from app.routers import applications, candidate_data, coaching, cv_parsing, interview, job_analysis, job_assistant, matching, recommendation, skill_gap, skills, video_practice
+
+
+configure_logging()
 
 
 @asynccontextmanager
@@ -42,6 +46,7 @@ app.include_router(skills.router, prefix=API_PREFIX)
 app.include_router(video_practice.router, prefix=API_PREFIX)
 
 register_error_handlers(app)
+app.add_middleware(TraceMiddleware)
 
 # Métriques Prometheus sur /metrics (lues par le ServiceMonitor du chart Helm smartrecruit).
 # Les sondes Kubernetes sont exclues pour ne pas fausser le trafic mesuré.

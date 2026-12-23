@@ -56,3 +56,8 @@ jobs:
     # EXT-JOB-01: close published offers whose application deadline is over.
     enabled: ${JOBS_EXPIRY_ENABLED:true}
     interval: ${JOBS_EXPIRY_INTERVAL:5m}
+
+# BE-OPS-16: the trace of the request on every line (ECS logs contain it by themselves).
+logging:
+  pattern:
+    correlation: "[%X{traceId:--}] "
