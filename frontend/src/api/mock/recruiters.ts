@@ -1,5 +1,5 @@
 import { HttpError } from '../../lib/errors';
-import type { RecruiterProfile } from '../../types';
+import type { RecruiterProfile, RecruiterSettings } from '../../types';
 import type { RecruitersApi, RecruiterProfileRequest } from '../recruiters';
 import { clone, currentAccount, db, delay, now, requireRole, save } from './store';
 
@@ -24,6 +24,15 @@ function validate(request: RecruiterProfileRequest) {
 }
 
 const blankToNull = (value: string | null | undefined) => (value && value.trim() ? value.trim() : null);
+
+const DEFAULT_SETTINGS: RecruiterSettings = {
+  signature: null,
+  availability: [],
+  mutedInApp: [],
+  mutedEmail: [],
+  language: 'fr',
+  timeZone: 'Europe/Paris',
+};
 
 /** BE-COMP-08 in the browser: same rules as user-service, phone hidden from candidates. */
 export const mockRecruitersApi: RecruitersApi = {
@@ -56,6 +65,22 @@ export const mockRecruitersApi: RecruitersApi = {
     db.recruiterProfiles = [...db.recruiterProfiles.filter((p) => p.id !== account.id), profile];
     save();
     return clone(profile);
+  },
+
+  async getSettings() {
+    await delay();
+    return clone(db.recruiterSettings[requireRole('RECRUITER').id] ?? DEFAULT_SETTINGS);
+  },
+
+  async saveSettings(settings) {
+    await delay();
+    const { id } = requireRole('RECRUITER');
+    if (settings.availability.some((slot) => slot.start >= slot.end)) {
+      throw new HttpError(400, 'L’heure de fin doit suivre l’heure de début');
+    }
+    db.recruiterSettings[id] = { ...clone(settings), signature: blankToNull(settings.signature) };
+    save();
+    return clone(db.recruiterSettings[id]);
   },
 
   async get(recruiterId) {

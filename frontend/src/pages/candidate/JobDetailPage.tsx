@@ -5,10 +5,12 @@ import { jobsApi } from '../../api/jobs';
 import { ApplyButton } from '../../components/domain/ApplyButton';
 import { JobDescription } from '../../components/domain/JobDescription';
 import { BenefitsList } from '../../components/domain/BenefitsList';
+import { ContactCard } from '../../components/domain/ContactCard';
 import { JobCover } from '../../components/domain/JobCover';
 import { JobTags } from '../../components/domain/JobTags';
 import { Prerequisites } from '../../components/domain/Prerequisites';
 import { RecruitmentTimeline } from '../../components/domain/RecruitmentTimeline';
+import { ReportJobForm } from '../../components/domain/ReportJobForm';
 import { ShareButton } from '../../components/domain/ShareButton';
 import { SaveJobButton } from '../../components/domain/SaveJobButton';
 import { ButtonLink } from '../../components/ui/Button';
@@ -136,15 +138,21 @@ export function JobDetailPage({ audience = 'candidate' }: { audience?: Audience 
       </dl>
 
       <div className="detail-actions" style={{ marginBottom: 'var(--space-6)' }}>
-        {audience === 'candidate' && <ApplyButton jobId={offer.id} onStatus={setApplied} />}
+        {audience === 'candidate' && <ApplyButton jobId={offer.id} questions={offer.screeningQuestions} onStatus={setApplied} />}
         {audience === 'visitor' && <ButtonLink to={loginPath(jobPath(offer.id))}>Postuler</ButtonLink>}
         {offer.saved !== null && offer.saved !== undefined && (
           <SaveJobButton jobId={offer.id} saved={offer.saved} onChange={(saved) => job.setData({ ...offer, saved })} />
         )}
         <ShareButton path={jobPath(offer.id)} />
+        {audience === 'candidate' && <ReportJobForm jobId={offer.id} />}
         {audience === 'candidate' && (
           <Link className="text-link" to={`/candidate/match/${offer.id}`}>
             Voir mon score expliqué
+          </Link>
+        )}
+        {audience === 'candidate' && (
+          <Link className="text-link" to={`/candidate/practice/${offer.id}`}>
+            M’entraîner à l’entretien
           </Link>
         )}
       </div>
@@ -171,6 +179,8 @@ export function JobDetailPage({ audience = 'candidate' }: { audience?: Audience 
           <RecruitmentTimeline steps={offer.recruitmentSteps} status={applied} />
         </section>
       )}
+
+      {offer.contactRecruiterId && audience !== 'visitor' && <ContactCard recruiterId={offer.contactRecruiterId} />}
 
       {company.data && (
         <section className="company-about" aria-labelledby="company-title">

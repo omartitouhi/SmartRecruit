@@ -6,6 +6,7 @@ import { dashboardApi } from '../../api/dashboard';
 import { jobsApi } from '../../api/jobs';
 import { AvailableTag } from '../../components/domain/AvailableTag';
 import { Funnel } from '../../components/domain/Funnel';
+import { HiringFunnelPanel } from '../../components/domain/HiringFunnelPanel';
 import { NoCompany } from '../../components/domain/NoCompany';
 import { PeriodFilter } from '../../components/domain/PeriodFilter';
 import { ButtonLink } from '../../components/ui/Button';
@@ -184,6 +185,8 @@ function Dashboard({ company }: { company: Company }) {
           <Funnel byStatus={stats.data.applicationsByStatus} />
         </div>
       )}
+
+      <HiringFunnelPanel companyId={company.id} />
 
       <div className="dash-columns">
         <section className="stack" aria-labelledby="agenda-title">

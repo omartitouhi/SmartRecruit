@@ -10,6 +10,7 @@ import type {
   PaginatedResponse,
   RecommendedJob,
   RecruitmentStepRequest,
+  ScreeningQuestion,
   WorkMode,
 } from '../types';
 import { apiClient, isMocked } from './client';
@@ -83,7 +84,17 @@ export interface JobCreateRequest {
   tags?: string[];
   /** 20 avantages au plus ; liste vide = ceux de l'entreprise. */
   benefits?: string[];
+  /** BE-APP-09 : recrutement anonyme, false par défaut. */
+  anonymous?: boolean;
+  /** BE-JOB-09 : 5 au plus ; `id` absent pour une nouvelle question. */
+  screeningQuestions?: ScreeningQuestionRequest[];
+  /** BE-JOB-16 : membre de l'entreprise, l'auteur par défaut. */
+  contactRecruiterId?: string | null;
+  /** BE-JOB-14 : une date à venir garde l'offre en brouillon jusque-là. */
+  publishAt?: string | null;
 }
+
+export type ScreeningQuestionRequest = Omit<ScreeningQuestion, 'id'> & { id?: string };
 
 export interface JobsApi {
   recommendations(limit?: number): Promise<RecommendedJob[]>;
@@ -96,6 +107,10 @@ export interface JobsApi {
   updateStatus(jobId: string, status: JobStatus): Promise<Job>;
   /** Copie en brouillon (« (copie) »), sans date limite ; 409 si l'offre est MODERATED. */
   duplicate(jobId: string): Promise<Job>;
+  /** BE-JOB-15 : offres en attente de validation ; 403 si l'appelant n'est pas propriétaire. */
+  pendingApproval(): Promise<Job[]>;
+  /** BE-JOB-15 : publie l'offre, ou la renvoie en brouillon avec un motif. */
+  decideApproval(jobId: string, approved: boolean, reason?: string): Promise<Job>;
   /** Supprime un brouillon de son entreprise ; 409 pour une offre déjà publiée (la clôturer). */
   remove(jobId: string): Promise<void>;
   /** Candidat : ajoute l'offre (PUBLISHED) à ses favoris, idempotent ; 404 sinon, 409 au-delà de 200. */
@@ -141,6 +156,12 @@ export const httpJobsApi: JobsApi = {
   // EXT-JOB-01 / EXT-SAVED-01 — API_CONTRACTS.md §7.1, §7.2.
   async duplicate(jobId) {
     return (await apiClient.post<Job>(`/jobs/${jobId}/duplicate`)).data;
+  },
+  async pendingApproval() {
+    return (await apiClient.get<Job[]>('/jobs/pending-approval')).data;
+  },
+  async decideApproval(jobId, approved, reason) {
+    return (await apiClient.post<Job>(`/jobs/${jobId}/approval`, { approved, reason })).data;
   },
   async remove(jobId) {
     await apiClient.delete(`/jobs/${jobId}`);

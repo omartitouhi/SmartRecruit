@@ -1697,3 +1697,30 @@ aside .alert {
 .slot-picker .choice {
   padding: var(--space-2) var(--space-3);
 }
+
+/* ───── Recruiter pipeline: AI summary and comparison (FE-APP-09, FE-APP-11) ───── */
+.ai-summary {
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+
+.ai-summary summary {
+  cursor: pointer;
+  font-weight: 500;
+  color: var(--strong);
+}
+
+.ai-summary ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+}
+
+.comparison th[scope='row'],
+.comparison td {
+  vertical-align: top;
+}
+
+.comparison td {
+  min-width: 220px;
+}

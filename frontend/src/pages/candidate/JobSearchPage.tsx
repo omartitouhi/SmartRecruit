@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { jobsApi } from '../../api/jobs';
+import { CreateAlertButton } from '../../components/domain/JobAlerts';
 import { JobMeta } from '../../components/domain/JobMeta';
 import { JobTags } from '../../components/domain/JobTags';
 import { SaveJobButton } from '../../components/domain/SaveJobButton';
@@ -138,9 +139,21 @@ export function JobSearchPage() {
             Parcourez les offres publiées. Ouvrez-en une pour lire le détail, voir votre score et postuler.
           </p>
         </div>
-        <Link className="text-link" to="/candidate/recommendations">
-          Voir mes recommandations
-        </Link>
+        <div className="detail-actions">
+          <CreateAlertButton
+            search={{
+              keyword: filters.keyword,
+              location: filters.location,
+              skills: splitSkills(filters.skills),
+              contractType: filters.contractType || null,
+              experienceLevel: filters.experienceLevel || null,
+            }}
+            ignored={Boolean(filters.workMode || filters.minSalary || extras)}
+          />
+          <Link className="text-link" to="/candidate/recommendations">
+            Voir mes recommandations
+          </Link>
+        </div>
       </header>
 
       <section className="stack" aria-labelledby="all-title">

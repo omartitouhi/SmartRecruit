@@ -2,6 +2,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { HOME_BY_ROLE, useAuth } from '../../auth/context';
 import { ButtonLink } from '../ui/Button';
 import { Brand, DemoBanner, Footer } from './Brand';
+import { LanguageToggle } from './LanguageToggle';
 import { ThemeToggle } from './ThemeToggle';
 
 export function PublicLayout() {
@@ -27,6 +28,7 @@ export function PublicLayout() {
             </a>
           </nav>
           <div className="bar__actions">
+            <LanguageToggle />
             <ThemeToggle />
             {account ? (
               <ButtonLink to={HOME_BY_ROLE[account.role]}>Mon espace</ButtonLink>
@@ -43,7 +45,7 @@ export function PublicLayout() {
           </div>
         </div>
       </header>
-      <main id="main" className="main">
+      <main id="main" className="main" tabIndex={-1}>
         <Outlet />
       </main>
       <Footer />

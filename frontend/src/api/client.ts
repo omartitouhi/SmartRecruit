@@ -113,6 +113,7 @@ const NO_REFRESH = [
   '/auth/forgot-password',
   '/auth/reset-password',
   '/auth/verify-email',
+  '/auth/oauth',
 ];
 
 /** Lectures ouvertes aux visiteurs (BE-JOB-08) : une session expirée ne doit pas les empêcher. */

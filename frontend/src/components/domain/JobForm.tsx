@@ -1,5 +1,6 @@
+import { ActionError } from './ActionError';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { toUiError } from '../../lib/errors';
+import { toUiError, type UiError } from '../../lib/errors';
 import { CATEGORY_LABEL, CONTRACT_LABEL, EDUCATION_LABEL, isoDay, LEVEL_LABEL, pluralize, WORK_MODE_LABEL } from '../../lib/format';
 import { EMPTY_JOB, hasDuration, toFormState, toFormValues, validateJobForm, type JobFormState, type JobFormValues } from '../../lib/jobForm';
 import type { CoverChange } from '../../lib/coverRules';
@@ -8,8 +9,10 @@ import { siteLocation } from '../../lib/companyPage';
 import type { CompanySite, ContractType, EducationLevel, ExperienceLevel, Job, JobCategory, WorkMode } from '../../types';
 import { Button, ButtonLink } from '../ui/Button';
 import { SelectField, TextAreaField, TextField } from '../ui/Field';
-import { Alert } from '../ui/States';
 import { TagInput } from '../ui/TagInput';
+import { jobAssistantApi } from '../../api/jobAssistant';
+import { BiasWarnings, type FieldBias } from './BiasWarnings';
+import { ScreeningQuestionsEditor } from './ScreeningQuestionsEditor';
 import { BenefitsEditor } from './BenefitsEditor';
 import { CoverField } from './CoverField';
 import { FormSection, OptionalSection } from './FormSection';
@@ -28,6 +31,10 @@ interface Props {
   sites?: CompanySite[];
   /** The saved offer and its cover; absent when publishing a new one. */
   coverOf?: Pick<Job, 'id' | 'coverUrl'>;
+  /** Members of the company, to choose the contact of the offer (FE-JOB-19). */
+  team?: { id: string; name: string }[];
+  /** False once the offer is online: its publication date is behind it. */
+  schedulable?: boolean;
   /** Cover of a just created offer that could not be sent. */
   coverError?: string;
 }
@@ -36,15 +43,27 @@ interface Props {
 const listError = (errors: Record<string, string>, name: string) =>
   errors[name] ?? Object.entries(errors).find(([field]) => field.startsWith(`${name}[`))?.[1];
 
+const TEXTS = [
+  { key: 'title', label: 'Intitulé' },
+  { key: 'missions', label: 'Missions' },
+  { key: 'profile', label: 'Profil recherché' },
+  { key: 'offer', label: 'Ce que nous offrons' },
+] as const;
+const textsOf = (form: JobFormState) => JSON.stringify(TEXTS.map(({ key }) => form[key]));
+
 const toOptions = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 
 /** The job offer form shared by the publication and the edit pages (validation, server errors, saving state). */
-export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit, sites = [], coverOf, coverError }: Props) {
+export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit, sites = [], team = [], schedulable = true, coverOf, coverError }: Props) {
   const [form, setForm] = useState<JobFormState>(() => toFormState(initial));
   const [errors, setErrors] = useState<Record<string, string>>(coverError ? { cover: coverError } : {});
   const [cover, setCover] = useState<CoverChange>(null);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | UiError | null>(null);
   const [saving, setSaving] = useState(false);
+  const [bias, setBias] = useState<FieldBias[] | null>(null);
+  const [assistant, setAssistant] = useState<'draft' | 'bias' | null>(null);
+  /** The texts whose warnings are on screen: publishing them again goes ahead (FE-JOB-10). */
+  const checked = useRef(textsOf(toFormState(initial)));
 
   const formRef = useRef<HTMLFormElement>(null);
   const set = (patch: Partial<JobFormState>) => setForm((f) => ({ ...f, ...patch }));
@@ -62,20 +81,79 @@ export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit, 
     setErrors(({ siteId: _site, location: _location, ...others }) => others);
   }
 
+  async function findBias() {
+    checked.current = textsOf(form);
+    const found = await Promise.all(
+      TEXTS.filter(({ key }) => form[key].trim()).map(async ({ key, label }) =>
+        (await jobAssistantApi.bias(form[key])).map((finding) => ({ label, text: form[key], finding })),
+      ),
+    );
+    return found.flat();
+  }
+
+  async function checkOffer() {
+    setAssistant('bias');
+    setFormError(null);
+    try {
+      setBias(await findBias());
+    } catch (err) {
+      setFormError(toUiError(err).message);
+    } finally {
+      setAssistant(null);
+    }
+  }
+
+  /** FE-JOB-07: a draft to rewrite; never replaces a text without asking. */
+  async function generate() {
+    const missing = {
+      ...(form.title.trim().length < 3 ? { title: 'Indiquez d’abord l’intitulé du poste.' } : {}),
+      ...(form.requiredSkills.length ? {} : { requiredSkills: 'Ajoutez d’abord les compétences demandées.' }),
+    };
+    setErrors(missing);
+    if (Object.keys(missing).length) return;
+    if ((form.missions.trim() || form.profile.trim()) && !window.confirm('Remplacer les missions et le profil recherché par un brouillon ?')) return;
+    setAssistant('draft');
+    setFormError(null);
+    try {
+      const { title, experienceLevel, contractType, location } = form;
+      const draft = await jobAssistantApi.draft({
+        title,
+        experienceLevel,
+        contractType,
+        location: location.trim() || null,
+        skills: form.requiredSkills.map((s) => s.name),
+      });
+      set({ missions: draft.missions, profile: draft.profile });
+    } catch (err) {
+      setFormError(toUiError(err).message);
+    } finally {
+      setAssistant(null);
+    }
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const found = validateJobForm(form, initial.applicationDeadline);
+    const found = validateJobForm(form, initial.applicationDeadline, undefined, toFormState(initial).publishAt);
     setErrors(found);
     if (Object.keys(found).length) return;
     setSaving(true);
     setFormError(null);
     try {
+      // New texts with a risky wording: shown once, then the recruiter decides. No answer from the AI: go on.
+      if (checked.current !== textsOf(form)) {
+        const warnings = await findBias().catch(() => []);
+        if (warnings.length) {
+          setBias(warnings);
+          return;
+        }
+        setBias(null);
+      }
       await onSubmit(toFormValues(form), cover);
       setCover(null);
     } catch (err) {
       const ui = toUiError(err);
       setErrors(ui.fieldErrors);
-      setFormError(ui.message);
+      setFormError(ui);
     } finally {
       setSaving(false);
     }
@@ -209,6 +287,12 @@ export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit, 
       </FormSection>
 
       <FormSection title="Description">
+        <div className="detail-actions">
+          <Button variant="ghost" loading={assistant === 'draft'} disabled={assistant !== null || saving} onClick={generate}>
+            Générer la description
+          </Button>
+          <span className="field__hint">Un brouillon à partir de l’intitulé, du niveau et des compétences, à relire avant de publier.</span>
+        </div>
         <TextAreaField
           label="Missions"
           rows={6}
@@ -293,6 +377,14 @@ export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit, 
       </OptionalSection>
 
       <OptionalSection
+        title="Questions de présélection"
+        summary={form.screeningQuestions.length ? pluralize(form.screeningQuestions.length, 'question') : ''}
+        invalid={Boolean(listError(errors, 'screeningQuestions'))}
+      >
+        <ScreeningQuestionsEditor values={form.screeningQuestions} onChange={(v) => set({ screeningQuestions: v })} errors={errors} />
+      </OptionalSection>
+
+      <OptionalSection
         title="Avantages"
         summary={form.benefits.length ? pluralize(form.benefits.length, 'avantage') : ''}
         invalid={Boolean(listError(errors, 'benefits'))}
@@ -304,6 +396,44 @@ export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit, 
           error={listError(errors, 'benefits')}
         />
       </OptionalSection>
+
+      <FormSection title="Sélection">
+        <label className="check">
+          <input type="checkbox" checked={form.anonymous} onChange={(e) => set({ anonymous: e.target.checked })} />
+          Recrutement anonyme
+        </label>
+        <p className="field__hint">
+          Nom, coordonnées, photo, formation et CV des nouveaux candidats restent masqués jusqu’à l’entretien.
+        </p>
+      </FormSection>
+
+      {(schedulable || team.length > 1) && (
+        <FormSection title="Publication">
+          <div className="form-row">
+            {schedulable && (
+              <TextField
+                label="Publier le"
+                type="datetime-local"
+                value={form.publishAt}
+                onChange={(e) => set({ publishAt: e.target.value })}
+                hint="Facultatif. Sans date, l’offre est publiée tout de suite."
+                error={errors.publishAt}
+              />
+            )}
+            {team.length > 1 && (
+              <SelectField
+                label="Contact du candidat"
+                placeholder="Moi"
+                value={form.contactRecruiterId ?? ''}
+                onChange={(e) => set({ contactRecruiterId: e.target.value || null })}
+                options={team.map((m) => ({ value: m.id, label: m.name }))}
+                hint="Affiché sur l’offre et prévenu des candidatures."
+                error={errors.contactRecruiterId}
+              />
+            )}
+          </div>
+        </FormSection>
+      )}
 
       <OptionalSection title="Couverture" summary={cover instanceof File || (coverOf?.coverUrl && !cover) ? '1 image' : ''} invalid={Boolean(errors.cover)}>
         <CoverField
@@ -317,10 +447,14 @@ export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit, 
         />
       </OptionalSection>
 
-      {formError && <Alert tone="error">{formError}</Alert>}
+      {bias && <BiasWarnings findings={bias} />}
+      {formError && <ActionError error={formError} />}
       <div className="detail-actions">
         <Button type="submit" size="lg" loading={saving}>
-          {submitLabel}
+          {bias?.length && checked.current === textsOf(form) ? `${submitLabel} quand même` : submitLabel}
+        </Button>
+        <Button variant="ghost" size="lg" loading={assistant === 'bias'} disabled={assistant !== null || saving} onClick={checkOffer}>
+          Vérifier l’offre
         </Button>
         <ButtonLink to={cancelTo} variant="ghost" size="lg">
           Annuler

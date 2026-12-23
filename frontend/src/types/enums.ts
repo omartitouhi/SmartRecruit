@@ -75,6 +75,9 @@ export type ApplicationStatus =
   | 'REJECTED'
   | 'WITHDRAWN';
 
+/** Motif d'un refus (BE-APP-08). */
+export type RejectionReason = 'SKILLS' | 'EXPERIENCE' | 'POSITION_FILLED' | 'OTHER';
+
 /** Statut de candidature qu'une étape de recrutement représente (BE-JOB-22). */
 export type RecruitmentStage = 'IN_REVIEW' | 'INTERVIEW' | 'ACCEPTED';
 

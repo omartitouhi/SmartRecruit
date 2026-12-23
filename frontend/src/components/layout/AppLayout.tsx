@@ -4,9 +4,11 @@ import { HOME_BY_ROLE, useAuth } from '../../auth/context';
 import { isEnabled, loadFeatureFlags } from '../../lib/featureFlags';
 import { initials, ROLE_LABEL } from '../../lib/format';
 import type { Role } from '../../types';
+import { AssistantChat } from '../domain/AssistantChat';
 import { Brand, DemoBanner } from './Brand';
 import { EmailVerificationBanner } from './EmailVerificationBanner';
 import { NotificationBell } from './NotificationBell';
+import { LanguageToggle } from './LanguageToggle';
 import { ThemeToggle } from './ThemeToggle';
 
 /** Stroke icon paths (24×24 grid), drawn inline so the sidebar needs no icon library. */
@@ -23,6 +25,10 @@ const ICON = {
   people:
     'M16 20v-1a4 4 0 00-4-4H8a4 4 0 00-4 4v1M10 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM20 20v-1a3.5 3.5 0 00-2.5-3.3',
   comment: 'M4 5h16v11H9l-5 4z',
+  help: 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 113.5 2.3c-.6.3-1 .8-1 1.5v.7M12 17h.01',
+  calendar: 'M4 6h16v15H4zM4 10h16M8 3v4M16 3v4',
+  card: 'M3 6h18v12H3zM3 10h18M7 15h3',
+  chart: 'M4 20h16M7 16v-5M12 16V6M17 16v-8',
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
 } as const;
 
@@ -31,9 +37,12 @@ const NAV: Record<Role, { to: string; label: string; icon: keyof typeof ICON; en
     { to: '/candidate', label: 'Tableau de bord', icon: 'home', end: true },
     { to: '/candidate/jobs', label: 'Offres', icon: 'search' },
     { to: '/candidate/recommendations', label: 'Recommandées', icon: 'star', flag: 'ai-recommendation' },
-    { to: '/candidate/saved', label: 'Favoris', icon: 'bookmark' },
+    { to: '/candidate/saved', label: 'Favoris et alertes', icon: 'bookmark' },
     { to: '/candidate/applications', label: 'Mes candidatures', icon: 'doc' },
+    { to: '/candidate/events', label: 'Événements', icon: 'calendar' },
+    { to: '/candidate/market', label: 'Tendances', icon: 'chart' },
     { to: '/candidate/profile', label: 'Mon profil', icon: 'user' },
+    { to: '/help', label: 'Aide', icon: 'help' },
   ],
   RECRUITER: [
     { to: '/recruiter', label: 'Tableau de bord', icon: 'home', end: true },
@@ -41,13 +50,18 @@ const NAV: Record<Role, { to: string; label: string; icon: keyof typeof ICON; en
     { to: '/recruiter/jobs/new', label: 'Publier une offre', icon: 'plus' },
     { to: '/recruiter/company', label: 'Entreprise', icon: 'building' },
     { to: '/recruiter/team', label: 'Équipe', icon: 'people' },
+    { to: '/recruiter/events', label: 'Événements', icon: 'calendar' },
+    { to: '/recruiter/subscription', label: 'Abonnement', icon: 'card' },
+    { to: '/recruiter/templates', label: 'Modèles de messages', icon: 'comment' },
     { to: '/recruiter/profile', label: 'Mon profil', icon: 'user' },
+    { to: '/help', label: 'Aide', icon: 'help' },
   ],
   ADMIN: [
     { to: '/admin', label: 'Tableau de bord', icon: 'home', end: true },
     { to: '/admin/users', label: 'Utilisateurs', icon: 'people' },
     { to: '/admin/jobs', label: 'Offres', icon: 'jobs' },
     { to: '/admin/reviews', label: 'Avis', icon: 'comment' },
+    { to: '/admin/support', label: 'Support', icon: 'help' },
     { to: '/admin/audit-log', label: 'Journal d’audit', icon: 'list' },
   ],
 };
@@ -111,7 +125,12 @@ export function AppLayout() {
     const onPointer = (e: PointerEvent) => {
       if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setMenuOpen(false);
+      // The focused entry disappears: give the focus back to the button.
+      menuRef.current?.querySelector('button')?.focus();
+    };
     document.addEventListener('pointerdown', onPointer);
     document.addEventListener('keydown', onKey);
     return () => {
@@ -138,6 +157,7 @@ export function AppLayout() {
           <div className="side__top">
             <Brand to={HOME_BY_ROLE[account.role]} />
             <NotificationBell />
+            <LanguageToggle />
             <ThemeToggle />
             <button
               type="button"
@@ -167,7 +187,6 @@ export function AppLayout() {
                 type="button"
                 className="account__button"
                 aria-expanded={menuOpen}
-                aria-haspopup="menu"
                 onClick={() => setMenuOpen((o) => !o)}
               >
                 <span className="avatar" aria-hidden="true">
@@ -179,7 +198,7 @@ export function AppLayout() {
                 </span>
               </button>
               {menuOpen && (
-                <div className="account__menu" role="menu">
+                <div className="account__menu">
                   <div className="account__meta">
                     <div className="cell-strong" style={{ color: 'var(--strong)', fontWeight: 500 }}>
                       {account.email}
@@ -187,14 +206,17 @@ export function AppLayout() {
                     <div className="muted">{ROLE_LABEL[account.role]}</div>
                   </div>
                   {account.role === 'CANDIDATE' && (
-                    <NavLink role="menuitem" className="account__item" to="/candidate/profile">
+                    <NavLink className="account__item" to="/candidate/profile">
                       Mon profil
                     </NavLink>
                   )}
-                  <NavLink role="menuitem" className="account__item" to="/">
+                  <NavLink className="account__item" to="/security">
+                    Sécurité
+                  </NavLink>
+                  <NavLink className="account__item" to="/">
                     Page d’accueil
                   </NavLink>
-                  <button role="menuitem" type="button" className="account__item" onClick={onLogout}>
+                  <button type="button" className="account__item" onClick={onLogout}>
                     Se déconnecter
                   </button>
                 </div>
@@ -202,10 +224,11 @@ export function AppLayout() {
             </div>
           </div>
         </aside>
-        <main id="main" className="main">
+        <main id="main" className="main" tabIndex={-1}>
           <EmailVerificationBanner />
           <Outlet />
         </main>
+        {account.role === 'CANDIDATE' && <AssistantChat />}
       </div>
     </>
   );

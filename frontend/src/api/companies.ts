@@ -33,7 +33,15 @@ export interface CompanyRequest {
   testimonials?: CompanyTestimonial[];
   /** BE-COMP-16 : la réponse porte les noms du catalogue de compétences. */
   technologies?: string[];
+  /** BE-JOB-15 : propriétaires seulement (403 sinon). */
+  jobApprovalRequired?: boolean;
 }
+
+export type CompanyRole = 'OWNER' | 'MEMBER';
+
+/** Une entreprise antérieure aux rôles n'a pas de propriétaire désigné : tous ses membres le sont. */
+export const isOwner = (company: Pick<Company, 'members' | 'owners'>, memberId: string | undefined) =>
+  Boolean(memberId) && (company.owners?.length ? company.owners : company.members).includes(memberId!);
 
 export type SiteRequest = Omit<CompanySite, 'id'>;
 
@@ -51,6 +59,9 @@ export interface CompaniesApi {
   invitations(companyId: string): Promise<Invitation[]>;
   /** Rattache l'appelant à l'entreprise ; 409 s'il en a déjà une, 400/410 jeton invalide ou expiré. */
   acceptInvitation(token: string): Promise<Company>;
+  /** BE-COMP-04 — propriétaires seulement ; 409 pour le dernier propriétaire. */
+  changeRole(companyId: string, memberId: string, role: CompanyRole): Promise<Company>;
+  removeMember(companyId: string, memberId: string): Promise<void>;
   /** BE-COMP-13 — sites de l'entreprise, membres seulement. */
   addSite(companyId: string, site: SiteRequest): Promise<CompanySite>;
   updateSite(companyId: string, siteId: string, site: SiteRequest): Promise<CompanySite>;
@@ -85,6 +96,12 @@ export const httpCompaniesApi: CompaniesApi = {
   },
   async acceptInvitation(token) {
     return (await apiClient.post<Company>('/users/companies/invitations/accept', { token })).data;
+  },
+  async changeRole(companyId, memberId, role) {
+    return (await apiClient.patch<Company>(`/users/companies/${companyId}/members/${memberId}`, { role })).data;
+  },
+  async removeMember(companyId, memberId) {
+    await apiClient.delete(`/users/companies/${companyId}/members/${memberId}`);
   },
   async addSite(companyId, site) {
     return (await apiClient.post<CompanySite>(`/users/companies/${companyId}/sites`, site)).data;

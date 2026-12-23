@@ -5,7 +5,9 @@ import type {
   AuditLogEntry,
   CompanyStats,
   GlobalStats,
+  HiringFunnel,
   Job,
+  MarketStats,
   PaginatedResponse,
   Role,
 } from '../types';
@@ -34,6 +36,10 @@ export interface DashboardApi {
   globalStats(period?: StatsPeriod): Promise<GlobalStats>;
   /** Recruteur membre de l'entreprise, ou ADMIN ; 403 sinon ; 400 si `from` > `to`. */
   companyStats(companyId: string, period?: StatsPeriod): Promise<CompanyStats>;
+  /** Recruteur membre ou ADMIN ; toutes les offres sans `jobId`. */
+  funnel(companyId: string, jobId?: string): Promise<HiringFunnel>;
+  /** Tendances du marché, pour tout compte connecté. */
+  market(location?: string): Promise<MarketStats>;
   users(filters?: UserFilters): Promise<PaginatedResponse<Account>>;
   /** Un admin ne peut pas se désactiver lui-même (400). */
   setUserStatus(accountId: string, status: Extract<AccountStatus, 'ACTIVE' | 'DISABLED'>): Promise<Account>;
@@ -53,6 +59,12 @@ export const httpDashboardApi: DashboardApi = {
   },
   async companyStats(companyId, period = {}) {
     return (await apiClient.get<CompanyStats>(`/dashboard/stats/company/${companyId}`, { params: clean(period) })).data;
+  },
+  async funnel(companyId, jobId) {
+    return (await apiClient.get<HiringFunnel>(`/dashboard/stats/company/${companyId}/funnel`, { params: clean({ jobId }) })).data;
+  },
+  async market(location) {
+    return (await apiClient.get<MarketStats>('/dashboard/stats/market', { params: clean({ location: location?.trim() }) })).data;
   },
   async users(filters = {}) {
     return (await apiClient.get<PaginatedResponse<Account>>('/dashboard/admin/users', { params: clean(filters) })).data;

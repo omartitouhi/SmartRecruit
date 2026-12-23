@@ -1,4 +1,6 @@
 import { HttpError } from '../../lib/errors';
+import { toCsv } from '../../lib/csv';
+import { APPLICATION_STATUS, formatScore } from '../../lib/format';
 import { buildInterviewIcs } from '../../lib/ics';
 import { EVALUATION_CRITERIA, isEvaluable, OPINION_MAX, summarizeEvaluations } from '../../lib/evaluation';
 import { interviewState, STATUS_MESSAGE_MAX, validateInterview, validateProposal } from '../../lib/interview';
@@ -27,6 +29,7 @@ import {
   now,
   recruiterCompany,
   requireRole,
+  identityHidden,
   requireVerifiedEmail,
   save,
   uuid,
@@ -54,11 +57,20 @@ function forRecruiter(application: Application): Application {
     ...clone(application),
     notesCount: notes.length,
     averageRating: rated.length ? Math.round((rated.reduce((a, b) => a + b, 0) / rated.length) * 10) / 10 : null,
+    // BE-APP-09: a cover letter is usually signed.
+    ...(identityHidden(application) ? { anonymous: true, coverLetter: null } : { anonymous: false }),
   };
 }
 
 /** Candidate view: the team's notes never leave the recruiters. */
-const forCandidate = (application: Application): Application => ({ ...clone(application), notesCount: null, averageRating: null });
+const forCandidate = (application: Application): Application => ({
+  ...clone(application),
+  notesCount: null,
+  averageRating: null,
+  screeningAnswers: application.screeningAnswers?.map((a) => ({ ...a, matches: null })),
+  outOfCriteria: null,
+  referredBy: null,
+});
 
 function toInterview(request: InterviewRequest): Interview {
   const errors = validateInterview(request);
@@ -85,7 +97,7 @@ function canReadNotes(applicationId: string) {
 }
 
 export const mockApplicationsApi: ApplicationsApi = {
-  async apply(jobId, coverLetter) {
+  async apply(jobId, coverLetter, answers = []) {
     await delay(500);
     const account = requireRole('CANDIDATE');
     requireVerifiedEmail(account);
@@ -104,6 +116,15 @@ export const mockApplicationsApi: ApplicationsApi = {
     if (letter && letter.length > COVER_LETTER_MAX) {
       throw new HttpError(400, 'Requête invalide', { coverLetter: `${COVER_LETTER_MAX} caractères maximum` });
     }
+    // BE-JOB-09: same checks as application-service.
+    const screeningAnswers = (job.screeningQuestions ?? []).map((q) => {
+      const answer = answers.find((a) => a.questionId === q.id)?.answer.trim() || null;
+      if (!answer && q.required) throw new HttpError(400, `Réponse obligatoire : ${q.text}`);
+      const choices = q.type === 'YES_NO' ? ['YES', 'NO'] : q.options;
+      if (answer && q.type !== 'TEXT' && !choices.includes(answer)) throw new HttpError(400, `Réponse non proposée : ${q.text}`);
+      return { questionId: q.id, question: q.text, answer, matches: q.expectedAnswer ? q.expectedAnswer === answer : null };
+    });
+    const referral = db.referrals.find((r) => r.jobId === jobId && r.email === account.email.toLowerCase());
     const stamp = now();
     const application: Application = {
       id: uuid(),
@@ -117,6 +138,10 @@ export const mockApplicationsApi: ApplicationsApi = {
       interview: null,
       notesCount: null,
       averageRating: null,
+      anonymous: Boolean(job.anonymous),
+      screeningAnswers,
+      outOfCriteria: screeningAnswers.some((a) => a.matches === false),
+      referredBy: referral?.referrerId ?? null,
     };
     db.applications.push(application);
     save();
@@ -128,6 +153,80 @@ export const mockApplicationsApi: ApplicationsApi = {
       }
     }, SCORE_DELAY_MS);
     return forCandidate(application);
+  },
+
+  async exportCsv(jobId) {
+    const applications = await this.forJob(jobId);
+    audit('APPLICATIONS_EXPORTED', 'Job', jobId, currentAccount().id);
+    save();
+    const rows = applications.map((a, i) => {
+      const profile = findProfile(a.candidateId);
+      const name = a.anonymous ? `Candidat n°${i + 1}` : profile ? `${profile.firstName} ${profile.lastName}` : 'Compte supprimé';
+      return [name, APPLICATION_STATUS[a.status].label, a.matchScore ? formatScore(a.matchScore.score) : '', a.appliedAt.slice(0, 10)];
+    });
+    return new Blob([toCsv([['Nom', 'Statut', 'Score', 'Date de candidature'], ...rows])], { type: 'text/csv;charset=utf-8' });
+  },
+
+  async coverLetter(candidateId, jobId) {
+    await delay(900);
+    if (requireRole('CANDIDATE').id !== candidateId) throw new HttpError(403);
+    const job = findJob(jobId);
+    const profile = findProfile(candidateId);
+    if (!profile?.cvUrl) throw new HttpError(422, 'Ajoutez votre CV pour générer une lettre.');
+    const missing = missingSkills(profile, job);
+    const matchedSkills = job.requiredSkills.map((s) => s.name).filter((name) => !missing.includes(name)).slice(0, 5);
+    const letter = [
+      'Madame, Monsieur,',
+      `Je vous adresse ma candidature au poste de ${job.title}.`,
+      ...(matchedSkills.length
+        ? [`Votre offre demande ${matchedSkills.join(', ')} : ces compétences figurent dans mon parcours et je souhaite les mettre au service de votre équipe.`]
+        : []),
+      'Un entretien me permettrait de vous présenter mon parcours et ma motivation.',
+      'Je vous prie d’agréer, Madame, Monsieur, mes salutations distinguées.',
+    ].join('\n\n');
+    return { letter, matchedSkills, engine: 'rules' };
+  },
+
+  async refer(jobId, email, message) {
+    await delay();
+    const account = requireRole('RECRUITER');
+    assertOwnsJob(account.id, jobId);
+    if (findJob(jobId).status !== 'PUBLISHED') throw new HttpError(409, 'Seule une offre publiée accepte une cooptation.');
+    const address = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new HttpError(400, 'Requête invalide', { email: 'L’e-mail n’est pas valide' });
+    if (message && message.length > 1000) throw new HttpError(400, 'Requête invalide', { message: '1000 caractères maximum' });
+    if (db.referrals.some((r) => r.jobId === jobId && r.email === address)) {
+      throw new HttpError(409, 'Cette personne a déjà été cooptée pour cette offre.');
+    }
+    const referral = { id: uuid(), jobId, email: address, referrerId: account.id, createdAt: now() };
+    db.referrals.push(referral);
+    save();
+    return clone(referral);
+  },
+
+  async suggestSlots(applicationId, durationMinutes = 60) {
+    await delay();
+    const account = requireRole('RECRUITER');
+    assertOwnsJob(account.id, findApplication(applicationId).jobId);
+    const week = db.recruiterSettings[account.id]?.availability ?? [];
+    const busy = db.applications.flatMap((a) =>
+      a.interview?.scheduledAt && interviewState(a.interview) === 'CONFIRMED'
+        ? [[Date.parse(a.interview.scheduledAt), Date.parse(a.interview.scheduledAt) + a.interview.durationMinutes * 60_000]]
+        : [],
+    );
+    const found: string[] = [];
+    for (let day = 1; day <= 14; day++) {
+      const date = new Date(Date.now() + day * 86400000);
+      for (const slot of week.filter((s) => s.day === (date.getDay() || 7))) {
+        const at = (time: string) => new Date(date).setHours(Number(time.slice(0, 2)), Number(time.slice(3)), 0, 0);
+        const end = at(slot.end);
+        const length = durationMinutes * 60_000;
+        for (let start = at(slot.start); start + length <= end && found.length < 5; start += length) {
+          if (!busy.some(([from, to]) => from < start + length && to > start)) found.push(new Date(start).toISOString());
+        }
+      }
+    }
+    return found;
   },
 
   async mine() {
@@ -162,13 +261,26 @@ export const mockApplicationsApi: ApplicationsApi = {
     if (options.interview && status !== 'INTERVIEW') {
       throw new HttpError(400, 'Un entretien ne peut être fourni qu’avec le statut INTERVIEW.');
     }
+    if (options.rejectionReason && status !== 'REJECTED') {
+      throw new HttpError(400, 'Un motif de refus ne peut être fourni qu’avec le statut REJECTED.');
+    }
+    const wasHidden = identityHidden(application);
     const message = options.message?.trim() || null;
     if (message && message.length > STATUS_MESSAGE_MAX) {
       throw new HttpError(400, 'Requête invalide', { message: `${STATUS_MESSAGE_MAX} caractères maximum` });
     }
     const interview = options.interview ? toInterview(options.interview) : null;
     application.status = status;
-    application.statusHistory.push({ status, changedAt: now(), changedBy: account.id, message });
+    const profile = findProfile(application.candidateId);
+    application.statusHistory.push({
+      status,
+      changedAt: now(),
+      changedBy: account.id,
+      message,
+      ...(options.rejectionReason ? { rejectionReason: options.rejectionReason } : {}),
+      ...(options.rejectionReason === 'SKILLS' && profile ? { missingSkills: missingSkills(profile, findJob(application.jobId)) } : {}),
+    });
+    if (wasHidden && !identityHidden(application)) audit('IDENTITY_REVEALED', 'Application', application.id, account.id);
     if (interview) application.interview = interview;
     audit('APPLICATION_STATUS_CHANGED', 'Application', application.id, account.id);
     if (interview) audit('INTERVIEW_SCHEDULED', 'Application', application.id, account.id);
@@ -386,6 +498,23 @@ export const mockApplicationsApi: ApplicationsApi = {
       throw new HttpError(422, 'CV du candidat non analysé : impossible de préparer des questions personnalisées.');
     }
     return generateInterviewQuestions(profile, job);
+  },
+
+  async summary(candidateId, jobId) {
+    await delay(300);
+    requireRole('RECRUITER');
+    const job = findJob(jobId);
+    const profile = findProfile(candidateId);
+    if (!profile || profile.cvAnalysisStatus !== 'DONE') throw new HttpError(422, 'CV du candidat non analysé : résumé impossible.');
+    const last = profile.experiences[0];
+    const missing = missingSkills(profile, job);
+    const owned = job.requiredSkills.map((s) => s.name).filter((name) => !missing.includes(name));
+    return {
+      profile: last ? `${last.title} chez ${last.company}.` : 'Profil sans expérience professionnelle indiquée.',
+      strengths: owned.length ? `Compétences de l’offre présentes : ${owned.join(', ')}.` : 'Aucune compétence demandée n’apparaît dans le CV.',
+      concerns: missing.length ? `À vérifier : ${missing.join(', ')}.` : 'Aucun écart relevé entre le CV et les critères de l’offre.',
+      engine: 'rules',
+    };
   },
 
   async evaluations(applicationId) {

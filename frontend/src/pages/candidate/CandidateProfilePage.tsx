@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { candidatesApi, type CandidateProfileRequest } from '../../api/candidates';
 import { useAuth } from '../../auth/context';
+import { SkillBadges } from '../../components/domain/SkillBadges';
 import { Button } from '../../components/ui/Button';
 import { TextAreaField, TextField } from '../../components/ui/Field';
 import { Alert, ErrorState, PageSkeleton } from '../../components/ui/States';
@@ -18,7 +19,9 @@ import { CvPanel } from './profile/CvPanel';
 import { DeleteAccountPanel } from './profile/DeleteAccountPanel';
 import { ExportDataPanel } from './profile/ExportDataPanel';
 import { PhotoField } from './profile/PhotoField';
+import { PortfolioPanel } from './profile/PortfolioPanel';
 import { PreferencesPanel } from './profile/PreferencesPanel';
+import { ResumePanel } from './profile/ResumePanel';
 import { VisibilityPanel } from './profile/VisibilityPanel';
 import { CvSuggestions } from './profile/CvSuggestions';
 import { EducationEditor, ExperienceEditor } from './profile/Editors';
@@ -307,6 +310,7 @@ function ProfileEditor({ existing, onSaved }: {
               Compétences et langues
             </h2>
             <SkillLevelsEditor values={form.skills} onChange={(v) => set('skills', v)} error={listError('skills')} />
+            <SkillBadges />
             <LanguagesEditor values={form.languages} onChange={(v) => set('languages', v)} error={listError('languages')} />
             <TagInput
               label="Soft skills"
@@ -359,12 +363,14 @@ function ProfileEditor({ existing, onSaved }: {
         </form>
         {existing && <PreferencesPanel profile={existing} onSaved={onSaved} />}
         {existing && <VisibilityPanel profile={existing} onSaved={onSaved} />}
+        {existing && <PortfolioPanel />}
         </div>
 
         <aside className="stack sticky">
           <div id="cv">
             <CvPanel profile={existing} onChange={onSaved} />
           </div>
+          {existing && <ResumePanel profile={existing} />}
           <ExportDataPanel />
           {existing && <DeleteAccountPanel />}
         </aside>

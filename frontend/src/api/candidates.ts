@@ -33,6 +33,8 @@ export interface CandidateProfileRequest {
   interests: string[];
 }
 
+/** PDF et Word (BE-CV-03). */
+export const CV_TYPES = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
 export const CV_MAX_BYTES = 5 * 1024 * 1024;
 
 /** Archive JSON de l'export RGPD (BE-USER-05) : une section dont le service est indisponible vaut `{ unavailable: true }`. */
@@ -130,5 +132,6 @@ export const isAvailable = (candidate: CandidateView | null | undefined) =>
   Boolean(candidate && !candidate.deleted && candidate.preferences?.availability === 'ACTIVE');
 
 export function fullName(candidate: CandidateView) {
+  if (!candidate.deleted && candidate.anonymous) return 'Candidat anonyme';
   return candidate.deleted ? 'Compte supprimé' : `${candidate.firstName} ${candidate.lastName}`;
 }

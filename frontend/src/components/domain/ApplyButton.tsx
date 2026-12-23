@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { applicationsApi } from '../../api/applications';
+import { useAuth } from '../../auth/context';
 import { toUiError } from '../../lib/errors';
 import { formatInt } from '../../lib/format';
 import { useAsync } from '../../lib/useAsync';
-import type { ApplicationStatus } from '../../types';
+import type { ApplicationStatus, ScreeningQuestion } from '../../types';
 import { Button } from '../ui/Button';
-import { TextAreaField } from '../ui/Field';
+import { SelectField, TextAreaField } from '../ui/Field';
 import { ApplicationStatusTag } from '../ui/Tag';
 import { useToast } from '../ui/toast';
 
@@ -16,8 +17,10 @@ export const COVER_LETTER_MAX = 5000;
  * « Postuler » : envoie la candidature en un clic, avec une lettre de motivation facultative (EXT-APP-01),
  * puis devient « Candidature envoyée » avec un lien de suivi.
  */
-export function ApplyButton({ jobId, onStatus }: {
+export function ApplyButton({ jobId, questions = [], onStatus }: {
   jobId: string;
+  /** Questions de présélection de l'offre (FE-JOB-14). */
+  questions?: ScreeningQuestion[];
   /** Statut de la candidature déjà envoyée à cette offre, dès qu'il est connu. */
   onStatus?: (status: ApplicationStatus) => void;
 }) {
@@ -28,6 +31,10 @@ export function ApplyButton({ jobId, onStatus }: {
   const [error, setError] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
   const [letter, setLetter] = useState('');
+  const [answering, setAnswering] = useState(false);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [generating, setGenerating] = useState(false);
+  const { account } = useAuth();
   const existing = mine.data?.find((a) => a.jobId === jobId && a.status !== 'WITHDRAWN');
   const status = existing?.status;
 
@@ -35,12 +42,40 @@ export function ApplyButton({ jobId, onStatus }: {
     if (status) onStatus?.(status);
   }, [status, onStatus]);
 
+  /** FE-APP-06 : un brouillon à relire ; il ne remplace jamais un texte sans demander. */
+  async function generate() {
+    if (!account || (letter.trim() && !window.confirm('Remplacer votre lettre par un brouillon ?'))) return;
+    setGenerating(true);
+    setError(null);
+    try {
+      setLetter((await applicationsApi.coverLetter(account.id, jobId)).letter.slice(0, COVER_LETTER_MAX));
+    } catch (err) {
+      setError(toUiError(err).message);
+    } finally {
+      setGenerating(false);
+    }
+  }
+
   async function apply() {
+    if (questions.length && !answering) {
+      setAnswering(true);
+      return;
+    }
+    const unanswered = questions.find((q) => q.required && !answers[q.id]?.trim());
+    if (unanswered) {
+      setError(`Répondez à la question : ${unanswered.text}`);
+      return;
+    }
     setApplying(true);
     setError(null);
     try {
       const text = letter.trim();
-      const created = text ? await applicationsApi.apply(jobId, text) : await applicationsApi.apply(jobId);
+      const replies = questions.flatMap((q) => (answers[q.id]?.trim() ? [{ questionId: q.id, answer: answers[q.id].trim() }] : []));
+      const created = replies.length
+        ? await applicationsApi.apply(jobId, text || undefined, replies)
+        : text
+          ? await applicationsApi.apply(jobId, text)
+          : await applicationsApi.apply(jobId);
       mine.setData((list) => [created, ...(list ?? [])]);
       setWriting(false);
       setLetter('');
@@ -75,6 +110,27 @@ export function ApplyButton({ jobId, onStatus }: {
 
   return (
     <span className="applied apply-box">
+      {answering && (
+        <span className="apply-box__letter form">
+          {questions.map((q) => {
+            const label = q.required ? q.text : `${q.text} (facultatif)`;
+            const common = { value: answers[q.id] ?? '', required: q.required };
+            const set = (answer: string) => setAnswers((a) => ({ ...a, [q.id]: answer }));
+            return q.type === 'TEXT' ? (
+              <TextAreaField key={q.id} label={label} rows={2} maxLength={2000} {...common} onChange={(e) => set(e.target.value)} />
+            ) : (
+              <SelectField
+                key={q.id}
+                label={label}
+                placeholder="Choisir"
+                {...common}
+                onChange={(e) => set(e.target.value)}
+                options={q.type === 'YES_NO' ? [{ value: 'YES', label: 'Oui' }, { value: 'NO', label: 'Non' }] : q.options.map((o) => ({ value: o, label: o }))}
+              />
+            );
+          })}
+        </span>
+      )}
       {writing && (
         <span className="apply-box__letter">
           <TextAreaField
@@ -86,11 +142,14 @@ export function ApplyButton({ jobId, onStatus }: {
             hint={`Quelques lignes sur ce qui vous attire dans le poste. ${formatInt(letter.length)} / ${formatInt(COVER_LETTER_MAX)} caractères.`}
             autoFocus
           />
+          <Button variant="ghost" loading={generating} disabled={applying} onClick={generate}>
+            Générer avec l’IA
+          </Button>
         </span>
       )}
       <span className="apply-box__actions">
         <Button onClick={apply} loading={applying} disabled={mine.loading}>
-          {writing && letter.trim() ? 'Postuler avec ma lettre' : 'Postuler'}
+          {answering ? 'Envoyer ma candidature' : writing && letter.trim() ? 'Postuler avec ma lettre' : 'Postuler'}
         </Button>
         {writing ? (
           <Button

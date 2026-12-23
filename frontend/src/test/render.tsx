@@ -25,7 +25,7 @@ export function renderAt(ui: ReactElement, { route = '/', path, account = null, 
   const auth: AuthContextValue = {
     status: status ?? (account ? 'authenticated' : 'anonymous'),
     account,
-    login: vi.fn(),
+    login: vi.fn(), loginWithProvider: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),
     reloadAccount: vi.fn().mockResolvedValue(null),

@@ -161,3 +161,8 @@ textarea {
     scroll-behavior: auto !important;
   }
 }
+
+/* Focused by the application on page change, not by the user: no ring around the whole page. */
+#main:focus {
+  outline: none;
+}

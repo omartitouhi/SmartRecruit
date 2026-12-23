@@ -1,6 +1,8 @@
 import { HttpError } from '../../lib/errors';
+import { FREE_ACTIVE_OFFERS } from '../../lib/subscription';
 import { FIXED_TERM_CONTRACTS, JOB_STATUS_TRANSITIONS, type Job, type RecruitmentStepRequest } from '../../types';
-import type { JobCreateRequest, JobsApi } from '../jobs';
+import { isOwner } from '../companies';
+import type { JobCreateRequest, JobsApi, ScreeningQuestionRequest } from '../jobs';
 import { COVER_MAX_BYTES, coverIssue } from '../../lib/coverRules';
 import { CATEGORY_LABEL } from '../../lib/format';
 import { siteLocation } from '../../lib/companyPage';
@@ -36,6 +38,7 @@ import {
 } from './store';
 
 const SALARY_MAX = 1_000_000;
+const MAX_QUESTIONS = 5;
 export const MAX_SAVED_JOBS = 200;
 const WORK_MODES = ['ON_SITE', 'HYBRID', 'REMOTE'];
 
@@ -140,7 +143,33 @@ function validateJob(request: Partial<JobCreateRequest>, partial: boolean, curre
       e.durationMonths = 'La durée ne s’applique qu’aux CDD, stages et alternances';
     }
   }
+  // BE-JOB-09: 5 questions, at least 2 choices for a multiple choice.
+  const questions = request.screeningQuestions ?? [];
+  if (questions.length > MAX_QUESTIONS) e.screeningQuestions = `${MAX_QUESTIONS} questions de présélection au plus`;
+  questions.forEach((q, i) => {
+    if (!q.text.trim()) e[`screeningQuestions[${i}].text`] = 'La question est obligatoire';
+    else if (q.type === 'CHOICE' && q.options.length < 2) e[`screeningQuestions[${i}].options`] = 'Au moins 2 réponses';
+  });
+  const publishAt = 'publishAt' in request ? request.publishAt : current?.publishAt;
+  const deadline = 'applicationDeadline' in request ? request.applicationDeadline : current?.applicationDeadline;
+  if (publishAt && deadline && publishAt.slice(0, 10) > deadline) e.applicationDeadline = 'La clôture doit suivre la date de publication';
   if (Object.keys(e).length) throw new HttpError(400, 'Requête invalide', e);
+}
+
+const toQuestions = (questions: ScreeningQuestionRequest[] = []) =>
+  questions.map((q) => ({ ...q, id: q.id ?? uuid(), text: q.text.trim(), options: q.type === 'CHOICE' ? cleanList(q.options) : [] }));
+
+/** BE-JOB-15: must this recruiter wait for an owner before publishing? */
+function needsApproval(accountId: string) {
+  const company = recruiterCompany(accountId);
+  return Boolean(company?.jobApprovalRequired) && !isOwner(company!, accountId);
+}
+
+function ownersOnly() {
+  const account = requireRole('RECRUITER');
+  const company = recruiterCompany(account.id);
+  if (!company || !isOwner(company, account.id)) throw new HttpError(403, 'Réservé aux propriétaires de l’entreprise.');
+  return { account, company };
 }
 
 /** BE-COMP-13: the location of an offer attached to a site is the one of the site; 400 for another company's. */
@@ -174,6 +203,14 @@ const normalize = (s: string) => s.trim().toLowerCase();
 /** EXT-JOB-01: keeps offers paying at least `minSalary` (by their maximum, else their minimum). */
 const paysAtLeast = (job: Job, minSalary: number) =>
   job.salaryMax != null ? job.salaryMax >= minSalary : job.salaryMin != null && job.salaryMin >= minSalary;
+
+/** BE-SUB-01 : 402 au-delà des offres en ligne de l'offre gratuite. */
+function checkQuota(companyId: string) {
+  const premium = db.companies.find((c) => c.id === companyId)?.plan === 'PREMIUM';
+  if (!premium && db.jobs.filter((j) => j.companyId === companyId && j.status === 'PUBLISHED').length >= FREE_ACTIVE_OFFERS) {
+    throw new HttpError(402, `L’offre gratuite est limitée à ${FREE_ACTIVE_OFFERS} offres en ligne : clôturez-en une ou passez à l’offre Premium.`);
+  }
+}
 
 export const mockJobsApi: JobsApi = {
   async recommendations(limit = 10) {
@@ -301,6 +338,10 @@ export const mockJobsApi: JobsApi = {
     if (request.siteId) request = { ...request, location: locationOfSite(company.id, request.siteId) };
     validateJob(request, false);
     const stamp = now();
+    const scheduled = Boolean(request.publishAt && request.publishAt > stamp);
+    const waiting = needsApproval(account.id);
+    const online = !scheduled && !waiting;
+    if (online) checkQuota(company.id);
     const job: Job = {
       title: request.title,
       description: composeDescription(request.missions, request.profile, request.offer),
@@ -325,11 +366,17 @@ export const mockJobsApi: JobsApi = {
       category: request.category ?? null,
       tags: cleanList(request.tags ?? []),
       benefits: cleanList(request.benefits ?? []),
+      anonymous: Boolean(request.anonymous),
+      screeningQuestions: toQuestions(request.screeningQuestions),
+      contactRecruiterId: request.contactRecruiterId ?? account.id,
+      publishAt: scheduled ? request.publishAt : null,
+      pendingApproval: waiting,
+      approvalRefusal: null,
       coverUrl: null,
       id: uuid(),
       companyId: company.id,
-      status: 'PUBLISHED',
-      publishedAt: stamp,
+      status: online ? 'PUBLISHED' : 'DRAFT',
+      publishedAt: online ? stamp : null,
       updatedAt: stamp,
       moderationReason: null,
     };
@@ -346,6 +393,8 @@ export const mockJobsApi: JobsApi = {
     validateJob(patch, true, job);
     Object.assign(job, patch, { updatedAt: now() });
     if (patch.recruitmentSteps) job.recruitmentSteps = withStages(patch.recruitmentSteps);
+    if (patch.screeningQuestions) job.screeningQuestions = toQuestions(patch.screeningQuestions);
+    if (job.status === 'DRAFT' && job.publishAt && needsApproval(requireRole('RECRUITER').id)) job.pendingApproval = true;
     if (patch.tags) job.tags = cleanList(patch.tags);
     if (patch.benefits) job.benefits = cleanList(patch.benefits);
     for (const key of ['profile', 'offer'] as const) if (!job[key]?.trim()) job[key] = null;
@@ -372,7 +421,14 @@ export const mockJobsApi: JobsApi = {
           : 'La date limite de candidature est dépassée : modifiez-la ou supprimez-la avant de publier.',
       );
     }
+    if (job.status === 'DRAFT' && needsApproval(account.id)) {
+      Object.assign(job, { pendingApproval: true, approvalRefusal: null, updatedAt: now() });
+      save();
+      return clone(job);
+    }
+    if (status === 'PUBLISHED') checkQuota(job.companyId);
     job.status = status;
+    Object.assign(job, { publishAt: null, pendingApproval: false, approvalRefusal: null });
     job.updatedAt = now();
     if (status === 'PUBLISHED' && !job.publishedAt) job.publishedAt = job.updatedAt;
     save();
@@ -394,6 +450,9 @@ export const mockJobsApi: JobsApi = {
       updatedAt: now(),
       applicationDeadline: null,
       moderationReason: null,
+      publishAt: null,
+      pendingApproval: false,
+      approvalRefusal: null,
     };
     // Like job-service, the copy keeps the cover.
     if (source.coverUrl) {
@@ -407,6 +466,32 @@ export const mockJobsApi: JobsApi = {
     return clone(copy);
   },
 
+  async pendingApproval() {
+    await delay();
+    const { company } = ownersOnly();
+    return clone(db.jobs.filter((j) => j.companyId === company.id && j.pendingApproval));
+  },
+
+  async decideApproval(jobId, approved, reason) {
+    await delay();
+    const { account } = ownersOnly();
+    if (approved) requireVerifiedEmail(account);
+    assertOwnsJob(account.id, jobId);
+    const job = findJob(jobId);
+    if (!job.pendingApproval) throw new HttpError(409, 'Cette offre n’attend pas de validation.');
+    if (!approved && !reason?.trim()) throw new HttpError(400, 'Un refus doit être motivé');
+    if (approved && deadlinePassed(job.applicationDeadline)) {
+      throw new HttpError(409, 'La date limite de candidature est dépassée : modifiez-la avant de valider.');
+    }
+    const stamp = now();
+    if (approved && (!job.publishAt || job.publishAt <= stamp)) checkQuota(job.companyId);
+    Object.assign(job, { pendingApproval: false, approvalRefusal: approved ? null : reason!.trim(), updatedAt: stamp });
+    if (!approved) job.publishAt = null;
+    else if (!job.publishAt || job.publishAt <= stamp) Object.assign(job, { status: 'PUBLISHED', publishAt: null, publishedAt: job.publishedAt ?? stamp });
+    save();
+    return clone(job);
+  },
+
   async remove(jobId) {
     await delay();
     const account = requireRole('RECRUITER');
@@ -415,6 +500,7 @@ export const mockJobsApi: JobsApi = {
       throw new HttpError(409, 'Seule une offre en brouillon peut être supprimée : clôturez plutôt une offre publiée.');
     }
     db.jobs = db.jobs.filter((j) => j.id !== jobId);
+    delete db.tests[jobId];
     dropCover(jobId);
     save();
   },

@@ -54,7 +54,7 @@ export function TagInput({ label, values, onChange, placeholder, hint, error, ma
         {label}
       </label>
       {values.length > 0 && (
-        <div className="tag-list" aria-label={`${label} ajoutées`}>
+        <div className="tag-list" role="group" aria-label={`${label} ajoutées`}>
           {values.map((v) => (
             <Tag key={v} onRemove={() => onChange(values.filter((x) => x !== v))} removeLabel={`Retirer ${v}`}>
               {v}

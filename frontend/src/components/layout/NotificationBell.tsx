@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { notificationsApi, type AppNotification } from '../../api/notifications';
 import { USE_MOCKS } from '../../api/client';
+import { LOCALE } from '../../i18n/lang';
 
 const POLL_MS = 60_000;
 
@@ -62,7 +63,6 @@ export function NotificationBell() {
         className="btn btn--quiet bell__button"
         aria-label={unread > 0 ? `Notifications, ${unread} non lues` : 'Notifications'}
         aria-expanded={open}
-        aria-haspopup="menu"
         onClick={() => setOpen((o) => !o)}
       >
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -71,7 +71,7 @@ export function NotificationBell() {
         {unread > 0 && <span className="bell__badge">{unread > 99 ? '99+' : unread}</span>}
       </button>
       {open && (
-        <div className="account__menu bell__menu" role="menu">
+        <div className="account__menu bell__menu">
           <div className="bell__head">
             <b>Notifications</b>
             {unread > 0 && (
@@ -86,14 +86,13 @@ export function NotificationBell() {
             items.map((item) => (
               <button
                 key={item.id}
-                role="menuitem"
                 type="button"
                 className="account__item bell__item"
                 data-unread={!item.read}
                 onClick={() => void openItem(item)}
               >
                 {item.message}
-                <span className="muted bell__date">{new Date(item.createdAt).toLocaleString('fr-FR')}</span>
+                <span className="muted bell__date">{new Date(item.createdAt).toLocaleString(LOCALE)}</span>
               </button>
             ))
           )}

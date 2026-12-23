@@ -1,12 +1,12 @@
 import { HttpError } from '../../lib/errors';
-import type { CandidateProfile, CVParsingResult } from '../../types';
+import type { Account, CandidateProfile, CVParsingResult } from '../../types';
 import { EMPTY_PREFERENCES } from '../../lib/preferences';
 import { LANGUAGE_LEVELS, languageNames, SKILL_LEVELS, skillNames, toLanguage, toSkill } from '../../lib/skills';
-import { exportFilename, type CandidatesApi } from '../candidates';
+import { CV_TYPES, exportFilename, type CandidatesApi } from '../candidates';
 import { certificationIssues, isExpired, MAX_INTERESTS, MAX_SOFT_SKILLS, recruiterView } from '../../lib/profile';
 import { sameText } from '../../lib/offerLists';
 import { buildPersonalDataArchive } from './personalData';
-import { db, cvBlobs, CV_PARSE_DELAY_MS, save, delay, now, uuid, clone, currentAccount, requireRole, audit, findProfile, PERSISTED_IMAGE_MAX, dataUrlToBlob, toDataUrl } from './store';
+import { db, cvBlobs, CV_PARSE_DELAY_MS, save, delay, now, uuid, clone, currentAccount, requireRole, audit, findProfile, hiddenFromCompany, recruiterCompany, PERSISTED_IMAGE_MAX, dataUrlToBlob, toDataUrl } from './store';
 
 function withParsingState(profile: CandidateProfile) {
   // The AI parses the CV a few seconds after upload; a file whose name contains "fail" or "echec" makes it fail.
@@ -48,6 +48,34 @@ function ownProfile() {
   if (!profile) throw new HttpError(404, 'Créez d’abord votre profil.');
   return profile;
 }
+
+/** BE-APP-09: an anonymous offer hides the candidate from its company until the interview. */
+function hiddenFromViewer(viewer: Account, candidateId: string) {
+  const company = viewer.role === 'RECRUITER' ? recruiterCompany(viewer.id) : undefined;
+  return Boolean(company && hiddenFromCompany(company.id, candidateId));
+}
+
+const anonymousView = (profile: CandidateProfile): CandidateProfile => ({
+  id: profile.id,
+  firstName: '',
+  lastName: '',
+  email: '',
+  phone: null,
+  location: null,
+  skills: profile.skills,
+  experiences: profile.experiences.map((x) => ({ ...x, description: '' })),
+  education: [],
+  languages: profile.languages,
+  cvUrl: null,
+  cvParsedAt: profile.cvParsedAt,
+  cvAnalysisStatus: profile.cvAnalysisStatus,
+  createdAt: profile.createdAt,
+  updatedAt: profile.updatedAt,
+  anonymous: true,
+  deleted: false,
+});
+
+const HIDDEN = 'Recrutement anonyme : l’identité et le CV sont accessibles à partir de l’entretien.';
 
 export const mockCandidatesApi: CandidatesApi = {
   async getMyProfile() {
@@ -187,6 +215,7 @@ export const mockCandidatesApi: CandidatesApi = {
     const account = currentAccount();
     const id = photoUrl.split('/').at(-2)!;
     if (account.role === 'CANDIDATE' && account.id !== id) throw new HttpError(403);
+    if (hiddenFromViewer(account, id)) throw new HttpError(403, HIDDEN);
     if (!db.photos[id]) throw new HttpError(404, 'Aucune photo pour ce candidat.');
     return dataUrlToBlob(db.photos[id]);
   },
@@ -199,7 +228,7 @@ export const mockCandidatesApi: CandidatesApi = {
     const account = requireRole('CANDIDATE');
     const profile = findProfile(account.id);
     if (!profile) throw new HttpError(404, 'Créez votre profil avant de déposer un CV.');
-    if (file.type !== 'application/pdf') throw new HttpError(400, 'Le CV doit être un fichier PDF.');
+    if (!CV_TYPES.includes(file.type)) throw new HttpError(400, 'Le CV doit être un fichier PDF ou Word (.docx).');
     if (file.size > 5 * 1024 * 1024) throw new HttpError(413, 'Le CV ne doit pas dépasser 5 Mo.');
     cvBlobs.set(account.id, file);
     db.cvUploadedAt[account.id] = Date.now();
@@ -217,6 +246,7 @@ export const mockCandidatesApi: CandidatesApi = {
     const account = currentAccount();
     if (account.role === 'CANDIDATE' && account.id !== candidateId) throw new HttpError(403);
     const profile = findProfile(candidateId);
+    if (hiddenFromViewer(account, candidateId)) throw new HttpError(403, HIDDEN);
     if (!profile?.cvUrl) throw new HttpError(404, 'Aucun CV pour ce candidat.');
     if (account.role !== 'CANDIDATE') {
       audit('CV_VIEWED', 'CandidateProfile', candidateId, account.id);
@@ -247,6 +277,10 @@ export const mockCandidatesApi: CandidatesApi = {
     }
     cvBlobs.delete(account.id);
     delete db.photos[account.id];
+    delete db.portfolios[account.id];
+    db.events.forEach((e) => (e.registrations = e.registrations.filter((r) => r.candidateId !== account.id)));
+    db.jobReports = db.jobReports.filter((r) => r.candidateId !== account.id);
+    db.supportRequests = db.supportRequests.filter((r) => r.authorId !== account.id);
     delete db.cvFiles[account.id];
     // BE-INT-03: the team's interview evaluations of the candidate are erased with the account.
     const applicationIds = new Set(db.applications.filter((a) => a.candidateId === account.id).map((a) => a.id));
@@ -277,7 +311,8 @@ export const mockCandidatesApi: CandidatesApi = {
     if (db.deletedCandidates.includes(candidateId)) return { id: candidateId, deleted: true };
     const profile = findProfile(candidateId);
     if (!profile) throw new HttpError(404, 'Candidat introuvable.');
-    return recruiterView(withParsingState(profile));
+    const view = recruiterView(withParsingState(profile));
+    return hiddenFromViewer(viewer, candidateId) ? anonymousView(view) : view;
   },
 };
 

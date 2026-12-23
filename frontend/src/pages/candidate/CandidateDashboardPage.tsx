@@ -3,6 +3,7 @@ import { applicationsApi } from '../../api/applications';
 import { candidatesApi } from '../../api/candidates';
 import { jobsApi } from '../../api/jobs';
 import { CompletenessCard } from '../../components/domain/CompletenessCard';
+import { SalaryEstimateCard } from '../../components/domain/SalaryEstimateCard';
 import { JobMeta } from '../../components/domain/JobMeta';
 import { ButtonLink } from '../../components/ui/Button';
 import { ScoreChip } from '../../components/ui/ScoreBreakdown';
@@ -171,6 +172,8 @@ export function CandidateDashboardPage() {
           </ul>
         </section>
       )}
+
+      {profile.data && <SalaryEstimateCard profile={profile.data} />}
 
       <section className="stack" aria-labelledby="reco-title" style={{ marginTop: 'var(--space-7, var(--space-6))' }}>
         <h2 className="section-title" id="reco-title">

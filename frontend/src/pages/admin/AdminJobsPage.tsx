@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { dashboardApi } from '../../api/dashboard';
 import { jobsApi, type JobSummary } from '../../api/jobs';
+import { ReportedJobs } from '../../components/domain/ReportedJobs';
 import { Button } from '../../components/ui/Button';
 import { SelectField, TextAreaField, TextField } from '../../components/ui/Field';
 import { Pager } from '../../components/ui/Pager';
@@ -26,6 +27,7 @@ export function AdminJobsPage() {
     () => jobsApi.search({ status, keyword: applied, page, size: PAGE_SIZE }),
     [status, applied, page],
   );
+  const [tab, setTab] = useState<'jobs' | 'reports'>('jobs');
   const [target, setTarget] = useState<JobSummary | null>(null);
 
   function onSearch(e: FormEvent) {
@@ -46,7 +48,24 @@ export function AdminJobsPage() {
         {jobs.data && <p className="muted">{pluralize(jobs.data.totalElements, 'offre')}</p>}
       </header>
 
-      <form className="toolbar panel" role="search" aria-label="Filtrer les offres" onSubmit={onSearch}>
+      <div className="segmented" role="group" aria-label="Affichage" style={{ marginBottom: 'var(--space-4)' }}>
+        <button type="button" className="segmented__item" aria-pressed={tab === 'jobs'} onClick={() => setTab('jobs')}>
+          Toutes les offres
+        </button>
+        <button
+          type="button"
+          className="segmented__item"
+          aria-pressed={tab === 'reports'}
+          onClick={() => {
+            setTab('reports');
+            setTarget(null);
+          }}
+        >
+          Signalements
+        </button>
+      </div>
+
+      {tab === 'reports' ? <ReportedJobs /> : <><form className="toolbar panel" role="search" aria-label="Filtrer les offres" onSubmit={onSearch}>
         <TextField label="Recherche" placeholder="Intitulé ou description" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
         <SelectField
           label="Statut"
@@ -114,6 +133,8 @@ export function AdminJobsPage() {
           <Pager page={page} totalPages={jobs.data.totalPages} onPage={setPage} />
         </div>
       )}
+
+      </>}
 
       {target && (
         <ModerationForm

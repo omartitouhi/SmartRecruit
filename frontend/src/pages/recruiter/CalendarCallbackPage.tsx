@@ -52,6 +52,7 @@ export function CalendarCallbackPage() {
   if (!error) return <PageSkeleton />;
   return (
     <div className="page page--doc">
+      <h1 className="page-head__title">Connexion de l’agenda</h1>
       <Alert
         tone="error"
         title="Agenda non connecté"

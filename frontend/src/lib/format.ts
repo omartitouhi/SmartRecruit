@@ -10,9 +10,12 @@ import type {
   InterviewStatus,
   InvitationStatus,
   JobStatus,
+  ReportReason,
+  SupportStatus,
   Role,
   WorkMode,
 } from '../types';
+import { LOCALE } from '../i18n/lang';
 
 export type Tone = 'grey' | 'blue' | 'green' | 'yellow' | 'red';
 
@@ -126,10 +129,19 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   USER_STATUS_CHANGED: 'Statut de compte modifié',
   JOB_MODERATED: 'Offre modérée',
   INTERVIEW_SCHEDULED: 'Entretien planifié',
+  IDENTITY_REVEALED: 'Identité révélée (recrutement anonyme)',
   PERSONAL_DATA_EXPORTED: 'Données personnelles exportées',
   ACCOUNT_PURGED_INACTIVE: 'Compte supprimé pour inactivité',
   COMPANY_REVIEW_PUBLISHED: 'Avis publié',
   COMPANY_REVIEW_HIDDEN: 'Avis masqué',
+  JOB_REPORTS_DISMISSED: 'Signalements d’offre rejetés',
+  SUPPORT_REQUEST_HANDLED: 'Demande au support traitée',
+  APPLICATIONS_EXPORTED: 'Candidatures exportées',
+  COMPANY_MEMBER_ROLE_CHANGED: 'Rôle d’un membre changé',
+  COMPANY_MEMBER_REMOVED: 'Membre retiré de l’entreprise',
+  COMPANY_PLAN_CHANGED: 'Abonnement modifié',
+  API_KEY_CREATED: 'Clé d’API créée',
+  API_KEY_REVOKED: 'Clé d’API révoquée',
 };
 
 /** Tranche de score pour le badge de classement (FE-MATCH-02). */
@@ -149,17 +161,17 @@ export const STATUS_ACTION: Partial<Record<ApplicationStatus, string>> = {
   WITHDRAWN: 'Retirer ma candidature',
 };
 
-const decimal = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const integer = new Intl.NumberFormat('fr-FR');
-const dateLong = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
-const dateShort = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
-const dateTime = new Intl.DateTimeFormat('fr-FR', {
+const decimal = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const integer = new Intl.NumberFormat(LOCALE);
+const dateLong = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
+const dateShort = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' });
+const dateTime = new Intl.DateTimeFormat(LOCALE, {
   day: 'numeric',
   month: 'short',
   hour: '2-digit',
   minute: '2-digit',
 });
-const monthYear = new Intl.DateTimeFormat('fr-FR', { month: 'short', year: 'numeric' });
+const monthYear = new Intl.DateTimeFormat(LOCALE, { month: 'short', year: 'numeric' });
 
 /** Taux d'acceptation : 0.5 ou 50 → « 50 % » (le contrat ne dit pas si c'est une fraction ou un pourcentage). */
 export const formatRate = (rate: number) => `${integer.format(Math.round(rate <= 1 ? rate * 100 : rate))} %`;
@@ -240,7 +252,7 @@ export function formatDuration(minutes: number) {
   return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`;
 }
 
-const dateTimeLong = new Intl.DateTimeFormat('fr-FR', {
+const dateTimeLong = new Intl.DateTimeFormat(LOCALE, {
   weekday: 'long',
   day: 'numeric',
   month: 'long',
@@ -249,3 +261,17 @@ const dateTimeLong = new Intl.DateTimeFormat('fr-FR', {
 });
 /** « mardi 18 novembre, 10:00 » */
 export const formatDateTimeLong = (iso: string | null | undefined) => (iso ? dateTimeLong.format(new Date(iso)) : '—');
+
+export const REPORT_REASON_LABEL: Record<ReportReason, string> = {
+  SCAM: 'Arnaque ou demande d’argent',
+  DISCRIMINATION: 'Contenu discriminatoire',
+  MISLEADING: 'Informations trompeuses',
+  INAPPROPRIATE: 'Contenu inapproprié',
+  OTHER: 'Autre motif',
+};
+
+export const SUPPORT_STATUS: Record<SupportStatus, { label: string; tone: Tone }> = {
+  OPEN: { label: 'Ouverte', tone: 'yellow' },
+  IN_PROGRESS: { label: 'En cours', tone: 'blue' },
+  RESOLVED: { label: 'Résolue', tone: 'green' },
+};

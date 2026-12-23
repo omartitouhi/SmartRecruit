@@ -19,6 +19,7 @@ import type {
   JobStatus,
   LanguageLevel,
   RecruitmentStage,
+  RejectionReason,
   Role,
   SkillLevel,
   WorkMode,
@@ -35,6 +36,27 @@ export interface Account {
   emailVerified?: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+/** BE-AUTH-09. */
+export interface TwoFactorStatus {
+  enabled: boolean;
+  backupCodesLeft: number;
+}
+
+export interface TwoFactorSetup {
+  secret: string;
+  otpauthUrl: string;
+}
+
+/** Appareil connecté (BE-AUTH-10) ; `ip` est partielle. */
+export interface Session {
+  id: string;
+  userAgent: string | null;
+  ip: string | null;
+  startedAt: string;
+  lastSeenAt: string;
+  current: boolean;
 }
 
 /** GET /auth/admin/gdpr/retention (BE-SEC-06) : purge automatique des candidats inactifs, en lecture seule. */
@@ -98,6 +120,8 @@ export interface CandidateProfile {
   preferences?: CandidatePreferences;
   createdAt: string;
   updatedAt: string;
+  /** BE-APP-09 — vue recruteur sans identité : nom, email, formation et textes libres sont vides. */
+  anonymous?: boolean;
   deleted: false;
 }
 
@@ -119,12 +143,115 @@ export interface CandidateProfileVisibility {
   expectedSalary: boolean;
 }
 
+/** Corps de création ou de modification d'un événement (BE-EVT-01) ; un lieu ou un lien est requis. */
+export interface RecruitmentEventInput {
+  title: string;
+  description: string | null;
+  startsAt: string;
+  location: string | null;
+  onlineUrl: string | null;
+  capacity: number;
+  jobIds: string[];
+}
+
+export type EventPlace = 'REGISTERED' | 'WAITING';
+
+/** `onlineUrl` : null pour un candidat sans place ; `myPlace` : null côté recruteur. */
+export interface RecruitmentEvent extends RecruitmentEventInput {
+  id: string;
+  companyId: string;
+  companyName: string;
+  online: boolean;
+  cancelled: boolean;
+  registered: number;
+  waiting: number;
+  myPlace: EventPlace | null;
+}
+
+export interface EventRegistration {
+  candidateId: string;
+  /** null quand le compte n'existe plus. */
+  candidateName: string | null;
+  registeredAt: string;
+  place: EventPlace;
+}
+
+export type PortfolioSection = 'LOCATION' | 'ABOUT' | 'SKILLS' | 'EXPERIENCES' | 'EDUCATION' | 'LANGUAGES' | 'CERTIFICATIONS';
+
+export interface PortfolioProject {
+  title: string;
+  description: string | null;
+  url: string | null;
+  technologies: string[];
+}
+
+/** Page partageable du candidat (BE-USER-07) ; `sections` : parties du profil montrées aux visiteurs. */
+export interface Portfolio {
+  slug: string;
+  published: boolean;
+  githubUrl: string | null;
+  linkedinUrl: string | null;
+  websiteUrl: string | null;
+  projects: PortfolioProject[];
+  sections: PortfolioSection[];
+}
+
+/** GET /users/portfolios/{slug}, sans compte ; une partie non partagée vaut null. */
+export interface PublicPortfolio extends Omit<Portfolio, 'published' | 'sections'> {
+  firstName: string;
+  lastName: string;
+  headline: string | null;
+  location: string | null;
+  about: string | null;
+  skills: string[] | null;
+  experiences: Experience[] | null;
+  education: Education[] | null;
+  languages: CandidateLanguage[] | null;
+  certifications: Certification[] | null;
+}
+
+/** Modèles du CV généré (BE-USER-08). */
+export type ResumeTemplate = 'classique' | 'moderne' | 'compact';
+
 /** Compétence du profil (BE-USER-10). */
 export interface CandidateSkill {
   name: string;
   level: SkillLevel | null;
   /** Années de pratique, 0 à 50. */
   years: number | null;
+}
+
+/** Badge obtenu à un test technique (BE-JOB-12) ; expiré après 2 ans. */
+export interface SkillBadge {
+  id: string;
+  skill: string;
+  level: string;
+  score: number;
+  awardedAt: string;
+  expired: boolean;
+}
+
+/** Message d'une candidature (BE-MSG-01) ; `senderId` est null pour le candidat quand l'entreprise a écrit. */
+export interface ThreadMessage {
+  id: string;
+  senderId: string | null;
+  fromCandidate: boolean;
+  content: string;
+  sentAt: string;
+}
+
+export interface MessageThread {
+  /** Faux si la candidature est retirée ou refusée : lecture seule. */
+  open: boolean;
+  messages: ThreadMessage[];
+}
+
+/** Modèle de message de l'entreprise (BE-COMP-04) ; variables {prenom} et {offre}. */
+export interface MessageTemplate {
+  id: string;
+  name: string;
+  content: string;
+  updatedAt: string;
 }
 
 /** Langue parlée (BE-USER-11). */
@@ -204,6 +331,48 @@ export interface Company {
   /** BE-COMP-16 — 30 au plus, au nom du catalogue de compétences. */
   technologies?: string[];
   members: string[];
+  /** BE-COMP-04 — propriétaires ; vide = tous les membres (entreprise antérieure). */
+  owners?: string[];
+  /** BE-JOB-15 — l'offre d'un simple membre attend la validation d'un propriétaire. */
+  jobApprovalRequired?: boolean;
+  /** BE-SUB-01 — absent = offre gratuite. */
+  plan?: SubscriptionPlan;
+  planSince?: string | null;
+}
+
+export type SubscriptionPlan = 'FREE' | 'PREMIUM';
+
+/** GET /jobs/quota ; `limit` null = sans limite. */
+export interface JobQuota {
+  plan: SubscriptionPlan;
+  activeOffers: number;
+  limit: number | null;
+}
+
+/** Clé de l'API publique (BE-API-01) ; `key` seulement dans la réponse à sa création. */
+export interface ApiKey {
+  id: string;
+  name: string;
+  prefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  key: string | null;
+}
+
+/** BE-API-02 ; `secret` seulement à l'enregistrement de l'adresse. */
+export interface Webhook {
+  url: string;
+  createdAt: string;
+  secret: string | null;
+}
+
+export interface WebhookDelivery {
+  id: string;
+  event: string;
+  status: 'PENDING' | 'DELIVERED' | 'FAILED';
+  attempts: number;
+  lastResult: string | null;
+  createdAt: string;
 }
 
 export type CompanySize = '1-10' | '11-50' | '51-200' | '201-1000' | '1000+';
@@ -318,6 +487,87 @@ export interface Job {
   coverUrl?: string | null;
   /** BE-JOB-22 — 6 au plus, dans l'ordre. */
   recruitmentSteps?: RecruitmentStep[];
+  /** BE-APP-09 — recrutement anonyme : identité masquée jusqu'à l'entretien. */
+  anonymous?: boolean;
+  /** BE-JOB-09 — 5 au plus ; `expectedAnswer` n'est donné qu'à l'entreprise. */
+  screeningQuestions?: ScreeningQuestion[];
+  /** BE-JOB-16 — recruteur à contacter, voir `recruitersApi.get`. */
+  contactRecruiterId?: string | null;
+  /** BE-JOB-14 — publication prévue d'un brouillon (instant ISO). */
+  publishAt?: string | null;
+  /** BE-JOB-15 — le brouillon attend la validation d'un propriétaire de l'entreprise. */
+  pendingApproval?: boolean;
+  /** BE-JOB-15 — motif du dernier refus, pour l'entreprise. */
+  approvalRefusal?: string | null;
+}
+
+/** Question de présélection (BE-JOB-09). `expectedAnswer` : YES, NO ou un des choix ; jamais pour TEXT. */
+export interface ScreeningQuestion {
+  id: string;
+  text: string;
+  type: 'YES_NO' | 'CHOICE' | 'TEXT';
+  options: string[];
+  required: boolean;
+  expectedAnswer: string | null;
+}
+
+/** Recherche enregistrée d'un candidat (BE-JOB-07) : un email à chaque nouvelle offre qui correspond. */
+export interface JobAlert {
+  id: string;
+  name: string | null;
+  keyword: string | null;
+  location: string | null;
+  skills: string[];
+  contractType: ContractType | null;
+  experienceLevel: ExperienceLevel | null;
+  createdAt: string;
+}
+
+/** Modèle d'offre partagé par l'entreprise (BE-JOB-13) ; `offer` est une copie figée. */
+export interface JobTemplate {
+  id: string;
+  name: string;
+  offer: Job;
+  createdAt: string;
+}
+
+/** Test technique d'une offre vu par l'entreprise (BE-JOB-11) ; `correct` = index de la bonne réponse. */
+export interface TechnicalTest {
+  durationMinutes: number;
+  /** Note minimale, en pourcentage. */
+  passScore: number;
+  /** Compétence prouvée par le test (BE-JOB-12). */
+  skill: string | null;
+  questions: { text: string; options: string[]; correct: number }[];
+}
+
+export type TestState = 'NOT_STARTED' | 'IN_PROGRESS' | 'SUBMITTED' | 'EXPIRED';
+
+/** Le test d'une offre, côté candidat. */
+export interface MyTest {
+  jobId: string;
+  durationMinutes: number;
+  questionCount: number;
+  passScore: number;
+  state: TestState;
+  expiresAt: string | null;
+  score: number | null;
+}
+
+/** Test démarré : les questions sans leur bonne réponse. */
+export interface RunningTest {
+  jobId: string;
+  expiresAt: string;
+  questions: { id: string; text: string; options: string[] }[];
+}
+
+/** Résultat d'un candidat, pour l'entreprise. */
+export interface TestResult {
+  candidateId: string;
+  state: TestState;
+  score: number | null;
+  passed: boolean;
+  submittedAt: string | null;
 }
 
 // 3.4 application-service
@@ -327,6 +577,10 @@ export interface StatusHistoryEntry {
   changedBy: string;
   /** Explication adressée au candidat par le recruteur (EXT-APP-01). */
   message?: string | null;
+  /** BE-APP-08 — seulement sur une entrée REJECTED. */
+  rejectionReason?: RejectionReason | null;
+  /** Compétences de l'offre absentes du profil, avec le motif SKILLS. */
+  missingSkills?: string[] | null;
 }
 
 /** Créneau proposé au candidat (BE-INT-01) ; il le confirme par son `id` (BE-INT-02). */
@@ -433,6 +687,47 @@ export interface Application {
   /** Vue recruteur/admin seulement : null pour le candidat (EXT-APP-03). */
   notesCount: number | null;
   averageRating: number | null;
+  /** BE-APP-09 — vrai tant que l'identité du candidat est masquée au recruteur (lettre comprise). */
+  anonymous?: boolean;
+  /** BE-JOB-09 — réponses de présélection ; `matches` n'est donné qu'à l'entreprise. */
+  screeningAnswers?: ScreeningAnswer[];
+  /** BE-JOB-09 — vue entreprise : une réponse au moins n'est pas celle attendue. */
+  outOfCriteria?: boolean | null;
+  /** BE-APP-10 — vue entreprise : recruteur qui a coopté le candidat. */
+  referredBy?: string | null;
+}
+
+export interface ScreeningAnswer {
+  questionId: string;
+  question: string;
+  /** YES, NO, un choix ou un texte ; null sans réponse. */
+  answer: string | null;
+  matches: boolean | null;
+}
+
+/** Cooptation d'une personne pour une offre (BE-APP-10). */
+export interface Referral {
+  id: string;
+  jobId: string;
+  email: string;
+  referrerId: string;
+  createdAt: string;
+}
+
+/** Notifications qu'un recruteur peut couper (BE-COMP-10). */
+export const RECRUITER_EVENTS = ['APPLICATION_RECEIVED', 'INTERVIEW_CONFIRMED', 'JOB_EXPIRING', 'JOB_APPROVAL'] as const;
+export type RecruiterEvent = (typeof RECRUITER_EVENTS)[number];
+
+/** Réglages personnels d'un recruteur (BE-COMP-09, BE-COMP-10). */
+export interface RecruiterSettings {
+  /** Ajoutée aux messages envoyés aux candidats. */
+  signature: string | null;
+  /** Plages d'entretien de la semaine : jour 1 (lundi) à 7, heures `HH:mm`. */
+  availability: { day: number; start: string; end: string }[];
+  mutedInApp: RecruiterEvent[];
+  mutedEmail: RecruiterEvent[];
+  language: 'fr' | 'en';
+  timeZone: string;
 }
 
 // 3.5 dashboard-service
@@ -444,10 +739,16 @@ export const AUDIT_ACTIONS = [
   'USER_STATUS_CHANGED',
   'JOB_MODERATED',
   'INTERVIEW_SCHEDULED',
+  'IDENTITY_REVEALED',
   'PERSONAL_DATA_EXPORTED',
   'ACCOUNT_PURGED_INACTIVE',
   'COMPANY_REVIEW_PUBLISHED',
   'COMPANY_REVIEW_HIDDEN',
+  'APPLICATIONS_EXPORTED',
+  'JOB_REPORTS_DISMISSED',
+  'SUPPORT_REQUEST_HANDLED',
+  'COMPANY_MEMBER_ROLE_CHANGED',
+  'COMPANY_MEMBER_REMOVED',
 ] as const;
 
 /** Candidatures par statut, hors retirées : l'entonnoir (EXT-DASH-01). */
@@ -477,6 +778,60 @@ export interface CompanyStats {
   averageDecisionDays: number | null;
   upcomingInterviews: number | null;
   jobsClosingSoon: number | null;
+}
+
+/** Entonnoir (BE-DASH-03) : candidatures ayant atteint chaque étape ; `conversionRate` (0 à 1) depuis l'étape précédente. */
+export interface HiringFunnel {
+  steps: { status: ApplicationStatus; reached: number; conversionRate: number | null }[];
+  rejected: number;
+  averageTimeToHireDays: number | null;
+}
+
+export type ReportReason = 'SCAM' | 'DISCRIMINATION' | 'MISLEADING' | 'INAPPROPRIATE' | 'OTHER';
+
+/** Offre signalée par des candidats (BE-ADMIN-04) ; l'auteur du signalement n'est jamais nommé. */
+export interface ReportedJob {
+  jobId: string;
+  title: string;
+  companyId: string;
+  status: JobStatus;
+  count: number;
+  reports: { reason: ReportReason; comment: string | null; createdAt: string }[];
+}
+
+export interface FaqArticle {
+  id: string;
+  question: string;
+  answer: string;
+  updatedAt: string;
+}
+
+export type SupportStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
+
+/** Demande au support (BE-SUP-01). */
+export interface SupportRequest {
+  id: string;
+  authorId: string;
+  authorRole: Role;
+  subject: string;
+  message: string;
+  status: SupportStatus;
+  reply: string | null;
+  createdAt: string;
+  repliedAt: string | null;
+}
+
+export interface MarketCount {
+  name: string;
+  offers: number;
+}
+
+/** Offres publiées des 90 derniers jours (BE-DASH-05), 20 valeurs au plus, la plus fréquente d'abord. */
+export interface MarketStats {
+  offers: number;
+  skills: MarketCount[];
+  contracts: MarketCount[];
+  cities: MarketCount[];
 }
 
 export interface AuditLogEntry {

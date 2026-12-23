@@ -1,4 +1,4 @@
-import type { RecruiterProfile } from '../types';
+import type { RecruiterProfile, RecruiterSettings } from '../types';
 import { apiClient, isMocked } from './client';
 import { mockRecruitersApi } from './mock/recruiters';
 
@@ -20,6 +20,10 @@ export interface RecruitersApi {
   saveMyProfile(request: RecruiterProfileRequest): Promise<RecruiterProfile>;
   /** Profil public d'un recruteur ; le téléphone est masqué (null) pour un candidat. 404 sans profil. */
   get(recruiterId: string): Promise<RecruiterProfile>;
+  /** BE-COMP-09, BE-COMP-10 — valeurs par défaut tant que rien n'est enregistré. */
+  getSettings(): Promise<RecruiterSettings>;
+  /** Remplace tous les réglages. */
+  saveSettings(settings: RecruiterSettings): Promise<RecruiterSettings>;
 }
 
 // user-service — RecruiterProfileController (API_CONTRACTS.md §1).
@@ -29,6 +33,12 @@ export const httpRecruitersApi: RecruitersApi = {
   },
   async saveMyProfile(request) {
     return (await apiClient.put<RecruiterProfile>('/users/recruiters/me', request)).data;
+  },
+  async getSettings() {
+    return (await apiClient.get<RecruiterSettings>('/users/recruiters/me/settings')).data;
+  },
+  async saveSettings(settings) {
+    return (await apiClient.put<RecruiterSettings>('/users/recruiters/me/settings', settings)).data;
   },
   async get(recruiterId) {
     return (await apiClient.get<RecruiterProfile>(`/users/recruiters/${recruiterId}`)).data;

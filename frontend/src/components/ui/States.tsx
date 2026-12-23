@@ -9,7 +9,7 @@ export function Skeleton({ width = '100%', height = 14, style }: { width?: numbe
 /** Squelette de page complète : titre puis lignes de contenu. */
 export function PageSkeleton() {
   return (
-    <div className="page" aria-busy="true" aria-label="Chargement">
+    <div className="page" role="status" aria-busy="true" aria-label="Chargement">
       <Skeleton width={120} height={12} />
       <Skeleton width="45%" height={40} style={{ marginTop: 20 }} />
       <Skeleton width="60%" style={{ marginTop: 16 }} />

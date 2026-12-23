@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { candidatesApi, CV_MAX_BYTES } from '../../../api/candidates';
+import { candidatesApi, CV_MAX_BYTES, CV_TYPES } from '../../../api/candidates';
 import { Button } from '../../../components/ui/Button';
 import { Alert } from '../../../components/ui/States';
 import { useToast } from '../../../components/ui/toast';
@@ -45,7 +45,7 @@ export function CvPanel({ profile, onChange }: { profile: CandidateProfile | nul
   async function upload(file: File | undefined) {
     if (!file) return;
     setError(null);
-    if (file.type !== 'application/pdf') return setError('Le CV doit être un fichier PDF.');
+    if (!CV_TYPES.includes(file.type)) return setError('Formats acceptés : PDF et Word (.docx).');
     if (file.size > CV_MAX_BYTES) return setError('Le CV ne doit pas dépasser 5 Mo.');
     setPicked({ file, url: URL.createObjectURL(file) });
     setProgress(0);
@@ -84,7 +84,7 @@ export function CvPanel({ profile, onChange }: { profile: CandidateProfile | nul
         CV
       </h2>
       <p className="panel__sub" style={{ marginBottom: 16 }}>
-        PDF, 5 Mo maximum. Stocké chiffré, visible seulement par vous et les recruteurs.
+        PDF ou Word (.docx), 5 Mo maximum. Stocké chiffré, visible seulement par vous et les recruteurs.
       </p>
 
       {status !== 'NONE' && (
@@ -104,7 +104,7 @@ export function CvPanel({ profile, onChange }: { profile: CandidateProfile | nul
           {status === 'FAILED' && (
             <Alert tone="error" title="L’analyse du CV a échoué">
               Votre fichier est enregistré, mais l’IA n’a pas pu le lire. Complétez votre profil à la main ou déposez
-              une autre version (PDF avec du texte sélectionnable).
+              une autre version (PDF avec du texte sélectionnable, ou Word).
             </Alert>
           )}
           <div className="detail-actions">
@@ -144,7 +144,7 @@ export function CvPanel({ profile, onChange }: { profile: CandidateProfile | nul
         <input
           ref={inputRef}
           type="file"
-          accept="application/pdf"
+          accept={CV_TYPES.join(',')}
           className="visually-hidden"
           disabled={!profile || uploading}
           onChange={(e: ChangeEvent<HTMLInputElement>) => upload(e.target.files?.[0])}
@@ -168,7 +168,7 @@ export function CvPanel({ profile, onChange }: { profile: CandidateProfile | nul
           ) : (
             <p className="muted">Envoyé.</p>
           )}
-          <iframe className="upload__preview" src={picked.url} title={`Aperçu de ${picked.file.name}`} />
+          {picked.file.type === 'application/pdf' && <iframe className="upload__preview" src={picked.url} title={`Aperçu de ${picked.file.name}`} />}
         </div>
       )}
 

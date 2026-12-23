@@ -5,6 +5,7 @@ import { candidatesApi } from '../../api/candidates';
 import { jobsApi } from '../../api/jobs';
 import { useAuth } from '../../auth/context';
 import { ApplyButton } from '../../components/domain/ApplyButton';
+import { ProgressionPlan } from '../../components/domain/ProgressionPlan';
 import { JobDescription } from '../../components/domain/JobDescription';
 import { ButtonLink } from '../../components/ui/Button';
 import { ScoreBreakdown, ScoreTotal } from '../../components/ui/ScoreBreakdown';
@@ -146,7 +147,7 @@ export function MatchScorePage() {
             <ScoreTotal
               score={match.data.score}
               label="compatibilité avec votre profil"
-              action={open ? <ApplyButton jobId={offer.id} /> : undefined}
+              action={open ? <ApplyButton jobId={offer.id} questions={offer.screeningQuestions} /> : undefined}
             />
             <ScoreBreakdown match={match.data} />
           </>
@@ -168,6 +169,7 @@ export function MatchScorePage() {
                   </Tag>
                 ))}
               </div>
+              <ProgressionPlan candidateId={candidateId} jobId={jobId} />
             </>
           ) : (
             <p className="muted">Votre profil couvre toutes les compétences demandées.</p>

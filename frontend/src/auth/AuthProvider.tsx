@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { authApi, type RegisterRequest } from '../api/auth';
 import { SESSION_EXPIRED_EVENT, tokenStore } from '../api/client';
-import type { Account } from '../types';
+import type { Account, TokenResponse } from '../types';
 import { AuthContext, type AuthContextValue, type AuthStatus } from './context';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -38,8 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const tokens = await authApi.login(email.trim(), password);
+  const start = useCallback(async (tokens: TokenResponse) => {
     tokenStore.set(tokens);
     try {
       const me = await authApi.me();
@@ -51,6 +50,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw error;
     }
   }, []);
+
+  const login = useCallback(
+    async (email: string, password: string, code?: string) =>
+      start(await (code ? authApi.login(email.trim(), password, code) : authApi.login(email.trim(), password))),
+    [start],
+  );
+
+  const loginWithProvider = useCallback(
+    async (provider: string, code: string, state: string) => start(await authApi.oauthCallback(provider, code, state)),
+    [start],
+  );
 
   const register = useCallback(
     (request: RegisterRequest) => authApi.register({ ...request, email: request.email.trim() }),
@@ -78,8 +88,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, account, login, register, logout, reloadAccount }),
-    [status, account, login, register, logout, reloadAccount],
+    () => ({ status, account, login, loginWithProvider, register, logout, reloadAccount }),
+    [status, account, login, loginWithProvider, register, logout, reloadAccount],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

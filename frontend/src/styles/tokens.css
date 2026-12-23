@@ -25,21 +25,21 @@
   --strong: #1d1d1f;
   --ink: #3a3a3c;
   --muted: #515154; /* stays readable on translucent panels (WCAG AA) */
-  --faint: #6e6e73;
+  --faint: #5f5f64;
 
   /* Accent */
   --accent: #0071e3;
   --accent-hover: #0062c4;
-  --accent-ink: #0062c4; /* links on light glass */
+  --accent-ink: #0055ab; /* links on light glass */
   --accent-soft: rgba(0, 113, 227, 0.12);
 
   /* Status (background / text) */
   --red: rgba(255, 59, 48, 0.12);
   --red-ink: #a3231b;
   --blue: rgba(0, 113, 227, 0.12);
-  --blue-ink: #0062c4;
+  --blue-ink: #0055ab;
   --green: rgba(48, 164, 108, 0.16);
-  --green-ink: #0a6b3d;
+  --green-ink: #08603a;
   --yellow: rgba(255, 159, 10, 0.18);
   --yellow-ink: #8a4b00;
   --grey: rgba(0, 0, 0, 0.07);

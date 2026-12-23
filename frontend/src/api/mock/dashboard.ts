@@ -98,6 +98,42 @@ export const mockDashboardApi: DashboardApi = {
     };
   },
 
+  async funnel(companyId, jobId) {
+    await delay();
+    const account = requireRole('RECRUITER', 'ADMIN');
+    if (account.role === 'RECRUITER' && recruiterCompany(account.id)?.id !== companyId) throw new HttpError(403);
+    const jobIds = new Set(db.jobs.filter((j) => j.companyId === companyId && (!jobId || j.id === jobId)).map((j) => j.id));
+    const applications = db.applications.filter((a) => jobIds.has(a.jobId) && a.status !== 'WITHDRAWN');
+    const order = ['RECEIVED', 'IN_REVIEW', 'INTERVIEW', 'ACCEPTED'] as const;
+    // An application counts in every step up to the furthest one of its history.
+    const furthest = applications.map((a) => Math.max(0, ...a.statusHistory.map((h) => order.findIndex((s) => s === h.status))));
+    const reached = order.map((_, i) => furthest.filter((n) => n >= i).length);
+    return {
+      steps: order.map((step, i) => ({ status: step, reached: reached[i], conversionRate: i && reached[i - 1] ? reached[i] / reached[i - 1] : null })),
+      rejected: applications.filter((a) => a.status === 'REJECTED').length,
+      averageTimeToHireDays: averageDecisionDays(applications.filter((a) => a.status === 'ACCEPTED')),
+    };
+  },
+
+  async market(location) {
+    await delay();
+    requireRole('CANDIDATE', 'RECRUITER', 'ADMIN');
+    const place = location?.trim().toLowerCase() ?? '';
+    // The dates of the demo offers are fixed: the 90-day window of the backend is not applied here.
+    const jobs = db.jobs.filter((j) => (j.status === 'PUBLISHED' || j.status === 'CLOSED') && j.location.toLowerCase().includes(place));
+    const top = (values: string[]) => {
+      const totals = new Map<string, number>();
+      values.forEach((v) => totals.set(v, (totals.get(v) ?? 0) + 1));
+      return [...totals].map(([name, offers]) => ({ name, offers })).sort((a, b) => b.offers - a.offers || a.name.localeCompare(b.name)).slice(0, 20);
+    };
+    return {
+      offers: jobs.length,
+      skills: top(jobs.flatMap((j) => j.requiredSkills.map((s) => s.name))),
+      contracts: top(jobs.map((j) => j.contractType)),
+      cities: top(jobs.map((j) => j.location.split(/[,(]/)[0].trim())),
+    };
+  },
+
   async users({ role, status, page, size } = {}) {
     await delay();
     requireRole('ADMIN');
