@@ -221,6 +221,8 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 
 ### 3.4 `application-service` (Kadhem) — base `application_db`
 
+**PushSubscription** (`BE-NOTIF-03`) : `{endpoint, userId, p256dh, auth, createdAt}`, un navigateur abonné ; effacé avec le candidat.
+
 **Application**
 | Champ | Type | Notes |
 |---|---|---|

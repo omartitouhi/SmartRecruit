@@ -538,6 +538,16 @@ La vidéo est intégrée par `youtube-nocookie.com` ou `player.vimeo.com` (seuls
   (une seule par offre), avec le lien `/candidate/jobs/{id}`.
 - `POST /internal/v1/notifications` `{userIds (1..500), type, message, link?}` → 204 (application-service, identité SERVICE).
 
+**Notifications push du navigateur** (`BE-NOTIF-03`, tout compte connecté). Chaque notification interne est aussi envoyée, chiffrée
+(RFC 8291), aux navigateurs abonnés du destinataire : `{message, link|null}`, affichée par `public/sw.js`.
+
+| Endpoint | Réponse |
+|---|---|
+| `GET /api/v1/notifications/push` | `{publicKey\|null}` : clé VAPID à donner à `pushManager.subscribe` ; null = non configuré |
+| `POST /api/v1/notifications/push` `{endpoint, p256dh, auth}` | 204, idempotent ; 400 abonnement invalide, 503 non configuré ; 10 navigateurs au plus par compte, le plus ancien sort |
+
+Pour arrêter, le navigateur annule son abonnement : au prochain envoi le serveur push répond 404 ou 410 et l'abonnement est supprimé.
+
 ### Badges de compétences vérifiées — job-service (`BE-JOB-12`)
 
 | Endpoint | Rôle | Réponse |

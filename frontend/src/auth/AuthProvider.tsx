@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { authApi, type RegisterRequest } from '../api/auth';
 import { SESSION_EXPIRED_EVENT, tokenStore } from '../api/client';
+import { disablePush } from '../lib/push';
 import type { Account, TokenResponse } from '../types';
 import { AuthContext, type AuthContextValue, type AuthStatus } from './context';
 
@@ -72,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     tokenStore.clear();
     setAccount(null);
     setStatus('anonymous');
+    void disablePush().catch(() => undefined); // this browser no longer receives the notifications of the account
     if (refreshToken) {
       // Revokes the refresh token server-side; the local session is already gone either way.
       await authApi.logout(refreshToken).catch(() => undefined);

@@ -67,6 +67,12 @@ mail-delivery:
   from: ${MAIL_FROM:SmartRecruit <no-reply@smartrecruit.local>}
   frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:5173}
 
+push:
+  # BE-NOTIF-03: notifications on closed browsers. VAPID keys, base64url (docs/DEVOPS.md); empty = no push.
+  public-key: ${PUSH_PUBLIC_KEY:}
+  private-key: ${PUSH_PRIVATE_KEY:}
+  subject: ${PUSH_SUBJECT:https://smartrecruit.local}
+
 calendar:
   # BE-INT-04: Google Agenda / Outlook synchronisation of interviews. A provider without client id and secret is
   # reported as "not configured" (authorize -> 503): the service runs without any credentials.

@@ -746,6 +746,11 @@ kbd {
   gap: 8px;
   padding: 8px 12px;
 }
+.bell__push {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  font-size: var(--text-sm);
+}
 .bell__empty {
   padding: 8px 12px 12px;
 }

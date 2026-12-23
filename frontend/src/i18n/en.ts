@@ -526,6 +526,8 @@ export const EN: Record<string, string> = {
   'Mode démonstration :': 'Demo mode:',
   'ouvrir le lien de confirmation': 'open the confirmation link',
   'Notifications, {} non lues': 'Notifications, {0} unread',
+  'Recevoir aussi sur cet appareil, application fermée': 'Also receive them on this device, with the app closed',
+  'Votre navigateur bloque les notifications : autorisez-les dans ses réglages.': 'Your browser blocks notifications: allow them in its settings.',
   'Tout marquer comme lu': 'Mark all as read',
   'Aucune notification.': 'No notifications.',
   'Navigation principale': 'Main navigation',

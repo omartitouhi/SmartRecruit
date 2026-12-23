@@ -7,6 +7,7 @@ import com.smartrecruit.application.repository.ApplicationRepository;
 import com.smartrecruit.application.repository.CompanyReviewRepository;
 import com.smartrecruit.application.repository.InterviewEvaluationRepository;
 import com.smartrecruit.application.repository.NotificationRepository;
+import com.smartrecruit.application.push.PushSubscriptionRepository;
 import com.smartrecruit.application.repository.ReferralRepository;
 import com.smartrecruit.application.room.RoomMessageRepository;
 import com.smartrecruit.application.room.RoomPeerRepository;
@@ -42,6 +43,7 @@ public class InternalCandidateDataController {
     private final CompanyReviewRepository reviews;
     private final ReferralRepository referrals;
     private final ApplicationMessageRepository messages;
+    private final PushSubscriptionRepository pushSubscriptions;
     private final RoomPeerRepository roomPeers;
     private final RoomMessageRepository roomMessages;
     private final RecruitmentEventService events;
@@ -61,6 +63,7 @@ public class InternalCandidateDataController {
         }
         applications.clearCoverLetters(candidateId);
         notifications.deleteByUserId(candidateId);
+        pushSubscriptions.deleteByUserId(candidateId);
         reviews.deleteByCandidateId(candidateId);
         events.eraseCandidate(candidateId);
     }

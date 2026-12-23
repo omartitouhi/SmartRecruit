@@ -3,11 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { notificationsApi, type AppNotification } from '../../api/notifications';
 import { USE_MOCKS } from '../../api/client';
 import { LOCALE } from '../../i18n/lang';
+import { forgetOtherAccount } from '../../lib/push';
+import { PushToggle } from './PushToggle';
 
 const POLL_MS = 60_000;
 
 /** FE-NOTIF-01: bell with the unread count and the latest notifications. Refreshes every minute. */
-export function NotificationBell() {
+export function NotificationBell({ accountId }: { accountId?: string }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<AppNotification[]>([]);
@@ -30,6 +32,10 @@ export function NotificationBell() {
     const timer = window.setInterval(() => void refresh(), POLL_MS);
     return () => window.clearInterval(timer);
   }, [refresh]);
+
+  useEffect(() => {
+    if (accountId) void forgetOtherAccount(accountId).catch(() => undefined);
+  }, [accountId]);
 
   useEffect(() => {
     if (!open) return;
@@ -96,6 +102,7 @@ export function NotificationBell() {
               </button>
             ))
           )}
+          {accountId && <PushToggle accountId={accountId} />}
         </div>
       )}
     </div>

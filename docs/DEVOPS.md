@@ -118,6 +118,18 @@ Les liens précis restent surchargeables (`PASSWORD_RESET_LINK_BASE_URL`, `EMAIL
 ConfigMap fixe `MAIL_ENABLED=false` et `EMAIL_VERIFICATION_REQUIRED=false` : pour activer les e-mails, renseigner
 `SMTP_HOST`, `SMTP_PORT`, `FRONTEND_BASE_URL` et repasser les deux à `true`.
 
+## Notifications push du navigateur (BE-NOTIF-03)
+
+Désactivées sans clés. Pour les activer, générer une paire VAPID **une fois par environnement** et la mettre dans `.env`
+(application-service ne démarre pas si les deux clés ne vont pas ensemble ; changer la paire oblige chacun à se réabonner) :
+
+```bash
+node -e "const k=require('crypto').createECDH('prime256v1');k.generateKeys();console.log('PUSH_PUBLIC_KEY='+k.getPublicKey('base64url'));console.log('PUSH_PRIVATE_KEY='+k.getPrivateKey('base64url'))"
+```
+
+`PUSH_SUBJECT` est le contact transmis aux serveurs push (`mailto:…` ou `https://…`). Il faut le frontend construit (pas `npm run dev`),
+servi en https ou sur localhost, et une sortie HTTPS depuis application-service. La case est dans la cloche des notifications.
+
 ## Agendas Google / Outlook (BE-INT-04)
 
 application-service synchronise les entretiens confirmés avec l'agenda Google ou Outlook des recruteurs qui l'ont

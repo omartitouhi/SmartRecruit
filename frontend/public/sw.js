@@ -20,6 +20,27 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+/* BE-NOTIF-03: the message of an in-app notification, and the page it opens. */
+self.addEventListener('push', (event) => {
+  const { message, link } = event.data?.json() ?? {};
+  event.waitUntil(
+    self.registration.showNotification('SmartRecruit', { body: message ?? '', icon: '/icons/icon-192.png', data: { link } }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.link ?? '/', self.location.origin);
+  const url = target.origin === self.location.origin ? target.href : self.location.origin;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window' }).then(async ([page]) => {
+      if (!page) return self.clients.openWindow(url);
+      await page.focus();
+      return page.navigate(url);
+    }),
+  );
+});
+
 self.addEventListener('fetch', (event) => {
   if (event.request.mode !== 'navigate') return;
   event.respondWith(fetch(event.request).catch(async () => (await caches.match(OFFLINE)) ?? Response.error()));

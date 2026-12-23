@@ -134,6 +134,10 @@ services:
       MS_CALENDAR_TENANT: ${MS_CALENDAR_TENANT:-common}
       CALENDAR_REDIRECT_BASE_URL: ${CALENDAR_REDIRECT_BASE_URL:-${FRONTEND_BASE_URL:-http://localhost:5173}}
       CALENDAR_TOKEN_ENCRYPTION_KEY: ${CALENDAR_TOKEN_ENCRYPTION_KEY:-}
+      # BE-NOTIF-03 : notifications push du navigateur (clés vides = désactivées, voir docs/DEVOPS.md).
+      PUSH_PUBLIC_KEY: ${PUSH_PUBLIC_KEY:-}
+      PUSH_PRIVATE_KEY: ${PUSH_PRIVATE_KEY:-}
+      PUSH_SUBJECT: ${PUSH_SUBJECT:-https://smartrecruit.local}
       # BE-INT-05 : salle de visioconférence (STUN / TURN, voir docs/DEVOPS.md).
       INTERVIEW_STUN_URLS: ${INTERVIEW_STUN_URLS-stun:stun.l.google.com:19302}
       INTERVIEW_TURN_URLS: ${INTERVIEW_TURN_URLS:-}

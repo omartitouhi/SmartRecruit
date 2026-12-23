@@ -158,7 +158,7 @@ export function AppLayout() {
         <aside className="side" data-open={navOpen}>
           <div className="side__top">
             <Brand to={HOME_BY_ROLE[account.role]} />
-            <NotificationBell />
+            <NotificationBell accountId={account?.id} />
             <LanguageToggle />
             <ThemeToggle />
             <button
