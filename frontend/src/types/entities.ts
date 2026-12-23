@@ -141,6 +141,21 @@ export interface CandidateProfileVisibility {
   phone: boolean;
   location: boolean;
   expectedSalary: boolean;
+  /** Trouvable dans la CVthèque sans avoir postulé (BE-USER-06) ; false tant que le candidat n'a pas accepté. */
+  searchable: boolean;
+}
+
+/** Résultat de la CVthèque (BE-USER-06), sans coordonnées : elles se lisent sur le profil, consultation auditée. */
+export interface CandidateSearchResult {
+  id: string;
+  firstName: string;
+  lastName: string;
+  headline: string | null;
+  location: string | null;
+  photoUrl: string | null;
+  skills: CandidateSkill[];
+  targetTitles: string[];
+  availability: Availability | null;
 }
 
 /** Corps de création ou de modification d'un événement (BE-EVT-01) ; un lieu ou un lien est requis. */

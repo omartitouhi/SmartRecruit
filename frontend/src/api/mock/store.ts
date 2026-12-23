@@ -2,7 +2,7 @@
 // backend's rules (roles, 401/403/404/409, status transitions, CV limits) so screens behave as they will for real.
 
 import { HttpError } from '../../lib/errors';
-import { type Account, type Application, type AuditLogEntry, type Job, type Role } from '../../types';
+import { type Account, type Application, type AuditLogEntry, type Job, type PaginatedResponse, type Role } from '../../types';
 import type { JobSummary } from '../jobs';
 import { tokenStore } from '../client';
 import { createSeed, DB_VERSION, type MockDb } from './seed';
@@ -213,4 +213,15 @@ export function recruiterCompany(accountId: string) {
 export function assertOwnsJob(accountId: string, jobId: string) {
   const company = recruiterCompany(accountId);
   if (!company || findJob(jobId).companyId !== company.id) throw new HttpError(403);
+}
+
+export function paginate<T>(rows: T[], page = 0, size = 20): PaginatedResponse<T> {
+  const pageSize = Math.min(Math.max(size, 1), 50);
+  return {
+    content: clone(rows.slice(page * pageSize, (page + 1) * pageSize)),
+    page,
+    size: pageSize,
+    totalElements: rows.length,
+    totalPages: Math.ceil(rows.length / pageSize),
+  };
 }

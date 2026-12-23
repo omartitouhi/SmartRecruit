@@ -7,7 +7,7 @@ import { ApplicationSummaryCard } from '../../components/domain/ApplicationSumma
 import { AvailableTag } from '../../components/domain/AvailableTag';
 import { CandidateAvatar } from '../../components/domain/CandidateAvatar';
 import { CandidateComparison } from '../../components/domain/CandidateComparison';
-import { CandidateExtras, CandidateFacts } from '../../components/domain/CandidateSummary';
+import { CandidateCareer, CandidateExtras, CandidateFacts } from '../../components/domain/CandidateSummary';
 import { InterviewEvaluationPanel } from '../../components/domain/InterviewEvaluationPanel';
 import { testsApi } from '../../api/jobExtras';
 import { recruiterName, recruitersApi } from '../../api/recruiters';
@@ -29,9 +29,8 @@ import { SelectField, TextAreaField } from '../../components/ui/Field';
 import { ScoreBreakdown, ScoreChip } from '../../components/ui/ScoreBreakdown';
 import { Alert, EmptyState, ErrorState, PageSkeleton, SkeletonRows } from '../../components/ui/States';
 import { ApplicationStatusTag, InterviewStatusTag, JobStatusTag, ScoreBandTag, Tag } from '../../components/ui/Tag';
-import { languageLabel, skillLabel } from '../../lib/skills';
 import { useToast } from '../../components/ui/toast';
-import { downloadBlob, downloadCsv, slugify } from '../../lib/csv';
+import { downloadBlob, downloadCsv, openBlob, slugify } from '../../lib/csv';
 import { toUiError } from '../../lib/errors';
 import { isEvaluable } from '../../lib/evaluation';
 import {
@@ -39,7 +38,6 @@ import {
   CONTRACT_LABEL,
   formatDateShort,
   formatScore,
-  formatYearMonth,
   isoDay,
   LEVEL_LABEL,
   pluralize,
@@ -527,9 +525,7 @@ function CandidateDetail({ row, jobTitle, requestedStatus, onUpdated }: {
     setBusy('cv');
     setError(null);
     try {
-      const url = URL.createObjectURL(await candidatesApi.downloadCv(application.candidateId));
-      window.open(url, '_blank', 'noopener');
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      openBlob(await candidatesApi.downloadCv(application.candidateId));
     } catch (err) {
       setError(toUiError(err).message);
     } finally {
@@ -660,40 +656,7 @@ function CandidateDetail({ row, jobTitle, requestedStatus, onUpdated }: {
         </>
       )}
 
-      {live && live.experiences.length > 0 && (
-        <>
-          <h3 className="detail-sub">Parcours</h3>
-          <ul className="career">
-            {live.experiences.map((x, i) => (
-              <li key={i}>
-                <span className="cell-strong">{x.title}</span> · {x.company}
-                <span className="muted">
-                  {' '}
-                  · {formatYearMonth(x.startDate)} – {formatYearMonth(x.endDate)}
-                </span>
-              </li>
-            ))}
-            {live.education.map((x, i) => (
-              <li key={`e${i}`}>
-                <span className="cell-strong">{x.degree}</span> · {x.institution}
-                <span className="muted"> · {x.year}</span>
-              </li>
-            ))}
-          </ul>
-          <div className="tag-list" style={{ marginTop: 12 }}>
-            {live.skills.map((s) => (
-              <Tag key={s.name} tone={s.level === 'EXPERT' || s.level === 'ADVANCED' ? 'blue' : undefined}>
-                {skillLabel(s)}
-              </Tag>
-            ))}
-          </div>
-          {live.languages.length > 0 && (
-            <p className="muted" style={{ marginTop: 8 }}>
-              Langues : {live.languages.map(languageLabel).join(', ')}
-            </p>
-          )}
-        </>
-      )}
+      {live && <CandidateCareer candidate={live} />}
 
       {live && <SkillBadges candidateId={application.candidateId} />}
       {live && <CandidateExtras candidate={live} />}

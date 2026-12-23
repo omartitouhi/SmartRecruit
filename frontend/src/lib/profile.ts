@@ -50,11 +50,16 @@ export function certificationIssues(certifications: Certification[]) {
   return found;
 }
 
-/** Réglages d'un profil qui n'y a pas touché : tout est visible (BE-USER-15). */
-export const ALL_VISIBLE: CandidateProfileVisibility = { phone: true, location: true, expectedSalary: true };
+/** Réglages d'un profil qui n'y a pas touché : champs visibles (BE-USER-15), mais absent de la CVthèque (BE-USER-06). */
+export const DEFAULT_VISIBILITY: CandidateProfileVisibility = {
+  phone: true,
+  location: true,
+  expectedSalary: true,
+  searchable: false,
+};
 
 /** Profil tel que user-service l'envoie aux recruteurs ; l'email reste toujours visible. */
-export function recruiterView(profile: CandidateProfile, visibility = profile.visibility ?? ALL_VISIBLE): CandidateProfile {
+export function recruiterView(profile: CandidateProfile, visibility = profile.visibility ?? DEFAULT_VISIBILITY): CandidateProfile {
   return {
     ...profile,
     phone: visibility.phone ? profile.phone : null,

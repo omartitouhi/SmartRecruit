@@ -2,6 +2,7 @@ package com.smartrecruit.user.repository;
 
 import com.smartrecruit.user.model.CandidateProfile;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -9,7 +10,8 @@ import org.springframework.data.repository.query.Param;
 import java.time.Instant;
 import java.util.UUID;
 
-public interface CandidateProfileRepository extends JpaRepository<CandidateProfile, UUID> {
+public interface CandidateProfileRepository extends JpaRepository<CandidateProfile, UUID>,
+        JpaSpecificationExecutor<CandidateProfile> {
 
     /**
      * Marks the CV as analysed (DONE, with {@code cvParsedAt}) only if {@code storageKey} is still the

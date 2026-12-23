@@ -1,4 +1,5 @@
-import { AVAILABILITY, formatDay, formatDayShort, formatSalary } from '../../lib/format';
+import { AVAILABILITY, formatDay, formatDayShort, formatSalary, formatYearMonth } from '../../lib/format';
+import { languageLabel, skillLabel } from '../../lib/skills';
 import type { CandidatePreferences, CandidateProfile } from '../../types';
 import { Tag } from '../ui/Tag';
 
@@ -42,6 +43,51 @@ export function CandidateFacts({ candidate }: { candidate: CandidateProfile }) {
           ),
       )}
     </dl>
+  );
+}
+
+/** Parcours, compétences et langues ; chaque partie disparaît si elle est vide. */
+export function CandidateCareer({ candidate }: { candidate: CandidateProfile }) {
+  const { experiences, education, skills, languages } = candidate;
+  return (
+    <>
+      {experiences.length + education.length > 0 && (
+        <>
+          <h3 className="detail-sub">Parcours</h3>
+          <ul className="career">
+            {experiences.map((x, i) => (
+              <li key={i}>
+                <span className="cell-strong">{x.title}</span> · {x.company}
+                <span className="muted">
+                  {' '}
+                  · {formatYearMonth(x.startDate)} – {formatYearMonth(x.endDate)}
+                </span>
+              </li>
+            ))}
+            {education.map((x, i) => (
+              <li key={`e${i}`}>
+                <span className="cell-strong">{x.degree}</span> · {x.institution}
+                <span className="muted"> · {x.year}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {skills.length > 0 && (
+        <div className="tag-list" style={{ marginTop: 12 }}>
+          {skills.map((s) => (
+            <Tag key={s.name} tone={s.level === 'EXPERT' || s.level === 'ADVANCED' ? 'blue' : undefined}>
+              {skillLabel(s)}
+            </Tag>
+          ))}
+        </div>
+      )}
+      {languages.length > 0 && (
+        <p className="muted" style={{ marginTop: 8 }}>
+          Langues : {languages.map(languageLabel).join(', ')}
+        </p>
+      )}
+    </>
   );
 }
 

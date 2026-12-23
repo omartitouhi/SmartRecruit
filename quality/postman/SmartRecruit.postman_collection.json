@@ -1087,7 +1087,7 @@
                 "visibility"
               ]
             },
-            "description": "BE-USER-15 : true = visible des recruteurs. L'email l'est toujours.",
+            "description": "BE-USER-15 : true = visible des recruteurs. L'email l'est toujours. searchable = présent dans la CVthèque (BE-USER-06).",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1100,7 +1100,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"phone\": false,\n  \"location\": true,\n  \"expectedSalary\": true\n}",
+              "raw": "{\n  \"phone\": false,\n  \"location\": true,\n  \"expectedSalary\": true,\n  \"searchable\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1119,6 +1119,53 @@
               }
             }
           ]
+        },
+        {
+          "name": "CVthèque : rechercher des candidats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/candidates/search?skills=Java&location=&page=0&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "candidates",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "skills",
+                  "value": "Java"
+                },
+                {
+                  "key": "location",
+                  "value": ""
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "BE-USER-06 : seulement les candidats ayant accepté (searchable), sans coordonnées. Filtre facultatif minLevel=BEGINNER|INTERMEDIATE|ADVANCED|EXPERT.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{recruiterToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
         },
         {
           "name": "Télécharger mes données (RGPD, export JSON)",

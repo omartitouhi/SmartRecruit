@@ -3,12 +3,16 @@ import type {
   CandidatePreferences,
   CandidateProfile,
   CandidateProfileVisibility,
+  CandidateSearchResult,
   CandidateSkill,
   CandidateView,
   Certification,
   CVParsingResult,
+  DeletedCandidate,
   Education,
   Experience,
+  PaginatedResponse,
+  SkillLevel,
 } from '../types';
 import { filenameFromDisposition } from '../lib/download';
 import { apiClient, isMocked } from './client';
@@ -35,6 +39,16 @@ export interface CandidateProfileRequest {
 
 /** PDF et Word (BE-CV-03). */
 export const CV_TYPES = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+
+/** Filtres de la CVthèque, cumulés : toutes les compétences, chacune au niveau minimum. */
+export interface CandidateSearchParams {
+  skills?: string[];
+  minLevel?: SkillLevel | '';
+  location?: string;
+  page?: number;
+  size?: number;
+}
+
 export const CV_MAX_BYTES = 5 * 1024 * 1024;
 
 /** Archive JSON de l'export RGPD (BE-USER-05) : une section dont le service est indisponible vaut `{ unavailable: true }`. */
@@ -67,6 +81,8 @@ export interface CandidatesApi {
   deleteMyAccount(): Promise<void>;
   /** Droit d'accès et de portabilité (BE-USER-05) : archive JSON de toutes les données du candidat. */
   exportMyData(): Promise<PersonalDataExport>;
+  /** Recruteur : candidats trouvables (BE-USER-06), derniers mis à jour d'abord. */
+  search(params: CandidateSearchParams): Promise<PaginatedResponse<CandidateSearchResult>>;
   /** Vue recruteur / admin d'un candidat. */
   getCandidate(candidateId: string): Promise<CandidateView>;
 }
@@ -120,6 +136,10 @@ export const httpCandidatesApi: CandidatesApi = {
     const header = response.headers?.['content-disposition'] as string | undefined;
     return { file: response.data, filename: filenameFromDisposition(header) ?? exportFilename() };
   },
+  async search({ skills = [], minLevel, location, page, size }) {
+    const params = { skills: skills.join(',') || undefined, minLevel: minLevel || undefined, location: location || undefined, page, size };
+    return (await apiClient.get<PaginatedResponse<CandidateSearchResult>>('/users/candidates/search', { params })).data;
+  },
   async getCandidate(candidateId) {
     return (await apiClient.get<CandidateView>(`/users/candidates/${candidateId}`)).data;
   },
@@ -131,7 +151,10 @@ export const candidatesApi: CandidatesApi = isMocked('candidates') ? mockCandida
 export const isAvailable = (candidate: CandidateView | null | undefined) =>
   Boolean(candidate && !candidate.deleted && candidate.preferences?.availability === 'ACTIVE');
 
-export function fullName(candidate: CandidateView) {
+/** Nom et photo : un profil, un résultat de la CVthèque ou un compte supprimé. */
+export type CandidateIdentity = Pick<CandidateProfile, 'firstName' | 'lastName' | 'photoUrl' | 'deleted' | 'anonymous'> | DeletedCandidate;
+
+export function fullName(candidate: CandidateIdentity) {
   if (!candidate.deleted && candidate.anonymous) return 'Candidat anonyme';
   return candidate.deleted ? 'Compte supprimé' : `${candidate.firstName} ${candidate.lastName}`;
 }

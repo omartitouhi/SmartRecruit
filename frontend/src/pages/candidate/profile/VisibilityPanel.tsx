@@ -6,7 +6,7 @@ import { Button } from '../../../components/ui/Button';
 import { Alert } from '../../../components/ui/States';
 import { useToast } from '../../../components/ui/toast';
 import { toUiError } from '../../../lib/errors';
-import { ALL_VISIBLE, recruiterView } from '../../../lib/profile';
+import { DEFAULT_VISIBILITY, recruiterView } from '../../../lib/profile';
 import type { CandidateProfile, CandidateProfileVisibility } from '../../../types';
 
 const FIELDS: { key: keyof CandidateProfileVisibility; label: string }[] = [
@@ -15,14 +15,14 @@ const FIELDS: { key: keyof CandidateProfileVisibility; label: string }[] = [
   { key: 'expectedSalary', label: 'Montrer mon salaire attendu' },
 ];
 
-/** FE-USER-15 — champs montrés aux recruteurs, avec un aperçu qui suit chaque changement avant l'enregistrement. */
+/** FE-COMP-03 — présence dans la CVthèque ; FE-USER-15 — champs montrés aux recruteurs, avec un aperçu qui suit chaque changement avant l'enregistrement. */
 export function VisibilityPanel({ profile, onSaved }: { profile: CandidateProfile; onSaved: (p: CandidateProfile) => void }) {
   const notify = useToast();
-  const saved = profile.visibility ?? ALL_VISIBLE;
+  const saved = profile.visibility ?? DEFAULT_VISIBILITY;
   const [draft, setDraft] = useState(saved);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const changed = FIELDS.some(({ key }) => draft[key] !== saved[key]);
+  const changed = draft.searchable !== saved.searchable || FIELDS.some(({ key }) => draft[key] !== saved[key]);
   const view = recruiterView(profile, draft);
 
   async function save() {
@@ -43,6 +43,23 @@ export function VisibilityPanel({ profile, onSaved }: { profile: CandidateProfil
       <h2 className="panel__title" id="visibility-title">
         Ce que voient les recruteurs
       </h2>
+      <fieldset className="fieldset">
+        <legend className="field__label">CVthèque</legend>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={draft.searchable}
+            aria-describedby="searchable-hint"
+            onChange={(e) => setDraft((d) => ({ ...d, searchable: e.target.checked }))}
+          />
+          Profil visible par les recruteurs
+        </label>
+        <span className="field__hint" id="searchable-hint">
+          Si vous cochez cette case, tous les recruteurs inscrits peuvent vous trouver par compétences, niveau ou ville, et lire votre
+          profil, votre email et votre CV sans que vous ayez postulé. Sinon, vous n’apparaissez pas dans leurs recherches. Vous pouvez
+          changer d’avis à tout moment.
+        </span>
+      </fieldset>
       <div className="visibility">
         <fieldset className="fieldset">
           <legend className="field__label">Champs visibles</legend>

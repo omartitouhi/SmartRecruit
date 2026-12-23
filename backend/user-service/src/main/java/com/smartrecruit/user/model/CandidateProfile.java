@@ -17,6 +17,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -71,6 +72,7 @@ public class CandidateProfile {
     @ElementCollection
     @CollectionTable(name = "candidate_skills", joinColumns = @JoinColumn(name = "candidate_id"))
     @OrderColumn(name = "position")
+    @BatchSize(size = 50)
     @Builder.Default
     private List<CandidateSkill> skills = new ArrayList<>();
 
@@ -134,6 +136,7 @@ public class CandidateProfile {
     @CollectionTable(name = "candidate_target_titles", joinColumns = @JoinColumn(name = "candidate_id"))
     @OrderColumn(name = "position")
     @Column(name = "title")
+    @BatchSize(size = 50)
     @Builder.Default
     private List<String> targetTitles = new ArrayList<>();
 
@@ -181,6 +184,9 @@ public class CandidateProfile {
     private Boolean locationVisible;
 
     private Boolean expectedSalaryVisible;
+
+    /** Listed in the talent search (BE-USER-06): opt-in, so null = not listed. */
+    private Boolean searchable;
 
     private Instant createdAt;
 

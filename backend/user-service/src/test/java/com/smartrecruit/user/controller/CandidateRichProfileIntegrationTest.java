@@ -251,7 +251,7 @@ class CandidateRichProfileIntegrationTest {
                 .andExpect(jsonPath("$.location").isNotEmpty())
                 .andExpect(jsonPath("$.preferences.expectedSalary").value(3500));
 
-        visibility(candidateId, "{\"phone\": false, \"location\": false, \"expectedSalary\": false}").andExpect(status().isOk())
+        visibility(candidateId, "{\"phone\": false, \"location\": false, \"expectedSalary\": false, \"searchable\": false}").andExpect(status().isOk())
                 .andExpect(jsonPath("$.phone").isNotEmpty())
                 .andExpect(jsonPath("$.preferences.expectedSalary").value(3500))
                 .andExpect(jsonPath("$.visibility.phone").value(false));
@@ -274,8 +274,9 @@ class CandidateRichProfileIntegrationTest {
     void everyVisibilitySettingIsRequired() throws Exception {
         visibility(candidateId, "{\"phone\": false}").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.location").exists())
-                .andExpect(jsonPath("$.fieldErrors.expectedSalary").exists());
-        visibility(UUID.randomUUID(), "{\"phone\": true, \"location\": true, \"expectedSalary\": true}").andExpect(status().isNotFound());
+                .andExpect(jsonPath("$.fieldErrors.expectedSalary").exists())
+                .andExpect(jsonPath("$.fieldErrors.searchable").exists());
+        visibility(UUID.randomUUID(), "{\"phone\": true, \"location\": true, \"expectedSalary\": true, \"searchable\": true}").andExpect(status().isNotFound());
     }
 
     @Test
@@ -288,6 +289,7 @@ class CandidateRichProfileIntegrationTest {
                 .andExpect(jsonPath("$.certifications", empty()))
                 .andExpect(jsonPath("$.softSkills", empty()))
                 .andExpect(jsonPath("$.visibility.phone").value(true))
-                .andExpect(jsonPath("$.visibility.expectedSalary").value(true));
+                .andExpect(jsonPath("$.visibility.expectedSalary").value(true))
+                .andExpect(jsonPath("$.visibility.searchable").value(false));
     }
 }

@@ -282,13 +282,22 @@ describe('candidate photo and visibility (BE-USER-09, BE-USER-15)', () => {
     await httpCandidatesApi.uploadPhoto(new File(['x'], 'photo.jpg', { type: 'image/jpeg' }));
     await httpCandidatesApi.deletePhoto();
     await httpCandidatesApi.getPhoto('/api/v1/users/candidates/c1/photo?v=2');
-    await httpCandidatesApi.saveVisibility({ phone: false, location: true, expectedSalary: true });
+    await httpCandidatesApi.saveVisibility({ phone: false, location: true, expectedSalary: true, searchable: true });
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
       'put /users/candidates/me/photo',
       'delete /users/candidates/me/photo',
       'get /users/candidates/c1/photo?v=2',
       'put /users/candidates/me/visibility',
     ]);
-    expect(sentBody(calls[3])).toEqual({ phone: false, location: true, expectedSalary: true });
+    expect(sentBody(calls[3])).toEqual({ phone: false, location: true, expectedSalary: true, searchable: true });
+  });
+
+  it('searches the candidates, leaving the empty filters out (BE-USER-06)', async () => {
+    const calls = mockHttp(() => ({ data: { content: [] } }));
+    await httpCandidatesApi.search({ skills: ['Java', 'C++'], minLevel: 'ADVANCED', location: 'Tunis', page: 1, size: 20 });
+    await httpCandidatesApi.search({ skills: [], minLevel: '', location: '' });
+    expect(calls[0].url).toBe('/users/candidates/search');
+    expect(calls[0].params).toEqual({ skills: 'Java,C++', minLevel: 'ADVANCED', location: 'Tunis', page: 1, size: 20 });
+    expect(JSON.parse(JSON.stringify(calls[1].params))).toEqual({});
   });
 });
