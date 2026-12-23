@@ -113,9 +113,7 @@ jobs:
         run: |
           pip install bandit==1.8.6 pip-audit==2.9.0
           bandit -r app -q
-          # GHSA-rr9w-vmjp-9cg9 (pillow, sans version corrigée au 23/12/2026) : ne touche que ImageMath, jamais utilisé ici ;
-          # à retirer dès qu'une version corrigée de pillow existe.
-          pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
+          pip-audit -r requirements.txt
 
   # Quality gate SonarCloud (BE-OPS-07) : actif seulement si le secret SONAR_TOKEN est défini.
   sonar:

@@ -75,6 +75,18 @@ spec:
                   name: app-secrets
                   key: CALENDAR_TOKEN_ENCRYPTION_KEY
                   optional: true
+            - name: PUSH_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: PUSH_PUBLIC_KEY
+                  optional: true
+            - name: PUSH_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: PUSH_PRIVATE_KEY
+                  optional: true
           startupProbe:
             httpGet:
               path: /actuator/health/liveness

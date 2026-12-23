@@ -54,6 +54,7 @@ kubectl -n smartrecruit create secret generic app-secrets \
   --from-literal=TWO_FACTOR_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
   --from-literal=CALENDAR_TOKEN_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
   --from-literal=ADMIN_EMAIL=... --from-literal=ADMIN_PASSWORD=... \
+  --from-literal=PUSH_PUBLIC_KEY=... --from-literal=PUSH_PRIVATE_KEY=... \
   --from-literal=OPENROUTER_API_KEY=...
 ```
 

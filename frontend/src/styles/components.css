@@ -731,8 +731,11 @@ kbd {
   line-height: 18px;
   text-align: center;
 }
-.bell__menu {
+/* La cloche est en haut de la barre : son menu descend, celui du compte (glass.css) remonte. */
+.bell .bell__menu.account__menu {
   top: calc(100% + 8px);
+  bottom: auto;
+  background: rgba(255, 255, 255, 0.97); /* --paper est transparent : le texte de la page se mêlerait à la liste */
   left: 0;
   right: auto;
   width: min(340px, 86vw);
@@ -754,8 +757,10 @@ kbd {
 .bell__empty {
   padding: 8px 12px 12px;
 }
-.bell__item {
+.bell .bell__item {
   display: block;
+  height: auto;
+  padding-block: 8px;
   width: 100%;
   text-align: left;
   white-space: normal;
@@ -768,6 +773,18 @@ kbd {
   display: block;
   font-size: var(--text-xs);
   font-weight: 400;
+}
+
+/* Sur téléphone, le menu prend la largeur de la barre au lieu de dépasser à droite. */
+@media (max-width: 1024px) {
+  .bell {
+    position: static;
+  }
+  .bell .bell__menu.account__menu {
+    left: 0;
+    right: 0;
+    width: auto;
+  }
 }
 
 /* FE-USER-09 / FE-USER-10 — compétences du profil avec niveau, langues avec niveau CECRL. */

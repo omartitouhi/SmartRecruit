@@ -80,6 +80,9 @@ secrets:
     CV_ENCRYPTION_KEY: ""
     TWO_FACTOR_ENCRYPTION_KEY: ""
     CALENDAR_TOKEN_ENCRYPTION_KEY: ""
+    # Notifications push (npx web-push generate-vapid-keys) ; vides : pas de push.
+    PUSH_PUBLIC_KEY: ""
+    PUSH_PRIVATE_KEY: ""
     ADMIN_EMAIL: admin@smartrecruit.local
     ADMIN_PASSWORD: ""
     OPENROUTER_API_KEY: ""
@@ -171,7 +174,7 @@ services:
     database: application_db
     secretEnv: [DB_USER, DB_PASSWORD, INTERNAL_AUTH_SECRET]
     # Chiffre les jetons d'agenda et la clé de signature des webhooks.
-    optionalSecretEnv: [CALENDAR_TOKEN_ENCRYPTION_KEY]
+    optionalSecretEnv: [CALENDAR_TOKEN_ENCRYPTION_KEY, PUSH_PUBLIC_KEY, PUSH_PRIVATE_KEY]
     resources:
       requests: { cpu: 100m, memory: 320Mi }
       limits: { memory: 640Mi }
