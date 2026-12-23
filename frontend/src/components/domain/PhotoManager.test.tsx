@@ -39,7 +39,7 @@ describe('company photos (FE-COMP-15)', () => {
     expect(await screen.findByText('Photo déplacée en position 1 sur 3.')).toBeInTheDocument();
     expect(sentBody(sent('put', `${PHOTOS}/order`)[0])).toEqual({ photoIds: ['b', 'a', 'c'] });
     expect(order()).toEqual(['b', 'a', 'c']);
-    expect(button('Reculer la photo 1')).toHaveFocus();
+    await waitFor(() => expect(button('Reculer la photo 1')).toHaveFocus());
 
     routes[`put ${PHOTOS}/order`] = { data: [b, c, a] };
     fireEvent.click(button('Reculer la photo 2'));
