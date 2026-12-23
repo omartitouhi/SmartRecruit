@@ -1,4 +1,5 @@
-# Toute la stack depuis la racine du monorepo : docker compose up --build
+# Toute la stack depuis la racine du monorepo : cp .env.example .env, puis docker compose up --build
+# BE-OPS-09 : aucun secret ici ; « required variable ... is missing » = ligne absente de .env (voir .env.example).
 name: smartrecruit
 
 services:
@@ -6,17 +7,24 @@ services:
     image: postgres:16
     environment:
       POSTGRES_USER: smartrecruit
-      POSTGRES_PASSWORD: smartrecruit
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       POSTGRES_DB: postgres
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD:?}
+      JOB_DB_PASSWORD: ${JOB_DB_PASSWORD:?}
+      APPLICATION_DB_PASSWORD: ${APPLICATION_DB_PASSWORD:?}
+      DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?}
+      AI_DB_PASSWORD: ${AI_DB_PASSWORD:?}
     ports:
       - "${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./backend/postgres-init:/docker-entrypoint-initdb.d
+      - ./backend/postgres-init:/scripts:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U smartrecruit"]
+      # BE-OPS-08 : prêt une fois les comptes des services créés, y compris sur un volume d'avant les comptes dédiés.
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 && { [ -f /tmp/accounts ] || { bash /scripts/accounts.sh && touch /tmp/accounts; }; }"]
       interval: 5s
-      timeout: 5s
+      timeout: 60s
       retries: 10
 
   auth-service:
@@ -26,15 +34,15 @@ services:
     environment:
       DB_HOST: postgres
       DB_NAME: auth_db
-      DB_USER: smartrecruit
-      DB_PASSWORD: smartrecruit
-      JWT_SECRET: dev-only-secret-change-in-production
-      INTERNAL_AUTH_SECRET: dev-only-internal-secret-change-in-production
-      # Administrateur de démarrage (développement uniquement : surcharger dans .env).
+      DB_USER: auth_db
+      DB_PASSWORD: ${AUTH_DB_PASSWORD:?}
+      JWT_SECRET: ${JWT_SECRET:?}
+      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
+      # Administrateur de démarrage.
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@smartrecruit.local}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin-Dev-2026!}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
       # BE-AUTH-09 : clé AES-256 des secrets de double authentification.
-      TWO_FACTOR_ENCRYPTION_KEY: ${TWO_FACTOR_ENCRYPTION_KEY:-c21hcnRyZWNydWl0LWRldi1vbmx5LTJmYS1rZXktMzI=}
+      TWO_FACTOR_ENCRYPTION_KEY: ${TWO_FACTOR_ENCRYPTION_KEY:?}
       # BE-AUTH-07 : connexion Google / LinkedIn (vides = pas de bouton).
       GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
       GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
@@ -65,9 +73,9 @@ services:
     environment:
       DB_HOST: postgres
       DB_NAME: user_db
-      DB_USER: smartrecruit
-      DB_PASSWORD: smartrecruit
-      INTERNAL_AUTH_SECRET: dev-only-internal-secret-change-in-production
+      DB_USER: user_db
+      DB_PASSWORD: ${USER_DB_PASSWORD:?}
+      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
       CV_STORAGE_DIR: /data/cvs
       AUTH_SERVICE_URI: http://auth-service:8081
       AI_SERVICE_URI: http://ai-service:8000
@@ -75,7 +83,7 @@ services:
       # Right to be forgotten also erases saved offers and cover letters / recruiter notes.
       JOB_SERVICE_URI: http://job-service:8083
       APPLICATION_SERVICE_URI: http://application-service:8084
-      CV_ENCRYPTION_KEY: c21hcnRyZWNydWl0LWRldi1vbmx5LWN2LWtleS0zMmI=
+      CV_ENCRYPTION_KEY: ${CV_ENCRYPTION_KEY:?}
       # BE-NOTIF-02: e-mails transactionnels vers MailHog (interface http://localhost:8025).
       SMTP_HOST: ${SMTP_HOST:-mailhog}
       SMTP_PORT: ${SMTP_PORT:-1025}
@@ -96,9 +104,9 @@ services:
     environment:
       DB_HOST: postgres
       DB_NAME: job_db
-      DB_USER: smartrecruit
-      DB_PASSWORD: smartrecruit
-      INTERNAL_AUTH_SECRET: dev-only-internal-secret-change-in-production
+      DB_USER: job_db
+      DB_PASSWORD: ${JOB_DB_PASSWORD:?}
+      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
       AI_SERVICE_URI: http://ai-service:8000
       USER_SERVICE_URI: http://user-service:8082
       APPLICATION_SERVICE_URI: http://application-service:8084
@@ -113,9 +121,9 @@ services:
     environment:
       DB_HOST: postgres
       DB_NAME: application_db
-      DB_USER: smartrecruit
-      DB_PASSWORD: smartrecruit
-      INTERNAL_AUTH_SECRET: dev-only-internal-secret-change-in-production
+      DB_USER: application_db
+      DB_PASSWORD: ${APPLICATION_DB_PASSWORD:?}
+      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
       JOB_SERVICE_URI: http://job-service:8083
       USER_SERVICE_URI: http://user-service:8082
       AI_SERVICE_URI: http://ai-service:8000
@@ -155,9 +163,9 @@ services:
     environment:
       DB_HOST: postgres
       DB_NAME: dashboard_db
-      DB_USER: smartrecruit
-      DB_PASSWORD: smartrecruit
-      INTERNAL_AUTH_SECRET: dev-only-internal-secret-change-in-production
+      DB_USER: dashboard_db
+      DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?}
+      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
       AUTH_SERVICE_URI: http://auth-service:8081
       USER_SERVICE_URI: http://user-service:8082
       JOB_SERVICE_URI: http://job-service:8083
@@ -173,8 +181,8 @@ services:
     environment:
       DB_HOST: postgres
       DB_NAME: ai_db
-      DB_USER: smartrecruit
-      DB_PASSWORD: smartrecruit
+      DB_USER: ai_db
+      DB_PASSWORD: ${AI_DB_PASSWORD:?}
       AI_ENGINE: ${AI_ENGINE:-rules}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-anthropic/claude-haiku-5.5}
@@ -196,8 +204,8 @@ services:
       APPLICATION_SERVICE_URI: http://application-service:8084
       DASHBOARD_SERVICE_URI: http://dashboard-service:8085
       AI_SERVICE_URI: http://ai-service:8000
-      JWT_SECRET: dev-only-secret-change-in-production
-      INTERNAL_AUTH_SECRET: dev-only-internal-secret-change-in-production
+      JWT_SECRET: ${JWT_SECRET:?}
+      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
       RATE_LIMIT_MAX_REQUESTS: ${RATE_LIMIT_MAX_REQUESTS:-10}
     depends_on:
       - auth-service

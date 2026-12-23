@@ -3,6 +3,7 @@ package com.smartrecruit.user.ai;
 import com.smartrecruit.user.dto.Labels;
 import com.smartrecruit.user.gdpr.GdprErasureProperties;
 import com.smartrecruit.user.security.InternalIdentityVerifier;
+import com.smartrecruit.user.tracing.TraceFilter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -32,7 +33,7 @@ public class SkillCatalogueClient {
                 .connectTimeout(Duration.ofSeconds(2)).build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofSeconds(3));
-        this.aiService = RestClient.builder().baseUrl(properties.aiServiceUri()).requestFactory(requestFactory).build();
+        this.aiService = TraceFilter.restClient().baseUrl(properties.aiServiceUri()).requestFactory(requestFactory).build();
         this.signer = signer;
     }
 

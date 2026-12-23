@@ -17,7 +17,7 @@ spring:
       max-request-size: 6MB
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:user_db}
-    username: ${DB_USER:smartrecruit}
+    username: ${DB_USER:user_db}
     password: ${DB_PASSWORD:smartrecruit}
   # BE-NOTIF-02: SMTP server (MailHog in docker compose, UI on http://localhost:8025).
   mail:
@@ -102,3 +102,8 @@ mail-delivery:
 services:
   # Audit events of candidate data views (best effort, asynchronous).
   dashboard-service-uri: ${DASHBOARD_SERVICE_URI:http://localhost:8085}
+
+# BE-OPS-16: the trace of the request on every line (ECS logs contain it by themselves).
+logging:
+  pattern:
+    correlation: "[%X{traceId:--}] "

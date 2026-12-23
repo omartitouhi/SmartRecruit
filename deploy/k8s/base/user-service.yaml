@@ -36,10 +36,7 @@ spec:
               until pg_isready -h postgres -p 5432 -U "$DB_USER"; do echo "waiting for postgres"; sleep 2; done
           env:
             - name: DB_USER
-              valueFrom:
-                secretKeyRef:
-                  name: app-secrets
-                  key: DB_USER
+              value: user_db
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -59,15 +56,12 @@ spec:
             - name: CV_STORAGE_DIR
               value: /data/cvs
             - name: DB_USER
-              valueFrom:
-                secretKeyRef:
-                  name: app-secrets
-                  key: DB_USER
+              value: user_db
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: app-secrets
-                  key: DB_PASSWORD
+                  key: USER_DB_PASSWORD
             - name: INTERNAL_AUTH_SECRET
               valueFrom:
                 secretKeyRef:

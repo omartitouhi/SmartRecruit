@@ -56,7 +56,8 @@ ansible-vault encrypt inventory/group_vars/all/vault.yml     # choisir un mot de
 ansible-vault edit inventory/group_vars/all/vault.yml        # modifier plus tard
 ```
 
-Sans `vault.yml`, le playbook prend les secrets de développement : mot de passe admin `Admin-Dev-2026!` et pas de clé OpenRouter.
+Sans `vault.yml`, le playbook prend les secrets de développement : mot de passe admin `Admin-Dev-2026!` pas de clé OpenRouter, et
+les clés publiques du dépôt pour les jetons et le chiffrement : à ne jamais exposer sur Internet.
 Les tâches qui écrivent des secrets (`.env`, `terraform.tfvars`) sont en `no_log` et sans diff.
 
 Le dépôt `omartitouhi/SmartRecruit` est privé : la machine cible le clone avec `vault_github_token`, un jeton GitHub

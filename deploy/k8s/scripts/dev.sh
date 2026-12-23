@@ -47,6 +47,7 @@ ensure_images() {
   done
   if [ "${#missing[@]}" -gt 0 ]; then
     echo "Construction des images manquantes : ${missing[*]}"
+    [ -f "$ROOT_DIR/.env" ] || cp "$ROOT_DIR/.env.example" "$ROOT_DIR/.env"  # lu par docker-compose.yml
     (cd "$ROOT_DIR" && docker compose build "${missing[@]}")
   fi
 }

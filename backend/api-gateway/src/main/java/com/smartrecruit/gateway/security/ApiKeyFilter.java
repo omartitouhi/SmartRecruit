@@ -1,5 +1,6 @@
 package com.smartrecruit.gateway.security;
 
+import com.smartrecruit.gateway.tracing.TraceFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -81,7 +82,7 @@ public class ApiKeyFilter extends OncePerRequestFilter {
         String key = request.getHeader(HEADER);
         UUID companyId;
         try {
-            companyId = key == null || key.isBlank() ? null : ownerOf(key.strip());
+            companyId = key == null || key.isBlank() ? null : ownerOf(key.strip(), request.getHeader(TraceFilter.HEADER));
         } catch (RestClientException e) {
             GatewayErrorWriter.write(response, request, HttpStatus.SERVICE_UNAVAILABLE, "Service momentanément indisponible");
             return;
@@ -101,10 +102,11 @@ public class ApiKeyFilter extends OncePerRequestFilter {
         chain.doFilter(new IdentityRequestWrapper(request, identity(companyId.toString(), "PARTNER", now)), response);
     }
 
-    private UUID ownerOf(String key) {
+    private UUID ownerOf(String key, String traceparent) {
         try {
             KeyOwner owner = userService.get().uri("/internal/v1/api-keys/{hash}", sha256(key))
                     .headers(headers -> identity(SERVICE_ID, "SERVICE", clock.instant().getEpochSecond()).forEach(headers::set))
+                    .header(TraceFilter.HEADER, traceparent)
                     .retrieve().body(KeyOwner.class);
             return owner == null ? null : owner.companyId();
         } catch (HttpClientErrorException.NotFound e) {

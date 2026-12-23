@@ -9,7 +9,7 @@ spring:
     name: application-service
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:application_db}
-    username: ${DB_USER:smartrecruit}
+    username: ${DB_USER:application_db}
     password: ${DB_PASSWORD:smartrecruit}
   # BE-NOTIF-02: SMTP server (MailHog in docker compose, UI on http://localhost:8025).
   mail:
@@ -106,3 +106,8 @@ interview-room:
   stun-urls: ${INTERVIEW_STUN_URLS:stun:stun.l.google.com:19302}
   turn-urls: ${INTERVIEW_TURN_URLS:}
   turn-secret: ${INTERVIEW_TURN_SECRET:}
+
+# BE-OPS-16: the trace of the request on every line (ECS logs contain it by themselves).
+logging:
+  pattern:
+    correlation: "[%X{traceId:--}] "

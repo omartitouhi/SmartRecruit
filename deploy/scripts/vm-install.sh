@@ -59,6 +59,10 @@ if [ ! -f "$VAULT" ]; then
     {
       echo "vault_admin_password: \"Admin-$(openssl rand -hex 8)\""
       echo "vault_db_password: \"$(openssl rand -hex 16)\""
+      echo "vault_jwt_secret: \"$(openssl rand -hex 32)\""
+      echo "vault_internal_auth_secret: \"$(openssl rand -hex 32)\""
+      echo "vault_cv_encryption_key: \"$(openssl rand -base64 32)\""
+      echo "vault_two_factor_encryption_key: \"$(openssl rand -base64 32)\""
       echo "vault_openrouter_api_key: \"\""
     } > "$VAULT"
   )

@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     db_host: str = "localhost"
     db_port: int = 5432
     db_name: str = "ai_db"
-    db_user: str = "smartrecruit"
+    db_user: str = "ai_db"
     db_password: str = "smartrecruit"
 
     # "rules" : moteur à règles, réponse instantanée sans LLM (par défaut) ; "llm" : tâches confiées à OpenRouter.

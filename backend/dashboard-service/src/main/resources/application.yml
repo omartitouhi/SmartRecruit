@@ -9,7 +9,7 @@ spring:
     name: dashboard-service
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:dashboard_db}
-    username: ${DB_USER:smartrecruit}
+    username: ${DB_USER:dashboard_db}
     password: ${DB_PASSWORD:smartrecruit}
   jpa:
     # Kept on (lazy @ElementCollection read in controllers); set explicitly to silence the startup warning.
@@ -41,3 +41,8 @@ services:
 internal-auth:
   # Verifies the identity headers signed by the api-gateway (BE-SEC-04).
   secret: ${INTERNAL_AUTH_SECRET:dev-only-internal-auth-secret-change-in-production}
+
+# BE-OPS-16: the trace of the request on every line (ECS logs contain it by themselves).
+logging:
+  pattern:
+    correlation: "[%X{traceId:--}] "

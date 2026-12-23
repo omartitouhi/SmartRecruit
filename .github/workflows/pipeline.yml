@@ -169,6 +169,15 @@ jobs:
           wait_http http://localhost:5173/ 200
           # BE-NOTIF-02 / BE-AUTH-08 : les scripts lisent les liens des e-mails dans MailHog (comptes à vérifier).
           wait_http http://localhost:8025/api/v2/messages 200
+      # BE-OPS-08 : un compte n'ouvre que sa base, et une table d'avant les comptes dédiés lui est rendue.
+      - name: Comptes Postgres dédiés
+        run: |
+          sql() { docker compose exec -T postgres psql -qXAt -v ON_ERROR_STOP=1 -U "$1" -d "$2" -c "$3"; }
+          sql job_db job_db 'SELECT count(*) FROM jobs'
+          if sql job_db auth_db 'SELECT 1'; then echo "::error::job_db ouvre auth_db"; exit 1; fi
+          sql smartrecruit job_db 'CREATE TABLE ancienne (id serial PRIMARY KEY)'
+          docker compose exec -T postgres bash /scripts/accounts.sh
+          sql job_db job_db 'DROP TABLE ancienne'
       - run: pip install -r backend/e2e/requirements.txt
       - name: Scénario de bout en bout (e2e_full.py)
         run: |

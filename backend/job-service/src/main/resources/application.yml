@@ -17,7 +17,7 @@ spring:
       max-request-size: 3MB
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:job_db}
-    username: ${DB_USER:smartrecruit}
+    username: ${DB_USER:job_db}
     password: ${DB_PASSWORD:smartrecruit}
   jpa:
     # Kept on (lazy @ElementCollection read in controllers); set explicitly to silence the startup warning.
@@ -56,3 +56,8 @@ jobs:
     # EXT-JOB-01: close published offers whose application deadline is over.
     enabled: ${JOBS_EXPIRY_ENABLED:true}
     interval: ${JOBS_EXPIRY_INTERVAL:5m}
+
+# BE-OPS-16: the trace of the request on every line (ECS logs contain it by themselves).
+logging:
+  pattern:
+    correlation: "[%X{traceId:--}] "

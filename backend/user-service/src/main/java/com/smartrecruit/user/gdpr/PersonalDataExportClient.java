@@ -1,6 +1,7 @@
 package com.smartrecruit.user.gdpr;
 
 import com.smartrecruit.user.security.InternalIdentityVerifier;
+import com.smartrecruit.user.tracing.TraceFilter;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -30,12 +31,12 @@ public class PersonalDataExportClient {
                 .connectTimeout(Duration.ofSeconds(3)).build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofSeconds(5));
-        this.authService = RestClient.builder().baseUrl(properties.authServiceUri()).requestFactory(requestFactory).build();
-        this.aiService = RestClient.builder().baseUrl(properties.aiServiceUri()).requestFactory(requestFactory).build();
-        this.jobService = RestClient.builder().baseUrl(properties.jobServiceUri()).requestFactory(requestFactory).build();
-        this.applicationService = RestClient.builder().baseUrl(properties.applicationServiceUri())
+        this.authService = TraceFilter.restClient().baseUrl(properties.authServiceUri()).requestFactory(requestFactory).build();
+        this.aiService = TraceFilter.restClient().baseUrl(properties.aiServiceUri()).requestFactory(requestFactory).build();
+        this.jobService = TraceFilter.restClient().baseUrl(properties.jobServiceUri()).requestFactory(requestFactory).build();
+        this.applicationService = TraceFilter.restClient().baseUrl(properties.applicationServiceUri())
                 .requestFactory(requestFactory).build();
-        this.dashboardService = RestClient.builder().baseUrl(properties.dashboardServiceUri())
+        this.dashboardService = TraceFilter.restClient().baseUrl(properties.dashboardServiceUri())
                 .requestFactory(requestFactory).build();
         this.signer = signer;
     }

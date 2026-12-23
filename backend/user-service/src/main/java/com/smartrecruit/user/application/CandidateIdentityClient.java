@@ -3,6 +3,7 @@ package com.smartrecruit.user.application;
 import com.smartrecruit.user.exception.ApiException;
 import com.smartrecruit.user.gdpr.GdprErasureProperties;
 import com.smartrecruit.user.security.InternalIdentityVerifier;
+import com.smartrecruit.user.tracing.TraceFilter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
@@ -32,7 +33,7 @@ public class CandidateIdentityClient {
                 .connectTimeout(Duration.ofSeconds(3)).build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofSeconds(5));
-        this.applicationService = RestClient.builder().baseUrl(properties.applicationServiceUri())
+        this.applicationService = TraceFilter.restClient().baseUrl(properties.applicationServiceUri())
                 .requestFactory(requestFactory).build();
         this.signer = signer;
     }

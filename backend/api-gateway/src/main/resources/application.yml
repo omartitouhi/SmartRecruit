@@ -85,3 +85,8 @@ features:
     ai-recommendation: [/api/v1/ai/recommendation]
     ai-skill-gap: [/api/v1/ai/skill-gap]
     ai-matching: [/api/v1/ai/matching]
+
+# BE-OPS-16: the trace of the request on every line (ECS logs contain it by themselves).
+logging:
+  pattern:
+    correlation: "[%X{traceId:--}] "
