@@ -107,6 +107,20 @@ describe('FAQ articles', () => {
     expect(faq().getByLabelText('Réponse')).toHaveValue('En un clic.');
   });
 
+  it('keeps the text being written when another article is deleted', async () => {
+    routes['get /support/faq'] = { data: [article, { ...article, id: 'a2', question: 'Et le CV ?' }] };
+    routes['delete /support/faq/a1'] = {};
+    routes['delete /support/faq/a2'] = {};
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Modifier Et le CV ?' }));
+    fireEvent.click(faq().getByRole('button', { name: 'Supprimer Comment postuler ?' }));
+    expect(await screen.findByText('Article supprimé.')).toBeInTheDocument();
+    expect(faq().getByLabelText('Question')).toHaveValue('Et le CV ?');
+    await waitFor(() => expect(faq().getByRole('button', { name: 'Supprimer Et le CV ?' })).toBeEnabled());
+    fireEvent.click(faq().getByRole('button', { name: 'Supprimer Et le CV ?' }));
+    await waitFor(() => expect(faq().getByLabelText('Question')).toHaveValue(''));
+  });
+
   it('deletes an article only once confirmed, and retries a failed list', async () => {
     routes['delete /support/faq/a1'] = {};
     vi.mocked(window.confirm).mockReturnValueOnce(false);

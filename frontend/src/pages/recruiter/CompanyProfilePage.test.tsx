@@ -96,6 +96,11 @@ describe('rich company page (FE-COMP-11 to 16)', () => {
     expect(await screen.findByText('Technologie inconnue.')).toBeInTheDocument();
     expect(screen.getByText('Réseau non pris en charge.')).toBeInTheDocument();
     expect(screen.getByText('Requête invalide.')).toBeInTheDocument();
+    // The next submission is refused by the form itself: the old answer of the server goes away.
+    type('Nom de l’entreprise', '');
+    save();
+    expect(screen.getByText('Le nom est obligatoire.')).toBeInTheDocument();
+    expect(screen.queryByText('Requête invalide.')).not.toBeInTheDocument();
   });
 
   it('welcomes a new recruiter, and retries a failed load', async () => {

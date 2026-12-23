@@ -130,6 +130,7 @@ describe('API keys (BE-API-01)', () => {
     expect(sent('delete', `${KEYS}/key-1`)).toHaveLength(0);
     fireEvent.click(revoke);
     expect(await screen.findByText('Vous n’avez pas accès à cette ressource.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Nom de la nouvelle clé')).toBeValid(); // not an error of this field
     expect(screen.getByText('ATS')).toBeInTheDocument();
   });
 
@@ -191,6 +192,16 @@ describe('webhook (BE-API-02)', () => {
     expect(await screen.findByText('Webhook supprimé.')).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Derniers envois' })).not.toBeInTheDocument();
     expect(screen.getByLabelText('Adresse à appeler')).toBeInTheDocument();
+  });
+
+  it('shows a refused removal next to the webhook, not under the address field', async () => {
+    routes['get /webhooks/me'] = { data: makeHook() };
+    routes['delete /webhooks/me'] = { status: 403 };
+    show();
+    const hook = await region('Webhook');
+    fireEvent.click(await hook.findByRole('button', { name: 'Supprimer' }));
+    expect(await hook.findByRole('alert')).toHaveTextContent('Vous n’avez pas accès à cette ressource.');
+    expect(hook.getByLabelText('Remplacer l’adresse')).toBeValid();
   });
 
   it('shows a refused address, and an error other than "no webhook" with a retry', async () => {

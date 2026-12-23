@@ -1,6 +1,7 @@
 package com.smartrecruit.job.service;
 
 import com.smartrecruit.job.client.ApplicationCountsClient;
+import com.smartrecruit.job.client.CompanyDirectoryClient.CompanySummary;
 import com.smartrecruit.job.dto.TechnicalTestDtos.MyTest;
 import com.smartrecruit.job.dto.TechnicalTestDtos.OpenQuestion;
 import com.smartrecruit.job.dto.TechnicalTestDtos.RunningTest;
@@ -11,7 +12,6 @@ import com.smartrecruit.job.exception.ApiException;
 import com.smartrecruit.job.model.Job;
 import com.smartrecruit.job.model.TechnicalTest;
 import com.smartrecruit.job.model.TestAttempt;
-import com.smartrecruit.job.repository.JobRepository;
 import com.smartrecruit.job.repository.TechnicalTestRepository;
 import com.smartrecruit.job.repository.TestAttemptRepository;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +20,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClientException;
 
 import java.time.Clock;
@@ -42,7 +43,8 @@ public class TechnicalTestService {
 
     private final TechnicalTestRepository tests;
     private final TestAttemptRepository attempts;
-    private final JobRepository jobs;
+    private final JobService jobService;
+    private final TransactionTemplate transaction;
     private final RecruiterCompanies recruiterCompanies;
     private final ApplicationCountsClient applications;
     private final ApplicationEventPublisher events;
@@ -50,13 +52,22 @@ public class TechnicalTestService {
 
     /** Creates or replaces the test; 409 once a candidate started it, so that everyone gets the same one. */
     public TestDefinition define(UUID recruiterId, UUID jobId, TestDefinition definition) {
-        requireOwnJob(recruiterId, jobId);
-        requireNotStarted(jobId);
+        CompanySummary company = recruiterCompanies.requireMembership(recruiterId);
         String skill = definition.skill() == null || definition.skill().isBlank() ? null : definition.skill().strip();
-        return TestDefinition.from(tests.save(new TechnicalTest(jobId, definition.durationMinutes(), definition.passScore(),
+        TechnicalTest test = new TechnicalTest(jobId, definition.durationMinutes(), definition.passScore(),
                 skill, definition.questions().stream()
                 .map(q -> new TechnicalTest.Question(UUID.randomUUID(), q.text().strip(), List.copyOf(q.options()), q.correct()))
-                .toList())));
+                .toList());
+        return transaction.execute(status -> {
+            Job job = jobService.ownedJob(jobId, company.id());
+            requireNotStarted(jobId);
+            TestDefinition saved = TestDefinition.from(test);
+            if (tests.findById(jobId).map(TestDefinition::from).filter(saved::equals).isEmpty()) {
+                jobService.scheduledOfferChanged(job, company, recruiterId);
+            }
+            tests.save(test);
+            return saved;
+        });
     }
 
     public TestDefinition definition(UUID recruiterId, UUID jobId) {
@@ -65,9 +76,15 @@ public class TechnicalTestService {
     }
 
     public void delete(UUID recruiterId, UUID jobId) {
-        requireOwnJob(recruiterId, jobId);
-        requireNotStarted(jobId);
-        tests.deleteById(jobId);
+        CompanySummary company = recruiterCompanies.requireMembership(recruiterId);
+        transaction.executeWithoutResult(status -> {
+            Job job = jobService.ownedJob(jobId, company.id());
+            requireNotStarted(jobId);
+            if (tests.existsById(jobId)) {
+                tests.deleteById(jobId);
+                jobService.scheduledOfferChanged(job, company, recruiterId);
+            }
+        });
     }
 
     public List<TestResult> results(UUID recruiterId, UUID jobId) {
@@ -157,11 +174,7 @@ public class TechnicalTestService {
     }
 
     private void requireOwnJob(UUID recruiterId, UUID jobId) {
-        UUID companyId = recruiterCompanies.requireCompanyId(recruiterId);
-        Job job = jobs.findById(jobId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Offre introuvable"));
-        if (!companyId.equals(job.getCompanyId())) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "Cette offre appartient à une autre entreprise");
-        }
+        jobService.ownedJob(jobId, recruiterCompanies.requireCompanyId(recruiterId));
     }
 
     private void requireApplied(UUID candidateId, UUID jobId) {

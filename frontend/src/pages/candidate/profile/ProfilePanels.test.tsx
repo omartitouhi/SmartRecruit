@@ -234,9 +234,13 @@ describe('CV panel', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:1');
     replies[`get ${url}`] = { status: 404 };
     click('Voir mon CV');
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(await screen.findByText('Ressource introuvable.')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Voir mon CV' })).toBeEnabled());
     expect(open).toHaveBeenCalledTimes(1);
+    replies[`get ${url}`] = { data: new Blob(['%PDF']) };
+    click('Voir mon CV');
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText('Ressource introuvable.')).not.toBeInTheDocument();
   });
 
   it('polls again after « Vérifier maintenant », even when a poll fails', async () => {
@@ -357,6 +361,19 @@ describe('CV made from the profile (FE-USER-08)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Télécharger' })).toBeEnabled());
     click('Télécharger');
     expect(downloadBlob).toHaveBeenCalledWith('cv-amira-trabelsi.pdf', blob);
+  });
+
+  it('stays on the template shown when another one cannot be made', async () => {
+    replies[`get ${URL_}`] = { data: new Blob(['%PDF']) };
+    show(<ResumePanel profile={makeProfile()} />);
+    click('Générer mon CV');
+    const template = await screen.findByLabelText('Modèle');
+    await waitFor(() => expect(template).toBeEnabled());
+    replies[`get ${URL_}`] = { status: 503 };
+    fireEvent.change(template, { target: { value: 'moderne' } });
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(template).toHaveValue('classique');
+    expect(screen.getByTitle('Aperçu du CV, modèle classique')).toBeInTheDocument();
   });
 
   it('says when the CV cannot be made, and can try again', async () => {

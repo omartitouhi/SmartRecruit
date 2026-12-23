@@ -120,6 +120,11 @@ describe('publication outcome', () => {
     click('Publier l’offre');
     expect(await screen.findByText('Trois offres au plus.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Voir l’abonnement' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Publier l’offre' })).toBeEnabled());
+    type('Intitulé du poste', '');
+    click('Publier l’offre');
+    expect(screen.getByLabelText('Intitulé du poste')).toBeInvalid();
+    expect(screen.queryByText('Trois offres au plus.')).not.toBeInTheDocument();
   });
 
   it('retries a failed load of the company', async () => {

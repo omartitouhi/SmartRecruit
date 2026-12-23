@@ -17,7 +17,7 @@ const TEMPLATES: { value: ResumeTemplate; label: string }[] = [
 /** FE-USER-08 : aperçu du CV tiré du profil, dans chaque modèle, puis téléchargement. */
 export function ResumePanel({ profile }: { profile: CandidateProfile }) {
   const [template, setTemplate] = useState<ResumeTemplate>('classique');
-  const [preview, setPreview] = useState<{ blob: Blob; url: string } | null>(null);
+  const [preview, setPreview] = useState<{ blob: Blob; url: string; template: ResumeTemplate } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,8 +31,9 @@ export function ResumePanel({ profile }: { profile: CandidateProfile }) {
     setError(null);
     try {
       const blob = await portfolioApi.resume(chosen);
-      setPreview({ blob, url: URL.createObjectURL(blob) });
+      setPreview({ blob, url: URL.createObjectURL(blob), template: chosen });
     } catch (err) {
+      if (preview) setTemplate(preview.template); // the PDF still shown and downloaded
       setError(toUiError(err).message);
     } finally {
       setLoading(false);
@@ -51,7 +52,7 @@ export function ResumePanel({ profile }: { profile: CandidateProfile }) {
         {preview && (
           <>
             <SelectField label="Modèle" value={template} disabled={loading} onChange={(e) => void generate(e.target.value as ResumeTemplate)} options={TEMPLATES} />
-            <iframe className="upload__preview" src={preview.url} title={`Aperçu du CV, modèle ${template}`} />
+            <iframe className="upload__preview" src={preview.url} title={`Aperçu du CV, modèle ${preview.template}`} />
           </>
         )}
         {error && <Alert tone="error">{error}</Alert>}

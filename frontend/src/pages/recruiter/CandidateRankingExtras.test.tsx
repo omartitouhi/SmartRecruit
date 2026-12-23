@@ -101,11 +101,12 @@ describe('comparing candidates (FE-APP-09)', () => {
 
     const panel = within(screen.getByRole('region', { name: 'Comparaison des candidats' }));
     expect(panel.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Critère', 'Amira Trabelsi', 'Bilel Ben Ali']);
-    // « Expérience » and « Formation » are both a scored criterion and, further down, a part of the profile.
-    const cells = (label: string) => within(panel.getAllByRole('rowheader', { name: label }).at(-1)!.closest('tr')!).getAllByRole('cell');
-    expect(cells('Expérience')[0]).toHaveTextContent(/Développeuse · Vermeg/);
-    expect(cells('Expérience')[1]).toHaveTextContent('Non renseigné');
-    expect(cells('Formation')[0]).toHaveTextContent('Master · INSAT (2021)');
+    const headers = panel.getAllByRole('rowheader').map((h) => h.textContent);
+    expect(new Set(headers).size).toBe(headers.length);
+    const cells = (label: string) => within(panel.getByRole('rowheader', { name: label }).closest('tr')!).getAllByRole('cell');
+    expect(cells('Postes occupés')[0]).toHaveTextContent(/Développeuse · Vermeg/);
+    expect(cells('Postes occupés')[1]).toHaveTextContent('Non renseigné');
+    expect(cells('Diplômes')[0]).toHaveTextContent('Master · INSAT (2021)');
     expect(cells('Tests')[0]).toHaveTextContent('Non évalué');
     expect(cells('Tests')[1]).toHaveTextContent('Non renseigné');
     expect(cells('Compétences')[0]).toHaveTextContent('Java');
@@ -124,8 +125,8 @@ describe('comparing candidates (FE-APP-09)', () => {
     click('Comparer (2)');
     const panel = within(screen.getByRole('region', { name: 'Comparaison des candidats' }));
     expect(panel.getByRole('columnheader', { name: 'Compte supprimé' })).toBeInTheDocument();
-    for (const label of ['Compétences techniques', 'Compétences', 'Expérience', 'Formation']) {
-      const row = panel.getAllByRole('rowheader', { name: label }).at(-1)!.closest('tr')!;
+    for (const label of ['Compétences techniques', 'Compétences', 'Postes occupés', 'Diplômes']) {
+      const row = panel.getByRole('rowheader', { name: label }).closest('tr')!;
       expect(within(row).getAllByRole('cell')[1]).toHaveTextContent('Non renseigné');
     }
   });
@@ -156,7 +157,7 @@ describe('anonymous recruitment (BE-APP-09)', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Comparer Candidat n°1' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Comparer Candidat n°2' }));
     click('Comparer (2)');
-    expect(screen.getAllByText('Masquée (recrutement anonyme)')).toHaveLength(2);
+    expect(screen.getAllByText('Masqués (recrutement anonyme)')).toHaveLength(2);
 
     const revealed = makeApplication({ id: 'a', candidateId: 'c-a', status: 'INTERVIEW', matchScore: makeMatch(90), anonymous: false });
     routes['patch /applications/a/status'] = { data: revealed };

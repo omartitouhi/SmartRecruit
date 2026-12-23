@@ -126,6 +126,18 @@ class TechnicalTestIntegrationTest extends JobApiTest {
     }
 
     @Test
+    void codeInTheQuestionsAndAnswersIsKept() throws Exception {
+        define(recruiter, """
+                {"durationMinutes": 5, "passScore": 0, "questions": [
+                  {"text": "Que contient List<String> ?", "options": ["Map<String, List<Integer>>", "a &lt b && c", "<b>x</b>"], "correct": 0}]}""")
+                .andExpect(status().isOk());
+
+        start(candidate).andExpect(status().isOk())
+                .andExpect(jsonPath("$.questions[0].text").value("Que contient List<String> ?"))
+                .andExpect(jsonPath("$.questions[0].options", contains("Map<String, List<Integer>>", "a &lt b && c", "<b>x</b>")));
+    }
+
+    @Test
     void anotherCompanyCanNeitherReadNorChangeTheTestNorItsResults() throws Exception {
         define(recruiter, TEST).andExpect(status().isOk());
 

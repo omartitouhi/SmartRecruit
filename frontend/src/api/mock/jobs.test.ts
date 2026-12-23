@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { EMAIL, jobByTitle, loginAs, loginAsNew, resetDb, statusOf } from '../../test/mockDb';
 import type { JobSearchParams, JobCreateRequest } from '../jobs';
 import { skillOf } from '../../lib/jobForm';
+import { mockTestsApi as tests } from './jobExtras';
 import { MAX_SAVED_JOBS, mockJobsApi as jobs } from './jobs';
 import { coverBlobs, db } from './store';
 
@@ -393,6 +394,24 @@ describe('mock approval by an owner (BE-JOB-15)', () => {
     expect(await jobs.decideApproval(job.id, true)).toMatchObject({ status: 'DRAFT', pendingApproval: false, publishAt });
     asMember();
     expect((await jobs.update(job.id, { title: 'Autre' })).pendingApproval).toBe(true);
+  });
+
+  it('asks again when a member changes the cover or the test of an approved scheduled offer', async () => {
+    const job = await submitted({ publishAt: new Date(Date.now() + 86400000).toISOString() });
+    const test = { durationMinutes: 20, passScore: 60, skill: null, questions: [{ text: 'Q', options: ['a', 'b'], correct: 0 }] };
+    const waitsAfter = async (change: () => Promise<unknown>) => {
+      loginAs(EMAIL.recruiter);
+      if (db.jobs.find((j) => j.id === job.id)!.pendingApproval) await jobs.decideApproval(job.id, true);
+      asMember();
+      await change();
+      return db.jobs.find((j) => j.id === job.id)!.pendingApproval;
+    };
+    expect(await waitsAfter(() => jobs.removeCover(job.id))).toBe(false);
+    expect(await waitsAfter(() => jobs.uploadCover(job.id, new File(['img'], 'c.png', { type: 'image/png' })))).toBe(true);
+    expect(await waitsAfter(() => jobs.removeCover(job.id))).toBe(true);
+    expect(await waitsAfter(() => tests.save(job.id, test))).toBe(true);
+    expect(await waitsAfter(() => tests.save(job.id, test))).toBe(false);
+    expect(await waitsAfter(() => tests.remove(job.id))).toBe(true);
   });
 
   it('cannot approve an offer past its deadline (409)', async () => {

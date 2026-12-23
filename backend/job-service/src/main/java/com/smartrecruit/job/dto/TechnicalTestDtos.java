@@ -1,6 +1,7 @@
 package com.smartrecruit.job.dto;
 
 import com.smartrecruit.job.model.TechnicalTest;
+import com.smartrecruit.job.security.RawText;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
@@ -43,10 +44,13 @@ public final class TechnicalTestDtos {
         }
     }
 
+    /** The texts may hold code, angle brackets included. */
     public record QuestionDefinition(
+            @RawText
             @NotBlank(message = "La question est obligatoire")
             @Size(max = 500, message = "Une question ne doit pas dépasser 500 caractères") String text,
 
+            @RawText
             @NotNull(message = "Proposez au moins 2 réponses") @Size(min = 2, max = 6, message = "Entre 2 et 6 réponses par question")
             List<@NotBlank(message = "Une réponse ne peut pas être vide")
                     @Size(max = 200, message = "Une réponse ne doit pas dépasser 200 caractères") String> options,

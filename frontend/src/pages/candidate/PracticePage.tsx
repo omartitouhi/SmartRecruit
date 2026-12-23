@@ -44,6 +44,10 @@ export function PracticePage() {
         )
       ) : !questions.data ? (
         <PageSkeleton />
+      ) : questions.data.length === 0 ? (
+        <EmptyState title="Aucune question pour cette offre" action={<Button onClick={questions.reload}>Réessayer</Button>}>
+          L’IA n’a proposé aucune question.
+        </EmptyState>
       ) : mode === null ? (
         <div className="practice-modes">
           <section className="panel stack" aria-labelledby="mode-video">

@@ -26,6 +26,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
@@ -153,20 +155,14 @@ public class JobService {
         if (patch.contactRecruiterId() != null && !patch.contactRecruiterId().equals(recruiterId)) {
             recruiterCompanies.requireContact(companyId, patch.contactRecruiterId());
         }
-        Job[] waiting = new Job[1];
-        JobResponse response = transaction.execute(status -> {
+        return transaction.execute(status -> {
             Job job = editableJob(jobId, companyId);
             checkPatchedRules(job, patch);
             JobAnalysisRequested analysedBefore = JobAnalysisRequested.of(job);
             boolean analysedContentChanged = applyAnalysedContent(job, patch);
             boolean detailsChanged = applyPlace(job, patch, siteLocation) | applyDetails(job, patch);
-            // BE-JOB-15: a member may neither schedule an offer nor change a scheduled one without an owner.
-            if (company.needsApproval() && job.getStatus() == JobStatus.DRAFT && job.getPublishAt() != null
-                    && job.getApprovalRequestedAt() == null && (analysedContentChanged || detailsChanged)) {
-                requestApproval(job, recruiterId);
-                waiting[0] = job;
-            }
             if (analysedContentChanged || detailsChanged) {
+                scheduledOfferChanged(job, company, recruiterId);
                 job.setUpdatedAt(clock.instant());
                 jobRepository.save(job);
             }
@@ -177,10 +173,24 @@ public class JobService {
             }
             return JobResponse.from(job, true);
         });
-        if (waiting[0] != null) {
-            notifier.approvalRequested(waiting[0]);
+    }
+
+    /**
+     * BE-JOB-15: a member may neither schedule an offer nor change a scheduled one, its cover and its test included,
+     * without an owner. To call in the transaction of the change: the owners are told once it is committed.
+     */
+    void scheduledOfferChanged(Job job, CompanySummary company, UUID recruiterId) {
+        if (!company.needsApproval() || job.getStatus() != JobStatus.DRAFT || job.getPublishAt() == null
+                || job.getApprovalRequestedAt() != null) {
+            return;
         }
-        return response;
+        requestApproval(job, recruiterId);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                notifier.approvalRequested(job);
+            }
+        });
     }
 
     /**
@@ -543,7 +553,7 @@ public class JobService {
         return job;
     }
 
-    private Job ownedJob(UUID jobId, UUID companyId) {
+    Job ownedJob(UUID jobId, UUID companyId) {
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Offre introuvable"));
         if (!companyId.equals(job.getCompanyId())) {

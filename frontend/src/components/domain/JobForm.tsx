@@ -135,9 +135,9 @@ export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit, 
     e.preventDefault();
     const found = validateJobForm(form, initial.applicationDeadline, undefined, toFormState(initial).publishAt);
     setErrors(found);
+    setFormError(null);
     if (Object.keys(found).length) return;
     setSaving(true);
-    setFormError(null);
     try {
       // New texts with a risky wording: shown once, then the recruiter decides. No answer from the AI: go on.
       if (checked.current !== textsOf(form)) {

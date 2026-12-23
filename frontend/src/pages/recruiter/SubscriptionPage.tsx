@@ -133,6 +133,7 @@ function ApiKeys({ companyId }: { companyId: string }) {
   const [created, setCreated] = useState<ApiKey | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [revokeError, setRevokeError] = useState<string | null>(null);
 
   async function create(e: FormEvent) {
     e.preventDefault();
@@ -154,13 +155,13 @@ function ApiKeys({ companyId }: { companyId: string }) {
   async function revoke(key: ApiKey) {
     if (!window.confirm(`Révoquer la clé « ${key.name} » ? Les outils qui l’utilisent perdront l’accès.`)) return;
     setBusy(key.id);
-    setError(null);
+    setRevokeError(null);
     try {
       await subscriptionApi.revokeKey(companyId, key.id);
       keys.setData((list) => (list ?? []).filter((k) => k.id !== key.id));
       if (created?.id === key.id) setCreated(null);
     } catch (err) {
-      setError(toUiError(err).message);
+      setRevokeError(toUiError(err).message);
     } finally {
       setBusy(null);
     }
@@ -201,6 +202,7 @@ function ApiKeys({ companyId }: { companyId: string }) {
             ))}
           </ul>
         )}
+        {revokeError && <Alert tone="error">{revokeError}</Alert>}
         {created?.key && <Secret label={`Clé ${created.name}`} value={created.key} />}
         <form className="form" onSubmit={create} noValidate>
           <TextField label="Nom de la nouvelle clé" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} error={error ?? undefined} />
@@ -229,14 +231,16 @@ function WebhookPanel() {
   const [secret, setSecret] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
 
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, showError = setError) {
     setBusy(true);
     setError(null);
+    setRemoveError(null);
     try {
       await action();
     } catch (err) {
-      setError(toUiError(err).message);
+      showError(toUiError(err).message);
     } finally {
       setBusy(false);
     }
@@ -282,13 +286,14 @@ function WebhookPanel() {
                     deliveries.setData([]);
                     setSecret(null);
                     notify('Webhook supprimé.');
-                  });
+                  }, setRemoveError);
                 }}
               >
                 Supprimer
               </Button>
             </div>
           )}
+          {removeError && <Alert tone="error">{removeError}</Alert>}
           {secret && <Secret label="Clé de signature du webhook" value={secret} />}
           <form className="form" onSubmit={onSubmit} noValidate>
             <TextField

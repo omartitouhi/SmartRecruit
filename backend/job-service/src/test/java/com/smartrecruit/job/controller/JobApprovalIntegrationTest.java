@@ -9,7 +9,9 @@ import com.smartrecruit.job.support.JobApiTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.Duration;
@@ -24,9 +26,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -277,6 +282,44 @@ class JobApprovalIntegrationTest extends JobApiTest {
                 .andExpect(jsonPath("$.pendingApproval").value(true));
 
         assertThat(BACKENDS.awaitCallsTo(NOTIFICATIONS, 3).getLast().body()).contains(owner.toString(), "Tout autre chose");
+    }
+
+    @Test
+    void aMemberChangingTheCoverOrTheTestOfAnApprovedScheduledOfferNeedsANewApproval() throws Exception {
+        UUID id = waitingOffer(", \"publishAt\": \"" + TOMORROW + "\"");
+        approve(owner, id).andExpect(status().isOk());
+
+        // Nothing to remove, or the change of an owner: still approved.
+        mockMvc.perform(delete("/api/v1/jobs/" + id + "/cover").with(as(member, "RECRUITER"))).andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/v1/jobs/" + id + "/test").with(as(member, "RECRUITER"))).andExpect(status().isNoContent());
+        cover(owner, id).andExpect(jsonPath("$.pendingApproval").value(false));
+        test(owner, id, 20);
+        test(member, id, 20);
+        assertThat(reload(id).getApprovalRequestedAt()).isNull();
+
+        cover(member, id).andExpect(jsonPath("$.pendingApproval").value(true));
+        assertThat(BACKENDS.awaitCallsTo(NOTIFICATIONS, 3).getLast().body()).contains(owner.toString(), "JOB_APPROVAL");
+        approve(owner, id).andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/jobs/" + id + "/cover").with(as(member, "RECRUITER"))).andExpect(status().isNoContent());
+        assertThat(reload(id).getApprovalRequestedAt()).isNotNull();
+        approve(owner, id).andExpect(status().isOk());
+        test(member, id, 30);
+        assertThat(reload(id).getApprovalRequestedAt()).isNotNull();
+        approve(owner, id).andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/jobs/" + id + "/test").with(as(member, "RECRUITER"))).andExpect(status().isNoContent());
+        assertThat(reload(id).getApprovalRequestedAt()).isNotNull();
+    }
+
+    private ResultActions cover(UUID account, UUID jobId) throws Exception {
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+        return mockMvc.perform(multipart(HttpMethod.PUT, "/api/v1/jobs/" + jobId + "/cover")
+                .file(new MockMultipartFile("file", "c.png", "image/png", png)).with(as(account, "RECRUITER"))).andExpect(status().isOk());
+    }
+
+    private void test(UUID account, UUID jobId, int minutes) throws Exception {
+        mockMvc.perform(put("/api/v1/jobs/" + jobId + "/test").with(as(account, "RECRUITER")).contentType(MediaType.APPLICATION_JSON).content("""
+                {"durationMinutes": %d, "passScore": 60, "questions": [{"text": "Q", "options": ["a", "b"], "correct": 1}]}"""
+                .formatted(minutes))).andExpect(status().isOk());
     }
 
     @Test

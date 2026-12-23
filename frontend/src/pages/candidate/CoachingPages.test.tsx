@@ -146,6 +146,15 @@ describe('interview practice (FE-INT-05)', () => {
     expect(await screen.findByText('Déposez d’abord votre CV')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ouvrir mon profil' })).toHaveAttribute('href', '/candidate/profile');
   });
+
+  it('offers a retry when the AI has no question', async () => {
+    replies[PRACTICE] = { data: { questions: [] } };
+    show();
+    expect(await screen.findByText('Aucune question pour cette offre')).toBeInTheDocument();
+    replies[PRACTICE] = { data: { questions } };
+    click('Réessayer');
+    expect(await screen.findByRole('button', { name: 'Répondre par écrit' })).toBeInTheDocument();
+  });
 });
 
 describe('market trends (FE-DASH-04)', () => {

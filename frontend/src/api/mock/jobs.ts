@@ -178,6 +178,11 @@ function needsApproval(accountId: string) {
   return Boolean(company?.jobApprovalRequired) && !isOwner(company!, accountId);
 }
 
+/** BE-JOB-15: a member changing a scheduled offer, its cover or its test needs an owner again. */
+export function scheduledOfferChanged(job: Job) {
+  if (job.status === 'DRAFT' && job.publishAt && needsApproval(requireRole('RECRUITER').id)) Object.assign(job, { pendingApproval: true, approvalRefusal: null });
+}
+
 function ownersOnly() {
   const account = requireRole('RECRUITER');
   const company = recruiterCompany(account.id);
@@ -315,6 +320,7 @@ export const mockJobsApi: JobsApi = {
     if (dataUrl.length <= PERSISTED_IMAGE_MAX) db.covers[jobId] = dataUrl;
     job.coverUrl = `/api/v1/jobs/${jobId}/cover?v=${uuid()}`;
     job.updatedAt = now();
+    scheduledOfferChanged(job);
     save();
     return clone(job);
   },
@@ -323,6 +329,7 @@ export const mockJobsApi: JobsApi = {
     await delay();
     const job = editableJob(jobId);
     dropCover(jobId);
+    if (job.coverUrl) scheduledOfferChanged(job);
     job.coverUrl = null;
     job.updatedAt = now();
     save();
@@ -415,7 +422,7 @@ export const mockJobsApi: JobsApi = {
     Object.assign(job, patch, { updatedAt: now() });
     if (patch.recruitmentSteps) job.recruitmentSteps = withStages(patch.recruitmentSteps);
     if (patch.screeningQuestions) job.screeningQuestions = toQuestions(patch.screeningQuestions);
-    if (job.status === 'DRAFT' && job.publishAt && needsApproval(requireRole('RECRUITER').id)) job.pendingApproval = true;
+    scheduledOfferChanged(job);
     if (patch.tags) job.tags = cleanList(patch.tags);
     if (patch.benefits) job.benefits = cleanList(patch.benefits);
     for (const key of ['profile', 'offer'] as const) if (!job[key]?.trim()) job[key] = null;

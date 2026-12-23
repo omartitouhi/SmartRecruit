@@ -66,6 +66,7 @@ export function CvPanel({ profile, onChange }: { profile: CandidateProfile | nul
   async function open() {
     if (!profile) return;
     setOpening(true);
+    setError(null);
     try {
       const blob = await candidatesApi.downloadCv(profile.id);
       const url = URL.createObjectURL(blob);

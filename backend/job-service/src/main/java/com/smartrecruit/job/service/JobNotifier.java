@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
 
-/** Tells recruiters about their offers, in the background and best effort: to call once the change is committed. */
+/** Tells recruiters about their offers, best effort and mostly in the background: to call once the change is committed. */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -40,12 +40,20 @@ public class JobNotifier {
                 "/recruiter/jobs/" + job.getId() + "/edit");
     }
 
-    /** BE-JOB-14: to the contact of the offer, or to the whole company when it has none. */
-    @Async
-    public void expiring(Job job) {
-        List<UUID> recipients = job.getContactRecruiterId() != null ? List.of(job.getContactRecruiterId())
-                : accounts(companies::membersOf, job);
-        notifications.notify(recipients, "JOB_EXPIRING", "Votre offre « " + title(job) + " » se clôture le "
+    /**
+     * BE-JOB-14: to the contact of the offer, or to the whole company when it has none. Not in the background: the
+     * scheduler tries again when it returns false.
+     */
+    public boolean expiring(Job job) {
+        List<UUID> recipients;
+        try {
+            recipients = job.getContactRecruiterId() != null ? List.of(job.getContactRecruiterId())
+                    : companies.membersOf(job.getCompanyId());
+        } catch (RuntimeException e) {
+            log.warn("Destinataires introuvables pour l'offre {} : {}", job.getId(), e.getMessage());
+            return false;
+        }
+        return notifications.notify(recipients, "JOB_EXPIRING", "Votre offre « " + title(job) + " » se clôture le "
                 + "%1$td/%1$tm/%1$tY".formatted(job.getApplicationDeadline()), "/recruiter/jobs/" + job.getId() + "/edit");
     }
 

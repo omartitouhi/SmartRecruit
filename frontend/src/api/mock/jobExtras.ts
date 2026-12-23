@@ -1,6 +1,7 @@
 import { HttpError } from '../../lib/errors';
 import type { MyTest, SkillBadge, TechnicalTest, TestState } from '../../types';
 import type { AlertsApi, BadgesApi, TemplatesApi, TestsApi } from '../jobExtras';
+import { scheduledOfferChanged } from './jobs';
 import { assertOwnsJob, clone, currentAccount, db, delay, findJob, now, recruiterCompany, requireRole, save, uuid } from './store';
 import type { MockTest, MockAttempt } from './seed';
 
@@ -152,7 +153,9 @@ export const mockTestsApi: TestsApi = {
     assertOwnsJob(requireRole('RECRUITER').id, jobId);
     assertValid(test);
     assertNotStarted(jobId);
+    const previous = JSON.stringify(db.tests[jobId]);
     db.tests[jobId] = { ...clone(test), skill: test.skill?.trim() || null };
+    if (JSON.stringify(db.tests[jobId]) !== previous) scheduledOfferChanged(findJob(jobId));
     save();
     return clone(db.tests[jobId]);
   },
@@ -160,6 +163,7 @@ export const mockTestsApi: TestsApi = {
     await delay();
     assertOwnsJob(requireRole('RECRUITER').id, jobId);
     assertNotStarted(jobId);
+    if (db.tests[jobId]) scheduledOfferChanged(findJob(jobId));
     delete db.tests[jobId];
     save();
   },

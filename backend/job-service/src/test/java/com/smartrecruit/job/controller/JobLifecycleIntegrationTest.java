@@ -28,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.hamcrest.Matchers.contains;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -70,6 +71,7 @@ class JobLifecycleIntegrationTest extends JobApiTest {
 
     @Test
     void theContactIsWarnedOncePerDeadline() {
+        BACKENDS.respond(NOTIFICATIONS, 200, "");
         Job job = closingOn(today.plusDays(3), JobStatus.PUBLISHED, contact);
         closingOn(today.plusDays(4), JobStatus.PUBLISHED, contact);
         closingOn(today.plusDays(1), JobStatus.CLOSED, contact);
@@ -95,9 +97,28 @@ class JobLifecycleIntegrationTest extends JobApiTest {
         closingOn(today, JobStatus.PUBLISHED, null);
 
         // The fake backend answers 404 to the first batch: the second one is sent all the same.
-        assertThat(expiry.warnBeforeExpiry()).isEqualTo(1);
+        assertThat(expiry.warnBeforeExpiry()).isZero();
         String sent = BACKENDS.awaitCallsTo(NOTIFICATIONS, 2).stream().map(call -> call.body()).collect(Collectors.joining());
         assertThat(members).allSatisfy(member -> assertThat(sent).contains(member));
+    }
+
+    @Test
+    void aWarningThatCouldNotBeSentIsTriedAgainByTheNextRun() {
+        String members = "/internal/v1/companies/" + companyId + "/members";
+        Job job = closingOn(today.plusDays(1), JobStatus.PUBLISHED, null);
+
+        BACKENDS.respond(members, 503, "");
+        assertThat(expiry.warnBeforeExpiry()).isZero();
+        assertThat(BACKENDS.callsTo(NOTIFICATIONS)).isEmpty();
+        BACKENDS.respond(members, 200, "[\"" + contact + "\"]");
+        BACKENDS.respond(NOTIFICATIONS, 503, "");
+        assertThat(expiry.warnBeforeExpiry()).isZero();
+        assertThat(reload(job.getId()).getExpiryWarnedFor()).isNull();
+
+        BACKENDS.respond(NOTIFICATIONS, 200, "");
+        assertThat(expiry.warnBeforeExpiry()).isEqualTo(1);
+        assertThat(expiry.warnBeforeExpiry()).isZero();
+        assertThat(BACKENDS.callsTo(NOTIFICATIONS)).hasSize(2);
     }
 
     @Test
@@ -109,6 +130,7 @@ class JobLifecycleIntegrationTest extends JobApiTest {
         due.setContactRecruiterId(contact);
         jobRepository.save(due);
         directoryKnows(companyId, "Acme");
+        BACKENDS.respond(NOTIFICATIONS, 200, "");
 
         new JobExpiryScheduler(expiry, jobService).closeExpiredOffers();
         assertThat(reload(over.getId()).getStatus()).isEqualTo(JobStatus.CLOSED);
@@ -118,6 +140,7 @@ class JobLifecycleIntegrationTest extends JobApiTest {
         JobExpiryService broken = mock(JobExpiryService.class);
         when(broken.closeExpiredOffers()).thenThrow(new DataAccessResourceFailureException("base arrêtée"));
         assertThatCode(() -> new JobExpiryScheduler(broken, jobService).closeExpiredOffers()).doesNotThrowAnyException();
+        verify(broken).warnBeforeExpiry();
     }
 
     // --- figures for the other services

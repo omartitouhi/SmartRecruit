@@ -27,17 +27,24 @@ public class NotificationClient {
         this.client = ServiceRestClients.create(endpoints.applicationServiceUri(), signer, clock);
     }
 
-    public void notify(Collection<UUID> userIds, String type, String message, String link) {
+    /**
+     * @return false when nobody could be notified, so that the caller may try again.
+     * ponytail: true as soon as one batch of 500 went through, a retry would notify those accounts twice.
+     */
+    public boolean notify(Collection<UUID> userIds, String type, String message, String link) {
         List<UUID> recipients = new ArrayList<>(new HashSet<>(userIds));
+        boolean sent = recipients.isEmpty();
         for (int from = 0; from < recipients.size(); from += BATCH) {
             List<UUID> batch = recipients.subList(from, Math.min(from + BATCH, recipients.size()));
             try {
                 client.post().uri("/internal/v1/notifications")
                         .body(Map.of("userIds", batch, "type", type, "message", message, "link", link))
                         .retrieve().toBodilessEntity();
+                sent = true;
             } catch (RuntimeException e) {
                 log.warn("Notification {} non envoyée à {} compte(s) : {}", type, batch.size(), e.getMessage());
             }
         }
+        return sent;
     }
 }

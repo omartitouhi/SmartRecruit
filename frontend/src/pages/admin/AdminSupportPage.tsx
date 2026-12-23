@@ -121,7 +121,6 @@ function FaqEditor() {
     setError(null);
     try {
       await action();
-      setForm(EMPTY);
       faq.reload();
       notify(done);
     } catch (err) {
@@ -134,7 +133,15 @@ function FaqEditor() {
   function save(e: FormEvent) {
     e.preventDefault();
     if (!form.question.trim() || !form.answer.trim()) setError('La question et la réponse sont obligatoires.');
-    else void run(() => supportApi.saveArticle(form), 'Article enregistré.');
+    else void run(() => supportApi.saveArticle(form).then(() => setForm(EMPTY)), 'Article enregistré.');
+  }
+
+  function remove(article: { id: string; question: string }) {
+    if (!window.confirm(`Supprimer « ${article.question} » ?`)) return;
+    void run(async () => {
+      await supportApi.removeArticle(article.id);
+      setForm((current) => (current.id === article.id ? EMPTY : current)); // another text being written stays
+    }, 'Article supprimé.');
   }
 
   return (
@@ -156,7 +163,7 @@ function FaqEditor() {
               <Button
                 variant="quiet"
                 disabled={busy}
-                onClick={() => window.confirm(`Supprimer « ${a.question} » ?`) && void run(() => supportApi.removeArticle(a.id), 'Article supprimé.')}
+                onClick={() => remove(a)}
                 aria-label={`Supprimer ${a.question}`}
               >
                 Supprimer

@@ -6,8 +6,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -54,6 +56,12 @@ public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificatio
 
     /** BE-JOB-14: scheduled offers whose date has come. */
     List<Job> findByStatusAndPublishAtLessThanEqualAndApprovalRequestedAtIsNull(JobStatus status, Instant now);
+
+    /** BE-JOB-14: touches nothing else: neither {@code updatedAt}, which would drop the cached match scores, nor a concurrent edit. */
+    @Transactional
+    @Modifying
+    @Query("update Job j set j.expiryWarnedFor = :deadline where j.id = :id")
+    void markExpiryWarned(@Param("id") UUID id, @Param("deadline") LocalDate deadline);
 
     List<Job> findByStatusAndApplicationDeadlineBetween(JobStatus status, LocalDate from, LocalDate to);
 

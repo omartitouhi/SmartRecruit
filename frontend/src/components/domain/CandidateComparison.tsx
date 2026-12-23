@@ -9,7 +9,7 @@ import { Tag } from '../ui/Tag';
 
 const profileOf = (row: RankingRow): CandidateProfile | null => (row.candidate && !row.candidate.deleted ? row.candidate : null);
 
-/** FE-APP-09 — 2 ou 3 candidats d'une même offre côte à côte : score par critère, compétences, expérience, formation. */
+/** FE-APP-09 — 2 ou 3 candidats d'une même offre côte à côte : score par critère, compétences, postes, diplômes (« Expérience » et « Formation » sont déjà des critères). */
 export function CandidateComparison({ rows, onClose }: { rows: RankingRow[]; onClose: () => void }) {
   const criteria = [...new Set(rows.flatMap((r) => r.application.matchScore?.criteria.map((c) => c.label) ?? []))];
   const line = (label: string, cell: (row: RankingRow) => ReactNode) => (
@@ -60,7 +60,7 @@ export function CandidateComparison({ rows, onClose }: { rows: RankingRow[]; onC
               const skills = profileOf(r)?.skills ?? [];
               return skills.length > 0 && <div className="tag-list">{skills.map((s) => <Tag key={s.name}>{skillLabel(s)}</Tag>)}</div>;
             })}
-            {line('Expérience', (r) => {
+            {line('Postes occupés', (r) => {
               const experiences = profileOf(r)?.experiences ?? [];
               return (
                 experiences.length > 0 && (
@@ -77,9 +77,9 @@ export function CandidateComparison({ rows, onClose }: { rows: RankingRow[]; onC
                 )
               );
             })}
-            {line('Formation', (r) => {
+            {line('Diplômes', (r) => {
               const education = profileOf(r)?.education ?? [];
-              if (r.application.anonymous) return <span className="muted">Masquée (recrutement anonyme)</span>;
+              if (r.application.anonymous) return <span className="muted">Masqués (recrutement anonyme)</span>;
               return (
                 education.length > 0 && (
                   <ul className="career">
