@@ -25,3 +25,9 @@ server:
   tomcat:
     # Same as the main configuration, which this file replaces.
     max-swallow-size: 10MB
+
+management:
+  health:
+    # BE-OPS-13: no broker in the tests.
+    rabbit:
+      enabled: false

@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     # "rules" : moteur à règles, réponse instantanée sans LLM (par défaut) ; "llm" : tâches confiées à OpenRouter.
     ai_engine: str = "rules"
 
+    # Messages entre services (BE-OPS-13) ; sans hôte, tout passe par HTTP.
+    rabbitmq_host: str | None = None
+    rabbitmq_username: str = "smartrecruit"
+    rabbitmq_password: str = ""
+
     # LLM via OpenRouter (structuration CV, analyse d'offre, matching, recommandation, skill gap).
     # Sans clé, les endpoints qui en dépendent répondent 503.
     openrouter_api_key: str | None = None

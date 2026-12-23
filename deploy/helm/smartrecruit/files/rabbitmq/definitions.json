@@ -1,0 +1,32 @@
+{
+  "vhosts": [
+    {"name": "/"}
+  ],
+  "users": [
+    {"name": "smartrecruit", "password_hash": "@PASSWORD_HASH@", "hashing_algorithm": "rabbit_password_hashing_sha256", "tags": ["administrator"]}
+  ],
+  "permissions": [
+    {"user": "smartrecruit", "vhost": "/", "configure": ".*", "write": ".*", "read": ".*"}
+  ],
+  "exchanges": [
+    {"name": "smartrecruit", "vhost": "/", "type": "topic", "durable": true, "auto_delete": false, "internal": false, "arguments": {}},
+    {"name": "smartrecruit.dead", "vhost": "/", "type": "direct", "durable": true, "auto_delete": false, "internal": false, "arguments": {}}
+  ],
+  "queues": [
+    {"name": "dashboard-service.audit", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "quorum", "x-dead-letter-exchange": "smartrecruit.dead", "x-dead-letter-routing-key": "dashboard-service.audit"}},
+    {"name": "dashboard-service.audit.dead", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "quorum"}},
+    {"name": "ai-service.jobs", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "quorum", "x-single-active-consumer": true, "x-dead-letter-exchange": "smartrecruit.dead", "x-dead-letter-routing-key": "ai-service.jobs"}},
+    {"name": "ai-service.jobs.dead", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "quorum"}},
+    {"name": "application-service.scores", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "quorum", "x-dead-letter-exchange": "smartrecruit.dead", "x-dead-letter-routing-key": "application-service.scores"}},
+    {"name": "application-service.scores.dead", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "quorum"}}
+  ],
+  "bindings": [
+    {"source": "smartrecruit.dead", "vhost": "/", "destination": "dashboard-service.audit.dead", "destination_type": "queue", "routing_key": "dashboard-service.audit", "arguments": {}},
+    {"source": "smartrecruit.dead", "vhost": "/", "destination": "ai-service.jobs.dead", "destination_type": "queue", "routing_key": "ai-service.jobs", "arguments": {}},
+    {"source": "smartrecruit.dead", "vhost": "/", "destination": "application-service.scores.dead", "destination_type": "queue", "routing_key": "application-service.scores", "arguments": {}},
+    {"source": "smartrecruit", "vhost": "/", "destination": "dashboard-service.audit", "destination_type": "queue", "routing_key": "audit.recorded", "arguments": {}},
+    {"source": "smartrecruit", "vhost": "/", "destination": "ai-service.jobs", "destination_type": "queue", "routing_key": "job.analysis-requested", "arguments": {}},
+    {"source": "smartrecruit", "vhost": "/", "destination": "ai-service.jobs", "destination_type": "queue", "routing_key": "match.score-requested", "arguments": {}},
+    {"source": "smartrecruit", "vhost": "/", "destination": "application-service.scores", "destination_type": "queue", "routing_key": "match.scored", "arguments": {}}
+  ]
+}

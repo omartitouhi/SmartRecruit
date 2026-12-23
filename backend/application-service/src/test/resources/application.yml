@@ -32,3 +32,9 @@ calendar:
 # No background sending during the tests: they call WebhookService themselves.
 webhooks:
   enabled: false
+
+management:
+  health:
+    # BE-OPS-13: no broker in the tests.
+    rabbit:
+      enabled: false

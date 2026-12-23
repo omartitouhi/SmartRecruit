@@ -15,6 +15,13 @@ spring:
       # BE-JOB-23: cover image limited to 2 MB; the request limit leaves room for the multipart envelope.
       max-file-size: 2MB
       max-request-size: 3MB
+  rabbitmq:
+    # BE-OPS-13: broker of the events between services; without host they travel over HTTP.
+    host: ${RABBITMQ_HOST:}
+    username: ${RABBITMQ_USERNAME:smartrecruit}
+    password: ${RABBITMQ_PASSWORD:}
+    connection-timeout: 3s
+    publisher-confirm-type: simple
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:job_db}
     username: ${DB_USER:job_db}
@@ -30,6 +37,10 @@ spring:
         format_sql: true
 
 management:
+  health:
+    # BE-OPS-13: without broker the events go over HTTP, the service still works.
+    rabbit:
+      enabled: false
   endpoints:
     web:
       exposure:

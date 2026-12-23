@@ -3,10 +3,21 @@
 import logging
 import re
 import uuid
+from contextlib import contextmanager
 from contextvars import ContextVar
 
 _TRACEPARENT = re.compile(rb"00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}")
 _trace_id: ContextVar[str] = ContextVar("trace_id", default="-")
+
+
+@contextmanager
+def trace(trace_id: str):
+    """Le traceId des lignes de log d'un traitement hors requête HTTP."""
+    token = _trace_id.set(trace_id)
+    try:
+        yield
+    finally:
+        _trace_id.reset(token)
 
 
 class TraceMiddleware:

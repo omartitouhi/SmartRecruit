@@ -191,6 +191,51 @@ spec:
         - protocol: TCP
           port: 8333
 ---
+# Messages entre services (BE-OPS-13).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-services-to-rabbitmq
+  labels:
+    {{- include "smartrecruit.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      tier: messaging
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: ["user-service", "job-service", "application-service", "dashboard-service", "ai-service"]
+      ports:
+        - protocol: TCP
+          port: 5672
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-to-rabbitmq
+  labels:
+    {{- include "smartrecruit.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: ["user-service", "job-service", "application-service", "dashboard-service", "ai-service"]
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              tier: messaging
+      ports:
+        - protocol: TCP
+          port: 5672
+---
 # Internet en HTTPS : OpenRouter (ai), agendas et webhooks (application), connexion Google / LinkedIn (auth).
 # Les plages privées restent fermées.
 apiVersion: networking.k8s.io/v1
@@ -257,5 +302,25 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ .Values.networkPolicies.monitoringNamespace }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-prometheus-scrape-rabbitmq
+  labels:
+    {{- include "smartrecruit.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      tier: messaging
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicies.monitoringNamespace }}
+      ports:
+        - protocol: TCP
+          port: 15692
 {{- end }}
 {{- end }}

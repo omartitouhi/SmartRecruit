@@ -75,6 +75,8 @@ services:
       DB_NAME: user_db
       DB_USER: user_db
       DB_PASSWORD: ${USER_DB_PASSWORD:?}
+      RABBITMQ_HOST: ${RABBITMQ_HOST-rabbitmq}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
       # BE-OPS-17 : CV chiffrés dans un stockage objet S3, partagé par toutes les répliques.
       CV_S3_ENDPOINT: ${CV_S3_ENDPOINT:-http://object-storage:8333}
@@ -119,6 +121,26 @@ services:
       timeout: 5s
       retries: 20
 
+  # BE-OPS-13 : événements entre services (audit, analyse des offres, score des candidatures). Interface : http://localhost:15672,
+  # compte smartrecruit. RABBITMQ_HOST vide = les services s'appellent en HTTP, comme avant.
+  rabbitmq:
+    image: rabbitmq:4.2-management
+    hostname: rabbitmq
+    user: rabbitmq
+    entrypoint: ["sh", "/config/start.sh"]
+    environment:
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+    ports:
+      - "127.0.0.1:${RABBITMQ_UI_HOST_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - ./deploy/k8s/base/rabbitmq:/config:ro
+    healthcheck:
+      test: ["CMD", "sh", "-c", "HOME=/tmp rabbitmq-diagnostics -q check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
   # Copie une fois les CV de l'ancien volume cv_data, puis ne fait plus rien (voir docs/DEVOPS.md, « Stockage des CV »).
   cv-migration:
     image: rclone/rclone:1.76.1
@@ -144,6 +166,8 @@ services:
       DB_NAME: job_db
       DB_USER: job_db
       DB_PASSWORD: ${JOB_DB_PASSWORD:?}
+      RABBITMQ_HOST: ${RABBITMQ_HOST-rabbitmq}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
       AI_SERVICE_URI: http://ai-service:8000
       USER_SERVICE_URI: http://user-service:8082
@@ -161,6 +185,8 @@ services:
       DB_NAME: application_db
       DB_USER: application_db
       DB_PASSWORD: ${APPLICATION_DB_PASSWORD:?}
+      RABBITMQ_HOST: ${RABBITMQ_HOST-rabbitmq}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
       JOB_SERVICE_URI: http://job-service:8083
       USER_SERVICE_URI: http://user-service:8082
@@ -203,6 +229,8 @@ services:
       DB_NAME: dashboard_db
       DB_USER: dashboard_db
       DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?}
+      RABBITMQ_HOST: ${RABBITMQ_HOST-rabbitmq}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
       AUTH_SERVICE_URI: http://auth-service:8081
       USER_SERVICE_URI: http://user-service:8082
@@ -221,6 +249,8 @@ services:
       DB_NAME: ai_db
       DB_USER: ai_db
       DB_PASSWORD: ${AI_DB_PASSWORD:?}
+      RABBITMQ_HOST: ${RABBITMQ_HOST-rabbitmq}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
       AI_ENGINE: ${AI_ENGINE:-rules}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-anthropic/claude-haiku-5.5}
@@ -272,6 +302,7 @@ services:
 
 volumes:
   postgres_data:
+  rabbitmq_data:
   object_data:
   # Ancien stockage des CV, lu une seule fois par cv-migration.
   cv_data:

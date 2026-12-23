@@ -216,6 +216,26 @@ par octet et n'efface rien ; user-service démarre ensuite. Il ne recopie plus r
 supprimer l'ancien volume, qui garderait sinon les CV des comptes effacés : `docker volume rm smartrecruit_cv_data` (stack arrêtée).
 Kubernetes : [deploy/k8s/README.md](../deploy/k8s/README.md).
 
+## Messages entre services : RabbitMQ (BE-OPS-13)
+
+Les appels « au mieux » entre services passent par RabbitMQ : si le service qui doit les traiter est arrêté, ils attendent.
+
+| Événement | Émis par | File | Lu par |
+|---|---|---|---|
+| `audit.recorded` | user-service, application-service | `dashboard-service.audit` | dashboard-service, qui garde la date réelle de l'action |
+| `job.analysis-requested` | job-service | `ai-service.jobs` | ai-service |
+| `match.score-requested` | application-service | `ai-service.jobs` | ai-service, qui répond par `match.scored` |
+| `match.scored` | ai-service | `application-service.scores` | application-service |
+
+Après trois échecs, un message va dans la file de même nom suivie de `.dead`. Une fois la cause corrigée, le relancer depuis l'interface
+http://localhost:15672 (compte `smartrecruit`, mot de passe `RABBITMQ_PASSWORD`) : ouvrir la file `.dead`, « Move messages », et indiquer
+la file d'origine. Sous Kubernetes, ouvrir d'abord un tunnel : `kubectl -n smartrecruit port-forward rabbitmq-0 15672`.
+
+- `RABBITMQ_HOST` vide, ou serveur arrêté : les services s'appellent directement en HTTP, comme avant. Une panne ne bloque personne.
+- Un message peut arriver deux fois (coupure au mauvais moment) : chaque traitement donne alors le même résultat.
+- Échanges, files et compte viennent de `deploy/k8s/base/rabbitmq/`, rechargés à chaque démarrage. Après une modification, recopier le
+  dossier dans `deploy/helm/smartrecruit/files/rabbitmq` (la CI vérifie qu'ils sont identiques).
+
 ## Déployer sur une VM cloud (Azure for Students)
 
 `deploy/scripts/deploy-vm.sh` déploie tout depuis ce poste (Git Bash, WSL, Linux, macOS), sans jeton GitHub :

@@ -169,6 +169,47 @@ spec:
         - protocol: TCP
           port: 8333
 ---
+# Messages entre services (BE-OPS-13).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-services-to-rabbitmq
+spec:
+  podSelector:
+    matchLabels:
+      tier: messaging
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: ["user-service", "job-service", "application-service", "dashboard-service", "ai-service"]
+      ports:
+        - protocol: TCP
+          port: 5672
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-to-rabbitmq
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: ["user-service", "job-service", "application-service", "dashboard-service", "ai-service"]
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              tier: messaging
+      ports:
+        - protocol: TCP
+          port: 5672
+---
 # Internet en HTTPS : OpenRouter (ai), agendas et webhooks (application), connexion Google / LinkedIn (auth).
 # Les plages privées restent fermées.
 apiVersion: networking.k8s.io/v1

@@ -16,3 +16,9 @@ services:
 
 internal-auth:
   secret: test-only-internal-auth-secret
+
+management:
+  health:
+    # BE-OPS-13: no broker in the tests.
+    rabbit:
+      enabled: false

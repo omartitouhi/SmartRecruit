@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.core.database import get_session, init_db
 from app.core.errors import register_error_handlers
 from app.core.tracing import TraceMiddleware, configure_logging
+from app.messaging import start_consumer
 from app.routers import applications, candidate_data, coaching, cv_parsing, interview, job_analysis, job_assistant, matching, recommendation, skill_gap, skills, video_practice
 
 
@@ -20,7 +21,10 @@ configure_logging()
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    consumer = start_consumer()
     yield
+    if consumer:
+        consumer.stop()
 
 
 app = FastAPI(

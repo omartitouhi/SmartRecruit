@@ -8,6 +8,7 @@ sqlalchemy==2.1.10
 psycopg2-binary==2.9.13
 python-multipart==0.0.37
 python-dotenv==1.2.4
+pika==1.5.2                     # messages RabbitMQ entre services (BE-OPS-13)
 httpx==0.29.0                   # appels OpenRouter (LLM)
 prometheus-fastapi-instrumentator==8.1.1  # métriques Prometheus sur /metrics
 

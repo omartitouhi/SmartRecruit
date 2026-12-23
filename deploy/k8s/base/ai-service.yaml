@@ -58,6 +58,11 @@ spec:
                 secretKeyRef:
                   name: app-secrets
                   key: AI_DB_PASSWORD
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: RABBITMQ_PASSWORD
             - name: OPENROUTER_API_KEY
               valueFrom:
                 secretKeyRef:

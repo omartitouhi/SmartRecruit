@@ -29,12 +29,18 @@ public class AuditLogService {
     private final Clock clock;
 
     public AuditLogEntry record(AuditEventRequest event) {
+        return record(null, clock.instant(), event);
+    }
+
+    /** @param id of the message: the same event received twice is kept once; null for a new one */
+    public AuditLogEntry record(UUID id, Instant occurredAt, AuditEventRequest event) {
         return repository.save(AuditLogEntry.builder()
+                .id(id)
                 .actorId(event.actorId())
                 .action(event.action())
                 .resourceType(event.resourceType())
                 .resourceId(event.resourceId())
-                .timestamp(clock.instant())
+                .timestamp(occurredAt)
                 .build());
     }
 

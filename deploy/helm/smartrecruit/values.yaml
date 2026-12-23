@@ -51,6 +51,7 @@ config:
   APPLICATION_SERVICE_URI: http://application-service:8084
   DASHBOARD_SERVICE_URI: http://dashboard-service:8085
   AI_SERVICE_URI: http://ai-service:8000
+  RABBITMQ_HOST: rabbitmq
   AI_ENGINE: rules
   OPENROUTER_MODEL: anthropic/claude-haiku-5.5
   RATE_LIMIT_MAX_REQUESTS: "10"
@@ -84,6 +85,7 @@ secrets:
     JWT_SECRET: ""
     INTERNAL_AUTH_SECRET: ""
     CV_S3_SECRET_KEY: ""
+    RABBITMQ_PASSWORD: ""
     # 32 octets en base64 (openssl rand -base64 32)
     CV_ENCRYPTION_KEY: ""
     TWO_FACTOR_ENCRYPTION_KEY: ""
@@ -150,7 +152,7 @@ services:
     port: 8082
     replicas: 1
     database: user_db
-    secretEnv: [INTERNAL_AUTH_SECRET, CV_ENCRYPTION_KEY, CV_S3_SECRET_KEY]
+    secretEnv: [INTERNAL_AUTH_SECRET, CV_ENCRYPTION_KEY, CV_S3_SECRET_KEY, RABBITMQ_PASSWORD]
     env:
       # BE-OPS-17 : CV chiffrés dans le stockage objet, partagé par toutes les répliques.
       CV_S3_ENDPOINT: http://object-storage:8333
@@ -167,7 +169,7 @@ services:
     port: 8083
     replicas: 1
     database: job_db
-    secretEnv: [INTERNAL_AUTH_SECRET]
+    secretEnv: [INTERNAL_AUTH_SECRET, RABBITMQ_PASSWORD]
     resources:
       requests: { cpu: 100m, memory: 320Mi }
       limits: { memory: 640Mi }
@@ -179,7 +181,7 @@ services:
     port: 8084
     replicas: 1
     database: application_db
-    secretEnv: [INTERNAL_AUTH_SECRET]
+    secretEnv: [INTERNAL_AUTH_SECRET, RABBITMQ_PASSWORD]
     # Chiffre les jetons d'agenda et la clé de signature des webhooks.
     optionalSecretEnv: [CALENDAR_TOKEN_ENCRYPTION_KEY, PUSH_PUBLIC_KEY, PUSH_PRIVATE_KEY]
     resources:
@@ -193,7 +195,7 @@ services:
     port: 8085
     replicas: 1
     database: dashboard_db
-    secretEnv: [INTERNAL_AUTH_SECRET]
+    secretEnv: [INTERNAL_AUTH_SECRET, RABBITMQ_PASSWORD]
     resources:
       requests: { cpu: 100m, memory: 320Mi }
       limits: { memory: 640Mi }
@@ -216,7 +218,7 @@ services:
     port: 8000
     replicas: 1
     database: ai_db
-    secretEnv: [OPENROUTER_API_KEY]
+    secretEnv: [OPENROUTER_API_KEY, RABBITMQ_PASSWORD]
     resources:
       requests: { cpu: 100m, memory: 128Mi }
       limits: { memory: 512Mi }
@@ -257,6 +259,18 @@ objectStorage:
   resources:
     requests: { cpu: 50m, memory: 128Mi }
     limits: { memory: 512Mi }
+
+# --- Messagerie entre services (BE-OPS-13) ------------------------------------
+# enabled: false : config.RABBITMQ_HOST vide (appels HTTP directs) ou adresse d'un RabbitMQ existant chargé avec
+# files/rabbitmq/definitions.json.
+rabbitmq:
+  enabled: true
+  image: rabbitmq:4.2-management
+  size: 1Gi
+  storageClass: ""
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 768Mi }
 
 # --- Ingress (contrôleur ingress-nginx) --------------------------------------
 # /api -> api-gateway, / -> frontend

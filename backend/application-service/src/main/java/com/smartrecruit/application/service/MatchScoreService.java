@@ -1,5 +1,6 @@
 package com.smartrecruit.application.service;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.smartrecruit.application.client.AiMatchingClient;
 import com.smartrecruit.application.client.CandidateReadinessClient.CandidateLanguage;
 import com.smartrecruit.application.client.CandidateReadinessClient.CandidateSkill;
@@ -21,6 +22,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -52,26 +54,51 @@ public class MatchScoreService {
      */
     public MatchScoreDto scoreFor(UUID candidateId, UUID jobId, Instant cvParsedAt, Instant jobUpdatedAt,
                                   List<CandidateSkill> skills, List<CandidateLanguage> languages) {
-        List<CandidateSkill> leveled = skills.stream().filter(skill -> skill.level() != null).toList();
-        List<CandidateLanguage> spoken = languages.stream()
-                .filter(language -> language.language() != null && !language.language().isBlank()).toList();
-        String skillsFingerprint = skillsFingerprint(leveled);
-        String languagesFingerprint = languagesFingerprint(spoken);
-        var cached = cache.findByCandidateIdAndJobId(candidateId, jobId);
-        if (cached.isPresent() && sameInstant(cached.get().getCvParsedAt(), cvParsedAt)
-                && sameInstant(cached.get().getJobUpdatedAt(), jobUpdatedAt)
-                && Objects.equals(cached.get().getSkillsFingerprint(), skillsFingerprint)
-                && sameLanguages(cached.get().getLanguagesFingerprint(), languagesFingerprint)) {
-            return cached.get().getMatchScore();
+        Inputs inputs = Inputs.of(candidateId, jobId, cvParsedAt, jobUpdatedAt, skills, languages);
+        return cached(inputs).orElseGet(() -> remember(inputs,
+                ai.score(candidateId, jobId, inputs.candidateSkills(), inputs.candidateLanguages())));
+    }
+
+    /**
+     * What a score depends on; also the request sent to ai-service through RabbitMQ (BE-OPS-13), hence the names of
+     * {@code POST /api/v1/ai/matching/score}.
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record Inputs(UUID cvId, UUID jobId, Instant cvParsedAt, Instant jobUpdatedAt,
+                         List<CandidateSkill> candidateSkills, List<CandidateLanguage> candidateLanguages) {
+
+        public Inputs {
+            candidateSkills = candidateSkills == null ? List.of() : candidateSkills;
+            candidateLanguages = candidateLanguages == null ? List.of() : candidateLanguages;
         }
-        MatchScoreDto score = ai.score(candidateId, jobId, leveled, spoken);
-        MatchScoreCacheEntry entry = cached.orElseGet(MatchScoreCacheEntry::new);
-        entry.setCandidateId(candidateId);
-        entry.setJobId(jobId);
-        entry.setCvParsedAt(truncate(cvParsedAt));
-        entry.setJobUpdatedAt(truncate(jobUpdatedAt));
-        entry.setSkillsFingerprint(skillsFingerprint);
-        entry.setLanguagesFingerprint(languagesFingerprint);
+
+        /** Only the skills with a level and the languages with a name count. */
+        static Inputs of(UUID candidateId, UUID jobId, Instant cvParsedAt, Instant jobUpdatedAt,
+                         List<CandidateSkill> skills, List<CandidateLanguage> languages) {
+            return new Inputs(candidateId, jobId, cvParsedAt, jobUpdatedAt,
+                    skills.stream().filter(skill -> skill.level() != null).toList(),
+                    languages.stream().filter(language -> language.language() != null && !language.language().isBlank()).toList());
+        }
+    }
+
+    Optional<MatchScoreDto> cached(Inputs inputs) {
+        return cache.findByCandidateIdAndJobId(inputs.cvId(), inputs.jobId())
+                .filter(entry -> sameInstant(entry.getCvParsedAt(), inputs.cvParsedAt())
+                        && sameInstant(entry.getJobUpdatedAt(), inputs.jobUpdatedAt())
+                        && Objects.equals(entry.getSkillsFingerprint(), skillsFingerprint(inputs.candidateSkills()))
+                        && sameLanguages(entry.getLanguagesFingerprint(), languagesFingerprint(inputs.candidateLanguages())))
+                .map(MatchScoreCacheEntry::getMatchScore);
+    }
+
+    MatchScoreDto remember(Inputs inputs, MatchScoreDto score) {
+        MatchScoreCacheEntry entry = cache.findByCandidateIdAndJobId(inputs.cvId(), inputs.jobId())
+                .orElseGet(MatchScoreCacheEntry::new);
+        entry.setCandidateId(inputs.cvId());
+        entry.setJobId(inputs.jobId());
+        entry.setCvParsedAt(truncate(inputs.cvParsedAt()));
+        entry.setJobUpdatedAt(truncate(inputs.jobUpdatedAt()));
+        entry.setSkillsFingerprint(skillsFingerprint(inputs.candidateSkills()));
+        entry.setLanguagesFingerprint(languagesFingerprint(inputs.candidateLanguages()));
         entry.setMatchScore(score);
         entry.setComputedAt(clock.instant());
         try {

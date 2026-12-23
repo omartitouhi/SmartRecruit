@@ -7,6 +7,7 @@ resources:
   - feature-flags.yaml
   - postgres.yaml
   - object-storage.yaml
+  - rabbitmq.yaml
   - auth-service.yaml
   - user-service.yaml
   - job-service.yaml
@@ -15,3 +16,10 @@ resources:
   - api-gateway.yaml
   - ai-service.yaml
   - frontend.yaml
+configMapGenerator:
+  - name: rabbitmq-config
+    files:
+      - rabbitmq/start.sh
+      - rabbitmq/enabled_plugins
+      - rabbitmq/rabbitmq.conf
+      - rabbitmq/definitions.json

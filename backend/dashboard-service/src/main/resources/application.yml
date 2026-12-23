@@ -7,6 +7,22 @@ spring:
     exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   application:
     name: dashboard-service
+  rabbitmq:
+    # BE-OPS-13: broker of the events between services; without host they travel over HTTP.
+    host: ${RABBITMQ_HOST:}
+    username: ${RABBITMQ_USERNAME:smartrecruit}
+    password: ${RABBITMQ_PASSWORD:}
+    connection-timeout: 3s
+    listener:
+      simple:
+        # Three attempts, then the message goes to the <queue>.dead queue of the broker.
+        default-requeue-rejected: false
+        prefetch: 10
+        retry:
+          enabled: true
+          max-retries: 2
+          initial-interval: 2s
+          multiplier: 5
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:dashboard_db}
     username: ${DB_USER:dashboard_db}
@@ -22,6 +38,10 @@ spring:
         format_sql: true
 
 management:
+  health:
+    # BE-OPS-13: without broker the events go over HTTP, the service still works.
+    rabbit:
+      enabled: false
   endpoints:
     web:
       exposure:

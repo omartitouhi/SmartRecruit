@@ -46,3 +46,9 @@ mail-delivery:
   enabled: true
   from: SmartRecruit <no-reply@smartrecruit.test>
   frontend-base-url: http://frontend.test
+
+management:
+  health:
+    # BE-OPS-13: no broker in the tests.
+    rabbit:
+      enabled: false

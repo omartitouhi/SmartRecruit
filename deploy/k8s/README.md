@@ -57,6 +57,7 @@ kubectl -n smartrecruit create secret generic app-secrets \
   --from-literal=AI_DB_PASSWORD="$(openssl rand -hex 24)" \
   --from-literal=JWT_SECRET=... --from-literal=INTERNAL_AUTH_SECRET=... \
   --from-literal=CV_S3_SECRET_KEY="$(openssl rand -hex 24)" \
+  --from-literal=RABBITMQ_PASSWORD="$(openssl rand -hex 24)" \
   --from-literal=CV_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
   --from-literal=TWO_FACTOR_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
   --from-literal=CALENDAR_TOKEN_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
@@ -114,6 +115,13 @@ kubectl -n smartrecruit delete job/cv-migration pvc/cv-data
 Entre l'étape 1 et la fin de la copie, télécharger un ancien CV répond 404. Le `pg_dump` quotidien ne contient pas les CV : sauvegarder
 aussi le volume `data-object-storage-0`. Avec un S3 managé, retirer `object-storage` et changer `CV_S3_ENDPOINT`, la région et les
 identifiants de user-service.
+
+## Messages entre services (BE-OPS-13)
+
+Le StatefulSet `rabbitmq` garde les événements sur son volume ; ses échanges et ses files viennent de `base/rabbitmq/definitions.json`
+(copié dans le chart Helm, `files/rabbitmq`). **Mise à jour d'un cluster existant** : ajouter d'abord `RABBITMQ_PASSWORD` au Secret.
+Pour changer ce mot de passe : modifier le Secret, redémarrer `rabbitmq`, puis les services. Le reste est dans
+[DEVOPS.md](../../docs/DEVOPS.md).
 
 ## Sauvegarde et restauration (BE-OPS-08)
 

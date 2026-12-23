@@ -58,6 +58,11 @@ spec:
                 secretKeyRef:
                   name: app-secrets
                   key: APPLICATION_DB_PASSWORD
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: RABBITMQ_PASSWORD
             - name: INTERNAL_AUTH_SECRET
               valueFrom:
                 secretKeyRef:

@@ -186,6 +186,9 @@ jobs:
           exit "${PIPESTATUS[0]}"
       - name: Données de démonstration (comptes de la collection Postman)
         run: python backend/seed/seed_demo.py
+      # BE-OPS-13 : services et RabbitMQ arrêtés tour à tour, aucun événement perdu.
+      - name: Messages entre services (e2e_messaging.py)
+        run: python backend/e2e/e2e_messaging.py
       - name: Collection Postman (newman)
         run: |
           npx --yes newman@6.2.1 run quality/postman/SmartRecruit.postman_collection.json \
@@ -264,6 +267,7 @@ jobs:
           done
       - name: helm template + kubeconform (CRDs comprises)
         run: |
+          diff -r deploy/k8s/base/rabbitmq deploy/helm/smartrecruit/files/rabbitmq  # copie, Helm ne lit que son dossier
           helm template smartrecruit deploy/helm/smartrecruit -n smartrecruit -f deploy/helm/smartrecruit/values-dev.yaml > app-dev.yaml
           helm template smartrecruit deploy/helm/smartrecruit -n smartrecruit -f deploy/helm/smartrecruit/values-prod.yaml > app-prod.yaml
           helm template elk deploy/helm/elk -n logging -f deploy/helm/elk/values-dev.yaml > elk-dev.yaml

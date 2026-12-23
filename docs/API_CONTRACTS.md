@@ -199,7 +199,8 @@ Internes :
 - `GET /internal/v1/applications/stats?companyId=` (optionnel) → `{total, byStatus{...}, averageMatchScore|null, accepted, decided, acceptanceRate|null}` (`decided` = `ACCEPTED`+`REJECTED`).
 - `GET /internal/v1/candidates/{candidateId}/export` (BE-USER-05) → `{applications, messages, interviews, notifications}` du candidat
   (forme ci-dessus, §1 ; listes vides sans donnée), candidatures et notifications les plus récentes d'abord.
-- Audit best effort : changement de statut → `POST {dashboard}/internal/v1/audit-events`.
+- Audit : changement de statut → événement `audit.recorded` sur RabbitMQ, ou `POST {dashboard}/internal/v1/audit-events` sans RabbitMQ
+  (BE-OPS-13, voir `docs/DEVOPS.md`) ; analyse d'offre et score de candidature passent de même par la file `ai-service.jobs`.
 Appels sortants : job-service (`/internal/v1/jobs/{id}`), user-service (`/internal/v1/candidates/{id}/readiness`), ai-service.
 
 ## 4. auth-service (internes pour BE-ADMIN-01)

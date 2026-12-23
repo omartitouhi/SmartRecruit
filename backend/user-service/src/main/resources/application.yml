@@ -15,6 +15,13 @@ spring:
       # BE-USER-02: CV limited to 5 MB; the request limit leaves room for the multipart envelope.
       max-file-size: 5MB
       max-request-size: 6MB
+  rabbitmq:
+    # BE-OPS-13: broker of the events between services; without host they travel over HTTP.
+    host: ${RABBITMQ_HOST:}
+    username: ${RABBITMQ_USERNAME:smartrecruit}
+    password: ${RABBITMQ_PASSWORD:}
+    connection-timeout: 3s
+    publisher-confirm-type: simple
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:user_db}
     username: ${DB_USER:user_db}
@@ -43,6 +50,9 @@ spring:
 
 management:
   health:
+    # BE-OPS-13: without broker the events go over HTTP, the service still works.
+    rabbit:
+      enabled: false
     # SMTP is best effort (BE-NOTIF-02): an unreachable mail server must not mark the service DOWN.
     mail:
       enabled: false
