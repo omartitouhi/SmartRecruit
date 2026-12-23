@@ -18,7 +18,8 @@ public class WebhookTargets {
     public boolean isAllowed(String url) {
         try {
             URI uri = URI.create(url);
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null) {
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null
+                    || uri.getPort() > 65_535) {
                 return false;
             }
             for (InetAddress address : InetAddress.getAllByName(uri.getHost())) {
@@ -39,8 +40,8 @@ public class WebhookTargets {
         }
         byte[] b = address.getAddress();
         if (address instanceof Inet6Address) {
-            // fc00::/7 (local) and 64:ff9b::/96 (an IPv4 address behind NAT64)
-            return (b[0] & 0xfe) != 0xfc && !(b[0] == 0 && b[1] == 0x64);
+            // Only 2000::/3 is public; without 2002::/16 which, like ::a.b.c.d and 64:ff9b::/96, embeds an IPv4 address.
+            return (b[0] & 0xe0) == 0x20 && !(b[0] == 0x20 && b[1] == 0x02);
         }
         int first = b[0] & 0xff;
         int second = b[1] & 0xff;

@@ -1,6 +1,7 @@
 package com.smartrecruit.application.dto;
 
 import com.smartrecruit.application.model.RecruitmentEvent;
+import com.smartrecruit.application.security.RawText;
 import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -25,7 +26,7 @@ public final class EventDtos {
             @Size(max = 3000) String description,
             @NotNull(message = "La date est obligatoire") @Future(message = "La date doit être dans le futur") Instant startsAt,
             @Size(max = 255) String location,
-            @Size(max = 500) @Pattern(regexp = "^$|^https://[^\\s/<>\"'][^\\s<>\"']*$", message = "Le lien doit commencer par https://") String onlineUrl,
+            @Size(max = 500) @Pattern(regexp = "^$|^https://[^\\s/<>\"'][^\\s<>\"']*$", message = "Le lien doit commencer par https://") @RawText String onlineUrl,
             @Min(value = 1, message = "Au moins une place") @Max(value = 5000, message = "5000 places au plus") int capacity,
             @Size(max = 20, message = "20 offres au plus") List<@NotNull UUID> jobIds) {
     }

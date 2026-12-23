@@ -1,6 +1,7 @@
 package com.smartrecruit.application.webhook;
 
 import com.smartrecruit.application.security.AuthenticatedUser;
+import com.smartrecruit.application.security.RawText;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -25,7 +26,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class WebhookController {
 
-    public record WebhookRequest(@NotBlank(message = "L'adresse est obligatoire") @Size(max = 500) String url) {
+    public record WebhookRequest(@NotBlank(message = "L'adresse est obligatoire") @Size(max = 500) @RawText String url) {
     }
 
     private final WebhookService webhooks;

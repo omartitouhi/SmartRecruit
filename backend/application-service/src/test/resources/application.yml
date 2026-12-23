@@ -28,3 +28,7 @@ mail-delivery:
 calendar:
   redirect-base-url: http://frontend.test
   token-encryption-key: dGVzdC1vbmx5LWNhbGVuZGFyLXRva2VuLWtleS0zMmI=
+
+# No background sending during the tests: they call WebhookService themselves.
+webhooks:
+  enabled: false
