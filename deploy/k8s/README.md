@@ -64,6 +64,9 @@ kubectl -n smartrecruit create secret generic app-secrets \
   --from-literal=OPENROUTER_API_KEY=...
 ```
 
+   Facultatif : `PUSH_PUBLIC_KEY` et `PUSH_PRIVATE_KEY` pour les notifications push du navigateur (voir
+   [DEVOPS.md](../../docs/DEVOPS.md)).
+
    (ou Sealed Secrets / External Secrets). Les secrets de développement ne doivent jamais servir en production.
 4. Figer les versions puis déployer :
 
@@ -110,8 +113,9 @@ pg_restore -h postgres --clean --if-exists --no-owner --role=job_db -d job_db /b
 
 `--role` : les tables restaurées appartiennent au compte du service, qui sinon ne pourrait plus les lire.
 
-Redémarrer ensuite le service. **Cette procédure n'a pas encore été exécutée** : la jouer une fois sur un cluster de test avant
-de compter dessus. Les fichiers sont dans le même cluster que la base : les copier ailleurs pour survivre à sa perte.
+Redémarrer ensuite le service. Le pipeline exécute ces commandes à chaque passage (étape « Tests e2e »), sur la base des
+offres sous docker compose ; **le CronJob et son volume n'ont pas encore été essayés sur un cluster** : le faire une fois avant de
+compter dessus. Les fichiers sont dans le même cluster que la base : les copier ailleurs pour survivre à sa perte.
 
 ## Limites connues (choix du MVP, à revoir avant une vraie production)
 
