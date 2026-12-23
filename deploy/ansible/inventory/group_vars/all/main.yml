@@ -52,6 +52,11 @@ smartrecruit_frontend_host_port: 5173
 smartrecruit_openrouter_api_key: "{{ vault_openrouter_api_key | default('') }}"
 smartrecruit_admin_password: "{{ vault_admin_password | default('Admin-Dev-2026!') }}"
 smartrecruit_db_password: "{{ vault_db_password | default('smartrecruit') }}"
+# Méthodes compose et kind-script ; avec terraform, ces secrets sont générés par Terraform.
+smartrecruit_jwt_secret: "{{ vault_jwt_secret | default('dev-only-secret-change-in-production') }}"
+smartrecruit_internal_auth_secret: "{{ vault_internal_auth_secret | default('dev-only-internal-secret-change-in-production') }}"
+smartrecruit_cv_encryption_key: "{{ vault_cv_encryption_key | default('c21hcnRyZWNydWl0LWRldi1vbmx5LWN2LWtleS0zMmI=') }}"
+smartrecruit_two_factor_encryption_key: "{{ vault_two_factor_encryption_key | default('c21hcnRyZWNydWl0LWRldi1vbmx5LTJmYS1rZXktMzI=') }}"
 
 # Noms ajoutés à /etc/hosts (Ingress du cluster kind publié sur 127.0.0.1).
 smartrecruit_hosts_entries:

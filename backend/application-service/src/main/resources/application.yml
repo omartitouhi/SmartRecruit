@@ -9,7 +9,7 @@ spring:
     name: application-service
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:application_db}
-    username: ${DB_USER:smartrecruit}
+    username: ${DB_USER:application_db}
     password: ${DB_PASSWORD:smartrecruit}
   # BE-NOTIF-02: SMTP server (MailHog in docker compose, UI on http://localhost:8025).
   mail:

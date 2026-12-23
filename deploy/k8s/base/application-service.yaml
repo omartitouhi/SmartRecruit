@@ -34,10 +34,7 @@ spec:
               until pg_isready -h postgres -p 5432 -U "$DB_USER"; do echo "waiting for postgres"; sleep 2; done
           env:
             - name: DB_USER
-              valueFrom:
-                secretKeyRef:
-                  name: app-secrets
-                  key: DB_USER
+              value: application_db
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -55,15 +52,12 @@ spec:
             - name: DB_NAME
               value: application_db
             - name: DB_USER
-              valueFrom:
-                secretKeyRef:
-                  name: app-secrets
-                  key: DB_USER
+              value: application_db
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: app-secrets
-                  key: DB_PASSWORD
+                  key: APPLICATION_DB_PASSWORD
             - name: INTERNAL_AUTH_SECRET
               valueFrom:
                 secretKeyRef:
@@ -74,6 +68,18 @@ spec:
                 secretKeyRef:
                   name: app-secrets
                   key: CALENDAR_TOKEN_ENCRYPTION_KEY
+                  optional: true
+            - name: PUSH_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: PUSH_PUBLIC_KEY
+                  optional: true
+            - name: PUSH_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: PUSH_PRIVATE_KEY
                   optional: true
           startupProbe:
             httpGet:

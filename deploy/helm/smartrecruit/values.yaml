@@ -30,7 +30,7 @@ postgres:
   resources:
     requests: { cpu: 100m, memory: 256Mi }
     limits: { memory: 512Mi }
-  # Bases logiques créées au premier démarrage (une par microservice).
+  # Une base et un compte du même nom par microservice (BE-OPS-08).
   databases: [auth_db, user_db, job_db, application_db, dashboard_db, ai_db]
 
 # --- Sauvegarde quotidienne (BE-OPS-08, restauration : deploy/k8s/README.md) ---
@@ -72,8 +72,15 @@ secrets:
   create: true
   existingSecret: ""
   values:
+    # Administration de Postgres (création des comptes, sauvegardes), puis un compte par service.
     DB_USER: smartrecruit
     DB_PASSWORD: ""
+    AUTH_DB_PASSWORD: ""
+    USER_DB_PASSWORD: ""
+    JOB_DB_PASSWORD: ""
+    APPLICATION_DB_PASSWORD: ""
+    DASHBOARD_DB_PASSWORD: ""
+    AI_DB_PASSWORD: ""
     JWT_SECRET: ""
     INTERNAL_AUTH_SECRET: ""
     # 32 octets en base64 (openssl rand -base64 32)
@@ -125,7 +132,7 @@ services:
     port: 8081
     replicas: 1
     database: auth_db
-    secretEnv: [DB_USER, DB_PASSWORD, JWT_SECRET, INTERNAL_AUTH_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD]
+    secretEnv: [JWT_SECRET, INTERNAL_AUTH_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD]
     # Absents du Secret : clé de développement pour la première, pas de bouton de connexion pour les autres.
     optionalSecretEnv: [TWO_FACTOR_ENCRYPTION_KEY, GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, LINKEDIN_OAUTH_CLIENT_ID, LINKEDIN_OAUTH_CLIENT_SECRET]
     resources:
@@ -142,7 +149,7 @@ services:
     database: user_db
     strategy:
       type: Recreate
-    secretEnv: [DB_USER, DB_PASSWORD, INTERNAL_AUTH_SECRET, CV_ENCRYPTION_KEY]
+    secretEnv: [INTERNAL_AUTH_SECRET, CV_ENCRYPTION_KEY]
     env:
       CV_STORAGE_DIR: /data/cvs
     cvStorage: true
@@ -157,7 +164,7 @@ services:
     port: 8083
     replicas: 1
     database: job_db
-    secretEnv: [DB_USER, DB_PASSWORD, INTERNAL_AUTH_SECRET]
+    secretEnv: [INTERNAL_AUTH_SECRET]
     resources:
       requests: { cpu: 100m, memory: 320Mi }
       limits: { memory: 640Mi }
@@ -169,9 +176,9 @@ services:
     port: 8084
     replicas: 1
     database: application_db
-    secretEnv: [DB_USER, DB_PASSWORD, INTERNAL_AUTH_SECRET]
+    secretEnv: [INTERNAL_AUTH_SECRET]
     # Chiffre les jetons d'agenda et la clé de signature des webhooks.
-    optionalSecretEnv: [CALENDAR_TOKEN_ENCRYPTION_KEY]
+    optionalSecretEnv: [CALENDAR_TOKEN_ENCRYPTION_KEY, PUSH_PUBLIC_KEY, PUSH_PRIVATE_KEY]
     resources:
       requests: { cpu: 100m, memory: 320Mi }
       limits: { memory: 640Mi }
@@ -183,7 +190,7 @@ services:
     port: 8085
     replicas: 1
     database: dashboard_db
-    secretEnv: [DB_USER, DB_PASSWORD, INTERNAL_AUTH_SECRET]
+    secretEnv: [INTERNAL_AUTH_SECRET]
     resources:
       requests: { cpu: 100m, memory: 320Mi }
       limits: { memory: 640Mi }
@@ -206,7 +213,7 @@ services:
     port: 8000
     replicas: 1
     database: ai_db
-    secretEnv: [DB_USER, DB_PASSWORD, OPENROUTER_API_KEY]
+    secretEnv: [OPENROUTER_API_KEY]
     resources:
       requests: { cpu: 100m, memory: 128Mi }
       limits: { memory: 512Mi }

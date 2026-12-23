@@ -63,7 +63,8 @@ spec:
             - |
               until pg_isready -h postgres -p 5432 -U "$DB_USER"; do echo "waiting for postgres"; sleep 2; done
           env:
-            {{- include "smartrecruit.secretEnv" (dict "root" $root "key" "DB_USER") | nindent 12 }}
+            - name: DB_USER
+              value: {{ $svc.database }}
           resources:
             requests: { cpu: 10m, memory: 16Mi }
             limits: { memory: 64Mi }
@@ -87,6 +88,14 @@ spec:
             {{- if $svc.database }}
             - name: DB_NAME
               value: {{ $svc.database }}
+            # BE-OPS-08 : compte du même nom que la base, limité à celle-ci.
+            - name: DB_USER
+              value: {{ $svc.database }}
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "smartrecruit.secretName" $root }}
+                  key: {{ upper $svc.database }}_PASSWORD
             {{- end }}
             {{- range $k, $val := $svc.env }}
             - name: {{ $k }}
