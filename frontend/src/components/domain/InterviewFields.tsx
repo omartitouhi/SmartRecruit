@@ -1,4 +1,4 @@
-import { INTERVIEW_MODE_LABEL } from '../../lib/format';
+import { INTERVIEW_MODE_LABEL, INTERVIEW_TYPE_LABEL } from '../../lib/format';
 import {
   INTERVIEW_LOCATION_MAX,
   INTERVIEW_MAX_MINUTES,
@@ -7,12 +7,11 @@ import {
   nextSlot,
   type InterviewDraft,
 } from '../../lib/interview';
-import type { InterviewMode } from '../../types';
+import type { InterviewMode, InterviewType } from '../../types';
 import { Button } from '../ui/Button';
 import { SelectField, TextField } from '../ui/Field';
 
-const LOCATION_HINT: Record<InterviewMode, string> = {
-  VIDEO: 'Lien de la visioconférence, envoyé au candidat.',
+const LOCATION_HINT: Record<Exclude<InterviewMode, 'VIDEO'>, string> = {
   ON_SITE: 'Adresse et étage, par exemple.',
   PHONE: 'Facultatif : qui appelle qui.',
 };
@@ -62,6 +61,12 @@ export function InterviewFields({ value, onChange, errors = {} }: {
           </Button>
         </span>
       )}
+      <SelectField
+        label="Type d’entretien"
+        value={value.type}
+        onChange={(e) => onChange({ ...value, type: e.target.value as InterviewType })}
+        options={Object.entries(INTERVIEW_TYPE_LABEL).map(([v, label]) => ({ value: v, label }))}
+      />
       <div className="form-row">
         <TextField
           label="Durée (minutes)"
@@ -82,15 +87,20 @@ export function InterviewFields({ value, onChange, errors = {} }: {
           error={errors.mode}
         />
       </div>
-      <TextField
-        label={value.mode === 'VIDEO' ? 'Lien de visio' : value.mode === 'ON_SITE' ? 'Adresse' : 'Précisions'}
-        value={value.location}
-        maxLength={INTERVIEW_LOCATION_MAX}
-        placeholder={value.mode === 'VIDEO' ? 'https://…' : undefined}
-        onChange={(e) => onChange({ ...value, location: e.target.value })}
-        hint={LOCATION_HINT[value.mode]}
-        error={errors.location}
-      />
+      {value.mode === 'VIDEO' ? (
+        <p className="field__hint">
+          L’appel vidéo a lieu dans SmartRecruit : la salle ouvre 15 minutes avant l’heure, pour vous et pour le candidat.
+        </p>
+      ) : (
+        <TextField
+          label={value.mode === 'ON_SITE' ? 'Adresse' : 'Précisions'}
+          value={value.location}
+          maxLength={INTERVIEW_LOCATION_MAX}
+          onChange={(e) => onChange({ ...value, location: e.target.value })}
+          hint={LOCATION_HINT[value.mode]}
+          error={errors.location}
+        />
+      )}
     </fieldset>
   );
 }

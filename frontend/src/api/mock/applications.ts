@@ -43,7 +43,7 @@ const UPCOMING_MAX = 50;
 
 const WITHDRAWABLE = ['RECEIVED', 'IN_REVIEW'];
 
-function findApplication(id: string) {
+export function findApplication(id: string) {
   const application = db.applications.find((a) => a.id === id);
   if (!application) throw new HttpError(404, 'Candidature introuvable.');
   return application;
@@ -81,6 +81,7 @@ function toInterview(request: InterviewRequest): Interview {
     scheduledAt: new Date(request.scheduledAt).toISOString(),
     durationMinutes: request.durationMinutes ?? 60,
     mode: request.mode,
+    type: request.type ?? null,
     location: request.location?.trim() || null,
     status: 'CONFIRMED',
     slots: null,
@@ -337,8 +338,8 @@ export const mockApplicationsApi: ApplicationsApi = {
       .sort((a, b) => a.interview!.scheduledAt!.localeCompare(b.interview!.scheduledAt!))
       .slice(0, UPCOMING_MAX)
       .map<UpcomingInterview>((a) => {
-        const { scheduledAt, durationMinutes, mode, location } = a.interview!;
-        return { applicationId: a.id, jobId: a.jobId, candidateId: a.candidateId, scheduledAt: scheduledAt!, durationMinutes, mode, location };
+        const { scheduledAt, durationMinutes, mode, type, location } = a.interview!;
+        return { applicationId: a.id, jobId: a.jobId, candidateId: a.candidateId, scheduledAt: scheduledAt!, durationMinutes, mode, type, location };
       });
   },
 
@@ -357,6 +358,7 @@ export const mockApplicationsApi: ApplicationsApi = {
       scheduledAt: null,
       durationMinutes: proposal.durationMinutes ?? 60,
       mode: proposal.mode,
+      type: proposal.type ?? null,
       location: proposal.location?.trim() || null,
       status: 'PROPOSED',
       slots: [...proposal.slots]

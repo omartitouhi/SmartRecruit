@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { coachingApi, type PracticeFeedback, type PracticeQuestion } from '../../api/coaching';
+import { FeedbackList } from '../../components/domain/FeedbackList';
 import { Button, ButtonLink } from '../../components/ui/Button';
 import { TextAreaField } from '../../components/ui/Field';
 import { Alert, EmptyState, ErrorState, PageSkeleton } from '../../components/ui/States';
@@ -9,11 +10,15 @@ import { toUiError } from '../../lib/errors';
 import { scoreBand } from '../../lib/format';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 
-/** FE-INT-05 : simulation d'entretien, une question à la fois, puis le retour de l'IA. */
+// Camera, recording and speech: only downloaded by those who start a video interview.
+const VideoPractice = lazy(() => import('../../components/domain/VideoPractice'));
+
+/** FE-INT-05 / FE-INT-07 : simulation d'entretien, par écrit ou en appel vidéo avec l'IA, puis le bilan. */
 export function PracticePage() {
   useDocumentTitle('Simulation d’entretien');
   const { jobId = '' } = useParams();
   const [round, setRound] = useState(0);
+  const [mode, setMode] = useState<'video' | 'written' | null>(null);
   const questions = useAsync(() => coachingApi.practice(jobId), [jobId]);
 
   return (
@@ -39,6 +44,34 @@ export function PracticePage() {
         )
       ) : !questions.data ? (
         <PageSkeleton />
+      ) : mode === null ? (
+        <div className="practice-modes">
+          <section className="panel stack" aria-labelledby="mode-video">
+            <h2 className="panel__title" id="mode-video">
+              En appel vidéo avec l’IA
+            </h2>
+            <p>L’IA joue le recruteur : elle pose {questions.data.length} questions à voix haute, écoute vos réponses et vous relance.</p>
+            <p className="muted">Environ 10 minutes. Caméra et micro conseillés.</p>
+            <div className="detail-actions">
+              <Button onClick={() => setMode('video')}>Préparer l’appel</Button>
+            </div>
+          </section>
+          <section className="panel stack" aria-labelledby="mode-written">
+            <h2 className="panel__title" id="mode-written">
+              Par écrit
+            </h2>
+            <p>Les mêmes questions, à votre rythme, sans caméra ni micro.</p>
+            <div className="detail-actions">
+              <Button variant="ghost" onClick={() => setMode('written')}>
+                Répondre par écrit
+              </Button>
+            </div>
+          </section>
+        </div>
+      ) : mode === 'video' ? (
+        <Suspense fallback={<PageSkeleton />}>
+          <VideoPractice key={round} jobId={jobId} questions={questions.data} onRestart={() => setRound((r) => r + 1)} onWritten={() => setMode('written')} />
+        </Suspense>
       ) : (
         <Practice key={round} jobId={jobId} questions={questions.data} onRestart={() => setRound((r) => r + 1)} />
       )}
@@ -114,18 +147,5 @@ function Practice({ jobId, questions, onRestart }: { jobId: string; questions: P
         </Button>
       </div>
     </form>
-  );
-}
-
-function FeedbackList({ title, items }: { title: string; items: string[] }) {
-  return (
-    <>
-      <h3 className="detail-sub">{title}</h3>
-      <ul className="career">
-        {items.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ul>
-    </>
   );
 }

@@ -94,6 +94,8 @@ describe('interview practice (FE-INT-05)', () => {
     replies[PRACTICE] = { data: { questions } };
     replies[FEEDBACK] = { status: 503 };
     show();
+    // FE-INT-07 : en vidéo avec l’IA, ou par écrit.
+    fireEvent.click(await screen.findByRole('button', { name: 'Répondre par écrit' }));
     expect(await screen.findByLabelText('Qu’est-ce qu’un index ?')).toBeInTheDocument();
     expect(sentBody(calls[0])).toEqual({ jobId: 'job-1' });
     expect(screen.getByText('Question 1 sur 2')).toBeInTheDocument();

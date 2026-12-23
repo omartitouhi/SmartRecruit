@@ -20,7 +20,7 @@ import { toUiError } from '../../lib/errors';
 import { downloadBlob } from '../../lib/csv';
 import { formatDateShort, formatDateTimeLong, formatScore } from '../../lib/format';
 import { icsFilename } from '../../lib/ics';
-import { interviewState } from '../../lib/interview';
+import { canJoinRoom, interviewState, roomPath } from '../../lib/interview';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 import { APPLICATION_STATUS_TRANSITIONS, type Application, type ApplicationStatus } from '../../types';
 
@@ -274,7 +274,10 @@ export function ApplicationsPage() {
                     </fieldset>
                   )}
                   {interviewState(selected.application.interview) === 'CONFIRMED' && (
-                    <span>
+                    <span className="detail-actions">
+                      {canJoinRoom(selected.application.interview) && (
+                        <ButtonLink to={roomPath(selected.application.id)}>Rejoindre l’entretien</ButtonLink>
+                      )}
                       <Button
                         variant="ghost"
                         loading={interviewBusy === 'ics'}

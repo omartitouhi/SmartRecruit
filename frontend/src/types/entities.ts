@@ -14,6 +14,7 @@ import type {
   FunnelStatus,
   InterviewMode,
   InterviewStatus,
+  InterviewType,
   InvitationStatus,
   JobCategory,
   JobStatus,
@@ -605,7 +606,8 @@ export interface InterviewSlot {
 }
 
 /**
- * Entretien (EXT-APP-02, BE-INT-01/02). `location` = adresse ou lien de visio. `scheduledAt` est null tant que le
+ * Entretien (EXT-APP-02, BE-INT-01/02). `location` = adresse, ou lien d'une visio externe ; en
+ * visio sans lien, l'entretien a lieu dans SmartRecruit (`heldInApp`). `scheduledAt` est null tant que le
  * candidat n'a pas confirmé un des `slots` ; un entretien planifié avant les créneaux n'a pas de `status` et compte
  * comme confirmé (voir `interviewState`).
  */
@@ -613,6 +615,7 @@ export interface Interview {
   scheduledAt: string | null;
   durationMinutes: number;
   mode: InterviewMode;
+  type?: InterviewType | null;
   location: string | null;
   status?: InterviewStatus | null;
   slots?: InterviewSlot[] | null;
@@ -624,6 +627,7 @@ export interface InterviewProposalRequest {
   slots: string[];
   durationMinutes?: number;
   mode: InterviewMode;
+  type?: InterviewType | null;
   location?: string | null;
 }
 
@@ -632,6 +636,7 @@ export interface InterviewRequest {
   scheduledAt: string;
   durationMinutes?: number;
   mode: InterviewMode;
+  type?: InterviewType | null;
   location?: string | null;
 }
 
@@ -640,6 +645,7 @@ export interface UpcomingInterview {
   scheduledAt: string;
   durationMinutes: number;
   mode: InterviewMode;
+  type?: InterviewType | null;
   location: string | null;
   applicationId: string;
   jobId: string;

@@ -44,7 +44,7 @@ import {
   STATUS_ACTION,
 } from '../../lib/format';
 import { icsFilename } from '../../lib/ics';
-import { draftErrors, draftToRequest, interviewDraft, interviewState, STATUS_MESSAGE_MAX, type InterviewDraft } from '../../lib/interview';
+import { canJoinRoom, draftErrors, draftToRequest, interviewDraft, interviewState, roomPath, STATUS_MESSAGE_MAX, type InterviewDraft } from '../../lib/interview';
 import { REJECTION_OPTIONS } from '../../lib/rejection';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 import { APPLICATION_STATUS_TRANSITIONS, type Application, type ApplicationStatus, type CandidateView, type RejectionReason, type TestResult } from '../../types';
@@ -611,6 +611,7 @@ function CandidateDetail({ row, jobTitle, requestedStatus, onUpdated }: {
               )}
               {interview === 'PROPOSED' && <p className="field__hint">En attente du choix du candidat.</p>}
               <span className="detail-actions">
+                {canJoinRoom(application.interview) && <ButtonLink to={roomPath(application.id)}>Rejoindre l’entretien</ButtonLink>}
                 <Button
                   variant="ghost"
                   disabled={busy !== null || pending !== null}

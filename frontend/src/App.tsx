@@ -29,6 +29,7 @@ import { PracticePage } from "./pages/candidate/PracticePage";
 import { TakeTestPage } from "./pages/candidate/TakeTestPage";
 import { SavedJobsPage } from "./pages/candidate/SavedJobsPage";
 import { HelpPage } from "./pages/HelpPage";
+import { InterviewRoomPage } from "./pages/InterviewRoomPage";
 import { SecurityPage } from "./pages/SecurityPage";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { LandingPage } from "./pages/LandingPage";
@@ -126,6 +127,7 @@ function App() {
 
         <Route element={<RequireRole roles={["CANDIDATE", "RECRUITER"]}><AppLayout /></RequireRole>}>
           <Route path="help" element={<HelpPage />} />
+          <Route path="interviews/:applicationId" element={<InterviewRoomPage />} />
         </Route>
 
         <Route element={<RequireRole roles={["CANDIDATE", "RECRUITER", "ADMIN"]}><AppLayout /></RequireRole>}>

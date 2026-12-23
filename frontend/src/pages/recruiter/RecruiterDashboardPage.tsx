@@ -28,6 +28,7 @@ import {
 import { periodOf } from '../../lib/period';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 import { useMyCompany } from '../../lib/useCompany';
+import { canJoinRoom, roomPath } from '../../lib/interview';
 import type { Application, CandidateView, Company, UpcomingInterview } from '../../types';
 
 const JOBS_SCANNED = 3;
@@ -212,6 +213,11 @@ function Dashboard({ company }: { company: Company }) {
                       · {INTERVIEW_MODE_LABEL[interview.mode]}, {formatDuration(interview.durationMinutes)}
                     </span>
                   </span>
+                  {canJoinRoom(interview) && (
+                    <Link className="text-link" to={roomPath(interview.applicationId)}>
+                      Rejoindre
+                    </Link>
+                  )}
                   <Link className="text-link" to={`/recruiter/jobs/${interview.jobId}/candidates?id=${interview.applicationId}`}>
                     Préparer
                   </Link>

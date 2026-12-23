@@ -1,4 +1,4 @@
-import type { Interview, InterviewMode, InterviewProposalRequest, InterviewRequest, InterviewStatus } from '../types';
+import type { Interview, InterviewMode, InterviewProposalRequest, InterviewRequest, InterviewStatus, InterviewType } from '../types';
 
 export const INTERVIEW_DEFAULT_MINUTES = 60;
 export const INTERVIEW_MIN_MINUTES = 15;
@@ -46,6 +46,20 @@ export function isoToLocalInput(iso: string | null | undefined) {
 /** Un lieu de visio est un lien cliquable ; une adresse reste du texte. */
 export const isLink = (location: string | null | undefined) => Boolean(location && /^https?:\/\//i.test(location.trim()));
 
+/** Visio sans lien externe : l'entretien a lieu dans la salle de SmartRecruit (BE-INT-05). */
+export const heldInApp = (interview: Pick<Interview, 'mode' | 'location'>) => interview.mode === 'VIDEO' && !isLink(interview.location);
+
+export const roomPath = (applicationId: string) => `/interviews/${applicationId}`;
+
+/** La salle reste ouverte une heure après la fin prévue (réglage par défaut du serveur, qui décide). */
+const ROOM_CLOSES_AFTER_MINUTES = 60;
+
+/** Entretien confirmé, tenu dans l'application et pas encore terminé : on peut proposer d'entrer dans la salle. */
+export function canJoinRoom(interview: Interview | null | undefined, now = Date.now()) {
+  if (!interview?.scheduledAt || interviewState(interview) !== 'CONFIRMED' || !heldInApp(interview)) return false;
+  return now < Date.parse(interview.scheduledAt) + (interview.durationMinutes + ROOM_CLOSES_AFTER_MINUTES) * 60_000;
+}
+
 /**
  * État affiché d'un entretien (BE-INT-01/02) : un entretien planifié avant les créneaux n'a pas de `status` mais une
  * date, il compte comme confirmé ; null quand il n'y a rien à montrer.
@@ -61,6 +75,7 @@ export interface InterviewDraft {
   slots: string[];
   duration: string;
   mode: InterviewMode;
+  type: InterviewType;
   location: string;
 }
 
@@ -80,10 +95,11 @@ export function interviewDraft(current?: Interview | null, now: Date = new Date(
       slots: starts.length ? starts.map(isoToLocalInput) : [dayAtTen(now, 1)],
       duration: String(current.durationMinutes),
       mode: current.mode,
+      type: current.type ?? 'HR',
       location: current.location ?? '',
     };
   }
-  return { slots: [dayAtTen(now, 1)], duration: String(INTERVIEW_DEFAULT_MINUTES), mode: 'VIDEO', location: '' };
+  return { slots: [dayAtTen(now, 1)], duration: String(INTERVIEW_DEFAULT_MINUTES), mode: 'VIDEO', type: 'HR', location: '' };
 }
 
 /** Créneau suivant à ajouter au brouillon : le jour d'après le dernier, même heure. */
@@ -99,7 +115,9 @@ export function draftToRequest(draft: InterviewDraft): InterviewProposalRequest 
     slots: draft.slots.map(localInputToIso),
     durationMinutes: Number(draft.duration),
     mode: draft.mode,
-    location: draft.location.trim() || null,
+    type: draft.type,
+    // En visio, l'entretien a lieu dans SmartRecruit : pas de lien à fournir.
+    location: draft.mode === 'VIDEO' ? null : draft.location.trim() || null,
   };
 }
 

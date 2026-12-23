@@ -55,6 +55,20 @@ export const mockCoachingApi: CoachingApi = {
     return { score: Math.round(rated.reduce((sum, a) => sum + a.score, 0) / rated.length), answers: rated, engine: 'rules' };
   },
 
+  // Demo mode has no speech or vision model: written answers, rules only.
+  async videoStatus() {
+    await delay(150);
+    return { interviewer: false, speech: false };
+  },
+  async transcribe() {
+    throw new HttpError(503, 'Transcription non installée : écrivez votre réponse.');
+  },
+  async videoAnswer(_jobId, answer) {
+    await delay(600);
+    requireRole('CANDIDATE');
+    return { ...rate(answer), followUp: null, presence: null, engine: 'rules' };
+  },
+
   async plan(candidateId, jobId) {
     await delay();
     if (requireRole('CANDIDATE').id !== candidateId) throw new HttpError(403);

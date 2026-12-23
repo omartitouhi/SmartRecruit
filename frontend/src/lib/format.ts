@@ -8,6 +8,7 @@ import type {
   ExperienceLevel,
   InterviewMode,
   InterviewStatus,
+  InterviewType,
   InvitationStatus,
   JobStatus,
   ReportReason,
@@ -77,6 +78,13 @@ export const INTERVIEW_MODE_LABEL: Record<InterviewMode, string> = {
   VIDEO: 'Visioconférence',
   ON_SITE: 'Sur place',
   PHONE: 'Téléphone',
+};
+
+export const INTERVIEW_TYPE_LABEL: Record<InterviewType, string> = {
+  HR: 'Entretien RH',
+  TECHNICAL: 'Entretien technique',
+  MANAGER: 'Entretien avec le manager',
+  OTHER: 'Autre entretien',
 };
 
 /** État d'un entretien (BE-INT-01/02). */
@@ -245,6 +253,16 @@ export function deadlineLabel(day: string | null | undefined, from: Date = new D
 export const formatDays = (days: number) => `${decimal.format(days)} ${days > 1 ? 'jours' : 'jour'}`;
 
 /** 75 → « 1 h 15 », 30 → « 30 min » */
+/** « 14:05 », heure locale. */
+export const formatTime = (iso: string) => new Date(iso).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+
+/** Chronomètre : « 4:07 », « 1:02:33 ». */
+export function formatClock(seconds: number) {
+  const s = Math.max(0, Math.floor(seconds));
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${s >= 3600 ? `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}` : Math.floor(s / 60)}:${pad(s % 60)}`;
+}
+
 export function formatDuration(minutes: number) {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;

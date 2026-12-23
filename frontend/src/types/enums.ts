@@ -64,6 +64,9 @@ export type WorkMode = 'ON_SITE' | 'HYBRID' | 'REMOTE';
 /** Format d'un entretien planifié (EXT-APP-02, API_CONTRACTS.md §7.3). */
 export type InterviewMode = 'VIDEO' | 'ON_SITE' | 'PHONE';
 
+/** Nature d'un entretien (BE-INT-05). */
+export type InterviewType = 'HR' | 'TECHNICAL' | 'MANAGER' | 'OTHER';
+
 /** Créneaux proposés, créneau confirmé par le candidat, ou entretien annulé (BE-INT-01/02, API_CONTRACTS.md §7.3). */
 export type InterviewStatus = 'PROPOSED' | 'CONFIRMED' | 'CANCELLED';
 

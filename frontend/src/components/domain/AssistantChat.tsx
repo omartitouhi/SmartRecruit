@@ -40,6 +40,9 @@ export function AssistantChat() {
     setBusy(false);
   }
 
+  // Pendant un entretien, la bulle couvrirait la barre d'appel.
+  if (pathname.startsWith('/interviews/')) return null;
+
   if (!open) {
     return (
       <Button className="chat-toggle" onClick={() => setOpen(true)}>

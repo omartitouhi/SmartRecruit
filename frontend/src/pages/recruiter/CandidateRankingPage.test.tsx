@@ -284,6 +284,8 @@ describe('interviews and explained decisions (EXT-APP-01/02)', () => {
     fireEvent.change(within(detail).getByLabelText('Créneau 1'), { target: { value: '2099-03-15T10:30' } });
     await user.click(within(detail).getByRole('button', { name: 'Ajouter un créneau' }));
     expect(within(detail).getByLabelText('Créneau 2')).toHaveValue('2099-03-16T10:30');
+    await user.selectOptions(within(detail).getByLabelText('Type d’entretien'), 'TECHNICAL');
+    expect(within(detail).getByText(/L’appel vidéo a lieu dans SmartRecruit/)).toBeInTheDocument();
     await user.selectOptions(within(detail).getByLabelText('Format'), 'ON_SITE');
     await user.type(within(detail).getByLabelText('Adresse'), 'Les Berges du Lac');
     await user.type(within(detail).getByLabelText('Message au candidat (facultatif)'), 'Rencontrons-nous.');
@@ -294,6 +296,7 @@ describe('interviews and explained decisions (EXT-APP-01/02)', () => {
       slots: [new Date('2099-03-15T10:30').toISOString(), new Date('2099-03-16T10:30').toISOString()],
       durationMinutes: 60,
       mode: 'ON_SITE',
+      type: 'TECHNICAL',
       location: 'Les Berges du Lac',
     });
     expect(await within(detail).findByText('En attente du choix du candidat.')).toBeInTheDocument();
@@ -393,7 +396,8 @@ describe('interviews and explained decisions (EXT-APP-01/02)', () => {
       slots: ['2099-01-10T09:00:00.000Z'],
       durationMinutes: 30,
       mode: 'VIDEO',
-      location: 'https://meet.demo.tn/x',
+      type: 'HR',
+      location: null,
     });
     expect(await within(detail).findByText('30 min')).toBeInTheDocument();
     expect(within(detail).getByText('Proposé')).toBeInTheDocument();
