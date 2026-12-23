@@ -417,6 +417,8 @@ def seed_companies_and_jobs():
             assert mine.status_code == 201, mine.text
         elif not mine.json().get("tagline"):  # base créée avant BE-COMP-11 à 16
             call("PATCH", f"/users/companies/{mine.json()['id']}", headers=headers, json=company_extras(spec))
+        # BE-SUB-01 : les entreprises de démonstration publient plus de 3 offres.
+        call("PUT", f"/users/companies/{mine.json()['id']}/plan", headers=headers, json={"plan": "PREMIUM"})
         seed_company_sites(spec, mine.json(), headers)
         owners.append((headers, mine.json()))
 

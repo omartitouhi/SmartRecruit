@@ -134,6 +134,10 @@ r = c.post(f"{GW}/users/companies", headers=H1, json=co)
 check("recruteur cree son entreprise (201)", r.status_code == 201, r.text[:150])
 co1 = r.json() if r.status_code == 201 else {}
 check("le createur est premier membre", r1_id in co1.get("members", []), co1)
+# BE-SUB-01 : l'offre gratuite s'arrete a 3 offres en ligne, le scenario en publie davantage.
+check("formule modifiable par un proprietaire seulement (403/404)", c.put(f"{GW}/users/companies/{co1.get('id')}/plan", headers=H2, json={"plan": "PREMIUM"}).status_code in (403, 404))
+r = c.put(f"{GW}/users/companies/{co1.get('id')}/plan", headers=H1, json={"plan": "PREMIUM"})
+check("passage a l'offre Premium (200)", r.status_code == 200, r.text[:150])
 check("seconde entreprise du meme recruteur refusee (409)", c.post(f"{GW}/users/companies", headers=H1, json=co).status_code == 409)
 check("un candidat ne peut pas creer d'entreprise (403)", c.post(f"{GW}/users/companies", headers=HC1, json=co).status_code == 403)
 check("creation avec champs manquants (400)", c.post(f"{GW}/users/companies", headers=H4, json={"name": ""}).status_code == 400)
