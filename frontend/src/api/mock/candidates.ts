@@ -9,11 +9,16 @@ import { buildPersonalDataArchive } from './personalData';
 import { forgetTalent, searchResult } from './talents';
 import { db, cvBlobs, CV_PARSE_DELAY_MS, save, delay, now, uuid, clone, currentAccount, requireRole, audit, findProfile, hiddenFromCompany, recruiterCompany, PERSISTED_IMAGE_MAX, dataUrlToBlob, toDataUrl, paginate } from './store';
 
+/** Same words as ai-service. */
+const UNREADABLE_PHOTO = 'Image illisible : reprenez la photo bien à plat, nette et éclairée, ou déposez un PDF.';
+
 function withParsingState(profile: CandidateProfile) {
   // The AI parses the CV a few seconds after upload; a file whose name contains "fail" or "echec" makes it fail.
   if (profile.cvAnalysisStatus === 'PENDING' && Date.now() - (db.cvUploadedAt[profile.id] ?? 0) > CV_PARSE_DELAY_MS) {
     const failed = /fail|echec/i.test(db.cvFiles[profile.id] ?? '');
     profile.cvAnalysisStatus = failed ? 'FAILED' : 'DONE';
+    const isPhoto = /\.(png|jpe?g)$/i.test(db.cvFiles[profile.id] ?? '');
+    profile.cvAnalysisError = failed && isPhoto ? UNREADABLE_PHOTO : null;
     if (!failed) profile.cvParsedAt = now();
     profile.updatedAt = now();
     save();
@@ -230,7 +235,7 @@ export const mockCandidatesApi: CandidatesApi = {
     const account = requireRole('CANDIDATE');
     const profile = findProfile(account.id);
     if (!profile) throw new HttpError(404, 'Créez votre profil avant de déposer un CV.');
-    if (!CV_TYPES.includes(file.type)) throw new HttpError(400, 'Le CV doit être un fichier PDF ou Word (.docx).');
+    if (!CV_TYPES.includes(file.type)) throw new HttpError(400, 'Le CV doit être un fichier PDF, Word (.docx), PNG ou JPG.');
     if (file.size > 5 * 1024 * 1024) throw new HttpError(413, 'Le CV ne doit pas dépasser 5 Mo.');
     cvBlobs.set(account.id, file);
     db.cvUploadedAt[account.id] = Date.now();
@@ -238,6 +243,7 @@ export const mockCandidatesApi: CandidatesApi = {
     profile.cvUrl = `/api/v1/users/candidates/${account.id}/cv`;
     profile.cvParsedAt = null;
     profile.cvAnalysisStatus = 'PENDING';
+    profile.cvAnalysisError = null;
     profile.updatedAt = now();
     save();
     return present(profile);

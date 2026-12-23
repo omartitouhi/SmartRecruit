@@ -45,7 +45,7 @@ export function CvPanel({ profile, onChange }: { profile: CandidateProfile | nul
   async function upload(file: File | undefined) {
     if (!file) return;
     setError(null);
-    if (!CV_TYPES.includes(file.type)) return setError('Formats acceptés : PDF et Word (.docx).');
+    if (!CV_TYPES.includes(file.type)) return setError('Formats acceptés : PDF, Word (.docx), PNG et JPG.');
     if (file.size > CV_MAX_BYTES) return setError('Le CV ne doit pas dépasser 5 Mo.');
     setPicked({ file, url: URL.createObjectURL(file) });
     setProgress(0);
@@ -84,7 +84,7 @@ export function CvPanel({ profile, onChange }: { profile: CandidateProfile | nul
         CV
       </h2>
       <p className="panel__sub" style={{ marginBottom: 16 }}>
-        PDF ou Word (.docx), 5 Mo maximum. Stocké chiffré, visible seulement par vous et les recruteurs.
+        PDF, Word (.docx) ou photo nette (PNG, JPG), 5 Mo maximum. Stocké chiffré, visible seulement par vous et les recruteurs.
       </p>
 
       {status !== 'NONE' && (
@@ -103,8 +103,8 @@ export function CvPanel({ profile, onChange }: { profile: CandidateProfile | nul
           )}
           {status === 'FAILED' && (
             <Alert tone="error" title="L’analyse du CV a échoué">
-              Votre fichier est enregistré, mais l’IA n’a pas pu le lire. Complétez votre profil à la main ou déposez
-              une autre version (PDF avec du texte sélectionnable, ou Word).
+              {profile?.cvAnalysisError ??
+                'Votre fichier est enregistré, mais l’IA n’a pas pu le lire. Complétez votre profil à la main ou déposez une autre version (PDF avec du texte sélectionnable, ou Word).'}
             </Alert>
           )}
           <div className="detail-actions">
@@ -169,6 +169,7 @@ export function CvPanel({ profile, onChange }: { profile: CandidateProfile | nul
             <p className="muted">Envoyé.</p>
           )}
           {picked.file.type === 'application/pdf' && <iframe className="upload__preview" src={picked.url} title={`Aperçu de ${picked.file.name}`} />}
+          {picked.file.type.startsWith('image/') && <img className="upload__photo" src={picked.url} alt={`Aperçu de ${picked.file.name}`} />}
         </div>
       )}
 

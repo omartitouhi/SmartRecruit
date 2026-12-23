@@ -2,6 +2,10 @@ FROM python:3.13-slim
 
 WORKDIR /app
 
+# Lecture des CV en photo ou scannés (AI-CV-05), en français et en anglais.
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/*
+
 # Réseau lent ou instable : timeout long, réessais pip et cache pip conservé même si le build échoue.
 COPY requirements.txt .
 RUN --mount=type=cache,id=smartrecruit-pip,target=/root/.cache/pip \

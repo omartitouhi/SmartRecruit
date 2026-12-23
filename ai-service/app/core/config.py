@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     stt_language: str = "fr"
     stt_timeout_seconds: float = 60.0
 
+    # Lecture des CV en photo ou scannés (AI-CV-05), par Tesseract dans l'image du service.
+    ocr_languages: str = "fra+eng"
+    ocr_timeout_seconds: float = 40.0
+
     @property
     def database_url(self) -> str:
         return (

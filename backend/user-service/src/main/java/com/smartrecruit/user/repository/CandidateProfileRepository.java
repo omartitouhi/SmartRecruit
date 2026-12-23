@@ -30,7 +30,8 @@ public interface CandidateProfileRepository extends JpaRepository<CandidateProfi
 
     /** Marks the analysis of the CV stored under {@code storageKey} as FAILED, unless it was replaced since. */
     @Modifying
-    @Query("update CandidateProfile p set p.cvAnalysisStatus = com.smartrecruit.user.model.CvAnalysisStatus.FAILED "
+    @Query("update CandidateProfile p set p.cvAnalysisStatus = com.smartrecruit.user.model.CvAnalysisStatus.FAILED, "
+            + "p.cvAnalysisError = :reason "
             + "where p.id = :id and p.cvStorageKey = :key")
-    int markAnalysisFailed(@Param("id") UUID id, @Param("key") String storageKey);
+    int markAnalysisFailed(@Param("id") UUID id, @Param("key") String storageKey, @Param("reason") String reason);
 }

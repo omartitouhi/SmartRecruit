@@ -227,6 +227,7 @@ describe('CV panel', () => {
     replies[`get ${url}`] = { data: new Blob(['%PDF']) };
     show(<Panel start={makeProfile({ cvUrl: '/cv', cvAnalysisStatus: 'FAILED' })} />);
     expect(screen.getByText('L’analyse du CV a échoué')).toBeInTheDocument();
+    expect(screen.getByText(/l’IA n’a pas pu le lire/)).toBeInTheDocument();
     click('Voir mon CV');
     await waitFor(() => expect(open).toHaveBeenCalledWith('blob:1', '_blank', 'noopener'));
     await act(() => vi.advanceTimersByTimeAsync(60_000));

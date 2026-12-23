@@ -115,7 +115,7 @@ def test_parse_cv_returns_explicit_error_for_scanned_pdf():
         "/api/v1/ai/cv-parsing/parse",
         files={"file": ("cv.pdf", _blank_pdf_bytes(), "application/pdf")},
     )
-    _assert_invalid_file(response, "scan")
+    _assert_invalid_file(response, "déposez un PDF")
 
 
 def _cv_pdf_bytes() -> bytes:

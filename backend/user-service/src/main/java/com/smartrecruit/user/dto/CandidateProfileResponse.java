@@ -49,6 +49,8 @@ public class CandidateProfileResponse {
     private String cvUrl;
     private Instant cvParsedAt;
     private CvAnalysisStatus cvAnalysisStatus;
+    /** Why the file could not be read, told to the candidate only. */
+    private String cvAnalysisError;
     /** Job preferences and availability (BE-USER-13), also shown to recruiters. */
     private CandidatePreferences preferences;
     /** What recruiters see (BE-USER-15), told to the candidate only: null in the view of the others. */
@@ -116,6 +118,7 @@ public class CandidateProfileResponse {
                 .cvUrl(profile.getCvUrl())
                 .cvParsedAt(profile.getCvParsedAt())
                 .cvAnalysisStatus(profile.analysisStatus())
+                .cvAnalysisError(profile.getCvAnalysisError())
                 .preferences(CandidatePreferences.from(profile))
                 .visibility(ProfileVisibility.from(profile))
                 .createdAt(profile.getCreatedAt())
@@ -131,6 +134,7 @@ public class CandidateProfileResponse {
         CandidateProfileResponse view = from(profile);
         ProfileVisibility visibility = view.visibility;
         view.visibility = null;
+        view.cvAnalysisError = null;
         if (!visibility.phone()) {
             view.phone = null;
         }

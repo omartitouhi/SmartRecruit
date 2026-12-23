@@ -37,8 +37,13 @@ export interface CandidateProfileRequest {
   interests: string[];
 }
 
-/** PDF et Word (BE-CV-03). */
-export const CV_TYPES = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+/** PDF, Word et photo (BE-CV-03). */
+export const CV_TYPES = [
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'image/png',
+  'image/jpeg',
+];
 
 /** Filtres de la CVthèque, cumulés : toutes les compétences, chacune au niveau minimum. */
 export interface CandidateSearchParams {

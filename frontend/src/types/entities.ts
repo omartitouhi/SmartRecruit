@@ -117,6 +117,8 @@ export interface CandidateProfile {
   cvParsedAt: string | null;
   /** Remplace l'ancienne heuristique « cvUrl sans cvParsedAt ». */
   cvAnalysisStatus: CvAnalysisStatus;
+  /** Pourquoi le fichier n'a pas pu être lu (AI-CV-05) ; connu du candidat seulement. */
+  cvAnalysisError?: string | null;
   /** Ce que recherche le candidat et sa disponibilité (BE-USER-13) ; toujours renvoyé par user-service. */
   preferences?: CandidatePreferences;
   createdAt: string;

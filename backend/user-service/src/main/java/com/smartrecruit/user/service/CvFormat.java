@@ -8,10 +8,14 @@ import java.util.Optional;
 public enum CvFormat {
 
     PDF("application/pdf", "pdf"),
-    DOCX("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx");
+    DOCX("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"),
+    PNG("image/png", "png"),
+    JPEG("image/jpeg", "jpg");
 
     private static final byte[] PDF_SIGNATURE = "%PDF-".getBytes(StandardCharsets.US_ASCII);
     private static final byte[] ZIP_SIGNATURE = {'P', 'K', 3, 4};
+    private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+    private static final byte[] JPEG_SIGNATURE = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
     /** Entry names are never compressed in a zip, and every Word document has this one. */
     private static final byte[] WORD_ENTRY = "word/document.xml".getBytes(StandardCharsets.US_ASCII);
 
@@ -26,6 +30,12 @@ public enum CvFormat {
     public static Optional<CvFormat> of(byte[] content) {
         if (matches(content, 0, PDF_SIGNATURE)) {
             return Optional.of(PDF);
+        }
+        if (matches(content, 0, PNG_SIGNATURE)) {
+            return Optional.of(PNG);
+        }
+        if (matches(content, 0, JPEG_SIGNATURE)) {
+            return Optional.of(JPEG);
         }
         if (matches(content, 0, ZIP_SIGNATURE)) {
             for (int i = ZIP_SIGNATURE.length; i <= content.length - WORD_ENTRY.length; i++) {

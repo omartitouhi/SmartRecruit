@@ -664,7 +664,7 @@ Le jeton d'accès porte la revendication `sid` (session).
 | `GET` / `POST /users/companies/{id}/api-keys` | RECRUITER propriétaire | clés ; la valeur n'est renvoyée qu'à la création |
 | `DELETE /users/companies/{id}/api-keys/{keyId}` | RECRUITER propriétaire | révoque |
 
-Le CV peut aussi être un `.docx`.
+Le CV peut aussi être un `.docx`, ou une photo PNG ou JPEG ; une photo ou un PDF scanné est lu par Tesseract dans ai-service (AI-CV-05, français et anglais, 5 pages au plus). Fichier illisible : 422 avec un `message` écrit pour le candidat, repris dans `cvAnalysisError` de son profil (user-service, statut `FAILED`).
 
 **job-service**
 

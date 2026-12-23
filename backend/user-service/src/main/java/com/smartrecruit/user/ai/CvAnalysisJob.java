@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.HttpClientErrorException;
 
 import java.time.Clock;
 import java.util.UUID;
@@ -48,12 +49,29 @@ public class CvAnalysisJob {
         }
         try {
             client.parse(candidateId, pdf);
+        } catch (HttpClientErrorException.UnprocessableContent e) {
+            log.info("CV du candidat {} illisible", candidateId);
+            record(candidateId, () -> profileRepository.markAnalysisFailed(candidateId, storageKey, reason(e)));
+            return;
         } catch (RuntimeException e) {
             log.warn("Analyse IA du CV du candidat {} indisponible, mode dégradé ({})", candidateId, e.getClass().getSimpleName());
-            record(candidateId, () -> profileRepository.markAnalysisFailed(candidateId, storageKey));
+            record(candidateId, () -> profileRepository.markAnalysisFailed(candidateId, storageKey, null));
             return;
         }
         record(candidateId, () -> profileRepository.markParsed(candidateId, storageKey, clock.instant()));
+    }
+
+    /** The message ai-service wrote for the candidate, if it fits the column. */
+    private static String reason(HttpClientErrorException e) {
+        try {
+            Refusal refusal = e.getResponseBodyAs(Refusal.class);
+            return refusal == null || refusal.message() == null || refusal.message().length() > 255 ? null : refusal.message();
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
+    }
+
+    private record Refusal(String message) {
     }
 
     private void record(UUID candidateId, Supplier<Integer> update) {

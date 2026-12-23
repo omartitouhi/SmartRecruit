@@ -44,7 +44,7 @@ public class CandidateCvService {
     }
 
     /**
-     * Stores the file (PDF or DOCX) and links it to the profile. A previous CV is deleted once the new one is
+     * Stores the file (PDF, DOCX, PNG or JPEG) and links it to the profile. A previous CV is deleted once the new one is
      * committed, and {@code cvParsedAt} is reset with the analysis status back to PENDING, since the new
      * file has not been analysed yet. Once committed, the AI analysis starts asynchronously (BE-CV-01).
      */
@@ -64,6 +64,7 @@ public class CandidateCvService {
         profile.setCvUrl(cvUrlOf(candidateId));
         profile.setCvParsedAt(null);
         profile.setCvAnalysisStatus(CvAnalysisStatus.PENDING);
+        profile.setCvAnalysisError(null);
         return CandidateProfileResponse.from(profileRepository.saveAndFlush(profile));
     }
 
@@ -113,7 +114,7 @@ public class CandidateCvService {
             throw new UncheckedIOException("Lecture du fichier impossible", e);
         }
         if (CvFormat.of(content).filter(format -> format.mediaType.equalsIgnoreCase(file.getContentType())).isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Format non supporté : le CV doit être un fichier PDF ou Word (.docx)");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Format non supporté : le CV doit être un fichier PDF, Word (.docx), PNG ou JPG");
         }
         return content;
     }

@@ -1,21 +1,24 @@
 import io
 import zipfile
 import zlib
+from collections.abc import Callable
 from xml.etree import ElementTree  # nosec B405
 
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
+from app.services.ocr_service import OcrError, read_image, read_scanned_pdf
+
 MAX_CV_SIZE_BYTES = 5 * 1024 * 1024  # DATA_MODEL.md §1 : taille max CV = 5 Mo
 
 # En dessous de ce seuil de caractères extraits, on considère qu'il n'y a pas de
-# couche de texte exploitable (cas typique d'un CV scanné/image sans OCR).
+# couche de texte exploitable (cas typique d'un CV scanné).
 MIN_EXTRACTED_CHARS = 20
 
 
 class CVTextExtractionError(Exception):
     """Le texte n'a pas pu être extrait du CV (fichier corrompu, protégé, ou
-    sans couche de texte exploitable — ex. un scan/image)."""
+    sans texte lisible — ex. une photo floue)."""
 
 
 def extract_text_from_pdf(data: bytes) -> str:
@@ -23,7 +26,7 @@ def extract_text_from_pdf(data: bytes) -> str:
 
     Sert de base à l'extraction structurée (compétences, expériences, diplômes)
     réalisée par AI-CV-02. Ne renvoie jamais de résultat partiel silencieux :
-    toute PDF illisible ou sans texte lève `CVTextExtractionError`.
+    tout PDF illisible lève `CVTextExtractionError`.
     """
     try:
         reader = PdfReader(io.BytesIO(data))
@@ -41,12 +44,20 @@ def extract_text_from_pdf(data: bytes) -> str:
             raise CVTextExtractionError("Échec de l'extraction du texte du PDF.") from exc
 
     text = "\n".join(pages_text).strip()
-    if len(text) < MIN_EXTRACTED_CHARS:
-        raise CVTextExtractionError(
-            "Aucun texte exploitable trouvé dans le PDF "
-            "(probablement un scan/image sans couche de texte)."
-        )
-    return text
+    # Sans couche de texte, c'est un scan : ses pages sont lues comme des images (AI-CV-05).
+    return text if len(text) >= MIN_EXTRACTED_CHARS else _by_ocr(read_scanned_pdf, data)
+
+
+def extract_text_from_image(data: bytes) -> str:
+    """Texte d'un CV en photo, PNG ou JPEG (AI-CV-05)."""
+    return _by_ocr(read_image, data)
+
+
+def _by_ocr(read: Callable[[bytes], str], data: bytes) -> str:
+    try:
+        return read(data)
+    except OcrError as exc:
+        raise CVTextExtractionError(str(exc)) from exc
 
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"

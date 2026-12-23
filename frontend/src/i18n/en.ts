@@ -1134,10 +1134,10 @@ export const EN: Record<string, string> = {
   'Lien de vérification (facultatif)': 'Verification link (optional)',
   'Ouvrir le lien dans un nouvel onglet': 'Open the link in a new tab',
   'Retirer cette certification': 'Remove this certification',
-  'Formats acceptés : PDF et Word (.docx).': 'Accepted formats: PDF and Word (.docx).',
+  'Formats acceptés : PDF, Word (.docx), PNG et JPG.': 'Accepted formats: PDF, Word (.docx), PNG and JPG.',
   'Le CV ne doit pas dépasser 5 Mo.': 'The CV must not exceed 5 MB.',
   'CV déposé. Analyse en cours.': 'CV uploaded. Analysis in progress.',
-  'PDF ou Word (.docx), 5 Mo maximum. Stocké chiffré, visible seulement par vous et les recruteurs.': 'PDF or Word (.docx), 5 MB at most. Stored encrypted, visible only to you and recruiters.',
+  'PDF, Word (.docx) ou photo nette (PNG, JPG), 5 Mo maximum. Stocké chiffré, visible seulement par vous et les recruteurs.': 'PDF, Word (.docx) or a sharp photo (PNG, JPG), 5 MB at most. Stored encrypted, visible only to you and recruiters.',
   'L’analyse prend plus de temps que prévu': 'The analysis is taking longer than expected',
   'Analyse en cours': 'Analysis in progress',
   'Votre CV est bien enregistré. Vous pouvez continuer et revenir plus tard, ou vérifier maintenant.': 'Your CV is saved. You can carry on and come back later, or check now.',
@@ -1951,6 +1951,10 @@ export const EN: Record<string, string> = {
   'Retirer {} de la liste': 'Remove {0} from the list',
   'Modifier les tags de {}': 'Edit the tags of {0}',
   'Tags de {}': 'Tags of {0}',
+  'Image illisible : reprenez la photo bien à plat, nette et éclairée, ou déposez un PDF.': 'Unreadable image: take the photo again, flat, sharp and well lit, or upload a PDF.',
+  'La lecture des images n\'est pas disponible : déposez un PDF avec du texte ou un fichier Word.': 'Images cannot be read at the moment: upload a PDF with text or a Word file.',
+  'La lecture de l\'image a pris trop de temps : déposez un PDF ou une photo plus simple.': 'Reading the image took too long: upload a PDF or a simpler photo.',
+  'L\'image est trop grande : 40 millions de pixels au plus.': 'The image is too large: 40 million pixels at most.',
 };
 
 /** Same in both languages, or never shown (key names, browser names…): listed so that the test does not report them. */

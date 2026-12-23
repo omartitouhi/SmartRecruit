@@ -10,6 +10,7 @@ from app.services.cv_parsing_service import (
     MAX_CV_SIZE_BYTES,
     CVTextExtractionError,
     extract_text_from_docx,
+    extract_text_from_image,
     extract_text_from_pdf,
 )
 from app.services.cv_store import file_fingerprint, find_cached_result, find_parsed_cv, save_parsed_cv
@@ -24,6 +25,8 @@ DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.docu
 FORMATS = {
     PDF_TYPE: (b"%PDF-", extract_text_from_pdf),
     DOCX_TYPE: (b"PK\x03\x04", extract_text_from_docx),
+    "image/png": (b"\x89PNG\r\n\x1a\n", extract_text_from_image),
+    "image/jpeg": (b"\xff\xd8\xff", extract_text_from_image),
 }
 
 
@@ -32,10 +35,10 @@ def _invalid_file(message: str) -> HTTPException:
 
 
 async def _read_cv(file: UploadFile) -> bytes:
-    """Valide le fichier reçu (DATA_MODEL.md §1 : PDF ou DOCX, 5 Mo max) ; tout
+    """Valide le fichier reçu (DATA_MODEL.md §1 : PDF, DOCX, PNG ou JPEG, 5 Mo max) ; tout
     fichier invalide donne un 422 avec le détail de l'erreur (AI-CV-03)."""
     if file.content_type not in FORMATS:
-        raise _invalid_file("Seuls les fichiers PDF et Word (.docx) sont acceptés.")
+        raise _invalid_file("Seuls les fichiers PDF, Word (.docx), PNG et JPG sont acceptés.")
 
     data = await file.read(MAX_CV_SIZE_BYTES + 1)
     if not data:
@@ -51,7 +54,7 @@ async def _read_cv(file: UploadFile) -> bytes:
     "/parse",
     response_model=CVParsingResult,
     responses={
-        422: {"description": "Fichier invalide (type, taille, PDF corrompu, scanné sans texte)"},
+        422: {"description": "Fichier invalide (type, taille, fichier corrompu, photo illisible)"},
         502: {"description": "Échec du LLM ou réponse non conforme au schéma"},
         503: {"description": "LLM non configuré"},
     },
@@ -62,11 +65,12 @@ async def parse_cv(
     llm: OpenRouterClient = Depends(get_llm_client),
     session: Session = Depends(get_session),
 ):
-    """PDF ou DOCX (multipart, champ `file`) -> compétences, expériences, diplômes, langues.
+    """PDF, DOCX ou photo (multipart, champ `file`) -> compétences, expériences, diplômes, langues.
 
     Le texte est extrait (AI-CV-01) puis structuré par le LLM et validé contre le
     schéma strict CVParsingResult (AI-CV-02). Le délai du LLM (LLM_TIMEOUT_SECONDS,
-    9 s par défaut) garantit une réponse sous 10 secondes.
+    9 s par défaut) garantit une réponse sous 10 secondes ; une photo ou un
+    PDF scanné ajoute le temps de la lecture (OCR_TIMEOUT_SECONDS, 40 s au plus).
 
     Avec le champ `candidateId`, le résultat est stocké dans ai_db et lié au candidat
     (AI-CV-04) ; un fichier identique déjà analysé est renvoyé sans nouvel appel au LLM.

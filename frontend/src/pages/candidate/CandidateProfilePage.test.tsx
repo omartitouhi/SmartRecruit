@@ -212,7 +212,7 @@ describe('CV upload', () => {
     const input = await screen.findByLabelText(/Déposer mon CV/);
 
     await user.upload(input, new File(['x'], 'cv.docx', { type: 'application/msword' }));
-    expect(await screen.findByText('Formats acceptés : PDF et Word (.docx).')).toBeInTheDocument();
+    expect(await screen.findByText('Formats acceptés : PDF, Word (.docx), PNG et JPG.')).toBeInTheDocument();
 
     await user.upload(input, new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'big.pdf', { type: 'application/pdf' }));
     expect(await screen.findByText('Le CV ne doit pas dépasser 5 Mo.')).toBeInTheDocument();

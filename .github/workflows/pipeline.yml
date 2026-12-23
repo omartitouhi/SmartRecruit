@@ -103,6 +103,8 @@ jobs:
           cache: pip
           cache-dependency-path: ai-service/requirements*.txt
       - run: pip install -r requirements-dev.txt
+      - name: Tesseract (lecture des CV en photo)
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng
       - name: Lint (ruff)
         run: ruff check .
       - name: Tests (pytest) + couverture
