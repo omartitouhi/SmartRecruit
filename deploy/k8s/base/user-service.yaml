@@ -40,6 +40,10 @@ spec:
                 secretKeyRef:
                   name: app-secrets
                   key: DB_USER
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
       containers:
         - name: user-service
           image: ghcr.io/omartitouhi/smartrecruit/user-service:latest

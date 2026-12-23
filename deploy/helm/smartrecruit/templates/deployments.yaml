@@ -78,7 +78,7 @@ spec:
           imagePullPolicy: {{ $root.Values.images.pullPolicy }}
           ports:
             - name: http
-              containerPort: {{ $svc.port }}
+              containerPort: {{ $svc.containerPort | default $svc.port }}
           {{- if ne $svc.type "web" }}
           envFrom:
             - configMapRef:
@@ -94,6 +94,10 @@ spec:
             {{- end }}
             {{- range $svc.secretEnv }}
             {{- include "smartrecruit.secretEnv" (dict "root" $root "key" .) | nindent 12 }}
+            {{- end }}
+            {{- range $svc.optionalSecretEnv }}
+            {{- include "smartrecruit.secretEnv" (dict "root" $root "key" .) | nindent 12 }}
+                  optional: true
             {{- end }}
           {{- end }}
           {{- if eq $svc.type "spring" }}

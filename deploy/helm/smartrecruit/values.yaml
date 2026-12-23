@@ -33,6 +33,14 @@ postgres:
   # Bases logiques créées au premier démarrage (une par microservice).
   databases: [auth_db, user_db, job_db, application_db, dashboard_db, ai_db]
 
+# --- Sauvegarde quotidienne (BE-OPS-08, restauration : deploy/k8s/README.md) ---
+backup:
+  enabled: false
+  schedule: "0 2 * * *"
+  retentionDays: 7
+  size: 5Gi
+  storageClass: ""
+
 # --- Configuration non secrète (ConfigMap <release>-config, injectée par envFrom) ---
 config:
   DB_HOST: postgres
@@ -70,6 +78,8 @@ secrets:
     INTERNAL_AUTH_SECRET: ""
     # 32 octets en base64 (openssl rand -base64 32)
     CV_ENCRYPTION_KEY: ""
+    TWO_FACTOR_ENCRYPTION_KEY: ""
+    CALENDAR_TOKEN_ENCRYPTION_KEY: ""
     ADMIN_EMAIL: admin@smartrecruit.local
     ADMIN_PASSWORD: ""
     OPENROUTER_API_KEY: ""
@@ -116,6 +126,8 @@ services:
     replicas: 1
     database: auth_db
     secretEnv: [DB_USER, DB_PASSWORD, JWT_SECRET, INTERNAL_AUTH_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD]
+    # Absents du Secret : clé de développement pour la première, pas de bouton de connexion pour les autres.
+    optionalSecretEnv: [TWO_FACTOR_ENCRYPTION_KEY, GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, LINKEDIN_OAUTH_CLIENT_ID, LINKEDIN_OAUTH_CLIENT_SECRET]
     resources:
       requests: { cpu: 100m, memory: 320Mi }
       limits: { memory: 640Mi }
@@ -158,6 +170,8 @@ services:
     replicas: 1
     database: application_db
     secretEnv: [DB_USER, DB_PASSWORD, INTERNAL_AUTH_SECRET]
+    # Chiffre les jetons d'agenda et la clé de signature des webhooks.
+    optionalSecretEnv: [CALENDAR_TOKEN_ENCRYPTION_KEY]
     resources:
       requests: { cpu: 100m, memory: 320Mi }
       limits: { memory: 640Mi }
@@ -202,11 +216,19 @@ services:
     type: web
     tier: web
     port: 80
+    containerPort: 8080
     replicas: 1
-    # Image officielle nginx : tourne en root, système de fichiers en écriture.
-    podSecurityContext: {}
+    # nginx-unprivileged (UID 101), système de fichiers en écriture (BE-OPS-11).
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 101
+      runAsGroup: 101
+      seccompProfile:
+        type: RuntimeDefault
     containerSecurityContext:
       allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
     resources:
       requests: { cpu: 20m, memory: 32Mi }
       limits: { memory: 128Mi }
@@ -247,7 +269,8 @@ autoscaling:
 podDisruptionBudget:
   enabled: false
   minAvailable: 1
-  services: [api-gateway, ai-service, frontend]
+  # user-service absent : un seul exemplaire, son budget bloquerait la maintenance d'un nœud.
+  services: [api-gateway, auth-service, job-service, application-service, dashboard-service, ai-service, frontend]
 
 # --- Isolation réseau (CNI compatible : Calico, Cilium...) -------------------
 networkPolicies:

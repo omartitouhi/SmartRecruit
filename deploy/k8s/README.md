@@ -51,6 +51,8 @@ kubectl -n smartrecruit create secret generic app-secrets \
   --from-literal=DB_USER=... --from-literal=DB_PASSWORD=... \
   --from-literal=JWT_SECRET=... --from-literal=INTERNAL_AUTH_SECRET=... \
   --from-literal=CV_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
+  --from-literal=TWO_FACTOR_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
+  --from-literal=CALENDAR_TOKEN_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
   --from-literal=ADMIN_EMAIL=... --from-literal=ADMIN_PASSWORD=... \
   --from-literal=OPENROUTER_API_KEY=...
 ```
@@ -64,6 +66,36 @@ kustomize edit set image ghcr.io/omartitouhi/smartrecruit/api-gateway=ghcr.io/om
 kubectl apply -k .
 ```
 
+   Sans `TWO_FACTOR_ENCRYPTION_KEY` ni `CALENDAR_TOKEN_ENCRYPTION_KEY`, les services démarrent avec les clés de développement,
+   qui sont publiques : à toujours renseigner en production.
+
+## Sécurité du namespace (BE-OPS-11)
+
+L'overlay de production impose le profil Pod Security `restricted`, une `ResourceQuota` et une `LimitRange`
+(`overlays/prod/limits.yaml`), et un budget de disponibilité pour chaque service à plusieurs exemplaires. Avec Helm, poser le
+label soi-même : `kubectl label namespace smartrecruit pod-security.kubernetes.io/enforce=restricted`.
+
+## Sauvegarde et restauration (BE-OPS-08)
+
+Le CronJob `postgres-backup` fait chaque nuit à 2 h un `pg_dump` de chaque base sur le volume `postgres-backups`, gardé 7 jours.
+
+```bash
+# Sauvegarder maintenant
+kubectl -n smartrecruit create job --from=cronjob/postgres-backup backup-manuel
+kubectl -n smartrecruit logs job/backup-manuel
+```
+
+Pour restaurer une base (ici `job_db`), arrêter le service qui l'utilise, puis lancer un pod qui monte le volume, avec l'image
+`postgres:16`, le même `securityContext` et le label `tier: backup` que le CronJob, et y exécuter :
+
+```bash
+ls -l /backups
+pg_restore -h postgres --clean --if-exists --no-owner -d job_db /backups/job_db-<date>.dump
+```
+
+Redémarrer ensuite le service. **Cette procédure n'a pas encore été exécutée** : la jouer une fois sur un cluster de test avant
+de compter dessus. Les fichiers sont dans le même cluster que la base : les copier ailleurs pour survivre à sa perte.
+
 ## Limites connues (choix du MVP, à revoir avant une vraie production)
 
 - **Un seul `user-service`** : les CV chiffrés sont sur un volume `ReadWriteOnce`. Plusieurs exemplaires exigent un stockage objet.
@@ -71,7 +103,9 @@ kubectl apply -k .
 - **Schéma de base** : `ddl-auto: update`, sans migrations. Plusieurs exemplaires qui démarrent en même temps peuvent se
   disputer la création des tables : déployer d'abord avec une réplique, ou ajouter Flyway.
 - **Limite de requêtes du gateway en mémoire** : elle s'applique par exemplaire de gateway.
-- **NetworkPolicies** : sans règle de sortie, et non vérifiables sur kind (son CNI ne les applique pas).
+- **NetworkPolicies** : entrées et sorties limitées, mais non vérifiables sur kind (son CNI ne les applique pas) : à valider sur
+  un cluster avec Calico ou Cilium. Le filtrage se fait par port, pas par nom de domaine : `ai-service` peut joindre tout
+  serveur HTTPS public, pas seulement OpenRouter.
 - **Métriques Prometheus** : exposées (`/actuator/prometheus`, `/metrics` pour l'IA) mais collectées seulement par le chart
   Helm (`monitoring.enabled`, voir [DEVOPS.md](../../docs/DEVOPS.md)) ; ces manifestes Kustomize ne créent pas de ServiceMonitor.
-- Le frontend (nginx) tourne en root : image officielle `nginx:alpine`.
+- **Un seul compte Postgres** partagé par les six bases : des comptes dédiés demandent une migration des bases existantes.

@@ -33,6 +33,13 @@ services:
       # Administrateur de démarrage (développement uniquement : surcharger dans .env).
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@smartrecruit.local}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin-Dev-2026!}
+      # BE-AUTH-09 : clé AES-256 des secrets de double authentification.
+      TWO_FACTOR_ENCRYPTION_KEY: ${TWO_FACTOR_ENCRYPTION_KEY:-c21hcnRyZWNydWl0LWRldi1vbmx5LTJmYS1rZXktMzI=}
+      # BE-AUTH-07 : connexion Google / LinkedIn (vides = pas de bouton).
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      LINKEDIN_OAUTH_CLIENT_ID: ${LINKEDIN_OAUTH_CLIENT_ID:-}
+      LINKEDIN_OAUTH_CLIENT_SECRET: ${LINKEDIN_OAUTH_CLIENT_SECRET:-}
       # BE-AUTH-08 : false = comptes créés déjà vérifiés (environnement sans serveur SMTP).
       EMAIL_VERIFICATION_REQUIRED: ${EMAIL_VERIFICATION_REQUIRED:-true}
       # BE-SEC-06 : purge RGPD des candidats inactifs (effacement via user-service).
@@ -202,7 +209,7 @@ services:
     # nginx exits if api-gateway is not resolvable yet: retry instead of staying down.
     restart: unless-stopped
     ports:
-      - "${FRONTEND_HOST_PORT:-5173}:80"
+      - "${FRONTEND_HOST_PORT:-5173}:8080"
     depends_on:
       - api-gateway
 

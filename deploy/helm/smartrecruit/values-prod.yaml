@@ -80,6 +80,9 @@ ingress:
 autoscaling:
   enabled: true
 
+backup:
+  enabled: true
+
 podDisruptionBudget:
   enabled: true
 

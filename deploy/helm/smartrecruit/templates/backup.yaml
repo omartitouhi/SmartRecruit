@@ -1,0 +1,91 @@
+{{- if .Values.backup.enabled }}
+# BE-OPS-08 : une sauvegarde par base et par jour, gardée 7 jours. Restauration : deploy/k8s/README.md.
+# shortcut: même cluster que la base ; copier le volume ailleurs pour survivre à la perte du cluster.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-backups
+  labels:
+    {{- include "smartrecruit.componentLabels" (dict "root" . "name" "postgres-backup") | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.backup.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.backup.size }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-backup
+  labels:
+    {{- include "smartrecruit.componentLabels" (dict "root" . "name" "postgres-backup") | nindent 4 }}
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: postgres-backup
+            tier: backup
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: pg-dump
+              image: {{ .Values.postgres.image }}
+              command: ["bash", "-c"]
+              args:
+                - |
+                  set -euo pipefail
+                  stamp=$(date +%Y%m%d-%H%M%S)
+                  for db in {{ join " " .Values.postgres.databases }}; do
+                    # Renommé une fois complet : un fichier .dump est toujours entier.
+                    pg_dump -h postgres -Fc -f "/backups/$db-$stamp.part" "$db"
+                    mv "/backups/$db-$stamp.part" "/backups/$db-$stamp.dump"
+                  done
+                  # Seulement après une sauvegarde réussie.
+                  find /backups -type f -mtime +{{ sub .Values.backup.retentionDays 1 }} \( -name '*.dump' -o -name '*.part' \) -delete
+              env:
+                - name: PGUSER
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "smartrecruit.secretName" . }}
+                      key: DB_USER
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "smartrecruit.secretName" . }}
+                      key: DB_PASSWORD
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: postgres-backups
+{{- end }}

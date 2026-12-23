@@ -2,7 +2,7 @@
 # Isolation réseau (nécessite un CNI qui applique les NetworkPolicies : Calico, Cilium...).
 # Chaîne autorisée : Ingress -> frontend et api-gateway ; api-gateway -> services ; services -> services ;
 # services -> Postgres ; Prometheus (namespace monitoring) -> ports HTTP des services (métriques).
-# shortcut: aucune règle de sortie (egress).
+# Sorties (BE-OPS-11) : DNS, services internes, Postgres, puis HTTPS et SMTP pour les seuls services qui en ont besoin.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -65,11 +65,133 @@ spec:
   ingress:
     - from:
         - podSelector:
-            matchLabels:
-              tier: service
+            matchExpressions:
+              - key: tier
+                operator: In
+                values: ["service", "backup"]
       ports:
         - protocol: TCP
           port: 5432
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-egress
+  labels:
+    {{- include "smartrecruit.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: ["Egress"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  labels:
+    {{- include "smartrecruit.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-to-services
+  labels:
+    {{- include "smartrecruit.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: tier
+        operator: In
+        values: ["web", "api", "service"]
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector:
+            matchExpressions:
+              - key: tier
+                operator: In
+                values: ["api", "service"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-to-postgres
+  labels:
+    {{- include "smartrecruit.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: tier
+        operator: In
+        values: ["service", "backup"]
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              tier: data
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+# Internet en HTTPS : OpenRouter (ai), agendas et webhooks (application), connexion Google / LinkedIn (auth).
+# Les plages privées restent fermées.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-https
+  labels:
+    {{- include "smartrecruit.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: ["ai-service", "application-service", "auth-service"]
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16"]
+      ports:
+        - protocol: TCP
+          port: 443
+---
+# E-mails (auth, user, application). Un serveur SMTP hors de ces ports, ou dans une plage privée, demande une règle de plus.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-smtp
+  labels:
+    {{- include "smartrecruit.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: ["auth-service", "user-service", "application-service"]
+  policyTypes: ["Egress"]
+  egress:
+    - ports:
+        - protocol: TCP
+          port: 25
+        - protocol: TCP
+          port: 465
+        - protocol: TCP
+          port: 587
 {{- if .Values.monitoring.enabled }}
 ---
 apiVersion: networking.k8s.io/v1

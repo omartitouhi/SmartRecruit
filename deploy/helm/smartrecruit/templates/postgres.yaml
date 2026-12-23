@@ -53,6 +53,14 @@ spec:
         {{- include "smartrecruit.componentLabels" (dict "root" . "name" "postgres") | nindent 8 }}
         tier: data
     spec:
+      # Utilisateur `postgres` de l'image Debian.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: postgres
           image: {{ .Values.postgres.image }}
@@ -74,6 +82,10 @@ spec:
               value: postgres
             - name: PGDATA
               value: /var/lib/postgresql/data/pgdata
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           readinessProbe:
             exec:
               command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d postgres"]

@@ -38,6 +38,10 @@ spec:
                 secretKeyRef:
                   name: app-secrets
                   key: DB_USER
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
       containers:
         - name: auth-service
           image: ghcr.io/omartitouhi/smartrecruit/auth-service:latest
@@ -80,6 +84,36 @@ spec:
                 secretKeyRef:
                   name: app-secrets
                   key: ADMIN_PASSWORD
+            - name: TWO_FACTOR_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: TWO_FACTOR_ENCRYPTION_KEY
+                  optional: true
+            - name: GOOGLE_OAUTH_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: GOOGLE_OAUTH_CLIENT_ID
+                  optional: true
+            - name: GOOGLE_OAUTH_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: GOOGLE_OAUTH_CLIENT_SECRET
+                  optional: true
+            - name: LINKEDIN_OAUTH_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: LINKEDIN_OAUTH_CLIENT_ID
+                  optional: true
+            - name: LINKEDIN_OAUTH_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: LINKEDIN_OAUTH_CLIENT_SECRET
+                  optional: true
           startupProbe:
             httpGet:
               path: /actuator/health/liveness
