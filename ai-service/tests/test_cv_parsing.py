@@ -1,4 +1,5 @@
 import io
+from http import HTTPStatus
 
 import pytest
 from fastapi.testclient import TestClient
@@ -57,7 +58,7 @@ def _assert_invalid_file(response, message_part: str):
     assert response.status_code == 422
     body = response.json()
     assert body["status"] == 422
-    assert body["error"] == "Unprocessable Entity"
+    assert body["error"] == HTTPStatus.UNPROCESSABLE_ENTITY.phrase
     assert body["path"] == "/api/v1/ai/cv-parsing/parse"
     assert body["timestamp"]
     assert message_part in body["message"]
@@ -93,7 +94,7 @@ def test_parse_cv_rejects_file_that_is_not_really_a_pdf():
         "/api/v1/ai/cv-parsing/parse",
         files={"file": ("cv.pdf", b"<html>pas un pdf</html>", "application/pdf")},
     )
-    _assert_invalid_file(response, "pas un PDF valide")
+    _assert_invalid_file(response, "ne correspond pas à son type")
 
 
 def test_parse_cv_rejects_corrupt_pdf():

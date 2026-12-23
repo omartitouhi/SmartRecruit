@@ -1,7 +1,7 @@
 import io
 import zipfile
 import zlib
-from xml.etree import ElementTree
+from xml.etree import ElementTree  # nosec B405
 
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
@@ -61,11 +61,15 @@ def extract_text_from_docx(data: bytes) -> str:
             xml = document.read(MAX_DOCX_XML_BYTES + 1)
     except (zipfile.BadZipFile, zlib.error, KeyError, RuntimeError, EOFError, OSError, ValueError) as exc:
         raise CVTextExtractionError("Fichier Word invalide, corrompu ou protégé.") from exc
-    # Word n'écrit jamais de DTD : en refuser une écarte les attaques par entités.
-    if len(xml) > MAX_DOCX_XML_BYTES or b"<!DOCTYPE" in xml:
-        raise CVTextExtractionError("Fichier Word invalide ou trop volumineux.")
+    if len(xml) > MAX_DOCX_XML_BYTES:
+        raise CVTextExtractionError("Fichier Word trop volumineux.")
     try:
-        root = ElementTree.fromstring(xml)
+        # Word écrit de l'UTF-8 et jamais de DTD : en refuser une écarte les attaques par entités. Le texte est décodé
+        # avant ce contrôle, sinon un autre encodage (UTF-16) le contournerait.
+        content = xml.decode("utf-8-sig")
+        if "<!DOCTYPE" in content:
+            raise CVTextExtractionError("Fichier Word invalide.")
+        root = ElementTree.fromstring(content)  # nosec B314
     except (ElementTree.ParseError, ValueError, LookupError) as exc:
         raise CVTextExtractionError("Fichier Word invalide ou corrompu.") from exc
 
