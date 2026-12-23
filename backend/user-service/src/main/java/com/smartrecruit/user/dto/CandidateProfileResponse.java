@@ -59,9 +59,35 @@ public class CandidateProfileResponse {
     /** true when the candidate exercised the right to be forgotten: every personal field is then null. */
     private boolean deleted;
 
+    /** BE-APP-09: true when the identity is hidden by anonymous hiring; only skills, experiences and languages remain. */
+    private boolean anonymous;
+
     /** Placeholder shown instead of a deleted profile (BE-USER-04): no personal data at all. */
     public static CandidateProfileResponse deletedAccount(UUID id) {
         return CandidateProfileResponse.builder().id(id).deleted(true).build();
+    }
+
+    /**
+     * This profile without anything telling who the candidate is, or their age (BE-APP-09): the free texts and the
+     * links go too, since they may name the candidate.
+     */
+    public CandidateProfileResponse anonymized() {
+        return CandidateProfileResponse.builder()
+                .id(id)
+                .skills(skills)
+                .experiences(experiences.stream()
+                        .map(e -> Experience.builder().title(e.getTitle()).company(e.getCompany())
+                                .startDate(e.getStartDate()).endDate(e.getEndDate()).build())
+                        .toList())
+                .education(List.of())
+                .languages(languages)
+                .certifications(List.of())
+                .softSkills(List.of())
+                .interests(List.of())
+                .cvParsedAt(cvParsedAt)
+                .cvAnalysisStatus(cvAnalysisStatus)
+                .anonymous(true)
+                .build();
     }
 
     public static CandidateProfileResponse from(CandidateProfile profile) {

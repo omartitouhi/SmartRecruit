@@ -101,6 +101,7 @@ class PersonalDataExportIntegrationTest {
         registry.add("gdpr.erasure.ai-service-uri", () -> uri);
         registry.add("gdpr.erasure.job-service-uri", () -> uri);
         registry.add("gdpr.erasure.application-service-uri", () -> uri);
+        registry.add("gdpr.erasure.dashboard-service-uri", () -> uri);
         registry.add("services.dashboard-service-uri", () -> uri);
     }
 

@@ -5,6 +5,7 @@ import com.smartrecruit.user.dto.CompanyPublicResponse;
 import com.smartrecruit.user.dto.CompanyResponse;
 import com.smartrecruit.user.dto.InvitationRequest;
 import com.smartrecruit.user.dto.InvitationResponse;
+import com.smartrecruit.user.dto.MemberRoleRequest;
 import com.smartrecruit.user.security.AuthenticatedUser;
 import com.smartrecruit.user.service.CompanyInvitationService;
 import com.smartrecruit.user.service.CompanyPatchParser;
@@ -14,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -76,6 +78,23 @@ public class CompanyController {
     public List<InvitationResponse> invitations(@AuthenticationPrincipal AuthenticatedUser user,
                                                 @PathVariable UUID id) {
         return invitationService.list(user.id(), id);
+    }
+
+    /** Changes the role of a member, reserved to the owners — BE-COMP-05. */
+    @PatchMapping("/{id}/members/{memberId}")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public CompanyResponse changeRole(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
+                                      @PathVariable UUID memberId, @Valid @RequestBody MemberRoleRequest request) {
+        return companyService.changeRole(user.id(), id, memberId, request.role());
+    }
+
+    /** Removes a member, reserved to the owners — BE-COMP-05. */
+    @DeleteMapping("/{id}/members/{memberId}")
+    @PreAuthorize("hasRole('RECRUITER')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeMember(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
+                             @PathVariable UUID memberId) {
+        companyService.removeMember(user.id(), id, memberId);
     }
 
     /** The invited recruiter joins the inviting company with the token of the link — BE-COMP-03. */

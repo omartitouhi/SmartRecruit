@@ -6,6 +6,7 @@ import com.smartrecruit.job.model.ExperienceLevel;
 import com.smartrecruit.job.model.Job;
 import com.smartrecruit.job.model.JobSections;
 import com.smartrecruit.job.model.JobStatus;
+import com.smartrecruit.job.model.ScreeningQuestion;
 import com.smartrecruit.job.model.WorkMode;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -68,13 +69,37 @@ public class JobResponse {
     /** BE-JOB-23: where to read the cover image, null without one. */
     private String coverUrl;
 
-    /** Public view of the offer: without the moderation reason. */
+    /** BE-APP-09: candidates stay anonymous until the interview. */
+    private boolean anonymous;
+
+    /** BE-JOB-09: never null; the expected answers are only given to the owning company. */
+    private List<ScreeningQuestion> screeningQuestions;
+
+    /** BE-JOB-16: recruiter to turn to, see {@code GET /api/v1/users/recruiters/{id}}; null when none was chosen. */
+    private UUID contactRecruiterId;
+
+    /** BE-JOB-14: planned publication of a draft. */
+    private Instant publishAt;
+
+    /** BE-JOB-15: the draft waits for an owner of the company. */
+    private boolean pendingApproval;
+
+    /** BE-JOB-15: why an owner refused the offer, only for the company and admins. */
+    private String approvalRefusal;
+
+    /** This answer as anyone but the company may read it, once the offer is published. */
+    public JobResponse withoutExpectedAnswers() {
+        screeningQuestions = screeningQuestions.stream().map(ScreeningQuestion::withoutExpectedAnswer).toList();
+        return this;
+    }
+
+    /** Public view of the offer: without the moderation reason nor the expected answers. */
     public static JobResponse from(Job job) {
         return from(job, false);
     }
 
-    /** @param withModerationReason true for the owning company and admins */
-    public static JobResponse from(Job job, boolean withModerationReason) {
+    /** @param forTeam true for the owning company and admins */
+    public static JobResponse from(Job job, boolean forTeam) {
         JobSections sections = JobSections.of(job);
         return JobResponse.builder()
                 .id(job.getId())
@@ -92,7 +117,7 @@ public class JobResponse {
                 .status(job.getStatus())
                 .publishedAt(job.getPublishedAt())
                 .updatedAt(job.getUpdatedAt())
-                .moderationReason(withModerationReason ? job.getModerationReason() : null)
+                .moderationReason(forTeam ? job.getModerationReason() : null)
                 .workMode(job.getWorkMode() == null ? WorkMode.ON_SITE : job.getWorkMode())
                 .salaryMin(job.getSalaryMin())
                 .salaryMax(job.getSalaryMax())
@@ -108,6 +133,13 @@ public class JobResponse {
                 .benefits(List.copyOf(job.getBenefits()))
                 .coverUrl(job.getCoverVersion() == null ? null
                         : "/api/v1/jobs/%s/cover?v=%d".formatted(job.getId(), job.getCoverVersion()))
+                .anonymous(Boolean.TRUE.equals(job.getAnonymous()))
+                .screeningQuestions(forTeam ? job.questions()
+                        : job.questions().stream().map(ScreeningQuestion::withoutExpectedAnswer).toList())
+                .contactRecruiterId(job.getContactRecruiterId())
+                .publishAt(job.getPublishAt())
+                .pendingApproval(job.getApprovalRequestedAt() != null)
+                .approvalRefusal(forTeam ? job.getApprovalRefusal() : null)
                 .build();
     }
 }

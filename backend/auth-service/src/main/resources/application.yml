@@ -65,6 +65,26 @@ auth:
     required: ${EMAIL_VERIFICATION_REQUIRED:true}
     token-ttl: 24h
     link-base-url: ${EMAIL_VERIFICATION_LINK_BASE_URL:${FRONTEND_BASE_URL:http://localhost:5173}/verify-email}
+  two-factor:
+    # BE-AUTH-09: AES-256 key (32 bytes, base64) of the TOTP secrets. Development default only.
+    encryption-key: ${TWO_FACTOR_ENCRYPTION_KEY:c21hcnRyZWNydWl0LWRldi1vbmx5LTJmYS1rZXktMzI=}
+  oauth:
+    # BE-AUTH-07: a provider without client id and secret has no button. Declare the redirect address
+    # <redirect-base-url>/oauth/callback/<google|linkedin> at the provider.
+    redirect-base-url: ${OAUTH_REDIRECT_BASE_URL:${FRONTEND_BASE_URL:http://localhost:5173}}
+    providers:
+      google:
+        client-id: ${GOOGLE_OAUTH_CLIENT_ID:}
+        client-secret: ${GOOGLE_OAUTH_CLIENT_SECRET:}
+        authorization-uri: https://accounts.google.com/o/oauth2/v2/auth
+        token-uri: https://oauth2.googleapis.com/token
+        userinfo-uri: https://openidconnect.googleapis.com/v1/userinfo
+      linkedin:
+        client-id: ${LINKEDIN_OAUTH_CLIENT_ID:}
+        client-secret: ${LINKEDIN_OAUTH_CLIENT_SECRET:}
+        authorization-uri: https://www.linkedin.com/oauth/v2/authorization
+        token-uri: https://www.linkedin.com/oauth/v2/accessToken
+        userinfo-uri: https://api.linkedin.com/v2/userinfo
   bootstrap-admin:
     email: ${ADMIN_EMAIL:}
     password: ${ADMIN_PASSWORD:}

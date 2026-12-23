@@ -79,6 +79,30 @@ public class Account {
     /** BE-SEC-06: when the "données supprimées dans 30 jours" email was sent; cleared by any new activity. */
     private Instant inactivityWarnedAt;
 
+    /** BE-AUTH-09: TOTP secret, encrypted; pending until {@link #totpEnabledAt} is set by a first valid code. */
+    @Column(length = 200)
+    private String totpSecret;
+
+    private Instant totpEnabledAt;
+
+    /** 30-second step of the last code accepted: a code works once. */
+    private Long totpLastStep;
+
+    /** SHA-256 of the backup codes left, separated by commas. */
+    @Column(length = 1000)
+    private String backupCodeHashes;
+
+    public boolean hasTwoFactor() {
+        return totpEnabledAt != null;
+    }
+
+    public void clearTwoFactor() {
+        totpSecret = null;
+        totpEnabledAt = null;
+        totpLastStep = null;
+        backupCodeHashes = null;
+    }
+
     public boolean isLocked(Instant now) {
         return lockedUntil != null && lockedUntil.isAfter(now);
     }

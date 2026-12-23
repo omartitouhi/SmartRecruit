@@ -2,6 +2,7 @@ package com.smartrecruit.user.controller;
 
 import com.smartrecruit.user.dto.CompanySiteResponse;
 import com.smartrecruit.user.dto.CompanySummaryResponse;
+import com.smartrecruit.user.dto.MembershipResponse;
 import com.smartrecruit.user.exception.ApiException;
 import com.smartrecruit.user.repository.CompanyRepository;
 import com.smartrecruit.user.service.CompanySiteService;
@@ -48,8 +49,8 @@ public class InternalCompanyController {
     /** Company of a recruiter, used by dashboard-service and job-service; 404 if the account has none. */
     @GetMapping("/by-member/{accountId}")
     @Transactional(readOnly = true)
-    public CompanySummaryResponse findByMember(@PathVariable UUID accountId) {
-        return companyRepository.findByMember(accountId).map(CompanySummaryResponse::from)
+    public MembershipResponse findByMember(@PathVariable UUID accountId) {
+        return companyRepository.findByMember(accountId).map(company -> MembershipResponse.of(company, accountId))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Aucune entreprise pour ce compte"));
     }
 
@@ -67,6 +68,15 @@ public class InternalCompanyController {
     @Transactional(readOnly = true)
     public List<UUID> members(@PathVariable UUID id) {
         return companyRepository.findById(id).map(company -> List.copyOf(company.getMembers()))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Entreprise introuvable"));
+    }
+
+    /** Accounts deciding on the offers waiting for an approval (BE-JOB-15). */
+    @GetMapping("/{id}/owners")
+    @Transactional(readOnly = true)
+    public List<UUID> owners(@PathVariable UUID id) {
+        return companyRepository.findById(id)
+                .map(company -> company.getMembers().stream().filter(company::isOwner).toList())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Entreprise introuvable"));
     }
 

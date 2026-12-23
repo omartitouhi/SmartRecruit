@@ -2,12 +2,16 @@ package com.smartrecruit.job.repository;
 
 import com.smartrecruit.job.model.Job;
 import com.smartrecruit.job.model.JobStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -35,7 +39,23 @@ public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificatio
                                        @Param("from") LocalDate from, @Param("to") LocalDate to);
 
     /** BE-COMP-13: offers of a site; user-service refuses to delete a site while a published one refers to it. */
+    long countByCompanyIdAndStatus(UUID companyId, JobStatus status);
+
+    /** Public API (BE-API-01). */
+    Page<Job> findByCompanyId(UUID companyId, Pageable paging);
+
     long countBySiteIdAndStatus(UUID siteId, JobStatus status);
+
+    /** BE-DASH-05: offers put online since {@code since}, still open or closed. */
+    List<Job> findByPublishedAtGreaterThanEqualAndStatusIn(Instant since, Collection<JobStatus> statuses);
+
+    /** BE-JOB-15. */
+    List<Job> findByCompanyIdAndApprovalRequestedAtIsNotNullOrderByApprovalRequestedAt(UUID companyId);
+
+    /** BE-JOB-14: scheduled offers whose date has come. */
+    List<Job> findByStatusAndPublishAtLessThanEqualAndApprovalRequestedAtIsNull(JobStatus status, Instant now);
+
+    List<Job> findByStatusAndApplicationDeadlineBetween(JobStatus status, LocalDate from, LocalDate to);
 
     /** EXT-JOB-01: offers still in {@code status} although their deadline is before {@code today}. */
     List<Job> findByStatusAndApplicationDeadlineBefore(JobStatus status, LocalDate today);

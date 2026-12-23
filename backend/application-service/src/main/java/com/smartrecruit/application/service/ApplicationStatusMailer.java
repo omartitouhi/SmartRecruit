@@ -2,9 +2,12 @@ package com.smartrecruit.application.service;
 
 import com.smartrecruit.application.client.AccountDirectoryClient;
 import com.smartrecruit.application.client.JobDirectoryClient;
+import com.smartrecruit.application.client.RecruiterSettingsClient;
+import com.smartrecruit.application.client.RecruiterSettingsClient.RecruiterSettings;
 import com.smartrecruit.application.mail.EmailSender;
 import com.smartrecruit.application.mail.MailDeliveryProperties;
 import com.smartrecruit.application.model.ApplicationStatus;
+import com.smartrecruit.application.model.RejectionReason;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
@@ -32,12 +35,13 @@ public class ApplicationStatusMailer {
     private final JobDirectoryClient jobs;
     private final EmailSender emailSender;
     private final MailDeliveryProperties mail;
+    private final RecruiterSettingsClient settings;
 
     @Async
-    public void statusChanged(UUID candidateId, UUID jobId, ApplicationStatus status, String message) {
+    public void statusChanged(UUID candidateId, UUID jobId, ApplicationStatus status, RejectionReason reason, String message) {
         try {
             accounts.activeEmail(candidateId).ifPresentOrElse(
-                    email -> emailSender.send(email, subject(status), body(jobTitle(jobId), status, message)),
+                    email -> emailSender.send(email, subject(status), body(jobTitle(jobId), status, reason, message)),
                     () -> log.info("Pas d'e-mail de changement de statut : compte {} inconnu ou inactif", candidateId));
         } catch (RuntimeException e) {
             log.warn("E-mail de changement de statut non envoyé au compte {} : {}", candidateId, e.getMessage());
@@ -45,24 +49,27 @@ public class ApplicationStatusMailer {
     }
 
     static final DateTimeFormatter INTERVIEW_TIME = DateTimeFormatter
-            .ofPattern("EEEE d MMMM yyyy 'à' HH:mm '(heure de Paris)'", Locale.FRENCH)
-            .withZone(ZoneId.of("Europe/Paris"));
+            .ofPattern("EEEE d MMMM yyyy 'à' HH:mm", Locale.FRENCH);
 
-    /** BE-INT-02: one email per active recruiter account; failures are only logged. */
+    /** BE-INT-02: one email per active recruiter account, in their time zone and unless they muted it (BE-COMP-10). */
     @Async
     public void interviewConfirmed(List<UUID> recruiterIds, UUID jobId, Instant startsAt) {
         String title = jobTitle(jobId);
         for (UUID recruiterId : recruiterIds) {
             try {
+                RecruiterSettings chosen = settings.of(recruiterId);
+                if (!chosen.email("INTERVIEW_CONFIRMED")) {
+                    continue;
+                }
                 accounts.activeEmail(recruiterId).ifPresent(email -> emailSender.send(email,
-                        "Entretien confirmé par le candidat", interviewConfirmedBody(title, jobId, startsAt)));
+                        "Entretien confirmé par le candidat", interviewConfirmedBody(title, jobId, startsAt, chosen.zone())));
             } catch (RuntimeException e) {
                 log.warn("E-mail de confirmation d'entretien non envoyé au compte {} : {}", recruiterId, e.getMessage());
             }
         }
     }
 
-    String interviewConfirmedBody(String jobTitle, UUID jobId, Instant startsAt) {
+    String interviewConfirmedBody(String jobTitle, UUID jobId, Instant startsAt, ZoneId zone) {
         String offer = jobTitle == null ? "une offre" : "l'offre « " + jobTitle + " »";
         return """
                 Bonjour,
@@ -75,7 +82,12 @@ public class ApplicationStatusMailer {
 
                 --
                 Cet e-mail a été envoyé automatiquement, merci de ne pas y répondre.
-                """.formatted(offer, INTERVIEW_TIME.format(startsAt), mail.link("/recruiter/jobs/" + jobId + "/candidates"));
+                """.formatted(offer, INTERVIEW_TIME.format(startsAt.atZone(zone)) + " (heure de " + city(zone) + ")", mail.link("/recruiter/jobs/" + jobId + "/candidates"));
+    }
+
+    /** {@code Africa/Tunis} → Tunis. */
+    private static String city(ZoneId zone) {
+        return zone.getId().substring(zone.getId().lastIndexOf('/') + 1).replace('_', ' ');
     }
 
     private String jobTitle(UUID jobId) {
@@ -101,13 +113,16 @@ public class ApplicationStatusMailer {
         return "Votre candidature SmartRecruit : " + label(status);
     }
 
-    String body(String jobTitle, ApplicationStatus status, String message) {
+    String body(String jobTitle, ApplicationStatus status, RejectionReason reason, String message) {
         String offer = jobTitle == null ? "une offre" : "l'offre « " + jobTitle + " »";
         StringBuilder body = new StringBuilder("""
                 Bonjour,
 
                 Votre candidature à %s est désormais : %s.
                 """.formatted(offer, label(status)));
+        if (reason != null) {
+            body.append("\nMotif : ").append(reason.label()).append(".\n");
+        }
         if (message != null && !message.isBlank()) {
             body.append("\nMessage du recruteur :\n").append(message.strip()).append('\n');
         }

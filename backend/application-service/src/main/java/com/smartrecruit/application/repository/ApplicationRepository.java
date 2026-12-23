@@ -3,6 +3,8 @@ package com.smartrecruit.application.repository;
 import com.smartrecruit.application.model.Application;
 import com.smartrecruit.application.model.ApplicationStatus;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -41,6 +43,11 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID> 
             + "and a.appliedAt >= :from and a.appliedAt < :to")
     List<Application> decidedOfCompanyBetween(UUID companyId, Collection<ApplicationStatus> statuses, Instant from, Instant to);
 
+    /** BE-DASH-03. */
+    List<Application> findByCompanyIdAndStatusNot(UUID companyId, ApplicationStatus excluded);
+
+    List<Application> findByCompanyIdAndJobIdAndStatusNot(UUID companyId, UUID jobId, ApplicationStatus excluded);
+
     /** Interviews of a company from {@code from} on, soonest first (EXT-APP-02). */
     @Query("select a from Application a where a.companyId = :companyId and a.status = :status "
             + "and a.interview.scheduledAt >= :from order by a.interview.scheduledAt asc, a.id asc")
@@ -53,10 +60,17 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID> 
             + "and a.interview.scheduledAt >= :from")
     long countUpcomingInterviewsOfCompany(UUID companyId, ApplicationStatus status, Instant from);
 
+    /** Public API (BE-API-01). */
+    Page<Application> findByCompanyId(UUID companyId, Pageable paging);
+
+    Page<Application> findByCompanyIdAndJobId(UUID companyId, UUID jobId, Pageable paging);
+
     List<Application> findByCandidateId(UUID candidateId);
 
-    /** Right to be forgotten (EXT-APP-01): the cover letters of a deleted candidate. */
+    List<Application> findByCandidateIdAndCompanyId(UUID candidateId, UUID companyId);
+
+    /** Right to be forgotten (EXT-APP-01): the cover letters and screening answers of a deleted candidate. */
     @Modifying
-    @Query("update Application a set a.coverLetter = null where a.candidateId = :candidateId and a.coverLetter is not null")
+    @Query("update Application a set a.coverLetter = null, a.screeningAnswers = null where a.candidateId = :candidateId")
     int clearCoverLetters(UUID candidateId);
 }

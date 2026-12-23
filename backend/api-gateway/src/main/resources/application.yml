@@ -47,10 +47,16 @@ security:
     - /api/v1/auth/reset-password
     - /api/v1/auth/verify-email
     - /api/v1/auth/verify-email/resend
+    - /api/v1/auth/oauth/providers
+    - /api/v1/auth/oauth/google/authorization
+    - /api/v1/auth/oauth/linkedin/authorization
+    - /api/v1/auth/oauth/google/callback
+    - /api/v1/auth/oauth/linkedin/callback
   # BE-JOB-08: GET only, whole path. An offer that is not published answers 404 in job-service.
   public-reads:
     - '/api/v1/jobs/[0-9a-fA-F-]{36}(/cover)?'
     - '/api/v1/users/companies/[0-9a-fA-F-]{36}(/photos/[0-9a-fA-F-]{36})?'
+    - '/api/v1/users/portfolios/[a-z0-9-]{3,40}'
   rate-limit:
     # BE-SEC-05: max requests per client IP and per path in the sliding window, then 429.
     max-requests: ${RATE_LIMIT_MAX_REQUESTS:10}
@@ -63,6 +69,10 @@ security:
       - /api/v1/auth/forgot-password
       - /api/v1/auth/reset-password
       - /api/v1/auth/verify-email/resend
+      - /api/v1/auth/2fa/enable
+      - /api/v1/auth/2fa/disable
+      - /api/v1/auth/oauth/google/callback
+      - /api/v1/auth/oauth/linkedin/callback
 
 features:
   # BE-OPS-18: file overriding the flags below (properties format, e.g. a mounted ConfigMap); re-read on change.

@@ -40,6 +40,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/ping", "/actuator/**", "/error").permitAll()
                         // BE-JOB-08: a shared offer shows its company to visitors; "me" and the rest stay protected.
                         .requestMatchers(HttpMethod.GET, PUBLIC_COMPANY, PUBLIC_COMPANY + "/photos/" + UUID_PATH).permitAll()
+                        // BE-USER-07: a published portfolio; 404 otherwise.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/users/portfolios/*").permitAll()
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(errors -> errors

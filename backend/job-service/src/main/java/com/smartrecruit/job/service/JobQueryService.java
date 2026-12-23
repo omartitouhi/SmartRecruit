@@ -88,11 +88,16 @@ public class JobQueryService {
      * company, everybody else gets 404 as if it did not exist.
      */
     public JobSummaryResponse get(AuthenticatedUser user, UUID jobId) {
-        // The reason is only ever present on non-published offers, which are only served to owner/admin below.
+        // The reasons are only ever present on non-published offers, which are only served to owner/admin below.
         JobResponse job = transaction.execute(status -> jobRepository.findById(jobId)
-                        .map(found -> JobResponse.from(found, found.getStatus() != JobStatus.PUBLISHED)))
+                        .map(found -> JobResponse.from(found, true)))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Offre introuvable"));
         requireVisible(user, job.getStatus(), job.getCompanyId());
+        if (job.getStatus() == JobStatus.PUBLISHED
+                && job.getScreeningQuestions().stream().anyMatch(question -> question.expectedAnswer() != null)
+                && !mayViewUnpublished(user, job.getCompanyId())) {
+            job.withoutExpectedAnswers();
+        }
         Set<UUID> saved = savedJobIds(user, List.of(job));
         return new JobSummaryResponse(job, companyNames(List.of(job)).get(job.getCompanyId()), null,
                 saved == null ? null : saved.contains(job.getId()));

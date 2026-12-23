@@ -13,6 +13,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
@@ -103,6 +104,15 @@ public record JobPatchRequest(
         List<@NotBlank(message = "Un avantage ne peut pas être vide")
                 @Size(max = 60, message = "Un avantage ne doit pas dépasser 60 caractères") String> benefits,
 
+        Boolean anonymous,
+
+        @Size(max = 5, message = "5 questions de présélection au plus")
+        List<@NotNull(message = "Une question ne peut pas être vide") @Valid ScreeningQuestionRequest> screeningQuestions,
+
+        UUID contactRecruiterId,
+
+        Instant publishAt,
+
         Set<String> presentFields
 ) {
 
@@ -114,12 +124,13 @@ public record JobPatchRequest(
     public static final Set<String> FIELDS = Set.of("title", "description", "missions", "profile", "offer",
             "requiredSkills", "experienceLevel", "contractType", "location", "siteId", "workMode", "salaryMin", "salaryMax",
             "applicationDeadline", "positions", "requiredLanguages", "minEducation",
-            "startDate", "durationMonths", "recruitmentSteps", "category", "tags", "benefits");
+            "startDate", "durationMonths", "recruitmentSteps", "category", "tags", "benefits", "anonymous",
+            "screeningQuestions", "contactRecruiterId", "publishAt");
 
     /** Optional fields of an offer: sending them as {@code null} removes the value (EXT-JOB-01, BE-JOB-17). */
     public static final Set<String> NULLABLE_FIELDS = Set.of("siteId", "salaryMin", "salaryMax", "applicationDeadline",
             "profile", "offer", "requiredLanguages", "minEducation", "startDate", "durationMonths",
-            "recruitmentSteps", "category", "tags", "benefits");
+            "recruitmentSteps", "category", "tags", "benefits", "screeningQuestions", "publishAt", "contactRecruiterId");
 
     public boolean has(String field) {
         return presentFields.contains(field);
@@ -135,6 +146,6 @@ public record JobPatchRequest(
                 contractType, location, siteId,
                 workMode, salaryMin, salaryMax, applicationDeadline, positions,
                 requiredLanguages, minEducation, startDate, durationMonths, recruitmentSteps,
-                category, tags, benefits, Set.copyOf(fields));
+                category, tags, benefits, anonymous, screeningQuestions, contactRecruiterId, publishAt, Set.copyOf(fields));
     }
 }

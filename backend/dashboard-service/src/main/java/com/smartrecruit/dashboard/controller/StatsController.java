@@ -1,5 +1,7 @@
 package com.smartrecruit.dashboard.controller;
 
+import com.smartrecruit.dashboard.client.ApplicationServiceClient;
+import com.smartrecruit.dashboard.client.JobServiceClient;
 import com.smartrecruit.dashboard.dto.CompanyStatsResponse;
 import com.smartrecruit.dashboard.dto.GlobalStatsResponse;
 import com.smartrecruit.dashboard.exception.ApiException;
@@ -47,6 +49,23 @@ public class StatsController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         checkPeriod(from, to);
         return statsService.company(caller, id, from, to);
+    }
+
+    @GetMapping("/company/{id}/funnel")
+    @PreAuthorize("hasAnyRole('RECRUITER', 'ADMIN')")
+    public ApplicationServiceClient.Funnel funnel(@AuthenticationPrincipal AuthenticatedUser caller, @PathVariable UUID id,
+                                                  @RequestParam(required = false) UUID jobId) {
+        return statsService.funnel(caller, id, jobId);
+    }
+
+    /** BE-DASH-05: any signed-in user; no personal data. */
+    @GetMapping("/market")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITER', 'ADMIN')")
+    public JobServiceClient.Market market(@RequestParam(required = false) String location) {
+        if (location != null && location.length() > 100) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Le lieu ne doit pas dépasser 100 caractères");
+        }
+        return statsService.market(location);
     }
 
     private static void checkPeriod(LocalDate from, LocalDate to) {

@@ -20,6 +20,7 @@ public class ErasureClient {
     private final RestClient aiService;
     private final RestClient jobService;
     private final RestClient applicationService;
+    private final RestClient dashboardService;
     private final InternalIdentityVerifier signer;
 
     public ErasureClient(GdprErasureProperties properties, InternalIdentityVerifier signer) {
@@ -30,6 +31,8 @@ public class ErasureClient {
         this.aiService = RestClient.builder().baseUrl(properties.aiServiceUri()).requestFactory(requestFactory).build();
         this.jobService = RestClient.builder().baseUrl(properties.jobServiceUri()).requestFactory(requestFactory).build();
         this.applicationService = RestClient.builder().baseUrl(properties.applicationServiceUri())
+                .requestFactory(requestFactory).build();
+        this.dashboardService = RestClient.builder().baseUrl(properties.dashboardServiceUri())
                 .requestFactory(requestFactory).build();
         this.signer = signer;
     }
@@ -58,6 +61,11 @@ public class ErasureClient {
      */
     public void eraseApplicationData(UUID candidateId) {
         delete(applicationService, "/internal/v1/candidates/{id}/data", candidateId);
+    }
+
+    /** Removes the support requests from dashboard-service (BE-SUP-01). Any non-2xx answer throws. */
+    public void eraseSupportRequests(UUID candidateId) {
+        delete(dashboardService, "/internal/v1/candidates/{id}/data", candidateId);
     }
 
     private void delete(RestClient client, String path, UUID id) {

@@ -1,11 +1,13 @@
 package com.smartrecruit.job.service;
 
+import com.smartrecruit.job.client.CompanyDirectoryClient.CompanySummary;
 import com.smartrecruit.job.dto.JobCreateRequest;
 import com.smartrecruit.job.dto.JobLanguageRequest;
 import com.smartrecruit.job.dto.JobPatchRequest;
 import com.smartrecruit.job.dto.JobResponse;
 import com.smartrecruit.job.dto.JobSkillRequest;
 import com.smartrecruit.job.dto.RecruitmentStepRequest;
+import com.smartrecruit.job.dto.ScreeningQuestionRequest;
 import com.smartrecruit.job.exception.ApiException;
 import com.smartrecruit.job.exception.RequestValidationException;
 import com.smartrecruit.job.model.ContractType;
@@ -15,9 +17,11 @@ import com.smartrecruit.job.model.JobCover;
 import com.smartrecruit.job.model.JobSections;
 import com.smartrecruit.job.model.JobSkill;
 import com.smartrecruit.job.model.JobStatus;
+import com.smartrecruit.job.model.ScreeningQuestion;
 import com.smartrecruit.job.model.WorkMode;
 import com.smartrecruit.job.repository.JobCoverRepository;
 import com.smartrecruit.job.repository.JobRepository;
+import com.smartrecruit.job.repository.TechnicalTestRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -33,6 +37,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -46,16 +51,21 @@ public class JobService {
 
     private final JobRepository jobRepository;
     private final JobCoverRepository covers;
+    private final TechnicalTestRepository tests;
     private final RecruiterCompanies recruiterCompanies;
     private final Clock clock;
     private final TransactionTemplate transaction;
     private final ApplicationEventPublisher events;
+    private final JobNotifier notifier;
 
     private static final String COPY_SUFFIX = " (copie)";
     private static final int TITLE_MAX = 255;
     private static final int DESCRIPTION_MAX = 20000;
 
-    /** Publishes an offer for the recruiter's company straight away. */
+    /**
+     * Publishes an offer for the recruiter's company straight away; it stays in DRAFT when it is scheduled
+     * (BE-JOB-14) or waits for the approval of an owner (BE-JOB-15).
+     */
     public JobResponse publish(UUID recruiterId, JobCreateRequest request) {
         Map<String, String> errors = new LinkedHashMap<>();
         checkDeadline(request.getApplicationDeadline(), errors);
@@ -65,13 +75,22 @@ public class JobService {
         checkMandatorySkill(request.getRequiredSkills(), errors);
         checkLanguages(request.getRequiredLanguages(), errors);
         checkDuration(request.getContractType(), request.getDurationMonths(), errors);
+        checkSchedule(request.getPublishAt(), request.getApplicationDeadline(), errors);
         if (!errors.isEmpty()) {
             throw new RequestValidationException(errors);
         }
-        UUID companyId = recruiterCompanies.requireCompanyId(recruiterId);
+        CompanySummary company = recruiterCompanies.requireMembership(recruiterId);
+        UUID companyId = company.id();
+        UUID contact = request.getContactRecruiterId() == null ? recruiterId : request.getContactRecruiterId();
+        if (!contact.equals(recruiterId)) {
+            recruiterCompanies.requireContact(companyId, contact);
+        }
         String location = request.getSiteId() == null ? request.getLocation()
                 : recruiterCompanies.locationOfSite(companyId, request.getSiteId());
         Instant now = clock.instant();
+        boolean scheduled = request.getPublishAt() != null && request.getPublishAt().isAfter(now);
+        boolean waiting = company.needsApproval();
+        boolean online = !scheduled && !waiting;
         Job job = Job.builder()
                 .id(UUID.randomUUID())
                 .companyId(companyId)
@@ -94,17 +113,33 @@ public class JobService {
                 .category(nameOf(request.getCategory()))
                 .tags(new ArrayList<>(orEmpty(request.getTags())))
                 .benefits(new ArrayList<>(orEmpty(request.getBenefits())))
-                .status(JobStatus.PUBLISHED)
-                .publishedAt(now)
+                .anonymous(Boolean.TRUE.equals(request.getAnonymous()))
+                .screeningQuestions(ScreeningQuestionRequest.toQuestions(request.getScreeningQuestions()))
+                .contactRecruiterId(contact)
+                .publishAt(scheduled ? request.getPublishAt() : null)
+                .approvalRequestedAt(waiting ? now : null)
+                .approvalRequestedBy(waiting ? recruiterId : null)
+                .status(online ? JobStatus.PUBLISHED : JobStatus.DRAFT)
+                .publishedAt(online ? now : null)
                 .updatedAt(now)
                 .build();
         sections.applyTo(job);
         // The company lookup above is a remote call: keep it outside the transaction.
-        return transaction.execute(status -> {
+        JobResponse response = transaction.execute(status -> {
+            if (online) {
+                checkQuota(companyId, company.isPremium());
+            }
             jobRepository.save(job);
             events.publishEvent(JobAnalysisRequested.of(job));
-            return JobResponse.from(job);
+            if (online) {
+                events.publishEvent(new JobPublished(job.getId()));
+            }
+            return JobResponse.from(job, true);
         });
+        if (waiting) {
+            notifier.approvalRequested(job);
+        }
+        return response;
     }
 
     /**
@@ -112,14 +147,25 @@ public class JobService {
      * a change of title, description or skills asks for a new AI analysis.
      */
     public JobResponse update(UUID recruiterId, UUID jobId, JobPatchRequest patch) {
-        UUID companyId = recruiterCompanies.requireCompanyId(recruiterId);
+        CompanySummary company = recruiterCompanies.requireMembership(recruiterId);
+        UUID companyId = company.id();
         String siteLocation = locationOfNewSite(jobId, companyId, patch);
-        return transaction.execute(status -> {
+        if (patch.contactRecruiterId() != null && !patch.contactRecruiterId().equals(recruiterId)) {
+            recruiterCompanies.requireContact(companyId, patch.contactRecruiterId());
+        }
+        Job[] waiting = new Job[1];
+        JobResponse response = transaction.execute(status -> {
             Job job = editableJob(jobId, companyId);
             checkPatchedRules(job, patch);
             JobAnalysisRequested analysedBefore = JobAnalysisRequested.of(job);
             boolean analysedContentChanged = applyAnalysedContent(job, patch);
             boolean detailsChanged = applyPlace(job, patch, siteLocation) | applyDetails(job, patch);
+            // BE-JOB-15: a member may neither schedule an offer nor change a scheduled one without an owner.
+            if (company.needsApproval() && job.getStatus() == JobStatus.DRAFT && job.getPublishAt() != null
+                    && job.getApprovalRequestedAt() == null && (analysedContentChanged || detailsChanged)) {
+                requestApproval(job, recruiterId);
+                waiting[0] = job;
+            }
             if (analysedContentChanged || detailsChanged) {
                 job.setUpdatedAt(clock.instant());
                 jobRepository.save(job);
@@ -129,17 +175,24 @@ public class JobService {
             if (analysedContentChanged || !analysedAfter.equals(analysedBefore)) {
                 events.publishEvent(analysedAfter);
             }
-            return JobResponse.from(job);
+            return JobResponse.from(job, true);
         });
+        if (waiting[0] != null) {
+            notifier.approvalRequested(waiting[0]);
+        }
+        return response;
     }
 
     /**
      * Publishes, closes or reopens an offer of the recruiter's company. A moderated offer is out of
-     * the recruiter's hands (403); other transitions are limited by {@link JobStatus#canBecome}.
+     * the recruiter's hands (403); other transitions are limited by {@link JobStatus#canBecome}. When the company
+     * asks for it, a member publishing a draft only requests the approval of an owner (BE-JOB-15).
      */
     public JobResponse changeStatus(UUID recruiterId, UUID jobId, JobStatus next) {
-        UUID companyId = recruiterCompanies.requireCompanyId(recruiterId);
-        return transaction.execute(status -> {
+        CompanySummary company = recruiterCompanies.requireMembership(recruiterId);
+        UUID companyId = company.id();
+        Job[] waiting = new Job[1];
+        JobResponse response = transaction.execute(status -> {
             Job job = ownedJob(jobId, companyId);
             if (job.getStatus() == JobStatus.MODERATED) {
                 throw new ApiException(HttpStatus.FORBIDDEN, "Cette offre a été retirée par modération");
@@ -153,13 +206,154 @@ public class JobService {
                         ? "La date limite de candidature est dépassée : dupliquez l'offre pour la republier"
                         : "La date limite de candidature est dépassée : modifiez-la ou supprimez-la avant de publier");
             }
-            Instant now = clock.instant();
-            job.setStatus(next);
-            if (next == JobStatus.PUBLISHED && job.getPublishedAt() == null) {
-                job.setPublishedAt(now);
+            if (job.getStatus() == JobStatus.DRAFT && company.needsApproval()) {
+                if (job.getApprovalRequestedAt() == null) {
+                    requestApproval(job, recruiterId);
+                    waiting[0] = job;
+                }
+                return JobResponse.from(jobRepository.save(job), true);
             }
-            job.setUpdatedAt(now);
-            return JobResponse.from(jobRepository.save(job));
+            if (next == JobStatus.PUBLISHED) {
+                checkQuota(companyId, company.isPremium());
+                putOnline(job);
+            } else {
+                job.setStatus(next);
+                job.setUpdatedAt(clock.instant());
+            }
+            return JobResponse.from(jobRepository.save(job), true);
+        });
+        if (waiting[0] != null) {
+            notifier.approvalRequested(waiting[0]);
+        }
+        return response;
+    }
+
+    /** Offers a company may have online at once with the free plan (BE-SUB-01). */
+    static final int FREE_ACTIVE_OFFERS = 3;
+
+    /** {@code limit}: null when there is none. */
+    public record Quota(String plan, long activeOffers, Integer limit) {
+    }
+
+    public Quota quota(UUID recruiterId) {
+        CompanySummary company = recruiterCompanies.requireMembership(recruiterId);
+        return new Quota(company.isPremium() ? "PREMIUM" : "FREE", jobRepository.countByCompanyIdAndStatus(company.id(), JobStatus.PUBLISHED),
+                company.isPremium() ? null : FREE_ACTIVE_OFFERS);
+    }
+
+    /** ponytail: two publications at the same instant may both pass; lock the company if that matters. */
+    private void checkQuota(UUID companyId, boolean premium) {
+        if (!premium && jobRepository.countByCompanyIdAndStatus(companyId, JobStatus.PUBLISHED) >= FREE_ACTIVE_OFFERS) {
+            throw new ApiException(HttpStatus.PAYMENT_REQUIRED, "L'offre gratuite est limitée à " + FREE_ACTIVE_OFFERS
+                    + " offres en ligne : clôturez-en une ou passez à l'offre Premium");
+        }
+    }
+
+    private void requestApproval(Job job, UUID recruiterId) {
+        job.setApprovalRequestedAt(clock.instant());
+        job.setApprovalRequestedBy(recruiterId);
+        job.setApprovalRefusal(null);
+        job.setUpdatedAt(clock.instant());
+    }
+
+    /** To call in a transaction. The alerts of the candidates (BE-JOB-07) only follow the first publication. */
+    private void putOnline(Job job) {
+        Instant now = clock.instant();
+        job.setStatus(JobStatus.PUBLISHED);
+        job.setPublishAt(null);
+        clearApproval(job);
+        job.setUpdatedAt(now);
+        if (job.getPublishedAt() == null) {
+            job.setPublishedAt(now);
+            events.publishEvent(new JobPublished(job.getId()));
+        }
+    }
+
+    private static void clearApproval(Job job) {
+        job.setApprovalRequestedAt(null);
+        job.setApprovalRequestedBy(null);
+        job.setApprovalRefusal(null);
+    }
+
+    /** BE-JOB-15: offers of the company waiting for an owner, oldest request first. */
+    public List<JobResponse> pendingApproval(UUID recruiterId) {
+        UUID companyId = requireOwner(recruiterId).id();
+        return transaction.execute(status ->
+                jobRepository.findByCompanyIdAndApprovalRequestedAtIsNotNullOrderByApprovalRequestedAt(companyId).stream()
+                        .map(job -> JobResponse.from(job, true)).toList());
+    }
+
+    /**
+     * BE-JOB-15: an owner publishes the offer (or lets it wait for its publication date), or sends it back with a
+     * reason. 403 for a member, 409 when the offer is not waiting or its deadline is over.
+     */
+    public JobResponse decideApproval(UUID recruiterId, UUID jobId, boolean approved, String reason) {
+        CompanySummary company = requireOwner(recruiterId);
+        UUID companyId = company.id();
+        Job[] decided = new Job[1];
+        UUID[] requester = new UUID[1];
+        JobResponse response = transaction.execute(status -> {
+            Job job = ownedJob(jobId, companyId);
+            if (job.getStatus() != JobStatus.DRAFT || job.getApprovalRequestedAt() == null) {
+                throw new ApiException(HttpStatus.CONFLICT, "Cette offre n'attend pas de validation");
+            }
+            requester[0] = job.getApprovalRequestedBy();
+            clearApproval(job);
+            if (!approved) {
+                job.setApprovalRefusal(reason.strip());
+                job.setPublishAt(null);
+                job.setUpdatedAt(clock.instant());
+            } else if (job.isPastDeadline(today())) {
+                throw new ApiException(HttpStatus.CONFLICT, "La date limite de candidature est dépassée : modifiez-la avant de valider");
+            } else if (job.getPublishAt() == null || !job.getPublishAt().isAfter(clock.instant())) {
+                checkQuota(companyId, company.isPremium());
+                putOnline(job);
+            }
+            decided[0] = job;
+            return JobResponse.from(jobRepository.save(job), true);
+        });
+        if (requester[0] != null) {
+            notifier.approvalDecided(requester[0], decided[0], approved);
+        }
+        return response;
+    }
+
+    private CompanySummary requireOwner(UUID recruiterId) {
+        CompanySummary company = recruiterCompanies.requireMembership(recruiterId);
+        if (!company.isOwner()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Réservé aux propriétaires de l'entreprise");
+        }
+        return company;
+    }
+
+    /**
+     * BE-JOB-14: publishes the scheduled drafts whose date has come, except those still waiting for an owner. One
+     * whose deadline is over, or over the quota of the free plan (BE-SUB-01), loses its date and stays a draft.
+     *
+     * @return number of offers published
+     */
+    public int publishDue() {
+        Instant now = clock.instant();
+        Set<UUID> companies = jobRepository.findByStatusAndPublishAtLessThanEqualAndApprovalRequestedAtIsNull(JobStatus.DRAFT, now)
+                .stream().map(Job::getCompanyId).collect(Collectors.toSet());
+        if (companies.isEmpty()) {
+            return 0;
+        }
+        Set<UUID> premium = recruiterCompanies.premiumAmong(companies);
+        return transaction.execute(status -> {
+            List<Job> due = jobRepository.findByStatusAndPublishAtLessThanEqualAndApprovalRequestedAtIsNull(JobStatus.DRAFT, now);
+            int published = 0;
+            for (Job job : due) {
+                if (job.isPastDeadline(today()) || !premium.contains(job.getCompanyId())
+                        && jobRepository.countByCompanyIdAndStatus(job.getCompanyId(), JobStatus.PUBLISHED) >= FREE_ACTIVE_OFFERS) {
+                    job.setPublishAt(null);
+                } else {
+                    putOnline(job);
+                    published++;
+                }
+            }
+            jobRepository.saveAll(due);
+            return published;
         });
     }
 
@@ -178,6 +372,7 @@ public class JobService {
             if (job.getCoverVersion() != null) {
                 covers.deleteById(jobId);
             }
+            tests.deleteById(jobId);
             jobRepository.delete(job);
         });
     }
@@ -216,6 +411,9 @@ public class JobService {
                     .category(source.getCategory())
                     .tags(new ArrayList<>(source.getTags()))
                     .benefits(new ArrayList<>(source.getBenefits()))
+                    .anonymous(source.getAnonymous())
+                    .screeningQuestions(source.questions())
+                    .contactRecruiterId(source.getContactRecruiterId())
                     .status(JobStatus.DRAFT)
                     .updatedAt(now)
                     .build();
@@ -247,6 +445,13 @@ public class JobService {
         }
     }
 
+    /** BE-JOB-14: an offer closes after it opens. */
+    private static void checkSchedule(Instant publishAt, LocalDate deadline, Map<String, String> errors) {
+        if (publishAt != null && deadline != null && LocalDate.ofInstant(publishAt, ZoneOffset.UTC).isAfter(deadline)) {
+            errors.putIfAbsent("applicationDeadline", "La clôture doit suivre la date de publication");
+        }
+    }
+
     private static void checkSalaryRange(Integer salaryMin, Integer salaryMax, Map<String, String> errors) {
         if (salaryMin != null && salaryMax != null && salaryMin > salaryMax) {
             errors.put("salaryMax", "Le salaire maximum doit être supérieur ou égal au salaire minimum");
@@ -262,6 +467,15 @@ public class JobService {
         Integer salaryMin = patch.has("salaryMin") ? patch.salaryMin() : job.getSalaryMin();
         Integer salaryMax = patch.has("salaryMax") ? patch.salaryMax() : job.getSalaryMax();
         checkSalaryRange(salaryMin, salaryMax, errors);
+        checkSchedule(patch.has("publishAt") ? patch.publishAt() : job.getPublishAt(),
+                patch.has("applicationDeadline") ? patch.applicationDeadline() : job.getApplicationDeadline(), errors);
+        if (patch.publishAt() != null) {
+            if (job.getStatus() != JobStatus.DRAFT) {
+                errors.put("publishAt", "Seul un brouillon peut être programmé");
+            } else if (!patch.publishAt().isAfter(clock.instant()) && !patch.publishAt().equals(job.getPublishAt())) {
+                errors.put("publishAt", "La date de publication doit être dans le futur");
+            }
+        }
         if (patch.hasText()) {
             checkSections(patchedSections(job, patch), errors);
         }
@@ -484,6 +698,25 @@ public class JobService {
         }
         if (patch.has("benefits")) {
             changed |= replaceIfChanged(job.getBenefits(), orEmpty(patch.benefits()));
+        }
+        if (patch.has("anonymous") && !patch.anonymous().equals(Boolean.TRUE.equals(job.getAnonymous()))) {
+            job.setAnonymous(patch.anonymous());
+            changed = true;
+        }
+        if (patch.has("screeningQuestions")) {
+            List<ScreeningQuestion> next = ScreeningQuestionRequest.toQuestions(patch.screeningQuestions());
+            if (!next.equals(job.questions())) {
+                job.setScreeningQuestions(next);
+                changed = true;
+            }
+        }
+        if (patch.has("contactRecruiterId") && !Objects.equals(patch.contactRecruiterId(), job.getContactRecruiterId())) {
+            job.setContactRecruiterId(patch.contactRecruiterId());
+            changed = true;
+        }
+        if (patch.has("publishAt") && !Objects.equals(patch.publishAt(), job.getPublishAt())) {
+            job.setPublishAt(patch.publishAt());
+            changed = true;
         }
         return changed;
     }

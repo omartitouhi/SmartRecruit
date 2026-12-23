@@ -43,6 +43,18 @@ public class RefreshToken {
 
     private Instant createdAt;
 
+    // BE-AUTH-10: the session a chain of rotated tokens belongs to. Null on tokens issued before the feature.
+    private UUID sessionId;
+
+    private Instant sessionStartedAt;
+
+    @Column(length = 300)
+    private String userAgent;
+
+    /** Shortened address, never the full one. */
+    @Column(length = 60)
+    private String ip;
+
     public boolean isActive(Instant now) {
         return revokedAt == null && expiresAt.isAfter(now);
     }

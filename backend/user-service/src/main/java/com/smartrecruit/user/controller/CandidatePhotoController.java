@@ -2,6 +2,7 @@ package com.smartrecruit.user.controller;
 
 import com.smartrecruit.user.dto.CandidateProfileResponse;
 import com.smartrecruit.user.security.AuthenticatedUser;
+import com.smartrecruit.user.service.AnonymousHiringGuard;
 import com.smartrecruit.user.service.CandidatePhotoService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
@@ -30,6 +31,7 @@ import java.util.UUID;
 public class CandidatePhotoController {
 
     private final CandidatePhotoService photoService;
+    private final AnonymousHiringGuard anonymousHiring;
 
     /** JPG or PNG of 2 MB at most in the part {@code file}; answers the profile with its new {@code photoUrl}. */
     @PutMapping(path = "/me/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -49,7 +51,8 @@ public class CandidatePhotoController {
     /** Target of {@code photoUrl}, whose {@code v} changes with the photo. */
     @GetMapping("/{candidateId}/photo")
     @PreAuthorize("hasAnyRole('RECRUITER', 'ADMIN') or (hasRole('CANDIDATE') and #candidateId == principal.id())")
-    public ResponseEntity<byte[]> photo(@PathVariable UUID candidateId) {
+    public ResponseEntity<byte[]> photo(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID candidateId) {
+        anonymousHiring.requireVisible(user, candidateId);
         return ResponseEntity.ok()
                 .contentType(MediaType.IMAGE_JPEG)
                 // Short: an erased account's photo must not stay in browsers.

@@ -1,6 +1,8 @@
 package com.smartrecruit.job.controller;
 
+import com.smartrecruit.job.dto.ApprovalDecisionRequest;
 import com.smartrecruit.job.dto.JobCreateRequest;
+import com.smartrecruit.job.dto.JobPatchRequest;
 import com.smartrecruit.job.dto.JobResponse;
 import com.smartrecruit.job.dto.JobStatusRequest;
 import com.smartrecruit.job.exception.ApiException;
@@ -79,6 +81,13 @@ public class JobController {
                 page, size);
     }
 
+    /** BE-SUB-01: plan of the recruiter's company and its offers online. */
+    @GetMapping("/quota")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public JobService.Quota quota(@AuthenticationPrincipal AuthenticatedUser user) {
+        return jobService.quota(user.id());
+    }
+
     /** One offer, also for visitors (BE-JOB-08); unpublished ones only for their company and admins — BE-JOB-05. */
     @GetMapping("/{id}")
     public JobSummaryResponse get(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) {
@@ -100,7 +109,11 @@ public class JobController {
     @PreAuthorize("hasRole('RECRUITER')")
     public JobResponse update(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
                               @RequestBody JsonNode body) {
-        return jobService.update(user.id(), id, patchParser.parse(body));
+        JobPatchRequest patch = patchParser.parse(body);
+        if (patch.publishAt() != null) {
+            requireVerifiedEmail(user);
+        }
+        return jobService.update(user.id(), id, patch);
     }
 
     /** Deletes a draft offer of the recruiter's company (other statuses: 409, close them instead). */
@@ -128,6 +141,24 @@ public class JobController {
             requireVerifiedEmail(user);
         }
         return jobService.changeStatus(user.id(), id, request.status());
+    }
+
+    /** Offers of the company waiting for the approval of an owner — BE-JOB-15. */
+    @GetMapping("/pending-approval")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public List<JobResponse> pendingApproval(@AuthenticationPrincipal AuthenticatedUser user) {
+        return jobService.pendingApproval(user.id());
+    }
+
+    /** An owner approves the offer or sends it back to draft with a reason — BE-JOB-15. */
+    @PostMapping("/{id}/approval")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public JobResponse decideApproval(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
+                                      @Valid @RequestBody ApprovalDecisionRequest request) {
+        if (request.approved()) {
+            requireVerifiedEmail(user);
+        }
+        return jobService.decideApproval(user.id(), id, request.approved(), request.reason());
     }
 
     private static void requireVerifiedEmail(AuthenticatedUser user) {

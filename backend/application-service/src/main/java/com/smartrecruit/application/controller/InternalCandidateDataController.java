@@ -1,11 +1,14 @@
 package com.smartrecruit.application.controller;
 
 import com.smartrecruit.application.model.Application;
+import com.smartrecruit.application.repository.ApplicationMessageRepository;
 import com.smartrecruit.application.repository.ApplicationNoteRepository;
 import com.smartrecruit.application.repository.ApplicationRepository;
 import com.smartrecruit.application.repository.CompanyReviewRepository;
 import com.smartrecruit.application.repository.InterviewEvaluationRepository;
 import com.smartrecruit.application.repository.NotificationRepository;
+import com.smartrecruit.application.repository.ReferralRepository;
+import com.smartrecruit.application.service.RecruitmentEventService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,7 +24,7 @@ import java.util.UUID;
 
 /**
  * Right to be forgotten (BE-SEC-02, extended by EXT-APP-01/03): called by user-service once a candidate deleted
- * their account. Deletes the reviews they wrote (BE-COMP-06), clears their cover letters, the team notes and the interview evaluations (BE-INT-03) about their
+ * their account. Deletes the reviews they wrote (BE-COMP-06), clears their cover letters, the message threads (BE-MSG-01), the team notes and the interview evaluations (BE-INT-03) about their
  * applications; idempotent.
  */
 @RestController
@@ -35,6 +38,9 @@ public class InternalCandidateDataController {
     private final NotificationRepository notifications;
     private final InterviewEvaluationRepository evaluations;
     private final CompanyReviewRepository reviews;
+    private final ReferralRepository referrals;
+    private final ApplicationMessageRepository messages;
+    private final RecruitmentEventService events;
 
     @DeleteMapping("/{candidateId}/data")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -43,10 +49,13 @@ public class InternalCandidateDataController {
         List<UUID> ids = applications.findByCandidateId(candidateId).stream().map(Application::getId).toList();
         if (!ids.isEmpty()) {
             notes.deleteByApplicationIds(ids);
+            messages.deleteByApplicationIds(ids);
             evaluations.deleteByApplicationIds(ids);
+            referrals.deleteByApplicationIdIn(ids);
         }
         applications.clearCoverLetters(candidateId);
         notifications.deleteByUserId(candidateId);
         reviews.deleteByCandidateId(candidateId);
+        events.eraseCandidate(candidateId);
     }
 }

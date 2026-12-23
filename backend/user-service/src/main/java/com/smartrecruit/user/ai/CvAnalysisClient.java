@@ -2,6 +2,7 @@ package com.smartrecruit.user.ai;
 
 import com.smartrecruit.user.gdpr.GdprErasureProperties;
 import com.smartrecruit.user.security.InternalIdentityVerifier;
+import com.smartrecruit.user.service.CvFormat;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -37,14 +38,15 @@ public class CvAnalysisClient {
     }
 
     /** Any non-2xx answer or I/O failure throws. */
-    public void parse(UUID candidateId, byte[] pdf) {
+    public void parse(UUID candidateId, byte[] content) {
+        CvFormat format = CvFormat.of(content).orElse(CvFormat.PDF);
         HttpHeaders fileHeaders = new HttpHeaders();
-        fileHeaders.setContentType(MediaType.APPLICATION_PDF);
+        fileHeaders.setContentType(MediaType.parseMediaType(format.mediaType));
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-        body.add("file", new HttpEntity<>(new ByteArrayResource(pdf) {
+        body.add("file", new HttpEntity<>(new ByteArrayResource(content) {
             @Override
             public String getFilename() {
-                return "cv.pdf";
+                return "cv." + format.extension;
             }
         }, fileHeaders));
         body.add("candidateId", candidateId.toString());

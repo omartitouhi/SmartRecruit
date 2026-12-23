@@ -76,6 +76,9 @@ public record CompanyPatchRequest(
         List<@NotBlank(message = "Une technologie ne peut pas être vide")
                 @Size(max = 60, message = "Une technologie ne doit pas dépasser 60 caractères") String> technologies,
 
+        /** BE-JOB-15, reserved to the owners. */
+        Boolean jobApprovalRequired,
+
         Set<String> presentFields
 ) {
 
@@ -104,11 +107,11 @@ public record CompanyPatchRequest(
 
     public CompanyPatchRequest withPresentFields(Set<String> fields) {
         return new CompanyPatchRequest(name, sector, description, logoUrl, bannerUrl, benefits, tagline, brandColor,
-                size, foundedYear, website, socialLinks, videoUrl, values, testimonials, technologies, Set.copyOf(fields));
+                size, foundedYear, website, socialLinks, videoUrl, values, testimonials, technologies, jobApprovalRequired, Set.copyOf(fields));
     }
 
     public CompanyPatchRequest withTechnologies(List<String> names) {
         return new CompanyPatchRequest(name, sector, description, logoUrl, bannerUrl, benefits, tagline, brandColor,
-                size, foundedYear, website, socialLinks, videoUrl, values, testimonials, names, presentFields);
+                size, foundedYear, website, socialLinks, videoUrl, values, testimonials, names, jobApprovalRequired, presentFields);
     }
 }

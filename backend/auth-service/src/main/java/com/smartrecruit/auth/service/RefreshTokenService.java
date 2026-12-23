@@ -28,29 +28,38 @@ public class RefreshTokenService {
         this.clock = clock;
     }
 
-    /** @return the raw token to hand to the client */
-    public String issue(UUID accountId) {
+    public record Issued(String rawToken, UUID sessionId) {
+    }
+
+    /** @param previous token exchanged for this one, whose session goes on; null for a new sign-in */
+    public Issued issue(UUID accountId, RefreshToken previous, Device device) {
         String rawToken = SecureTokens.generate();
+        boolean sameSession = previous != null && previous.getSessionId() != null;
+        UUID sessionId = sameSession ? previous.getSessionId() : UUID.randomUUID();
         refreshTokenRepository.save(RefreshToken.builder()
                 .tokenHash(SecureTokens.hash(rawToken))
                 .accountId(accountId)
                 .expiresAt(clock.instant().plus(refreshTokenTtl))
+                .sessionId(sessionId)
+                .sessionStartedAt(sameSession ? previous.getSessionStartedAt() : clock.instant())
+                .userAgent(device.userAgent())
+                .ip(device.ip())
                 .build());
-        return rawToken;
+        return new Issued(rawToken, sessionId);
     }
 
     /**
      * Single-use exchange: the token is revoked as soon as it is consumed (rotation).
      *
-     * @return the owning account id, or empty if the token is unknown, expired or revoked
+     * @return the token consumed, or empty if the token is unknown, expired or revoked
      */
-    public Optional<UUID> consume(String rawToken) {
+    public Optional<RefreshToken> consume(String rawToken) {
         Instant now = clock.instant();
         return refreshTokenRepository.findByTokenHash(SecureTokens.hash(rawToken))
                 .filter(token -> token.isActive(now))
                 .map(token -> {
                     token.setRevokedAt(now);
-                    return token.getAccountId();
+                    return token;
                 });
     }
 

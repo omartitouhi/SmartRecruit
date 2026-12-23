@@ -1,8 +1,10 @@
 package com.smartrecruit.user.gdpr;
 
 import com.smartrecruit.user.dto.CandidateProfileResponse;
+import com.smartrecruit.user.dto.PortfolioDto;
 import com.smartrecruit.user.model.CandidateProfile;
 import com.smartrecruit.user.repository.CandidateProfileRepository;
+import com.smartrecruit.user.repository.PortfolioRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,16 +33,20 @@ public class PersonalDataExportService {
     /** Marker of a section whose service is unavailable (documented in API_CONTRACTS.md). */
     public static final Map<String, Boolean> UNAVAILABLE = Map.of("unavailable", true);
 
-    private static final String[] APPLICATION_SECTIONS = {"applications", "messages", "interviews", "notifications", "reviews"};
-    private static final String[] JOB_SECTIONS = {"savedJobs", "skillBadges"};
+    private static final String[] APPLICATION_SECTIONS = {"applications", "messages", "interviews", "notifications", "reviews",
+            "conversations", "events"};
+    private static final String[] JOB_SECTIONS = {"savedJobs", "skillBadges", "alerts", "technicalTests", "jobReports"};
+    private static final String[] SUPPORT_SECTIONS = {"supportRequests"};
     private static final String[] ACCOUNT_FIELDS = {"email", "role", "emailVerified", "createdAt"};
 
     private final CandidateProfileRepository profiles;
+    private final PortfolioRepository portfolios;
     private final PersonalDataExportClient client;
     private final Clock clock;
 
-    public PersonalDataExportService(CandidateProfileRepository profiles, PersonalDataExportClient client, Clock clock) {
+    public PersonalDataExportService(CandidateProfileRepository profiles, PortfolioRepository portfolios, PersonalDataExportClient client, Clock clock) {
         this.profiles = profiles;
+        this.portfolios = portfolios;
         this.client = client;
         this.clock = clock;
     }
@@ -53,6 +59,7 @@ public class PersonalDataExportService {
             CompletableFuture<JsonNode> jobs = fetch(executor, "job-service", client::jobData, candidateId);
             CompletableFuture<JsonNode> applications = fetch(executor, "application-service", client::applicationData,
                     candidateId);
+            CompletableFuture<JsonNode> support = fetch(executor, "dashboard-service", client::supportData, candidateId);
             CandidateProfile profile = profiles.findById(candidateId).orElse(null);
 
             Map<String, Object> archive = new LinkedHashMap<>();
@@ -60,9 +67,11 @@ public class PersonalDataExportService {
             archive.put("candidateId", candidateId);
             archive.put("account", account(account.join()));
             archive.put("profile", profile == null ? null : CandidateProfileResponse.from(profile));
+            archive.put("portfolio", portfolios.findById(candidateId).map(PortfolioDto::from).orElse(null));
             archive.put("cv", cv(profile, ai.join()));
             sections(archive, applications.join(), APPLICATION_SECTIONS);
             sections(archive, jobs.join(), JOB_SECTIONS);
+            sections(archive, support.join(), SUPPORT_SECTIONS);
             return archive;
         }
     }

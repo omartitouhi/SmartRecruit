@@ -46,6 +46,17 @@ public class InternalCandidateController {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Profil candidat introuvable"));
     }
 
+    /** Name written in the CSV export of the applications (BE-DASH-04); 404 once the account is deleted. */
+    @GetMapping("/{id}/name")
+    @Transactional(readOnly = true)
+    public CandidateName name(@PathVariable UUID id) {
+        return profileRepository.findById(id).map(profile -> new CandidateName(profile.getFirstName(), profile.getLastName()))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Profil candidat introuvable"));
+    }
+
+    public record CandidateName(String firstName, String lastName) {
+    }
+
     /**
      * Job preferences and availability of a candidate, for ai-service recommendations (BE-USER-13,
      * used by AI-REC-05); 404 if there is no profile.

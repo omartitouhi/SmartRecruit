@@ -14,6 +14,8 @@ import com.smartrecruit.auth.security.AuthenticatedUser;
 import com.smartrecruit.auth.service.AuthService;
 import com.smartrecruit.auth.service.EmailVerificationService;
 import com.smartrecruit.auth.service.PasswordResetService;
+import com.smartrecruit.auth.service.Device;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -47,13 +49,13 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public TokenResponse login(@Valid @RequestBody LoginRequest request) {
-        return authService.login(request);
+    public TokenResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+        return authService.login(request, Device.of(http));
     }
 
     @PostMapping("/refresh")
-    public TokenResponse refresh(@Valid @RequestBody RefreshTokenRequest request) {
-        return authService.refresh(request);
+    public TokenResponse refresh(@Valid @RequestBody RefreshTokenRequest request, HttpServletRequest http) {
+        return authService.refresh(request, Device.of(http));
     }
 
     /** Idempotent: always 204, even for an unknown or already revoked token. */

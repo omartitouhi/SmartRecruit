@@ -63,7 +63,7 @@ public class JwtAuthenticationGatewayFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI().startsWith("/api/");
+        return !request.getRequestURI().startsWith("/api/") || ApiKeyFilter.PATHS.contains(request.getRequestURI());
     }
 
     @Override

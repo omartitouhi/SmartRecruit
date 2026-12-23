@@ -3,7 +3,9 @@ package com.smartrecruit.auth.service;
 import com.smartrecruit.auth.model.AccountStatus;
 import com.smartrecruit.auth.repository.AccountRepository;
 import com.smartrecruit.auth.repository.EmailVerificationTokenRepository;
+import com.smartrecruit.auth.oauth.OAuthIdentityRepository;
 import com.smartrecruit.auth.repository.PasswordResetTokenRepository;
+import com.smartrecruit.auth.repository.RefreshTokenRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -25,7 +27,8 @@ public class AccountErasureService {
     private final AccountRepository accountRepository;
     private final PasswordResetTokenRepository resetTokenRepository;
     private final EmailVerificationTokenRepository verificationTokenRepository;
-    private final RefreshTokenService refreshTokenService;
+    private final RefreshTokenRepository refreshTokens;
+    private final OAuthIdentityRepository identities;
     private final PasswordEncoder passwordEncoder;
 
     /** Idempotent; an unknown id is ignored (the account may never have existed or be already erased). */
@@ -39,9 +42,11 @@ public class AccountErasureService {
             account.setFailedLoginAttempts(0);
             account.setFirstFailedLoginAt(null);
             account.setLockedUntil(null);
+            account.clearTwoFactor();
             log.info("Compte {} anonymisé (droit à l'oubli)", accountId);
         });
-        refreshTokenService.revokeAll(accountId);
+        refreshTokens.deleteByAccountId(accountId);
+        identities.deleteByAccountId(accountId);
         resetTokenRepository.deleteAllByAccount(accountId);
         verificationTokenRepository.deleteAllByAccount(accountId);
     }

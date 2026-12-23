@@ -51,6 +51,9 @@ public class DeletedCandidate {
     /** Cover letters and recruiter notes removed from application-service (EXT-APP-01, EXT-APP-03). */
     private Instant applicationsErasedAt;
 
+    /** Support requests removed from dashboard-service (BE-SUP-01). */
+    private Instant supportErasedAt;
+
     private int erasureAttempts;
 
     private Instant lastErasureAttemptAt;
@@ -62,6 +65,7 @@ public class DeletedCandidate {
     private Long version;
 
     public boolean isFullyErased() {
-        return authErasedAt != null && aiErasedAt != null && jobsErasedAt != null && applicationsErasedAt != null;
+        return authErasedAt != null && aiErasedAt != null && jobsErasedAt != null && applicationsErasedAt != null
+                && supportErasedAt != null;
     }
 }

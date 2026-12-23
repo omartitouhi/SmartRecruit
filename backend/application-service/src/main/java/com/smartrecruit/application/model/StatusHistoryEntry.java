@@ -10,7 +10,11 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -37,7 +41,19 @@ public class StatusHistoryEntry {
     @Column(length = 2000)
     private String message;
 
+    /** Only on a REJECTED entry (BE-APP-08); null on those recorded before the reasons existed. */
+    @Enumerated(EnumType.STRING)
+    private RejectionReason rejectionReason;
+
+    /** Skills of the offer the candidate lacks, only with the reason SKILLS (BE-APP-08). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    private List<String> missingSkills;
+
+    public StatusHistoryEntry(ApplicationStatus status, Instant changedAt, UUID changedBy, String message) {
+        this(status, changedAt, changedBy, message, null, null);
+    }
+
     public StatusHistoryEntry(ApplicationStatus status, Instant changedAt, UUID changedBy) {
-        this(status, changedAt, changedBy, null);
+        this(status, changedAt, changedBy, null, null, null);
     }
 }

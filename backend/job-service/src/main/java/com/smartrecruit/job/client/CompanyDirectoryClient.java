@@ -23,7 +23,30 @@ import java.util.stream.Collectors;
 @Component
 public class CompanyDirectoryClient {
 
-    public record CompanySummary(UUID id, String name, String logoUrl) {
+    /**
+     * {@code role} (OWNER or MEMBER, BE-COMP-05) and {@code jobApprovalRequired} (BE-JOB-15) only come with the
+     * company of a recruiter.
+     */
+    public record CompanySummary(UUID id, String name, String logoUrl, String role, Boolean jobApprovalRequired,
+                                 String plan) {
+
+        public CompanySummary(UUID id, String name, String logoUrl) {
+            this(id, name, logoUrl, null, null, null);
+        }
+
+        /** BE-SUB-01. */
+        public boolean isPremium() {
+            return "PREMIUM".equals(plan);
+        }
+
+        public boolean isOwner() {
+            return !"MEMBER".equals(role);
+        }
+
+        /** The offers of this recruiter wait for an owner before they are published. */
+        public boolean needsApproval() {
+            return Boolean.TRUE.equals(jobApprovalRequired) && !isOwner();
+        }
     }
 
     /** Site of a company (BE-COMP-13). */
@@ -46,20 +69,22 @@ public class CompanyDirectoryClient {
      * @throws org.springframework.web.client.RestClientException if user-service fails or is unreachable
      */
     public Map<UUID, String> namesOf(Collection<UUID> companyIds) {
+        return summariesOf(companyIds).stream()
+                .filter(company -> company.name() != null)
+                .collect(Collectors.toMap(CompanySummary::id, CompanySummary::name, (first, second) -> first));
+    }
+
+    /** Name, logo and plan; unknown ids are absent. @throws org.springframework.web.client.RestClientException if user-service fails */
+    public List<CompanySummary> summariesOf(Collection<UUID> companyIds) {
         if (companyIds.isEmpty()) {
-            return Map.of();
+            return List.of();
         }
         List<CompanySummary> companies = client.get()
                 .uri(uri -> uri.path("/internal/v1/companies").queryParam("ids", companyIds.toArray()).build())
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {
                 });
-        if (companies == null) {
-            return Map.of();
-        }
-        return companies.stream()
-                .filter(company -> company.name() != null)
-                .collect(Collectors.toMap(CompanySummary::id, CompanySummary::name, (first, second) -> first));
+        return companies == null ? List.of() : companies;
     }
 
     /**
@@ -89,6 +114,22 @@ public class CompanyDirectoryClient {
         } catch (HttpClientErrorException.NotFound e) {
             return Optional.empty();
         }
+    }
+
+    /** Recruiter accounts of a company; @throws org.springframework.web.client.RestClientException if user-service fails */
+    public List<UUID> membersOf(UUID companyId) {
+        return accounts("/internal/v1/companies/{companyId}/members", companyId);
+    }
+
+    /** Owners of a company (BE-COMP-05); @throws org.springframework.web.client.RestClientException if user-service fails */
+    public List<UUID> ownersOf(UUID companyId) {
+        return accounts("/internal/v1/companies/{companyId}/owners", companyId);
+    }
+
+    private List<UUID> accounts(String uri, UUID companyId) {
+        List<UUID> ids = client.get().uri(uri, companyId).retrieve().body(new ParameterizedTypeReference<>() {
+        });
+        return ids == null ? List.of() : ids;
     }
 
     /**

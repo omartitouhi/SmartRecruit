@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ApplicationStatusMailerTest {
 
     private final ApplicationStatusMailer mailer = new ApplicationStatusMailer(null, null, null,
-            new MailDeliveryProperties(true, null, "https://app.test/"));
+            new MailDeliveryProperties(true, null, "https://app.test/"), null);
 
     @Test
     void everyStatusHasAFrenchLabel() {
@@ -23,11 +23,11 @@ class ApplicationStatusMailerTest {
 
     @Test
     void bodyNamesTheOfferQuotesTheMessageAndLinksToTheApplications() {
-        String body = mailer.body("Data Engineer", ApplicationStatus.INTERVIEW, "  Entretien mardi à 10 h  ");
+        String body = mailer.body("Data Engineer", ApplicationStatus.INTERVIEW, null, "  Entretien mardi à 10 h  ");
 
         assertThat(body).contains("l'offre « Data Engineer »", "retenue pour un entretien",
                 "Message du recruteur :\nEntretien mardi à 10 h\n", "https://app.test/candidate/applications");
-        assertThat(mailer.body(null, ApplicationStatus.REJECTED, " ")).contains("une offre").doesNotContain("Message du recruteur");
+        assertThat(mailer.body(null, ApplicationStatus.REJECTED, null, " ")).contains("une offre").doesNotContain("Message du recruteur");
     }
 
     @Test
@@ -35,8 +35,8 @@ class ApplicationStatusMailerTest {
         java.util.UUID jobId = java.util.UUID.randomUUID();
         java.time.Instant at = java.time.Instant.parse("2027-03-04T09:30:00Z");
 
-        assertThat(mailer.interviewConfirmedBody("Data Engineer", jobId, at)).contains("l'offre « Data Engineer »",
+        assertThat(mailer.interviewConfirmedBody("Data Engineer", jobId, at, java.time.ZoneId.of("Europe/Paris"))).contains("l'offre « Data Engineer »",
                 "jeudi 4 mars 2027 à 10:30 (heure de Paris)", "https://app.test/recruiter/jobs/" + jobId + "/candidates");
-        assertThat(mailer.interviewConfirmedBody(null, jobId, at)).contains("une offre");
+        assertThat(mailer.interviewConfirmedBody(null, jobId, at, java.time.ZoneId.of("Europe/Paris"))).contains("une offre");
     }
 }

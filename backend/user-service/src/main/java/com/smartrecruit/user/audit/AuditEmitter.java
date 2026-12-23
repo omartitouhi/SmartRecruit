@@ -44,12 +44,21 @@ public class AuditEmitter {
 
     @Async
     public void emit(UUID actorId, AuditAction action, UUID candidateId) {
+        send(actorId, action, RESOURCE_TYPE, candidateId);
+    }
+
+    @Async
+    public void emit(UUID actorId, AuditAction action, String resourceType, UUID resourceId) {
+        send(actorId, action, resourceType, resourceId);
+    }
+
+    private void send(UUID actorId, AuditAction action, String resourceType, UUID resourceId) {
         try {
             dashboardService.post()
                     .uri("/internal/v1/audit-events")
                     .headers(signer::addServiceIdentity)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new AuditEvent(actorId, action, RESOURCE_TYPE, candidateId))
+                    .body(new AuditEvent(actorId, action, resourceType, resourceId))
                     .retrieve()
                     .toBodilessEntity();
         } catch (RuntimeException e) {

@@ -75,10 +75,15 @@ gdpr:
     # EXT-SAVED-01 / EXT-APP-01/03: saved offers and cover letters / recruiter notes are personal data too.
     job-service-uri: ${JOB_SERVICE_URI:http://localhost:8083}
     application-service-uri: ${APPLICATION_SERVICE_URI:http://localhost:8084}
+    dashboard-service-uri: ${DASHBOARD_SERVICE_URI:http://localhost:8085}
 
 cv-analysis:
   # BE-CV-01: call ai-service after each CV upload (asynchronous, best-effort).
   enabled: ${CV_ANALYSIS_ENABLED:true}
+
+anonymous-hiring:
+  # BE-APP-09: ask application-service before showing a candidate to a recruiter (hidden if it does not answer).
+  enabled: ${ANONYMOUS_HIRING_ENABLED:true}
 
 company-invitation:
   # BE-COMP-03: invitations to join a company, emailed since BE-NOTIF-02 (page /accept-invitation of the SPA).

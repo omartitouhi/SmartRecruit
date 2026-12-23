@@ -208,7 +208,7 @@ class AiAccessIntegrationTest {
         for (String body : bodies) {
             HttpResponse<String> response = call("POST", "/api/v1/ai/matching/score", token, body);
             assertThat(response.statusCode()).as(body).isEqualTo(400);
-            assertThat(response.body()).contains("cvId manquant");
+            assertThat(response.body()).contains("identifiant du candidat manquant");
         }
         assertThat(call("POST", "/api/v1/ai/matching/score", token, null).statusCode()).isEqualTo(400);
         assertThat(HITS.get()).isZero();

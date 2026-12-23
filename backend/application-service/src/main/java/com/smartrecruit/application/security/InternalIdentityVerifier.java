@@ -35,9 +35,10 @@ public class InternalIdentityVerifier {
     static final Duration MAX_AGE = Duration.ofMinutes(2);
     /**
      * {@code SERVICE} identifies backend-to-backend calls on {@code /internal/**}. The gateway never
-     * forwards it: it only accepts JWTs carrying CANDIDATE, RECRUITER or ADMIN.
+     * forwards it: it only accepts JWTs carrying CANDIDATE, RECRUITER or ADMIN. {@code PARTNER} identifies a call
+     * of the public API made with a key (BE-API-01); its user id is the id of the company.
      */
-    private static final Set<String> ROLES = Set.of("CANDIDATE", "RECRUITER", "ADMIN", "SERVICE");
+    private static final Set<String> ROLES = Set.of("CANDIDATE", "RECRUITER", "ADMIN", "SERVICE", "PARTNER");
 
     private final byte[] secret;
     private final Clock clock;

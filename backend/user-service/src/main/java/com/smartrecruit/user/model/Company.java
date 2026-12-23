@@ -16,10 +16,13 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -136,4 +139,40 @@ public class Company {
     @Column(name = "members", unique = true)
     @Builder.Default
     private List<UUID> members = new ArrayList<>();
+
+    /**
+     * Members with the OWNER role (BE-COMP-05), the others being MEMBER. Empty on companies created before the
+     * roles, or once their last owner erased their account: every member is then an owner ({@link #isOwner}).
+     */
+    @ElementCollection
+    @CollectionTable(name = "company_owners", joinColumns = @JoinColumn(name = "company_id"))
+    @Column(name = "account_id")
+    @Builder.Default
+    private Set<UUID> owners = new HashSet<>();
+
+    /** BE-JOB-15: the offers of a MEMBER wait for an owner before they are published; null read as false. */
+    private Boolean jobApprovalRequired;
+
+    /** BE-SUB-01: subscription, null read as {@link #FREE}. Text rather than an enum: other plans may come. */
+    @Column(name = "subscription_plan", length = 20)
+    private String plan;
+
+    private Instant planSince;
+
+    public static final String FREE = "FREE";
+
+    public String currentPlan() {
+        return plan == null ? FREE : plan;
+    }
+
+    public boolean isOwner(UUID accountId) {
+        return owners.isEmpty() ? members.contains(accountId) : owners.contains(accountId);
+    }
+
+    /** To call before changing a role or the members, so that "every member is an owner" does not reach newcomers. */
+    public void nameOwners() {
+        if (owners.isEmpty()) {
+            owners.addAll(members);
+        }
+    }
 }
