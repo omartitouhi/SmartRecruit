@@ -1,4 +1,7 @@
 import io
+import zipfile
+import zlib
+from xml.etree import ElementTree
 
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
@@ -11,7 +14,7 @@ MIN_EXTRACTED_CHARS = 20
 
 
 class CVTextExtractionError(Exception):
-    """Le texte n'a pas pu être extrait du PDF (fichier corrompu, protégé, ou
+    """Le texte n'a pas pu être extrait du CV (fichier corrompu, protégé, ou
     sans couche de texte exploitable — ex. un scan/image)."""
 
 
@@ -43,4 +46,41 @@ def extract_text_from_pdf(data: bytes) -> str:
             "Aucun texte exploitable trouvé dans le PDF "
             "(probablement un scan/image sans couche de texte)."
         )
+    return text
+
+
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+# Une archive de 5 Mo peut en contenir des gigaoctets : au-delà, le document est refusé.
+MAX_DOCX_XML_BYTES = 20 * 1024 * 1024
+
+
+def extract_text_from_docx(data: bytes) -> str:
+    """Texte d'un CV Word (AI-CV-05), un paragraphe par ligne, tableaux compris."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive, archive.open("word/document.xml") as document:
+            xml = document.read(MAX_DOCX_XML_BYTES + 1)
+    except (zipfile.BadZipFile, zlib.error, KeyError, RuntimeError, EOFError, OSError, ValueError) as exc:
+        raise CVTextExtractionError("Fichier Word invalide, corrompu ou protégé.") from exc
+    # Word n'écrit jamais de DTD : en refuser une écarte les attaques par entités.
+    if len(xml) > MAX_DOCX_XML_BYTES or b"<!DOCTYPE" in xml:
+        raise CVTextExtractionError("Fichier Word invalide ou trop volumineux.")
+    try:
+        root = ElementTree.fromstring(xml)
+    except (ElementTree.ParseError, ValueError, LookupError) as exc:
+        raise CVTextExtractionError("Fichier Word invalide ou corrompu.") from exc
+
+    lines: list[str] = []
+    for paragraph in root.iter(f"{_W}p"):
+        parts: list[str] = []
+        for node in paragraph.iter():
+            if node.tag == f"{_W}t":
+                parts.append(node.text or "")
+            elif node.tag == f"{_W}tab":
+                parts.append(" ")
+            elif node.tag in (f"{_W}br", f"{_W}cr"):
+                parts.append("\n")
+        lines.append("".join(parts))
+    text = "\n".join(lines).strip()
+    if len(text) < MIN_EXTRACTED_CHARS:
+        raise CVTextExtractionError("Aucun texte exploitable trouvé dans le document Word.")
     return text

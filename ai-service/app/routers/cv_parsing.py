@@ -9,6 +9,7 @@ from app.schemas.common import CVParsingResult
 from app.services.cv_parsing_service import (
     MAX_CV_SIZE_BYTES,
     CVTextExtractionError,
+    extract_text_from_docx,
     extract_text_from_pdf,
 )
 from app.services.cv_store import file_fingerprint, find_cached_result, find_parsed_cv, save_parsed_cv
@@ -17,26 +18,32 @@ from app.services.llm_client import OpenRouterClient, get_llm_client
 
 router = APIRouter(prefix="/cv-parsing", tags=["IA-01 · CV Parsing"])
 
-PDF_MAGIC = b"%PDF-"
+PDF_TYPE = "application/pdf"
+DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+# Type déclaré -> (octets magiques, extraction du texte).
+FORMATS = {
+    PDF_TYPE: (b"%PDF-", extract_text_from_pdf),
+    DOCX_TYPE: (b"PK\x03\x04", extract_text_from_docx),
+}
 
 
 def _invalid_file(message: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=message)
 
 
-async def _read_pdf(file: UploadFile) -> bytes:
-    """Valide le fichier reçu (DATA_MODEL.md §1 : PDF uniquement, 5 Mo max) ; tout
+async def _read_cv(file: UploadFile) -> bytes:
+    """Valide le fichier reçu (DATA_MODEL.md §1 : PDF ou DOCX, 5 Mo max) ; tout
     fichier invalide donne un 422 avec le détail de l'erreur (AI-CV-03)."""
-    if file.content_type != "application/pdf":
-        raise _invalid_file("Seuls les fichiers PDF (application/pdf) sont acceptés.")
+    if file.content_type not in FORMATS:
+        raise _invalid_file("Seuls les fichiers PDF et Word (.docx) sont acceptés.")
 
     data = await file.read(MAX_CV_SIZE_BYTES + 1)
     if not data:
         raise _invalid_file("Le fichier est vide.")
     if len(data) > MAX_CV_SIZE_BYTES:
         raise _invalid_file("Le fichier dépasse la taille maximale autorisée (5 Mo).")
-    if not data.startswith(PDF_MAGIC):
-        raise _invalid_file("Le fichier n'est pas un PDF valide.")
+    if not data.startswith(FORMATS[file.content_type][0]):
+        raise _invalid_file("Le contenu du fichier ne correspond pas à son type.")
     return data
 
 
@@ -55,7 +62,7 @@ async def parse_cv(
     llm: OpenRouterClient = Depends(get_llm_client),
     session: Session = Depends(get_session),
 ):
-    """PDF (multipart, champ `file`) -> compétences, expériences, diplômes, langues.
+    """PDF ou DOCX (multipart, champ `file`) -> compétences, expériences, diplômes, langues.
 
     Le texte est extrait (AI-CV-01) puis structuré par le LLM et validé contre le
     schéma strict CVParsingResult (AI-CV-02). Le délai du LLM (LLM_TIMEOUT_SECONDS,
@@ -64,7 +71,7 @@ async def parse_cv(
     Avec le champ `candidateId`, le résultat est stocké dans ai_db et lié au candidat
     (AI-CV-04) ; un fichier identique déjà analysé est renvoyé sans nouvel appel au LLM.
     """
-    data = await _read_pdf(file)
+    data = await _read_cv(file)
     fingerprint = file_fingerprint(data)
     if candidate_id:
         cached = await run_in_threadpool(find_cached_result, session, candidate_id, fingerprint)
@@ -72,7 +79,7 @@ async def parse_cv(
             return cached
 
     try:
-        text = await run_in_threadpool(extract_text_from_pdf, data)
+        text = await run_in_threadpool(FORMATS[file.content_type][1], data)
     except CVTextExtractionError as exc:
         raise _invalid_file(str(exc)) from exc
 
