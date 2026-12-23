@@ -479,6 +479,29 @@ Les avis d'un candidat figurent dans son export et sont effacés avec son compte
 qu'un chemin interne. La couleur de marque est ajustée côté client pour garder un contraste de 4,5:1 (WCAG AA) dans les deux thèmes.
 La vidéo est intégrée par `youtube-nocookie.com` ou `player.vimeo.com` (seuls hôtes admis par `frame-src`), sans lecture automatique.
 
+### 7.9 Pipeline recruteur : motif de refus, recrutement anonyme, résumé IA (`BE-APP-08`, `BE-APP-09`, `AI-APP-02`)
+
+- `PATCH /api/v1/applications/{id}/status` accepte `rejectionReason` (`SKILLS|EXPERIENCE|POSITION_FILLED|OTHER`), seulement avec
+  `status = REJECTED` (sinon 400). L'entrée de `statusHistory` porte `rejectionReason|null` et, pour `SKILLS`, `missingSkills[]`
+  (skill gap de l'IA, à défaut les compétences obligatoires manquantes du score). Le motif figure dans l'e-mail au candidat.
+- `anonymous` (booléen, `false` par défaut) sur `POST`/`PATCH /api/v1/jobs` et dans les réponses. La valeur est copiée sur la
+  candidature au moment de postuler : elle ne change plus ensuite.
+- Tant qu'une candidature anonyme n'a pas atteint `INTERVIEW`, la vue équipe a `anonymous: true` et `coverLetter: null` ;
+  `GET /api/v1/users/candidates/{id}` renvoie `anonymous: true` avec seulement compétences, expériences (sans description) et langues ;
+  CV et photo répondent 403. Le passage à `INTERVIEW` ajoute l'action d'audit `IDENTITY_REVEALED`.
+- `GET /internal/v1/applications/identity?candidateId&companyId` → `{hidden}` (user-service ; sans réponse, l'identité reste masquée).
+  Un candidat déjà connu de l'entreprise par une autre candidature n'est pas masqué par ce contrôle.
+- `POST /api/v1/ai/applications/summary` `{candidateId, jobId}` (RECRUITER) → `{profile, strengths, concerns, engine}` ; 422 sans CV
+  analysé, 404 offre non analysée.
+
+### 7.10 Alertes emploi et notifications internes (`BE-JOB-07`)
+
+- `GET /api/v1/jobs/alerts`, `POST /api/v1/jobs/alerts` `{name?, keyword?, location?, skills?, contractType?, experienceLevel?}` (201 ;
+  au moins un critère sinon 400 ; 409 au-delà de 5), `DELETE /api/v1/jobs/alerts/{id}` (204 ; 404 pour celle d'un autre) — CANDIDATE.
+- À la première publication d'une offre, chaque candidat ayant une alerte correspondante reçoit une notification `JOB_ALERT`
+  (une seule par offre), avec le lien `/candidate/jobs/{id}`.
+- `POST /internal/v1/notifications` `{userIds (1..500), type, message, link?}` → 204 (application-service, identité SERVICE).
+
 ### Badges de compétences vérifiées — job-service (`BE-JOB-12`)
 
 | Endpoint | Rôle | Réponse |
@@ -568,3 +591,97 @@ Frontend : section « Agenda » de `/recruiter/profile` (« Connecter Google Age
 « Déconnecter », état « À reconnecter », état « Non configuré » désactivé) et page de retour `/recruiter/calendar/callback/:provider`.
 Mode démo (`applications` simulé) : les deux fournisseurs sont configurés et l'autorisation revient directement sur la page
 de retour de la SPA, sans quitter l'application.
+
+### 7.11 Évolutions V2 : endpoints ajoutés
+
+Le détail des champs est dans les DTO de chaque service ; ce tableau dit qui appelle quoi. Les règles communes (§0) s'appliquent.
+
+**auth-service** (`BE-AUTH-07`, `BE-AUTH-09`, `BE-AUTH-10`)
+
+| Méthode et chemin | Accès | Réponse |
+|---|---|---|
+| `POST /api/v1/auth/login` | public | accepte `code` ; **428** si le compte a une double authentification et que `code` manque ; code faux → 401, compté dans le blocage du compte |
+| `GET /api/v1/auth/2fa` | tout connecté | `{enabled, backupCodesLeft}` |
+| `POST /api/v1/auth/2fa/setup` | tout connecté | `{secret, otpauthUrl}` ; sans effet à la connexion avant `enable` ; 409 si déjà active |
+| `POST /api/v1/auth/2fa/enable` `{code}` | tout connecté | `{backupCodes[10]}`, montrés cette seule fois ; 400 code faux |
+| `POST /api/v1/auth/2fa/disable` `{password}` | tout connecté | 204 ; 400 mot de passe faux |
+| `GET /api/v1/auth/sessions` | tout connecté | `[{id, userAgent, ip (partielle), startedAt, lastSeenAt, current}]` |
+| `DELETE /api/v1/auth/sessions/{id}` | tout connecté | 204 ; le jeton d'accès déjà émis vaut encore une heure au plus |
+| `DELETE /api/v1/auth/sessions` | tout connecté | 204 : toutes les autres sessions |
+| `GET /api/v1/auth/oauth/providers` | public | fournisseurs configurés parmi `google`, `linkedin` |
+| `GET /api/v1/auth/oauth/{provider}/authorization?role=` | public | `{url, state}` ; `role` à l'inscription seulement ; 503 non configuré |
+| `POST /api/v1/auth/oauth/{provider}/callback` `{code, state}` | public | `TokenResponse` ; 404 sans compte ni `role` ; 422 e-mail non vérifié chez le fournisseur |
+
+Le jeton d'accès porte la revendication `sid` (session).
+
+**user-service**
+
+| Méthode et chemin | Rôle | Réponse |
+|---|---|---|
+| `PATCH /users/companies/{id}/members/{memberId}` | RECRUITER propriétaire | change le rôle (propriétaire ou membre) |
+| `DELETE /users/companies/{id}/members/{memberId}` | RECRUITER propriétaire | retire le membre |
+| `GET` / `PUT /users/recruiters/me/settings` | RECRUITER | signature, disponibilités, notifications coupées, fuseau |
+| `GET` / `PUT /users/candidates/me/portfolio` | CANDIDATE | portfolio ; adresse `slug` unique |
+| `GET /users/portfolios/{slug}` | **public** | portfolio publié ; 404 sinon ; jamais l'e-mail ni le téléphone |
+| `GET /users/candidates/me/resume.pdf` | CANDIDATE | CV mis en page (modèle en paramètre) |
+| `PUT /users/companies/{id}/plan` | RECRUITER propriétaire | offre `FREE` ou `PREMIUM`, paiement simulé |
+| `GET` / `POST /users/companies/{id}/api-keys` | RECRUITER propriétaire | clés ; la valeur n'est renvoyée qu'à la création |
+| `DELETE /users/companies/{id}/api-keys/{keyId}` | RECRUITER propriétaire | révoque |
+
+Le CV peut aussi être un `.docx`.
+
+**job-service**
+
+| Méthode et chemin | Rôle | Réponse |
+|---|---|---|
+| `GET` / `POST /jobs/alerts`, `DELETE /jobs/alerts/{id}` | CANDIDATE | alertes emploi |
+| `POST /jobs/{id}/reports` | CANDIDATE | signale une offre (`reason`, `comment?`) |
+| `GET /jobs/templates`, `POST /jobs/{id}/template`, `DELETE /jobs/templates/{templateId}` | RECRUITER | modèles d'offre de l'entreprise |
+| `GET /jobs/quota` | RECRUITER | offres actives et limite de l'offre souscrite |
+| `GET /jobs/pending-approval`, `POST /jobs/{id}/approval` | RECRUITER propriétaire | validation des offres des membres |
+| `PUT` / `GET` / `DELETE /jobs/{id}/test`, `GET /jobs/{id}/test/results` | RECRUITER | test technique et notes |
+| `GET /jobs/tests/me`, `POST /jobs/{id}/test/start`, `POST /jobs/{id}/test/submit` | CANDIDATE | passage du test, une seule fois |
+
+Publier au-delà de **3 offres actives** avec l'offre gratuite → **402**.
+
+**application-service**
+
+| Méthode et chemin | Rôle | Réponse |
+|---|---|---|
+| `GET /applications/export?jobId=` | RECRUITER | CSV des candidatures |
+| `GET /applications/{id}/interview/suggestions` | RECRUITER | créneaux suggérés d'après les disponibilités |
+| `GET` / `POST /applications/{id}/messages` | CANDIDATE, RECRUITER | conversation d'une candidature |
+| `GET` / `POST /applications/message-templates`, `PUT` / `DELETE …/{templateId}` | RECRUITER | modèles de messages |
+| `GET` / `POST /applications/referrals` | RECRUITER | cooptation |
+| `GET /events`, `PUT` / `DELETE /events/{id}/registration` | CANDIDATE | événements à venir, inscription (liste d'attente si complet) |
+| `GET /events/company`, `POST /events`, `PUT /events/{id}`, `POST /events/{id}/cancellation`, `GET /events/{id}/registrations` | RECRUITER | événements de l'entreprise |
+| `GET` / `PUT` / `DELETE /webhooks/me`, `GET /webhooks/me/deliveries` | RECRUITER propriétaire | webhook et derniers envois (offre Premium) |
+
+**dashboard-service**
+
+| Méthode et chemin | Rôle | Réponse |
+|---|---|---|
+| `GET /dashboard/stats/company/{id}/funnel` | RECRUITER membre, ADMIN | passage entre étapes, délai moyen d'embauche |
+| `GET /dashboard/stats/market?location=` | tout connecté autorisé par le service | tendances sur 90 jours |
+| `GET /dashboard/admin/jobs/reports`, `POST /dashboard/admin/jobs/{id}/reports/dismissal` | ADMIN | offres signalées |
+| `GET /support/faq?q=` ; `POST`, `PUT`, `DELETE /support/faq` | tout connecté ; ADMIN | questions fréquentes |
+| `POST /support/requests`, `GET /support/requests/me` | CANDIDATE, RECRUITER | demandes au support |
+| `GET /support/requests`, `PATCH /support/requests/{id}` | ADMIN | traitement |
+
+**ai-service** (préfixe `/api/v1/ai`) : `job-analysis/draft`, `job-analysis/bias`, `job-analysis/attractiveness`, `salary/estimate`,
+`interview/practice` et `interview/practice/feedback`, `skill-gap/candidates/{id}/jobs/{id}/plan`, `assistant/chat` (20 messages par minute),
+résumé de candidature et lettre de motivation (`routers/applications.py`).
+
+### 7.12 API publique et webhooks (offre Premium)
+
+`GET /api/public/v1/jobs` et `GET /api/public/v1/applications`, avec une clé d'API d'entreprise, 100 requêtes par minute et par
+entreprise. En-tête, champs, événements et vérification de la signature HMAC : [public-api.yaml](../frontend/public/public-api.yaml).
+
+### 7.13 Interface transverse (`FE-UI-01`, `FE-UI-03`, `FE-UI-04`)
+
+- **Anglais** : `frontend/src/i18n`. Les écrans restent écrits en français ; `jsx-runtime.ts` (branché dans `vite.config.ts`)
+  remplace chaque texte affiché par celui de `en.ts`, et garde le français quand il manque. Un texte ajouté à un écran doit être
+  ajouté à `en.ts` : `i18n.test.ts` liste les oublis. Les messages venant du backend et les e-mails restent en français.
+  `translate="no"` sur un élément protège un texte saisi par un utilisateur qui serait pris pour un libellé.
+- **Application installable** : `public/manifest.json`, `public/sw.js`, `public/offline.html`. Aucune réponse d'API n'est mise en cache.
+- **Accessibilité** : [qa/AUDIT_ACCESSIBILITE.md](../qa/AUDIT_ACCESSIBILITE.md), qui dit aussi ce qui reste à vérifier.
