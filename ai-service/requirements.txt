@@ -12,5 +12,4 @@ httpx==0.29.0                   # appels OpenRouter (LLM)
 prometheus-fastapi-instrumentator==8.1.1  # métriques Prometheus sur /metrics
 
 pypdf==7.4.2                    # extraction de texte des CV PDF (AI-CV-01)
-pypdfium2==5.16.0               # pages d'un PDF scanné en images (AI-CV-05)
-pillow==13.0.0                  # préparation des photos pour Tesseract
+pypdfium2==5.16.0               # photos et pages scannées en images pour Tesseract (AI-CV-05)

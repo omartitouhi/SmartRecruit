@@ -1,26 +1,24 @@
 """Lecture d'un CV en photo ou scanné (AI-CV-05) : Tesseract, exécuté sur place, en français et en anglais."""
 
-import io
+import struct
+import sys
 import threading
 import time
+from collections.abc import Iterable
 from shutil import which
 from subprocess import CalledProcessError, TimeoutExpired, run  # nosec B404
 
-import pypdfium2 as pdfium
-from PIL import Image, ImageOps
-
 from app.core.config import settings
+from app.services import page_images
 
-MAX_PAGES = 5
-MAX_PIXELS = 40_000_000
-# Côté le plus long de l'image lue : en dessous Tesseract manque de détails, au-dessus il ralentit sans mieux lire.
-MIN_SIDE, MAX_SIDE = 2000, 3500
 # Un texte lu au hasard dans une photo floue a peu de mots sûrs : il ne doit pas remplir un profil.
 MIN_CONFIDENCE, SURE_CONFIDENCE, MIN_SURE_WORDS = 30, 60, 8
 
 UNREADABLE = "Image illisible : reprenez la photo bien à plat, nette et éclairée, ou déposez un PDF."
+TOO_SLOW = "La lecture de l'image a pris trop de temps : déposez un PDF ou une photo plus simple."
+TOO_LARGE = "L'image est trop grande : 40 millions de pixels au plus."
 
-# Un document à la fois : pdfium n'accepte qu'un fil d'exécution, et la mémoire du service est comptée.
+# Un document à la fois : la mémoire du service est comptée.
 _lock = threading.Lock()
 
 
@@ -28,23 +26,27 @@ class OcrError(Exception):
     """Aucun texte fiable n'a pu être lu ; le message s'adresse au candidat."""
 
 
-def _prepare(image: Image.Image) -> bytes:
-    """Image droite, sur fond blanc, en gris contrasté, à une taille que Tesseract lit bien."""
-    image = ImageOps.exif_transpose(image)
-    if image.mode in ("RGBA", "LA", "PA") or "transparency" in image.info:
-        image = image.convert("RGBA")
-        image = Image.alpha_composite(Image.new("RGBA", image.size, "white"), image)
-    image = ImageOps.autocontrast(image.convert("L"))
-    longest = max(image.size)
-    ratio = min(max(longest, MIN_SIDE), MAX_SIDE) / longest
-    if ratio != 1:
-        image = image.resize((max(1, round(image.width * ratio)), max(1, round(image.height * ratio))))
-    out = io.BytesIO()
-    image.save(out, "PNG", compress_level=1)
-    return out.getvalue()
+def _images(data: bytes) -> list[bytes]:
+    """Pages du PDF ou photo JPEG, prêtes pour Tesseract."""
+    try:
+        done = run(  # nosec B603 : notre propre module, le fichier passe par l'entrée standard
+            [sys.executable, "-I", page_images.__file__], input=data, capture_output=True,
+            timeout=settings.ocr_timeout_seconds, check=True,
+        )
+    except TimeoutExpired as exc:
+        raise OcrError(TOO_SLOW) from exc
+    except CalledProcessError as exc:
+        # Un arrêt brutal de pdfium arrive aussi ici.
+        raise OcrError(TOO_LARGE if exc.returncode == page_images.TOO_LARGE else UNREADABLE) from exc
+    images, position = [], 0
+    while position < len(done.stdout):
+        size = struct.unpack_from(">I", done.stdout, position)[0]
+        images.append(done.stdout[position + 4:position + 4 + size])
+        position += 4 + size
+    return images
 
 
-def _recognize(png: bytes, timeout: float) -> tuple[str, int]:
+def _recognize(image: bytes, timeout: float) -> tuple[str, int]:
     """(texte ligne à ligne, nombre de mots sûrs) d'une page."""
     tesseract = which("tesseract")
     if not tesseract:
@@ -52,10 +54,10 @@ def _recognize(png: bytes, timeout: float) -> tuple[str, int]:
     try:
         done = run(  # nosec B603 : arguments fixes, l'image passe par l'entrée standard
             [tesseract, "stdin", "stdout", "-l", settings.ocr_languages, "tsv"],
-            input=png, capture_output=True, timeout=timeout, check=True,
+            input=image, capture_output=True, timeout=timeout, check=True,
         )
     except TimeoutExpired as exc:
-        raise OcrError("La lecture de l'image a pris trop de temps : déposez un PDF ou une photo plus simple.") from exc
+        raise OcrError(TOO_SLOW) from exc
     except CalledProcessError as exc:
         raise OcrError(UNREADABLE) from exc
 
@@ -72,11 +74,11 @@ def _recognize(png: bytes, timeout: float) -> tuple[str, int]:
     return "\n".join(" ".join(words) for words in lines.values()), sure
 
 
-def _read(pages) -> str:
+def _read(pages: Iterable[bytes]) -> str:
     deadline = time.monotonic() + settings.ocr_timeout_seconds
     texts, sure = [], 0
     for page in pages:
-        text, words = _recognize(_prepare(page), max(1.0, deadline - time.monotonic()))
+        text, words = _recognize(page, max(1.0, deadline - time.monotonic()))
         texts.append(text)
         sure += words
     if sure < MIN_SURE_WORDS:
@@ -86,22 +88,19 @@ def _read(pages) -> str:
 
 def read_image(data: bytes) -> str:
     """Texte d'une photo PNG ou JPEG ; `OcrError` si elle est illisible."""
-    try:
-        with _lock, Image.open(io.BytesIO(data), formats=("PNG", "JPEG")) as image:
-            if image.width * image.height > MAX_PIXELS:
-                raise OcrError("L'image est trop grande : 40 millions de pixels au plus.")
-            # JPEG : décodé directement à taille réduite, sans charger toute la photo.
-            image.draft("L", (MAX_SIDE, MAX_SIDE))
-            return _read([image])
-    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
-        raise OcrError(UNREADABLE) from exc
+    if not data.startswith(b"\x89PNG"):
+        return read_scanned_pdf(data)
+    # Tesseract lit le PNG lui-même ; la taille est au début du fichier.
+    if len(data) < 24:
+        raise OcrError(UNREADABLE)
+    width, height = struct.unpack_from(">II", data, 16)
+    if width * height > page_images.MAX_PIXELS:
+        raise OcrError(TOO_LARGE)
+    with _lock:
+        return _read([data])
 
 
 def read_scanned_pdf(data: bytes) -> str:
-    """Texte des premières pages d'un PDF sans couche de texte ; `OcrError` si elles sont illisibles."""
-    try:
-        with _lock, pdfium.PdfDocument(data) as document:
-            pages = (document[i] for i in range(min(len(document), MAX_PAGES)))
-            return _read(page.render(scale=min(300 / 72, 3000 / max(page.get_size())), grayscale=True).to_pil() for page in pages)
-    except (pdfium.PdfiumError, OSError, ValueError, ZeroDivisionError) as exc:
-        raise OcrError(UNREADABLE) from exc
+    """Texte d'une photo JPEG ou des premières pages d'un PDF sans couche de texte ; `OcrError` si c'est illisible."""
+    with _lock:
+        return _read(_images(data))
