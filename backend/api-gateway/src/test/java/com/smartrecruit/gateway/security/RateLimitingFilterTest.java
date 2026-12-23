@@ -121,6 +121,42 @@ class RateLimitingFilterTest {
         assertThat(call(behindProxy, LOGIN, "10.0.0.1", "203.0.113.8").getStatus()).isEqualTo(200);
     }
 
+    @Test
+    void withoutAForwardedAddressTheConnectionAddressCounts() throws Exception {
+        RateLimitingFilter behindProxy = filter(true);
+        for (int i = 0; i < 3; i++) {
+            call(behindProxy, LOGIN, "10.0.0.1", i == 0 ? " " : null);
+        }
+        assertThat(call(behindProxy, LOGIN, "10.0.0.1", null).getStatus()).isEqualTo(429);
+        assertThat(call(behindProxy, LOGIN, "10.0.0.2", null).getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void preflightRequestsAreNotCounted() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            MockHttpServletRequest preflight = new MockHttpServletRequest("OPTIONS", LOGIN);
+            preflight.setRemoteAddr("10.0.0.1");
+            filter.doFilter(preflight, new MockHttpServletResponse(), new MockFilterChain());
+        }
+        assertThat(call(LOGIN, "10.0.0.1").getStatus()).isEqualTo(200);
+    }
+
+    /** The cleanup of a crowded log drops the expired addresses, never one that is still blocked. */
+    @Test
+    void cleanupUnderLoadKeepsBlockedAddressesBlocked() throws Exception {
+        for (int i = 0; i <= 10_000; i++) {
+            call(LOGIN, "old-" + i);
+        }
+        clock.advance(Duration.ofMinutes(4));
+        for (int i = 0; i < 3; i++) {
+            call(LOGIN, "10.0.0.1");
+        }
+        clock.advance(Duration.ofMinutes(2));
+
+        assertThat(call(LOGIN, "10.0.0.1").getStatus()).isEqualTo(429);
+        assertThat(call(LOGIN, "old-1").getStatus()).isEqualTo(200);
+    }
+
     private static final class MovableClock extends Clock {
         private Instant now = Instant.parse("2026-10-17T10:00:00Z");
 

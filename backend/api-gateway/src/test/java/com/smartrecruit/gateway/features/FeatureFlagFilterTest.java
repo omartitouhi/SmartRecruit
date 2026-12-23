@@ -80,4 +80,40 @@ class FeatureFlagFilterTest {
         MockHttpServletResponse response = call(filter(dir.resolve("absent.properties")), "GET", "/api/v1/flags");
         assertThat(response.getContentAsString()).isEqualTo("{\"flags\":{\"ai-matching\":true}}");
     }
+
+    @Test
+    void anUnreadableFileKeepsTheLastKnownValues() throws Exception {
+        Path file = dir.resolve("flags.properties");
+        Files.writeString(file, "ai-matching=false\n");
+        FeatureFlagFilter filter = filter(file);
+        assertThat(call(filter, "POST", "/api/v1/ai/matching/score").getStatus()).isEqualTo(404);
+
+        // a directory in place of the file: it exists but cannot be read
+        Files.delete(file);
+        Files.createDirectory(file);
+        Files.setLastModifiedTime(file, FileTime.fromMillis(System.currentTimeMillis() + 5_000));
+        assertThat(call(filter, "POST", "/api/v1/ai/matching/score").getStatus()).isEqualTo(404);
+    }
+
+    @Test
+    void aRemovedFileRestoresTheDefaults() throws Exception {
+        Path file = dir.resolve("flags.properties");
+        Files.writeString(file, "ai-matching=false\n");
+        FeatureFlagFilter filter = filter(file);
+        assertThat(call(filter, "POST", "/api/v1/ai/matching").getStatus()).isEqualTo(404);
+
+        Files.delete(file);
+        assertThat(call(filter, "POST", "/api/v1/ai/matching").getHeader("X-Passed")).isEqualTo("true");
+    }
+
+    @Test
+    void withoutConfigurationEverythingIsEnabled() throws Exception {
+        FeatureFlagProperties empty = new FeatureFlagProperties(" ", null, null);
+        FeatureFlagFilter filter = new FeatureFlagFilter(new FeatureFlags(empty), empty);
+
+        assertThat(call(filter, "POST", "/api/v1/ai/matching/score").getHeader("X-Passed")).isEqualTo("true");
+        assertThat(call(filter, "GET", "/api/v1/flags").getContentAsString()).isEqualTo("{\"flags\":{}}");
+        assertThat(call(filter, "POST", "/api/v1/flags").getHeader("X-Passed")).isEqualTo("true");
+        assertThat(new FeatureFlags(empty).enabled("anything")).isTrue();
+    }
 }
