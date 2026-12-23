@@ -35,3 +35,9 @@ afterEach(() => {
 
 // jsdom 31 refuses to capture a pointer that only exists in a fired event.
 Element.prototype.setPointerCapture = () => {};
+
+// No test reaches the network. A call that is not faked fails at once on every system: a refused connection takes 2 s on
+// Windows and nothing on Linux, so a test could pass on one and fail on the other.
+XMLHttpRequest.prototype.send = function (this: XMLHttpRequest) {
+  queueMicrotask(() => this.dispatchEvent(new ProgressEvent('error')));
+};

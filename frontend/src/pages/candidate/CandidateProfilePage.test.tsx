@@ -340,8 +340,8 @@ describe('validation of the data extracted from the CV', () => {
     const user = userEvent.setup();
     api.cvSuggestions.mockRejectedValueOnce(new HttpError(503));
     show();
-    expect(await screen.findByText('Service indisponible')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Réessayer' }));
+    const alert = (await screen.findByText('Service indisponible')).closest<HTMLElement>('.alert')!;
+    await user.click(within(alert).getByRole('button', { name: 'Réessayer' }));
     expect(await screen.findByRole('region', { name: 'Données extraites de votre CV' })).toBeInTheDocument();
   });
 });
