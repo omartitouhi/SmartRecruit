@@ -158,6 +158,7 @@ async function lowContrast(page: Page, targets: string[]) {
       const { data } = canvas.getImageData(Math.ceil(x), Math.ceil(y), Math.max(1, Math.floor(w)), Math.max(1, Math.floor(h)));
       const ratios: number[] = [];
       for (let i = 0; i < data.length; i += 4) {
+        if (!data[i + 3]) continue; // hors de la photo : une ligne coupée par le bord de l'écran
         const back = [data[i], data[i + 1], data[i + 2]];
         const front = back.map((v, c) => (color[c] * color[3] + v * (255 - color[3])) / 255);
         const [a, b] = [luminance(front), luminance(back)];
@@ -165,7 +166,7 @@ async function lowContrast(page: Page, targets: string[]) {
       }
       // 5e centile : le plus mauvais fond, sans les quelques pixels d'un trait ou d'une bordure.
       const worst = ratios.sort((a, b) => a - b)[Math.floor(ratios.length * 0.05)];
-      return worst < required ? [`${selector} ${worst.toFixed(2)}:1 au lieu de ${required}:1`] : [];
+      return worst !== undefined && worst < required ? [`${selector} ${worst.toFixed(2)}:1 au lieu de ${required}:1`] : [];
     });
   }, { image, texts });
   await blank.close();
