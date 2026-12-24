@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import settings
 from app.schemas.common import CamelModel, CVParsingResult
+from app.services.grounding import invents_a_career
 from app.services.job_analysis_service import AnalyzedJob
 from app.services.llm_client import LLMError, OpenRouterClient
 from app.services.rules_job import years_expected
@@ -99,6 +100,8 @@ def is_grounded(output: _LLMSummary, source: str) -> bool:
     text = f"{output.profile} {output.strengths} {output.concerns}"
     known = {skill_key(s) for s in extract_skills(source)}
     if any(skill_key(s) not in known for s in extract_skills(text)):
+        return False
+    if invents_a_career(text, source):
         return False
     numbers = set(re.findall(r"\d+", source))
     return all(n in numbers for n in re.findall(r"\d+", text))

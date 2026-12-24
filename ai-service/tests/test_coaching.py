@@ -19,6 +19,17 @@ def test_empty_and_off_topic_answers_are_flagged():
     assert (empty.score, off.score, good.score) == (0, 10, 100)
 
 
+def test_an_anecdote_without_link_to_the_skill_is_off_topic():
+    question = "Décrivez un projet récent où vous avez utilisé Java."
+    pizza, neighbour, soft = feedback_rules([
+        PracticeAnswer(question=question, skills=["Java"], answer="J'ai mangé une pizza hier"),
+        PracticeAnswer(question=question, skills=["Java"], answer="J'ai construit une API avec Spring Boot"),
+        PracticeAnswer(question="Parlez d'un désaccord dans une équipe.", skills=[], answer="Chez Acme, j'ai écouté mon collègue"),
+    ]).answers
+    assert pizza.score == 10 and "ne semble pas traiter la question" in pizza.improvements[0]
+    assert neighbour.score > 10 and soft.score > 10
+
+
 def test_plan_priorities_and_empty_plan():
     offer = job(declared=[{"name": "Kubernetes", "mandatory": False}, {"name": "Kafka", "weight": 5}])
     assert [g.skill for g in progression_plan(offer, ["Kubernetes", "Kafka"]).goals] == ["Kafka", "Kubernetes"]

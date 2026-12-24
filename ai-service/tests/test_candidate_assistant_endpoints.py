@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.main import app
 from app.services import assistant_service
 from app.services.assistant_service import NO_JOB, OFF_TOPIC, answer_rules
+from app.services.cover_letter_service import is_grounded
 from app.services.cv_store import save_parsed_cv
 from app.services.job_analysis_service import save_job_analysis
 from app.services.llm_client import LLMError
@@ -46,7 +47,8 @@ def test_summary_of_the_llm_is_kept_when_grounded(stub_llm, stored):
     assert client.post(f"{AI}/applications/summary", json=_pair(stored)).json() == {**SUMMARY, "engine": "llm"}
 
 
-@pytest.mark.parametrize("invented", ["Maîtrise Java et Terraform depuis longtemps.", "A dirigé 47 personnes chez Acme."])
+@pytest.mark.parametrize("invented", ["Maîtrise Java et Terraform depuis longtemps.", "A dirigé 47 personnes chez Acme.",
+                                      "Trois ans de Java chez Globex.", "Titulaire d'un doctorat."])
 def test_summary_with_an_invented_fact_is_replaced_by_the_rules(stub_llm, stored, invented):
     stub_llm.reply({"missingSkills": ["Kubernetes"]}, {**SUMMARY, "strengths": invented})
     body = client.post(f"{AI}/applications/summary", json=_pair(stored)).json()
@@ -62,6 +64,23 @@ def test_summary_survives_an_invalid_llm_answer(stub_llm, stored):
 
 def _letter(text):
     return {"letter": f"Madame, Monsieur, {text} " + "Je serais ravi d'échanger avec vous sur ce poste. " * 5}
+
+
+@pytest.mark.parametrize("claim, engine", [
+    ("je pratique Java chez Acme.", "llm"),
+    ("j'ai travaillé chez Globex.", "rules"),
+    ("je pratique Java depuis 23 ans.", "rules"),
+    ("je suis titulaire d'un doctorat.", "rules"),
+])
+def test_cover_letter_does_not_invent_a_career(stub_llm, stored, claim, engine):
+    stub_llm.reply(_letter(claim))
+    assert client.post(f"{AI}/cover-letter", json=_pair(stored)).json()["engine"] == engine
+
+
+def test_years_asked_by_the_offer_are_not_those_of_the_candidate():
+    offer = "Développeur Java, 12 ans d'expérience."
+    assert not is_grounded("Je pratique Java depuis 12 ans.", "Java", offer, CV)
+    assert is_grounded("Je pratique Java depuis 12 ans.", "Java depuis 12 ans", offer, CV)
 
 
 def test_cover_letter_grounded_or_replaced(stub_llm, stored):

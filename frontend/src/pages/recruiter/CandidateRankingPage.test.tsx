@@ -450,6 +450,8 @@ describe('team notes (EXT-APP-03)', () => {
     expect(await notes.findByText('Très bon échange.')).toBeInTheDocument();
     expect(notes.getByText('Vous')).toBeInTheDocument();
     expect(notes.getByText('Un·e collègue')).toBeInTheDocument();
+    // The latest note first (FE-APP-05).
+    expect(notes.getByText('À challenger sur Kafka.').compareDocumentPosition(notes.getByText('Très bon échange.'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     // Only one's own notes can be deleted.
     expect(notes.getAllByRole('button', { name: 'Supprimer ma note' })).toHaveLength(1);
 

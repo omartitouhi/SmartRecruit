@@ -1,6 +1,7 @@
 package com.smartrecruit.application.service;
 
 import com.smartrecruit.application.client.CompanyDirectoryClient;
+import com.smartrecruit.application.client.RecruiterSettingsClient;
 import com.smartrecruit.application.dto.MessageDtos.MessageResponse;
 import com.smartrecruit.application.dto.MessageDtos.ThreadResponse;
 import com.smartrecruit.application.exception.ApiException;
@@ -24,11 +25,13 @@ import java.util.UUID;
 public class ApplicationMessageService {
 
     private static final String TYPE = "MESSAGE_RECEIVED";
+    private static final int CONTENT_MAX = 2000;
 
     private final ApplicationMessageRepository messages;
     private final ApplicationService applications;
     private final CompanyDirectoryClient companies;
     private final NotificationService notifications;
+    private final RecruiterSettingsClient settings;
     private final Clock clock;
 
     public ThreadResponse thread(AuthenticatedUser user, UUID applicationId) {
@@ -45,8 +48,10 @@ public class ApplicationMessageService {
             throw new ApiException(HttpStatus.CONFLICT, "Cette candidature est terminée : la conversation est en lecture seule");
         }
         boolean candidate = isCandidate(user);
+        // BE-COMP-09: the signature of the recruiter ends their messages.
+        String text = candidate ? content.strip() : applications.signed(user.id(), content.strip(), CONTENT_MAX);
         ApplicationMessage saved = messages.save(ApplicationMessage.builder().id(UUID.randomUUID()).applicationId(applicationId)
-                .senderId(user.id()).fromCandidate(candidate).content(content.strip()).sentAt(clock.instant()).build());
+                .senderId(user.id()).fromCandidate(candidate).content(text).sentAt(clock.instant()).build());
         if (candidate) {
             notifyCompany(application);
         } else {
@@ -58,9 +63,10 @@ public class ApplicationMessageService {
 
     private void notifyCompany(Application application) {
         try {
-            companies.members(application.getCompanyId()).forEach(member -> notifications.notify(member, TYPE,
-                    "Un candidat vous a écrit",
-                    "/recruiter/jobs/" + application.getJobId() + "/candidates?id=" + application.getId()));
+            // BE-COMP-10: a recruiter may turn it off. In the application only: no email for each line of a conversation.
+            companies.members(application.getCompanyId()).stream().filter(member -> settings.of(member).inApp(TYPE))
+                    .forEach(member -> notifications.notify(member, TYPE, "Un candidat vous a écrit",
+                            "/recruiter/jobs/" + application.getJobId() + "/candidates?id=" + application.getId()));
         } catch (ApiException e) {
             log.warn("Message de la candidature {} non notifié : {}", application.getId(), e.getMessage());
         }

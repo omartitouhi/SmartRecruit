@@ -90,7 +90,7 @@ describe('job form extras (EXT-JOB-01)', () => {
 });
 
 describe('duplicating an offer (EXT-JOB-01)', () => {
-  it('adds the draft copy at the top of the list', async () => {
+  it('opens the draft copy in the form (FE-JOB-14)', async () => {
     const user = userEvent.setup();
     jobs.search.mockResolvedValue(
       page([makeJob({ id: 'j1', title: 'Backend', applicationDeadline: day(2), positions: 2, applicationsCount: 4 }), makeJob({ id: 'm', title: 'Retirée', status: 'MODERATED' })]),
@@ -104,9 +104,7 @@ describe('duplicating an offer (EXT-JOB-01)', () => {
 
     await user.click(within(row).getByRole('button', { name: 'Dupliquer l’offre Backend' }));
     expect(jobs.duplicate).toHaveBeenCalledWith('j1');
-    const rows = await screen.findAllByRole('row');
-    expect(within(rows[1]).getByText('Backend (copie)')).toBeInTheDocument();
-    expect(within(rows[1]).getByText('Brouillon')).toBeInTheDocument();
+    expect(await screen.findByText('/recruiter/jobs/copy/edit')).toBeInTheDocument();
     expect(screen.getByText(/Brouillon « Backend \(copie\) » créé/, { selector: '.toast' })).toBeInTheDocument();
   });
 

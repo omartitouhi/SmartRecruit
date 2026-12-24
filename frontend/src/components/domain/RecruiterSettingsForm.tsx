@@ -14,6 +14,7 @@ const EVENT_LABEL: Record<RecruiterEvent, string> = {
   INTERVIEW_CONFIRMED: 'Entretien confirmé par le candidat',
   JOB_EXPIRING: 'Offre bientôt clôturée',
   JOB_APPROVAL: 'Validation d’une offre',
+  MESSAGE_RECEIVED: 'Message d’un candidat',
 };
 const ZONES = ['Africa/Tunis', 'Africa/Algiers', 'Africa/Casablanca', 'Europe/Paris', 'UTC'];
 const MAX_SLOTS = 21;
@@ -139,12 +140,16 @@ function SettingsForm({ initial }: { initial: RecruiterSettings }) {
               <td>{EVENT_LABEL[event]}</td>
               {(['mutedInApp', 'mutedEmail'] as const).map((channel) => (
                 <td key={channel}>
-                  <input
-                    type="checkbox"
-                    aria-label={`${EVENT_LABEL[event]}, ${channel === 'mutedEmail' ? 'par email' : 'dans l’application'}`}
-                    checked={!form[channel].includes(event)}
-                    onChange={(e) => toggle(channel, event, e.target.checked)}
-                  />
+                  {event === 'MESSAGE_RECEIVED' && channel === 'mutedEmail' ? (
+                    <span className="muted">Jamais</span>
+                  ) : (
+                    <input
+                      type="checkbox"
+                      aria-label={`${EVENT_LABEL[event]}, ${channel === 'mutedEmail' ? 'par email' : 'dans l’application'}`}
+                      checked={!form[channel].includes(event)}
+                      onChange={(e) => toggle(channel, event, e.target.checked)}
+                    />
+                  )}
                 </td>
               ))}
             </tr>

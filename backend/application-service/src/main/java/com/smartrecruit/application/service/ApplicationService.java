@@ -185,7 +185,7 @@ public class ApplicationService {
             audit.record(recruiterId, "IDENTITY_REVEALED", "APPLICATION", saved.getId());
         }
         notificationService.notify(saved.getCandidateId(), "APPLICATION_STATUS_CHANGED",
-                "Votre candidature est passée au statut " + target, "/candidate/applications");
+                "Votre candidature est passée au statut " + target, "/candidate/applications?id=" + saved.getId());
         webhooks.emit(WebhookService.APPLICATION_STATUS_CHANGED, saved);
         statusMailer.statusChanged(saved.getCandidateId(), saved.getJobId(), target, reason, signed);
         if (planned != null) {
@@ -197,12 +197,13 @@ public class ApplicationService {
 
     /** BE-COMP-09: the recruiter's signature ends their message, when there is one and it fits. */
     private String signed(UUID recruiterId, String message) {
-        if (message == null) {
-            return null;
-        }
+        return message == null ? null : signed(recruiterId, message, MESSAGE_MAX);
+    }
+
+    String signed(UUID recruiterId, String message, int maxLength) {
         String signature = recruiterSettings.of(recruiterId).signature();
         String signed = signature == null || message.endsWith(signature) ? message : message + "\n\n" + signature;
-        return signed.length() > MESSAGE_MAX ? message : signed;
+        return signed.length() > maxLength ? message : signed;
     }
 
     /**
@@ -317,7 +318,7 @@ public class ApplicationService {
         Application saved = applications.save(application);
         audit.record(recruiterId, "INTERVIEW_SCHEDULED", "APPLICATION", saved.getId());
         notificationService.notify(saved.getCandidateId(), "INTERVIEW_PROPOSED",
-                "Des créneaux d'entretien vous sont proposés", "/candidate/applications");
+                "Des créneaux d'entretien vous sont proposés", "/candidate/applications?id=" + saved.getId());
         calendarSync.interviewChanged(saved.getId(), recruiterId);
         return saved;
     }
@@ -334,7 +335,7 @@ public class ApplicationService {
         interview.setScheduledAt(null);
         Application saved = applications.save(application);
         notificationService.notify(saved.getCandidateId(), "INTERVIEW_CANCELLED",
-                "Votre entretien a été annulé", "/candidate/applications");
+                "Votre entretien a été annulé", "/candidate/applications?id=" + saved.getId());
         calendarSync.interviewChanged(saved.getId(), recruiterId);
         return saved;
     }

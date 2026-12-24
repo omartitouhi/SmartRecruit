@@ -19,13 +19,11 @@ export function RejectionNotice({ application }: { application: Application }) {
           ))}
         </div>
       )}
-      {entry.rejectionReason === 'SKILLS' && (
-        <p>
-          <Link className="text-link" to={`/candidate/match/${application.jobId}`}>
-            Voir comment progresser
-          </Link>
-        </p>
-      )}
+      <p>
+        <Link className="text-link" to={`/candidate/match/${application.jobId}`}>
+          Voir comment progresser
+        </Link>
+      </p>
     </Alert>
   );
 }

@@ -6,6 +6,7 @@ import com.smartrecruit.job.model.Job;
 import com.smartrecruit.job.model.JobSkill;
 import com.smartrecruit.job.model.JobStatus;
 import com.smartrecruit.job.service.JobExpiryService;
+import com.smartrecruit.job.service.JobModerationService;
 import com.smartrecruit.job.service.JobService;
 import com.smartrecruit.job.support.JobApiTest;
 import org.junit.jupiter.api.Test;
@@ -43,6 +44,8 @@ class JobLifecycleIntegrationTest extends JobApiTest {
     private JobExpiryService expiry;
     @Autowired
     private JobService jobService;
+    @Autowired
+    private JobModerationService moderation;
 
     private final UUID companyId = UUID.randomUUID();
     private final UUID contact = UUID.randomUUID();
@@ -67,6 +70,19 @@ class JobLifecycleIntegrationTest extends JobApiTest {
         assertThat(reload(over.getId()).getStatus()).isEqualTo(JobStatus.CLOSED);
         assertThat(reload(lastDay.getId()).getStatus()).isEqualTo(JobStatus.PUBLISHED);
         assertThat(reload(draft.getId()).getStatus()).isEqualTo(JobStatus.DRAFT);
+    }
+
+    @Test
+    void theContactIsToldOnceThatTheOfferWasModerated() {
+        BACKENDS.respond(NOTIFICATIONS, 200, "");
+        Job job = closingOn(today.plusDays(9), JobStatus.PUBLISHED, contact);
+
+        moderation.moderate(job.getId(), "Contenu trompeur");
+        assertThat(BACKENDS.awaitCallsTo(NOTIFICATIONS, 1).getFirst().body())
+                .contains(contact.toString(), "JOB_MODERATED", "Développeur Java", "/recruiter/jobs");
+
+        moderation.moderate(job.getId(), "Autre motif");
+        assertThat(BACKENDS.awaitCallsTo(NOTIFICATIONS, 1)).hasSize(1);
     }
 
     @Test

@@ -39,7 +39,7 @@ public record RecruiterSettingsDto(
         String timeZone) {
 
     /** Notifications a recruiter can receive; the types are those of application-service and job-service. */
-    static final String EVENTS = "^(APPLICATION_RECEIVED|INTERVIEW_CONFIRMED|JOB_EXPIRING|JOB_APPROVAL)$";
+    static final String EVENTS = "^(APPLICATION_RECEIVED|INTERVIEW_CONFIRMED|JOB_EXPIRING|JOB_APPROVAL|MESSAGE_RECEIVED)$";
     public static final String DEFAULT_ZONE = "Europe/Paris";
     private static final String TIME = "^([01]\\d|2[0-3]):[0-5]\\d$";
 

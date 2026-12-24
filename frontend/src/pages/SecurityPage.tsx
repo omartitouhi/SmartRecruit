@@ -7,6 +7,7 @@ import { QrCode } from '../components/ui/QrCode';
 import { Alert, ErrorState, SkeletonRows } from '../components/ui/States';
 import { Tag } from '../components/ui/Tag';
 import { useToast } from '../components/ui/toast';
+import { useAuth } from '../auth/context';
 import { deviceName } from '../lib/device';
 import { downloadBlob } from '../lib/download';
 import { toUiError } from '../lib/errors';
@@ -192,6 +193,7 @@ function BackupCodes({ codes }: { codes: string[] }) {
 }
 
 function Sessions() {
+  const { logout } = useAuth();
   const notify = useToast();
   const sessions = useAsync(() => authApi.sessions(), []);
   const [busy, setBusy] = useState<string | null>(null);
@@ -244,7 +246,11 @@ function Sessions() {
                     {[s.ip, `connecté le ${formatDateTime(s.startedAt)}`, `actif le ${formatDateTime(s.lastSeenAt)}`].filter(Boolean).join(' · ')}
                   </span>
                 </span>
-                {!s.current && (
+                {s.current ? (
+                  <Button variant="quiet" disabled={busy !== null} onClick={() => void logout()}>
+                    Se déconnecter
+                  </Button>
+                ) : (
                   <Button variant="quiet" loading={busy === s.id} disabled={busy !== null} onClick={() => revoke(s)} aria-label={`Déconnecter ${deviceName(s.userAgent)}`}>
                     Déconnecter
                   </Button>

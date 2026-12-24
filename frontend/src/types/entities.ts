@@ -741,7 +741,7 @@ export interface Referral {
 }
 
 /** Notifications qu'un recruteur peut couper (BE-COMP-10). */
-export const RECRUITER_EVENTS = ['APPLICATION_RECEIVED', 'INTERVIEW_CONFIRMED', 'JOB_EXPIRING', 'JOB_APPROVAL'] as const;
+export const RECRUITER_EVENTS = ['APPLICATION_RECEIVED', 'INTERVIEW_CONFIRMED', 'JOB_EXPIRING', 'JOB_APPROVAL', 'MESSAGE_RECEIVED'] as const;
 export type RecruiterEvent = (typeof RECRUITER_EVENTS)[number];
 
 /** Réglages personnels d'un recruteur (BE-COMP-09, BE-COMP-10). */

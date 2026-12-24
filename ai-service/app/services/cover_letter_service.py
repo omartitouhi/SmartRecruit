@@ -1,7 +1,7 @@
 """Brouillon de lettre de motivation pour une offre (AI-APP-01), que le candidat relit avant de l'envoyer.
 
-Règles par défaut ; en mode LLM, une lettre qui cite une compétence du catalogue absente du CV, ou un nombre absent
-du CV et de l'offre, est remplacée par celle des règles : aucune expérience n'est inventée.
+Règles par défaut ; en mode LLM, une lettre qui cite une compétence du catalogue, un employeur, un diplôme ou des années
+d'expérience absents du CV est remplacée par celle des règles : aucune expérience n'est inventée.
 """
 
 from __future__ import annotations
@@ -14,9 +14,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import settings
 from app.schemas.common import CamelModel, CVParsingResult
+from app.services.grounding import invents_a_career, years_claimed
 from app.services.job_analysis_service import AnalyzedJob
 from app.services.llm_client import LLMError, OpenRouterClient
-from app.services.rules_match import cv_skill_keys
+from app.services.rules_match import cv_skill_keys, experience_years
 from app.services.skills_catalog import extract_skills, skill_key
 
 log = logging.getLogger(__name__)
@@ -76,7 +77,13 @@ def is_grounded(letter: str, cv_text: str, job_text: str, cv: CVParsingResult) -
     owned = cv_skill_keys(cv) | {skill_key(s) for s in extract_skills(cv_text)}
     if any(skill_key(s) not in owned for s in extract_skills(letter)):
         return False
-    numbers = set(re.findall(r"\d+", f"{cv_text}\n{job_text}"))
+    if invents_a_career(letter, f"{cv_text}\n{job_text}"):
+        return False
+    # Les années demandées par l'offre ne deviennent pas celles du candidat.
+    real = years_claimed(cv_text) | {int(experience_years(cv))}
+    if not years_claimed(letter) <= real:
+        return False
+    numbers = set(re.findall(r"\d+", f"{cv_text}\n{job_text}")) | {str(n) for n in real}
     return all(n in numbers for n in re.findall(r"\d+", letter))
 
 

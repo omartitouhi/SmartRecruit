@@ -223,9 +223,10 @@ jobs:
         working-directory: quality/e2e-ui
         env:
           PW_OUTPUT: ${{ github.workspace }}/e2e-reports/accessibilite
+          # Le Chrome déjà installé sur la machine : Playwright n'en télécharge pas pour chaque version d'Ubuntu.
+          PW_CHANNEL: chrome
         run: |
           npm ci
-          npx playwright install --with-deps chromium
           npx playwright test --project=chromium a11y keyboard --reporter=list
       # BE-OPS-08 : les commandes de deploy/k8s/README.md (sauvegarde puis restauration), sur les données de démonstration.
       - name: Sauvegarde et restauration d'une base

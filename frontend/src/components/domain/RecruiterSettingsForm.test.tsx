@@ -38,6 +38,8 @@ describe('recruiter settings (FE-COMP-09, FE-COMP-10)', () => {
     const expiring = screen.getByRole('checkbox', { name: 'Offre bientôt clôturée, dans l’application' });
     expect(expiring).not.toBeChecked();
     fireEvent.click(expiring);
+    expect(screen.getByRole('checkbox', { name: 'Message d’un candidat, dans l’application' })).toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: 'Message d’un candidat, par email' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Nouvelle candidature, par email' }));
     click('Enregistrer mes réglages');
     expect(await screen.findByText('Réglages enregistrés.')).toBeInTheDocument();

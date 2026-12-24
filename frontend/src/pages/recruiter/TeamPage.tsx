@@ -148,7 +148,12 @@ function Team({ company, onChange }: { company: Company; onChange: (company: Com
                       aria-label={isOwner(company, id) ? `Passer ${name} en simple membre` : `Nommer ${name} propriétaire`}
                       onClick={() => {
                         const role = isOwner(company, id) ? 'MEMBER' : 'OWNER';
-                        if (me && !window.confirm('Vous ne pourrez plus gérer l’équipe. Continuer ?')) return;
+                        const question = me
+                          ? 'Vous ne pourrez plus gérer l’équipe. Continuer ?'
+                          : role === 'OWNER'
+                            ? `Nommer ${name} propriétaire ? Cette personne pourra gérer l’équipe et l’entreprise.`
+                            : `Passer ${name} en simple membre ? Cette personne ne pourra plus gérer l’équipe.`;
+                        if (!window.confirm(question)) return;
                         void manage(id, () => companiesApi.changeRole(company.id, id, role), role === 'OWNER' ? `${name} est propriétaire.` : `${name} est simple membre.`);
                       }}
                     >

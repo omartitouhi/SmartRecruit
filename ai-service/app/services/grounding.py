@@ -38,3 +38,20 @@ def dedupe(values: list[str]) -> list[str]:
             seen.add(key)
             result.append(value.strip())
     return result
+
+
+_EMPLOYER = re.compile(r"\bchez\s+((?:l['’])?[A-ZÀ-Ý0-9][\w&'’+-]*(?:\.\w+)*(?:\s+[A-ZÀ-Ý0-9][\w&'’+-]*(?:\.\w+)*)*)")
+_DEGREES = re.compile(r"\b(master|licence|doctorat|ingenieur diplome|diplome d'ingenieur|bachelor|mba|bts|dut|phd|bac ?\+ ?\d)\b")
+_YEARS = re.compile(r"(\d+)\s*(?:ans?|annees?)\b")
+
+
+def invents_a_career(text: str, source: str) -> bool:
+    """Vrai si le texte cite un employeur (« chez X ») ou un diplôme absents de la source."""
+    if any(not appears_in(name, source) for name in _EMPLOYER.findall(text)):
+        return True
+    known = fold(source)
+    return any(degree not in known for degree in _DEGREES.findall(fold(text)))
+
+
+def years_claimed(text: str) -> set[int]:
+    return {int(n) for n in _YEARS.findall(fold(text))}

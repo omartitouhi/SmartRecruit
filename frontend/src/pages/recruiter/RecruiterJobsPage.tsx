@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { jobsApi } from '../../api/jobs';
+import { Link, useNavigate } from 'react-router-dom';
+import { jobsApi, type JobSummary } from '../../api/jobs';
 import { useAuth } from '../../auth/context';
 import { isOwner } from '../../api/companies';
 import { templatesApi } from '../../api/jobExtras';
@@ -15,6 +15,7 @@ import { JobStatusTag, Tag } from '../../components/ui/Tag';
 import { useToast } from '../../components/ui/toast';
 import { toUiError, type UiError } from '../../lib/errors';
 import { CONTRACT_LABEL, deadlineLabel, formatDateShort, formatDateTime, formatSalary, LEVEL_LABEL, pluralize, WORK_MODE_LABEL } from '../../lib/format';
+import { findOfferBias } from '../../lib/offerBias';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 import { useMyCompany } from '../../lib/useCompany';
 import type { Company, JobStatus } from '../../types';
@@ -52,22 +53,19 @@ export function RecruiterJobsPage() {
 function Jobs({ company }: { company: Company }) {
   const { account } = useAuth();
   const notify = useToast();
+  const navigate = useNavigate();
   const jobs = useAsync(() => jobsApi.search({ companyId: 'me', size: 50 }), []);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | UiError | null>(null);
 
-  /** EXT-JOB-01: the copy is a draft at the top of the list, to adjust then publish. */
+  /** FE-JOB-14: the copy is a draft, opened in the form to adjust then publish. */
   async function duplicate(jobId: string) {
     setBusy(`copy:${jobId}`);
     setError(null);
     try {
       const copy = await jobsApi.duplicate(jobId);
-      jobs.setData((page) => ({
-        ...(page as NonNullable<typeof page>),
-        totalElements: (page?.totalElements ?? 0) + 1,
-        content: [{ ...copy, companyName: null, applicationsCount: 0, saved: null }, ...(page?.content ?? [])],
-      }));
       notify(`Brouillon « ${copy.title} » créé : modifiez-le, puis publiez-le.`);
+      navigate(`/recruiter/jobs/${copy.id}/edit`);
     } catch (err) {
       setError(toUiError(err).message);
     } finally {
@@ -110,10 +108,17 @@ function Jobs({ company }: { company: Company }) {
     }
   }
 
-  async function changeStatus(jobId: string, status: JobStatus, done: string) {
+  async function changeStatus(job: JobSummary, status: JobStatus, done: string) {
+    const jobId = job.id;
     setBusy(jobId);
     setError(null);
     try {
+      // FE-JOB-10: a risky wording is shown, then the recruiter decides. No answer from the AI: go on.
+      const risky = job.status === 'DRAFT' ? await findOfferBias(job).catch(() => []) : [];
+      if (risky.length) {
+        const passages = risky.map(({ label, finding }) => `• ${label} : « ${finding.excerpt} ». ${finding.suggestion}`).join('\n');
+        if (!window.confirm(`Formulations à revoir :\n${passages}\n\nPublier quand même ?`)) return;
+      }
       const updated = await jobsApi.updateStatus(jobId, status);
       jobs.setData((page) => ({
         ...(page as NonNullable<typeof page>),
@@ -211,6 +216,9 @@ function Jobs({ company }: { company: Company }) {
                           <JobStatusTag status={job.status} />
                         )}
                         {job.publishAt && job.status === 'DRAFT' && <div className="muted">Le {formatDateTime(job.publishAt)}</div>}
+                        {job.publishAt && job.status === 'DRAFT' && job.applicationDeadline && (
+                          <div className="muted">Clôture le {formatDateShort(job.applicationDeadline)}</div>
+                        )}
                         {job.approvalRefusal && <div className="muted">À revoir : {job.approvalRefusal}</div>}
                         <JobAttractiveness job={job} />
                         {job.status === 'PUBLISHED' && deadlineLabel(job.applicationDeadline) && (
@@ -248,7 +256,7 @@ function Jobs({ company }: { company: Company }) {
                           <Button
                             variant="ghost"
                             loading={busy === job.id}
-                            onClick={() => changeStatus(job.id, next.status, next.done)}
+                            onClick={() => changeStatus(job, next.status, next.done)}
                           >
                             {next.label}
                           </Button>

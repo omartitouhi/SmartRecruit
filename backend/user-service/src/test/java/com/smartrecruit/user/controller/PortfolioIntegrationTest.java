@@ -94,6 +94,22 @@ class PortfolioIntegrationTest {
     }
 
     @Test
+    void aSharedLinkHasATitleAndADescriptionWithoutJavaScript() throws Exception {
+        UUID id = UUID.randomUUID();
+        createProfile(id, """
+                {"firstName": "Zoé", "lastName": "O'Neil & Co", "headline": "Dev \\"100%\\" Java", "email": "zoe@example.com",
+                 "skills": [], "experiences": [], "education": [], "languages": []}""");
+        save(id, "{\"slug\": \"zoe-oneil\", \"published\": true}").andExpect(status().isOk());
+
+        String html = visit("zoe-oneil/preview").andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("<meta property=\"og:title\" content=\"Zoé O&#39;Neil &amp; Co\">",
+                "<meta property=\"og:description\" content=\"Dev &quot;100%&quot; Java\">").doesNotContain("zoe@example.com");
+
+        save(id, "{\"slug\": \"zoe-oneil\", \"published\": false}").andExpect(status().isOk());
+        visit("zoe-oneil/preview").andExpect(status().isNotFound());
+    }
+
+    @Test
     void visitorsSeeOnlyTheSharedSectionsAndNeverTheContactDetails() throws Exception {
         save(alice, """
                 {"slug": "alice", "published": true, "githubUrl": "https://github.com/alice", "linkedinUrl": "",

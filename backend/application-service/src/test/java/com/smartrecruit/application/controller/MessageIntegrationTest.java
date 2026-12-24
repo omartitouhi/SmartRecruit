@@ -94,6 +94,26 @@ class MessageIntegrationTest extends ApiTestSupport {
     }
 
     @Test
+    void aRecruiterWhoTurnedMessagesOffIsNotNotified() throws Exception {
+        FakeServices.on("GET /internal/v1/recruiters/" + teammate + "/settings", 200, "{\"mutedInApp\":[\"MESSAGE_RECEIVED\"]}");
+
+        send(candidate, "CANDIDATE", application(ApplicationStatus.INTERVIEW), "Bonjour").andExpect(status().isCreated());
+
+        assertThat(notifications.findAll()).extracting(Notification::getUserId).containsExactly(recruiter);
+    }
+
+    @Test
+    void theSignatureEndsTheMessagesOfTheRecruiterOnly() throws Exception {
+        FakeServices.on("GET /internal/v1/recruiters/" + recruiter + "/settings", 200, "{\"signature\":\"Léa, Acme\"}");
+        Application application = application(ApplicationStatus.IN_REVIEW);
+
+        send(recruiter, "RECRUITER", application, "Bienvenue").andExpect(jsonPath("$.content").value("Bienvenue\n\nLéa, Acme"));
+        send(recruiter, "RECRUITER", application, "x".repeat(1995)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.content").value("x".repeat(1995)));
+        send(candidate, "CANDIDATE", application, "Merci").andExpect(jsonPath("$.content").value("Merci"));
+    }
+
+    @Test
     void theMessageIsKeptWhenTheCompanyCannotBeNotified() throws Exception {
         FakeServices.on("GET /internal/v1/companies/" + company + "/members", 500, "");
 

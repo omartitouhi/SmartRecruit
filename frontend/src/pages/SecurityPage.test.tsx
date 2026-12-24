@@ -135,7 +135,7 @@ describe('connected devices (FE-AUTH-08)', () => {
     const here = (await screen.findByText('Cet appareil')).closest('li') as HTMLElement;
     expect(here).toHaveTextContent('Chrome sur Windows');
     expect(here).toHaveTextContent('41.226.0.1');
-    expect(within(here).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(here).getByRole('button')).toHaveTextContent('Se déconnecter');
 
     click('Déconnecter Firefox sur Linux');
     expect(confirm).toHaveBeenCalledWith('Déconnecter Firefox sur Linux ?');

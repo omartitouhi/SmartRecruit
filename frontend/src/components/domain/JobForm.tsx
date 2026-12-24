@@ -11,6 +11,7 @@ import { Button, ButtonLink } from '../ui/Button';
 import { SelectField, TextAreaField, TextField } from '../ui/Field';
 import { TagInput } from '../ui/TagInput';
 import { jobAssistantApi } from '../../api/jobAssistant';
+import { findOfferBias, OFFER_TEXTS } from '../../lib/offerBias';
 import { BiasWarnings, type FieldBias } from './BiasWarnings';
 import { ScreeningQuestionsEditor } from './ScreeningQuestionsEditor';
 import { BenefitsEditor } from './BenefitsEditor';
@@ -43,13 +44,7 @@ interface Props {
 const listError = (errors: Record<string, string>, name: string) =>
   errors[name] ?? Object.entries(errors).find(([field]) => field.startsWith(`${name}[`))?.[1];
 
-const TEXTS = [
-  { key: 'title', label: 'Intitulé' },
-  { key: 'missions', label: 'Missions' },
-  { key: 'profile', label: 'Profil recherché' },
-  { key: 'offer', label: 'Ce que nous offrons' },
-] as const;
-const textsOf = (form: JobFormState) => JSON.stringify(TEXTS.map(({ key }) => form[key]));
+const textsOf = (form: JobFormState) => JSON.stringify(OFFER_TEXTS.map(({ key }) => form[key]));
 
 const toOptions = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 
@@ -62,8 +57,8 @@ export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit, 
   const [saving, setSaving] = useState(false);
   const [bias, setBias] = useState<FieldBias[] | null>(null);
   const [assistant, setAssistant] = useState<'draft' | 'bias' | null>(null);
-  /** The texts whose warnings are on screen: publishing them again goes ahead (FE-JOB-10). */
-  const checked = useRef(textsOf(toFormState(initial)));
+  /** The texts already checked: publishing them goes ahead (FE-JOB-10). A template is a new text; a saved offer is not. */
+  const checked = useRef(textsOf(toFormState(coverOf ? initial : EMPTY_JOB)));
 
   const formRef = useRef<HTMLFormElement>(null);
   const set = (patch: Partial<JobFormState>) => setForm((f) => ({ ...f, ...patch }));
@@ -83,12 +78,7 @@ export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit, 
 
   async function findBias() {
     checked.current = textsOf(form);
-    const found = await Promise.all(
-      TEXTS.filter(({ key }) => form[key].trim()).map(async ({ key, label }) =>
-        (await jobAssistantApi.bias(form[key])).map((finding) => ({ label, text: form[key], finding })),
-      ),
-    );
-    return found.flat();
+    return findOfferBias(form);
   }
 
   async function checkOffer() {

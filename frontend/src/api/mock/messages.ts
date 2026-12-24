@@ -39,7 +39,10 @@ export const mockMessagesApi: MessagesApi = {
     const { account, open } = participant(applicationId);
     if (!open) throw new HttpError(409, 'Cette candidature est terminée : la conversation est en lecture seule.');
     if (!content.trim() || content.trim().length > 2000) throw new HttpError(400, 'Requête invalide', { content: 'De 1 à 2000 caractères' });
-    const message = { id: uuid(), senderId: account.id, fromCandidate: account.role === 'CANDIDATE', content: content.trim(), sentAt: now() };
+    const signature = account.role === 'RECRUITER' ? db.recruiterSettings[account.id]?.signature : null;
+    const signed = signature && !content.trim().endsWith(signature) ? `${content.trim()}\n\n${signature}` : content.trim();
+    const text = signed.length > 2000 ? content.trim() : signed;
+    const message = { id: uuid(), senderId: account.id, fromCandidate: account.role === 'CANDIDATE', content: text, sentAt: now() };
     db.messages.push({ ...message, applicationId });
     save();
     return message;

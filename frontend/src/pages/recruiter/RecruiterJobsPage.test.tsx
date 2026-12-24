@@ -64,6 +64,26 @@ describe('state of each offer', () => {
     expect(screen.queryByRole('link', { name: 'Voir l’abonnement' })).not.toBeInTheDocument();
   });
 
+  it('shows a risky wording before a draft is published, and goes on when the check does not answer (FE-JOB-10)', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    routes['post /ai/job-analysis/bias'] = {
+      data: { findings: [{ category: 'AGE', excerpt: 'jeune', start: 0, end: 5, suggestion: 'Décrivez l’expérience attendue.' }] },
+    };
+    routes['patch /jobs/draft/status'] = { data: { ...draft, status: 'PUBLISHED' } };
+    show();
+    await row('Comptable');
+    click('Publier');
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.stringContaining('« jeune ». Décrivez l’expérience attendue.')));
+    expect(sent('patch', '/jobs/draft/status')).toHaveLength(0);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Publier' })).toBeEnabled());
+    routes['post /ai/job-analysis/bias'] = { status: 503 };
+    confirm.mockClear();
+    click('Publier');
+    await waitFor(() => expect(sent('patch', '/jobs/draft/status')).toHaveLength(1));
+    expect(confirm).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
   it('retries the company', async () => {
     routes['get /users/companies/me'] = { status: 503 };
     show();

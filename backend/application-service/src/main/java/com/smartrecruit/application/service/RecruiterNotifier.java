@@ -23,8 +23,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class RecruiterNotifier {
 
-    /** Events a recruiter can turn off, by channel. */
-    public static final Set<String> TYPES = Set.of("APPLICATION_RECEIVED", "INTERVIEW_CONFIRMED", "JOB_EXPIRING", "JOB_APPROVAL");
+    /** Events a recruiter can turn off, by channel, except JOB_MODERATED: a decision of the administration is always told. */
+    public static final Set<String> TYPES = Set.of("APPLICATION_RECEIVED", "INTERVIEW_CONFIRMED", "JOB_EXPIRING", "JOB_APPROVAL",
+            "JOB_MODERATED");
 
     private final NotificationService notifications;
     private final RecruiterSettingsClient settings;

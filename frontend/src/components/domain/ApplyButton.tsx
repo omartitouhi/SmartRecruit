@@ -117,7 +117,7 @@ export function ApplyButton({ jobId, questions = [], onStatus }: {
             const common = { value: answers[q.id] ?? '', required: q.required };
             const set = (answer: string) => setAnswers((a) => ({ ...a, [q.id]: answer }));
             return q.type === 'TEXT' ? (
-              <TextAreaField key={q.id} label={label} rows={2} maxLength={2000} {...common} onChange={(e) => set(e.target.value)} />
+              <TextAreaField key={q.id} label={label} rows={2} maxLength={1000} {...common} onChange={(e) => set(e.target.value)} />
             ) : (
               <SelectField
                 key={q.id}

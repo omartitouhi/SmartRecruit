@@ -57,6 +57,15 @@ public class JobNotifier {
                 + "%1$td/%1$tm/%1$tY".formatted(job.getApplicationDeadline()), "/recruiter/jobs/" + job.getId() + "/edit");
     }
 
+    /** BE-NOTIF-01: to the contact of the offer, or to the whole company when it has none. */
+    @Async
+    public void moderated(Job job) {
+        List<UUID> recipients = job.getContactRecruiterId() != null ? List.of(job.getContactRecruiterId())
+                : accounts(companies::membersOf, job);
+        notifications.notify(recipients, "JOB_MODERATED", "Votre offre « " + title(job)
+                + " » a été retirée par l'administration : le motif est indiqué dans vos offres", "/recruiter/jobs");
+    }
+
     private static List<UUID> accounts(Function<UUID, List<UUID>> lookup, Job job) {
         try {
             return lookup.apply(job.getCompanyId());

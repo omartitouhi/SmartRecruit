@@ -90,7 +90,8 @@ def _rate(item: PracticeAnswer) -> AnswerFeedback:
     skills = {skill_key(s) for s in item.skills}
     named = {skill_key(s) for s in extract_skills(answer)} | {skill_key(s) for s in item.skills if appears_in(s, answer)}
     example, result = bool(_EXAMPLE.search(answer)), bool(_RESULT.search(answer))
-    if not (skills & named or _words(item.question) & _words(answer) or example):
+    # Une anecdote (« j'ai… ») ne suffit pas quand la question porte sur une compétence.
+    if not (named or _words(item.question) & _words(answer) or (example and not skills)):
         return AnswerFeedback(question=item.question, score=10, strengths=[],
                               improvements=["La réponse ne semble pas traiter la question : reprenez ses termes dès la première phrase."])
     long_enough = len(answer.split()) >= MIN_WORDS

@@ -2,7 +2,7 @@
 
 Complète `DATA_MODEL.md` (§1 conventions : UUID, dates ISO 8601 UTC, JSON camelCase, pagination
 `{content,page,size,totalElements,totalPages}`, erreurs `{timestamp,status,error,message,path}` avec
-`fieldErrors` `{champ: message}` sur les 400 de validation). **Ce fichier fait foi** pour les tickets
+`fieldErrors` `{champ: message}` sur les 400 de validation ; ai-service répond 422 à une entrée invalide). **Ce fichier fait foi** pour les tickets
 BE-COMP, BE-JOB, BE-APP, BE-CV-02, BE-MATCH, BE-DASH, BE-ADMIN ; le frontend s'adapte à ces chemins.
 
 ## 0. Règles communes
@@ -106,7 +106,7 @@ que le candidat voit déjà sont exportées : ni notes ni évaluations d'équipe
   "messages": [{"applicationId": "…", "status": "INTERVIEW", "sentAt": "…", "message": "Votre profil nous intéresse"}],
   "interviews": [{"applicationId": "…", "status": "PROPOSED|CONFIRMED|CANCELLED|null", "scheduledAt": "…|null", "durationMinutes": 60,
                   "mode": "VIDEO", "location": "…|null", "proposedSlots": ["…"]}],
-  "notifications": [{"id": "…", "type": "STATUS_CHANGED", "message": "…", "link": "/candidate/applications", "read": false, "createdAt": "…"}],
+  "notifications": [{"id": "…", "type": "STATUS_CHANGED", "message": "…", "link": "/candidate/applications?id=…", "read": false, "createdAt": "…"}],
   "savedJobs": [{"jobId": "…", "title": "Développeur Java|null si l'offre n'existe plus", "savedAt": "…"}],
   "skillBadges": [{"id": "…", "skill": "Java", "level": "EXPERT", "score": 95, "awardedAt": "…", "expired": false}]
 }
@@ -668,9 +668,10 @@ Le jeton d'accès porte la revendication `sid` (session).
 |---|---|---|
 | `PATCH /users/companies/{id}/members/{memberId}` | RECRUITER propriétaire | change le rôle (propriétaire ou membre) |
 | `DELETE /users/companies/{id}/members/{memberId}` | RECRUITER propriétaire | retire le membre |
-| `GET` / `PUT /users/recruiters/me/settings` | RECRUITER | signature, disponibilités, notifications coupées, fuseau |
+| `GET` / `PUT /users/recruiters/me/settings` | RECRUITER | signature, disponibilités, notifications coupées (`APPLICATION_RECEIVED`, `INTERVIEW_CONFIRMED`, `JOB_EXPIRING`, `JOB_APPROVAL`, `MESSAGE_RECEIVED` ; une offre retirée par l'administration, `JOB_MODERATED`, est toujours signalée), fuseau |
 | `GET` / `PUT /users/candidates/me/portfolio` | CANDIDATE | portfolio ; adresse `slug` unique |
 | `GET /users/portfolios/{slug}` | **public** | portfolio publié ; 404 sinon ; jamais l'e-mail ni le téléphone |
+| `GET /users/portfolios/{slug}/preview` | **public** | page HTML avec le nom et le titre, pour l'aperçu d'un lien partagé : nginx y envoie les robots des réseaux sociaux qui demandent `/p/{slug}` |
 | `GET /users/candidates/me/resume.pdf` | CANDIDATE | CV mis en page (modèle en paramètre) |
 | `PUT /users/companies/{id}/plan` | RECRUITER propriétaire | offre `FREE` ou `PREMIUM`, paiement simulé |
 | `GET` / `POST /users/companies/{id}/api-keys` | RECRUITER propriétaire | clés ; la valeur n'est renvoyée qu'à la création |
@@ -698,12 +699,12 @@ Publier au-delà de **3 offres actives** avec l'offre gratuite → **402**.
 |---|---|---|
 | `GET /applications/export?jobId=` | RECRUITER | CSV des candidatures |
 | `GET /applications/{id}/interview/suggestions` | RECRUITER | créneaux suggérés d'après les disponibilités |
-| `GET` / `POST /applications/{id}/messages` | CANDIDATE, RECRUITER | conversation d'une candidature |
+| `GET` / `POST /applications/{id}/messages` | CANDIDATE, RECRUITER | conversation d'une candidature ; un message de recruteur se termine par sa signature (BE-COMP-09) ; les recruteurs sont prévenus dans l'application, jamais par e-mail, et peuvent couper `MESSAGE_RECEIVED` |
 | `GET` / `POST /applications/message-templates`, `PUT` / `DELETE …/{templateId}` | RECRUITER | modèles de messages |
 | `GET` / `POST /applications/referrals` | RECRUITER | cooptation |
 | `GET /events`, `PUT` / `DELETE /events/{id}/registration` | CANDIDATE | événements à venir, inscription (liste d'attente si complet) |
 | `GET /events/company`, `POST /events`, `PUT /events/{id}`, `POST /events/{id}/cancellation`, `GET /events/{id}/registrations` | RECRUITER | événements de l'entreprise ; un inscrit encore anonyme (BE-APP-09) n'a ni nom ni identifiant (`anonymous: true`) |
-| `GET` / `PUT` / `DELETE /webhooks/me`, `GET /webhooks/me/deliveries` | RECRUITER propriétaire | webhook et derniers envois (offre Premium) |
+| `GET` / `PUT` / `DELETE /webhooks/me`, `GET /webhooks/me/deliveries` | RECRUITER propriétaire | webhook et derniers envois |
 
 **dashboard-service**
 
@@ -717,7 +718,7 @@ Publier au-delà de **3 offres actives** avec l'offre gratuite → **402**.
 | `GET /support/requests`, `PATCH /support/requests/{id}` | ADMIN | traitement |
 
 **ai-service** (préfixe `/api/v1/ai`) : `job-analysis/draft`, `job-analysis/bias`, `job-analysis/attractiveness`, `salary/estimate`,
-`interview/practice` et `interview/practice/feedback`, `skill-gap/candidates/{id}/jobs/{id}/plan`, `assistant/chat` (20 messages par minute),
+`interview/practice` et `interview/practice/feedback`, `skill-gap/candidates/{id}/jobs/{id}/plan`, `assistant/chat` (422 au-delà de 1000 caractères, 429 au-delà de 20 messages par minute, comptés par réplique),
 résumé de candidature et lettre de motivation (`routers/applications.py`).
 
 **Simulation d'entretien en vidéo** (`AI-INT-03`, `FE-INT-07`, préfixe `/api/v1/ai/interview/practice/video`, CANDIDATE, 20 appels par
@@ -732,7 +733,7 @@ minute). Les questions viennent de `interview/practice`.
 `presence` = `{faceVisible, centered, lookingAtCamera, lighting: GOOD \| DARK \| BACKLIT, tidyBackground}` : cadrage seulement, sans effet
 sur `score` (moyenne du modèle et des règles). Ni émotion, ni personnalité, ni apparence. Rien n'est conservé ni montré au recruteur.
 
-### 7.12 API publique et webhooks (offre Premium)
+### 7.12 API publique et webhooks (toutes les offres)
 
 `GET /api/public/v1/jobs` et `GET /api/public/v1/applications`, avec une clé d'API d'entreprise, 100 requêtes par minute et par
 entreprise. En-tête, champs, événements et vérification de la signature HMAC : [public-api.yaml](../frontend/public/public-api.yaml).

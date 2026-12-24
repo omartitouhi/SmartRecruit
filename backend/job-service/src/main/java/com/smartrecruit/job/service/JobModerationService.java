@@ -26,12 +26,14 @@ public class JobModerationService {
     private final JobRepository jobRepository;
     private final JobReportRepository reports;
     private final Clock clock;
+    private final JobNotifier notifier;
 
     /** Also closes the reports of the offer (BE-ADMIN-04). Moderating again an already moderated offer replaces the reason. */
     @Transactional
     public JobResponse moderate(UUID jobId, String reason) {
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Offre introuvable"));
+        boolean alreadyModerated = job.getStatus() == JobStatus.MODERATED;
         Instant now = clock.instant();
         job.setStatus(JobStatus.MODERATED);
         job.setModerationReason(reason);
@@ -39,6 +41,9 @@ public class JobModerationService {
         job.setUpdatedAt(now);
         JobResponse response = JobResponse.from(jobRepository.save(job), true);
         reports.close(jobId, now);
+        if (!alreadyModerated) {
+            notifier.moderated(job);
+        }
         return response;
     }
 }

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { applicationsApi } from '../../api/applications';
+import { recruiterName, recruitersApi } from '../../api/recruiters';
 import { useAuth } from '../../auth/context';
 import { toUiError } from '../../lib/errors';
 import { formatDateTime, formatInt, formatScore, pluralize } from '../../lib/format';
@@ -92,6 +93,11 @@ export function NotesPanel({ applicationId, readOnly, onStatsChange }: {
   }
 
   const list = notes.data ?? [];
+  const colleagues = [...new Set(list.map((n) => n.authorId))].filter((id) => id !== account?.id).sort();
+  const names = useAsync(
+    async () => Object.fromEntries(await Promise.all(colleagues.map(async (id) => [id, await recruitersApi.get(id).then(recruiterName, () => '')]))),
+    [colleagues.join(',')],
+  ).data as Record<string, string> | undefined;
   const { averageRating } = noteStats(list);
 
   return (
@@ -123,12 +129,13 @@ export function NotesPanel({ applicationId, readOnly, onStatsChange }: {
         <p className="muted">Aucune note pour l’instant.</p>
       ) : (
         <ul className="notes__list">
-          {list.map((note) => {
+          {/* The API answers the oldest first; the latest note is read first (FE-APP-05). */}
+          {[...list].reverse().map((note) => {
             const mine = note.authorId === account?.id;
             return (
               <li key={note.id} className="notes__item">
                 <p className="notes__meta">
-                  <span className="cell-strong">{mine ? 'Vous' : 'Un·e collègue'}</span>
+                  <span className="cell-strong">{mine ? 'Vous' : names?.[note.authorId] || 'Un·e collègue'}</span>
                   <span className="muted"> · {formatDateTime(note.createdAt)}</span>
                   {note.rating && (
                     <>
