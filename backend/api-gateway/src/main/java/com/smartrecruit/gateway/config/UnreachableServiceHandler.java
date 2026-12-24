@@ -20,7 +20,7 @@ public class UnreachableServiceHandler {
 
     @ExceptionHandler(ResourceAccessException.class)
     void unreachable(ResourceAccessException e, HttpServletRequest request, HttpServletResponse response) throws IOException {
-        log.warn("Service injoignable pour {} {} : {}", request.getMethod(), request.getRequestURI(), e.getMessage());
+        log.warn("Service injoignable : {}", e.getMessage());
         if (!response.isCommitted()) {
             GatewayErrorWriter.write(response, request, HttpStatus.SERVICE_UNAVAILABLE,
                     "Service momentanément indisponible, réessayez dans un instant");
