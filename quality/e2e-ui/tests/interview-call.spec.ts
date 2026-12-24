@@ -17,6 +17,8 @@ test.beforeAll(async () => {
       '--use-fake-ui-for-media-stream',
       '--use-fake-device-for-media-stream',
       '--auto-accept-this-tab-capture',
+      // Chrome's separate capture process sometimes crashes with the simulated camera, leaving a black image.
+      '--enable-features=RunVideoCaptureServiceInBrowserProcess',
       ...(VOICE ? [`--use-file-for-fake-audio-capture=${VOICE}`] : []),
     ],
   });
@@ -53,8 +55,8 @@ async function expectLiveVideo(page: Page, name: string) {
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(100);
   const before = await video.evaluate((v: HTMLVideoElement) => v.currentTime);
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(before);
-  const live = await video.evaluate((v: HTMLVideoElement) => (v.srcObject as MediaStream).getTracks().filter((t) => !t.muted).map((t) => t.kind));
-  expect(live.sort()).toEqual(['audio', 'video']);
+  const live = () => video.evaluate((v: HTMLVideoElement) => (v.srcObject as MediaStream).getTracks().filter((t) => !t.muted).map((t) => t.kind).sort());
+  await expect.poll(live).toEqual(['audio', 'video']);
 }
 
 test('le recruteur et le candidat se voient, discutent et partagent un écran', async ({ request, baseURL }, info) => {
@@ -127,6 +129,8 @@ test('le recruteur et le candidat se voient, discutent et partagent un écran', 
 });
 
 test('le candidat passe une simulation en vidéo et reçoit son bilan', async ({ request, baseURL }, info) => {
+  // Without a graphics card, the local model takes up to a minute per answer.
+  test.setTimeout(300_000);
   const candidate = await login(request, 'candidate');
   const status = await (await request.get(`${API}/ai/interview/practice/video/status`, { headers: candidate.headers })).json();
   const jobs = await (await request.get(`${API}/jobs?size=1`, { headers: candidate.headers })).json();
@@ -143,7 +147,7 @@ test('le candidat passe une simulation en vidéo et reçoit son bilan', async ({
     else await page.getByLabel('Votre réponse').fill('Chez Acme, j’ai migré une API Java vers Spring Boot et réduit le délai de 30 %.');
     if (i === 0) await page.screenshot({ path: info.outputPath('simulation.png') });
     await done.click();
-    await expect(page.locator('.call__caption')).not.toHaveText(question, { timeout: 30_000 });
+    await expect(page.locator('.call__caption')).not.toHaveText(question, { timeout: 100_000 });
     await expect(done).toBeEnabled({ timeout: 15_000 }).catch(() => undefined);
   }
   await page.getByRole('button', { name: 'Terminer et voir mon bilan' }).click();

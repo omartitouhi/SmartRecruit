@@ -37,7 +37,7 @@ export class FakeStream {
 export function stubMedia(devices: { getUserMedia?: unknown } = {}) {
   vi.stubGlobal('MediaStream', FakeStream);
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
-  const mediaDevices = {
+  const mediaDevices = Object.assign(new EventTarget(), {
     getUserMedia: vi.fn(async (c: Record<string, unknown>) => new FakeStream([new FakeTrack(c.audio ? 'audio' : 'video')])),
     enumerateDevices: vi.fn(async () => [
       { kind: 'audioinput', deviceId: 'audio-1', label: 'Casque' },
@@ -46,7 +46,7 @@ export function stubMedia(devices: { getUserMedia?: unknown } = {}) {
     ]),
     getDisplayMedia: vi.fn(async () => new FakeStream([new FakeTrack('video')])),
     ...devices,
-  };
+  });
   Object.defineProperty(navigator, 'mediaDevices', { value: mediaDevices, configurable: true });
   return mediaDevices;
 }
