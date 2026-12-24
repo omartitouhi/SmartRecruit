@@ -13,19 +13,17 @@ import com.smartrecruit.dashboard.dto.GlobalStatsResponse;
 import com.smartrecruit.dashboard.exception.ApiException;
 import com.smartrecruit.dashboard.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /**
@@ -40,16 +38,23 @@ public class StatsService {
     static final List<String> FUNNEL = List.of("RECEIVED", "IN_REVIEW", "INTERVIEW", "ACCEPTED", "REJECTED");
 
     private static final Duration MARKET_CACHE = Duration.ofHours(1);
-    private static final int MAX_CACHED_PLACES = 500;
 
     private final AuthServiceClient authClient;
     private final UserServiceClient userClient;
     private final JobServiceClient jobClient;
     private final ApplicationServiceClient applicationClient;
-    private final Clock clock;
-    private final Map<String, CachedMarket> markets = new ConcurrentHashMap<>();
+    private final StatsCache cache;
+
+    /** How long the figures are reused (BE-OPS-14); those missing a source are not kept. */
+    @Value("${stats.cache-ttl}")
+    private Duration statsTtl;
 
     public GlobalStatsResponse global(LocalDate from, LocalDate to) {
+        return cache.get("global:" + from + ":" + to, GlobalStatsResponse.class, statsTtl, () -> readGlobal(from, to),
+                stats -> stats.activeJobs() != null && stats.totalApplications() != null && stats.totalUsers() != null);
+    }
+
+    private GlobalStatsResponse readGlobal(LocalDate from, LocalDate to) {
         AccountStats accounts = Upstream.orNull(authClient::stats);
         JobStats jobs = Upstream.orNull(() -> jobClient.stats(null));
         ApplicationStats applications = Upstream.orNull(() -> applicationClient.stats(null, from, to));
@@ -67,6 +72,11 @@ public class StatsService {
     /** A recruiter only sees their own company (membership checked in user-service); admins see any. */
     public CompanyStatsResponse company(AuthenticatedUser caller, UUID companyId, LocalDate from, LocalDate to) {
         requireMember(caller, companyId);
+        return cache.get("company:" + companyId + ":" + from + ":" + to, CompanyStatsResponse.class, statsTtl,
+                () -> readCompany(companyId, from, to), stats -> stats.publishedJobs() != null && stats.applicationsReceived() != null);
+    }
+
+    private CompanyStatsResponse readCompany(UUID companyId, LocalDate from, LocalDate to) {
         JobStats jobs = Upstream.orNull(() -> jobClient.stats(companyId));
         ApplicationStats applications = Upstream.orNull(() -> applicationClient.stats(companyId, from, to));
         return new CompanyStatsResponse(
@@ -89,20 +99,8 @@ public class StatsService {
     /** BE-DASH-05, kept one hour by place. */
     public JobServiceClient.Market market(String location) {
         String place = location == null ? "" : location.strip().toLowerCase(Locale.ROOT);
-        Instant now = clock.instant();
-        CachedMarket cached = markets.get(place);
-        if (cached != null && now.isBefore(cached.expiresAt())) {
-            return cached.market();
-        }
-        JobServiceClient.Market market = Upstream.call(() -> jobClient.market(place));
-        if (markets.size() >= MAX_CACHED_PLACES) {
-            markets.clear();
-        }
-        markets.put(place, new CachedMarket(market, now.plus(MARKET_CACHE)));
-        return market;
-    }
-
-    private record CachedMarket(JobServiceClient.Market market, Instant expiresAt) {
+        return cache.get("market:" + place, JobServiceClient.Market.class, MARKET_CACHE,
+                () -> Upstream.call(() -> jobClient.market(place)), market -> true);
     }
 
     private void requireMember(AuthenticatedUser caller, UUID companyId) {

@@ -236,6 +236,17 @@ la file d'origine. Sous Kubernetes, ouvrir d'abord un tunnel : `kubectl -n smart
 - Échanges, files et compte viennent de `deploy/k8s/base/rabbitmq/`, rechargés à chaque démarrage. Après une modification, recopier le
   dossier dans `deploy/helm/smartrecruit/files/rabbitmq` (la CI vérifie qu'ils sont identiques).
 
+## Partage entre exemplaires : Redis (BE-OPS-14)
+
+| Usage | Dans Redis | Redis arrêté ou `REDIS_HOST` vide |
+|---|---|---|
+| Limite de requêtes (connexion, inscription…) | Comptée une seule fois pour toutes les passerelles | Chaque passerelle compte seule : avec 2 exemplaires, un client peut faire jusqu'à 2 fois plus d'essais |
+| Statistiques du tableau de bord | Gardées `STATS_CACHE_TTL` (60 s), marché de l'emploi 1 h | Chaque exemplaire garde les siennes, même durée |
+
+Personne n'est bloqué par une panne : après un échec, un service laisse Redis tranquille 10 s, puis réessaie seul. Les chiffres auxquels il
+manque une source ne sont pas gardés. Rien n'est écrit sur disque ; au-delà de 64 Mo, Redis retire d'abord ce qui expire le plus tôt.
+Vérification avec deux passerelles réelles : `python backend/e2e/e2e_redis.py`.
+
 ## Recherche d'offres : OpenSearch (BE-OPS-15)
 
 job-service met chaque offre publiée dans OpenSearch juste après son enregistrement, l'en retire à sa clôture, et compare tout chaque

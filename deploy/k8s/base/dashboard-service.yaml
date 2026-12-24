@@ -68,6 +68,11 @@ spec:
                 secretKeyRef:
                   name: app-secrets
                   key: INTERNAL_AUTH_SECRET
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: REDIS_PASSWORD
           startupProbe:
             httpGet:
               path: /actuator/health/liveness

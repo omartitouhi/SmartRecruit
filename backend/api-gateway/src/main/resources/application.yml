@@ -19,6 +19,12 @@ services:
   ai-service:
     uri: ${AI_SERVICE_URI:http://localhost:8000}
 
+# BE-OPS-14: shared by the replicas; empty host = each one works alone.
+redis:
+  host: ${REDIS_HOST:}
+  port: ${REDIS_PORT:6379}
+  password: ${REDIS_PASSWORD:}
+
 management:
   endpoints:
     web:

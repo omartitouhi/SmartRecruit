@@ -1,19 +1,22 @@
 package com.smartrecruit.dashboard.controller;
 
 import com.smartrecruit.dashboard.client.JobServiceClient;
+import com.smartrecruit.dashboard.service.Redis;
+import com.smartrecruit.dashboard.service.StatsCache;
 import com.smartrecruit.dashboard.service.StatsService;
 import com.smartrecruit.dashboard.support.AbstractUpstreamIntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -70,22 +73,9 @@ class MarketStatsIntegrationTest extends AbstractUpstreamIntegrationTest {
     @Test
     void figuresAreFetchedAgainAfterAnHourAndTheCacheStaysBounded() {
         Instant[] now = {Instant.parse("2026-10-17T10:00:00Z")};
-        StatsService stats = new StatsService(null, null, jobClient, null, new Clock() {
-            @Override
-            public ZoneId getZone() {
-                return ZoneOffset.UTC;
-            }
-
-            @Override
-            public Clock withZone(ZoneId zone) {
-                return this;
-            }
-
-            @Override
-            public Instant instant() {
-                return now[0];
-            }
-        });
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenAnswer(call -> now[0]);
+        StatsService stats = new StatsService(null, null, jobClient, null, new StatsCache(new Redis("", 0, "", clock), new ObjectMapper(), clock));
         offers(1);
         assertThat(stats.market(null).offers()).isEqualTo(1);
         offers(2);

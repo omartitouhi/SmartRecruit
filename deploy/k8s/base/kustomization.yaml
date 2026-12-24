@@ -9,6 +9,7 @@ resources:
   - object-storage.yaml
   - rabbitmq.yaml
   - opensearch.yaml
+  - redis.yaml
   - auth-service.yaml
   - user-service.yaml
   - job-service.yaml

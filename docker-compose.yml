@@ -177,6 +177,20 @@ services:
       postgres:
         condition: service_healthy
 
+  # BE-OPS-14 : limite de requêtes commune à toutes les passerelles et statistiques gardées une minute. Rien à conserver, donc sans
+  # volume. REDIS_HOST vide, ou serveur arrêté = chaque exemplaire travaille seul.
+  redis:
+    image: redis:8.4-alpine
+    user: redis
+    command: ["sh", "-c", 'exec redis-server --save "" --appendonly no --maxmemory 64mb --maxmemory-policy volatile-ttl --requirepass "$$REDIS_PASSWORD"']
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   # BE-OPS-15 : recherche d'offres malgré les fautes et par synonyme. Sans volume : job-service recrée l'index tout seul. Il ne
   # contient que des offres publiées, déjà publiques, et n'est joignable que par les services : pas de compte. Arrêté, la
   # recherche passe par Postgres. Pour s'en passer (800 Mo de mémoire) : SEARCH_URL= dans .env, puis
@@ -248,6 +262,8 @@ services:
       DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?}
       RABBITMQ_HOST: ${RABBITMQ_HOST-rabbitmq}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      REDIS_HOST: ${REDIS_HOST-redis}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
       AUTH_SERVICE_URI: http://auth-service:8081
       USER_SERVICE_URI: http://user-service:8082
@@ -292,6 +308,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
       RATE_LIMIT_MAX_REQUESTS: ${RATE_LIMIT_MAX_REQUESTS:-10}
+      REDIS_HOST: ${REDIS_HOST-redis}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
     depends_on:
       - auth-service
       - user-service

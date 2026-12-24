@@ -797,8 +797,12 @@ check("agendas refuses au candidat (403)", c.get(f"{GW}/calendar/connections", h
 check("agendas sans token (401)", c.get(f"{GW}/calendar/connections").status_code == 401)
 
 section("Pilotage enrichi (EXT-DASH-01)")
-r = c.get(f"{GW}/dashboard/stats/company/{co1.get('id')}", headers=H1)
-s = r.json() if r.status_code == 200 else {}
+for _ in range(15):  # BE-OPS-14 : les chiffres lus plus haut restent une minute dans Redis
+    r = c.get(f"{GW}/dashboard/stats/company/{co1.get('id')}", headers=H1)
+    s = r.json() if r.status_code == 200 else {}
+    if (s.get("applicationsByStatus") or {}).get("REJECTED", 0) >= 1:
+        break
+    time.sleep(5)
 check("entonnoir par statut (entreprise)", isinstance(s.get("applicationsByStatus"), dict) and s["applicationsByStatus"].get("REJECTED", 0) >= 1, s)
 check("delai moyen de decision (entreprise)", s.get("averageDecisionDays") is not None, s)
 check("offres bientot cloturees (entreprise)", (s.get("jobsClosingSoon") or 0) >= 1, s)

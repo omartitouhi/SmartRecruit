@@ -22,3 +22,7 @@ management:
     # BE-OPS-13: no broker in the tests.
     rabbit:
       enabled: false
+
+# Figures always read again, except by StatsCacheTest.
+stats:
+  cache-ttl: 0s

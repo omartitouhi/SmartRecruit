@@ -37,6 +37,16 @@ spring:
       hibernate:
         format_sql: true
 
+# BE-OPS-14: shared by the replicas; empty host = each one works alone.
+redis:
+  host: ${REDIS_HOST:}
+  port: ${REDIS_PORT:6379}
+  password: ${REDIS_PASSWORD:}
+
+stats:
+  # BE-OPS-14: how long the figures of a dashboard may be reused; 0 = never.
+  cache-ttl: ${STATS_CACHE_TTL:60s}
+
 management:
   health:
     # BE-OPS-13: without broker the events go over HTTP, the service still works.

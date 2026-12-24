@@ -17,6 +17,8 @@ data:
   AI_ENGINE: rules
   OPENROUTER_MODEL: anthropic/claude-haiku-5.5
   RATE_LIMIT_MAX_REQUESTS: "10"
+  # BE-OPS-14 : vide = chaque exemplaire compte seul.
+  REDIS_HOST: redis
   # BE-NOTIF-02 / BE-AUTH-08 : pas de serveur SMTP dans le cluster, les e-mails sont écrits dans les logs et
   # les comptes sont créés vérifiés. Avec un SMTP : SMTP_HOST, SMTP_PORT, FRONTEND_BASE_URL, puis "true" pour les deux.
   MAIL_ENABLED: "false"

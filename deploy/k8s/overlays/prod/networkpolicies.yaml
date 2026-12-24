@@ -247,6 +247,47 @@ spec:
         - protocol: TCP
           port: 9200
 ---
+# Limite de requêtes et statistiques partagées (BE-OPS-14).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-services-to-redis
+spec:
+  podSelector:
+    matchLabels:
+      tier: cache
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: ["api-gateway", "dashboard-service"]
+      ports:
+        - protocol: TCP
+          port: 6379
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-to-redis
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: ["api-gateway", "dashboard-service"]
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              tier: cache
+      ports:
+        - protocol: TCP
+          port: 6379
+---
 # Internet en HTTPS : OpenRouter (ai), agendas et webhooks (application), connexion Google / LinkedIn (auth).
 # Les plages privées restent fermées.
 apiVersion: networking.k8s.io/v1

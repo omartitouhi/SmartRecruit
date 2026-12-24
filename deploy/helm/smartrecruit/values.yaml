@@ -52,6 +52,8 @@ config:
   DASHBOARD_SERVICE_URI: http://dashboard-service:8085
   AI_SERVICE_URI: http://ai-service:8000
   RABBITMQ_HOST: rabbitmq
+  # BE-OPS-14 : vide = chaque exemplaire compte seul.
+  REDIS_HOST: redis
   AI_ENGINE: rules
   OPENROUTER_MODEL: anthropic/claude-haiku-5.5
   RATE_LIMIT_MAX_REQUESTS: "10"
@@ -86,6 +88,7 @@ secrets:
     INTERNAL_AUTH_SECRET: ""
     CV_S3_SECRET_KEY: ""
     RABBITMQ_PASSWORD: ""
+    REDIS_PASSWORD: ""
     # 32 octets en base64 (openssl rand -base64 32)
     CV_ENCRYPTION_KEY: ""
     TWO_FACTOR_ENCRYPTION_KEY: ""
@@ -198,7 +201,7 @@ services:
     port: 8085
     replicas: 1
     database: dashboard_db
-    secretEnv: [INTERNAL_AUTH_SECRET, RABBITMQ_PASSWORD]
+    secretEnv: [INTERNAL_AUTH_SECRET, RABBITMQ_PASSWORD, REDIS_PASSWORD]
     resources:
       requests: { cpu: 100m, memory: 320Mi }
       limits: { memory: 640Mi }
@@ -209,7 +212,7 @@ services:
     tier: api
     port: 8080
     replicas: 1
-    secretEnv: [JWT_SECRET, INTERNAL_AUTH_SECRET]
+    secretEnv: [JWT_SECRET, INTERNAL_AUTH_SECRET, REDIS_PASSWORD]
     resources:
       requests: { cpu: 100m, memory: 320Mi }
       limits: { memory: 640Mi }
@@ -274,6 +277,15 @@ rabbitmq:
   resources:
     requests: { cpu: 100m, memory: 256Mi }
     limits: { memory: 768Mi }
+
+# --- Limite de requêtes et statistiques partagées (BE-OPS-14) ----------------
+# enabled: false avec un Redis existant (config.REDIS_HOST) ou sans (REDIS_HOST vide).
+redis:
+  enabled: true
+  image: redis:8.4-alpine
+  resources:
+    requests: { cpu: 25m, memory: 32Mi }
+    limits: { memory: 128Mi }
 
 # --- Recherche d'offres (BE-OPS-15) ------------------------------------------
 # enabled: false avec un OpenSearch existant (SEARCH_URL, SEARCH_USERNAME, SEARCH_PASSWORD de job-service) ou sans (SEARCH_URL vide).

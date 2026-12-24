@@ -189,6 +189,9 @@ jobs:
       # BE-OPS-13 : services et RabbitMQ arrêtés tour à tour, aucun événement perdu.
       - name: Messages entre services (e2e_messaging.py)
         run: python backend/e2e/e2e_messaging.py
+      # BE-OPS-14 : limite de requêtes commune à deux passerelles, et panne de Redis.
+      - name: Partage entre exemplaires (e2e_redis.py)
+        run: python backend/e2e/e2e_redis.py
       - name: Collection Postman (newman)
         run: |
           npx --yes newman@6.2.1 run quality/postman/SmartRecruit.postman_collection.json \

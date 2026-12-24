@@ -58,6 +58,7 @@ kubectl -n smartrecruit create secret generic app-secrets \
   --from-literal=JWT_SECRET=... --from-literal=INTERNAL_AUTH_SECRET=... \
   --from-literal=CV_S3_SECRET_KEY="$(openssl rand -hex 24)" \
   --from-literal=RABBITMQ_PASSWORD="$(openssl rand -hex 24)" \
+  --from-literal=REDIS_PASSWORD="$(openssl rand -hex 24)" \
   --from-literal=CV_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
   --from-literal=TWO_FACTOR_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
   --from-literal=CALENDAR_TOKEN_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
@@ -119,7 +120,7 @@ identifiants de user-service.
 ## Messages entre services (BE-OPS-13)
 
 Le StatefulSet `rabbitmq` garde les événements sur son volume ; ses échanges et ses files viennent de `base/rabbitmq/definitions.json`
-(copié dans le chart Helm, `files/rabbitmq`). **Mise à jour d'un cluster existant** : ajouter d'abord `RABBITMQ_PASSWORD` au Secret.
+(copié dans le chart Helm, `files/rabbitmq`). **Mise à jour d'un cluster existant** : ajouter d'abord `RABBITMQ_PASSWORD` et `REDIS_PASSWORD` au Secret.
 Pour changer ce mot de passe : modifier le Secret, redémarrer `rabbitmq`, puis les services. Le reste est dans
 [DEVOPS.md](../../docs/DEVOPS.md).
 
@@ -153,7 +154,7 @@ compter dessus. Les fichiers sont dans le même cluster que la base : les copier
 - **Postgres dans le cluster, sans réplication** (StatefulSet). En production : service managé ou opérateur (CloudNativePG).
 - **Schéma de base** : `ddl-auto: update`, sans migrations. Plusieurs exemplaires qui démarrent en même temps peuvent se
   disputer la création des tables : déployer d'abord avec une réplique, ou ajouter Flyway.
-- **Limite de requêtes du gateway en mémoire** : elle s'applique par exemplaire de gateway.
+- **Un seul `redis`** : pendant son arrêt, la limite de requêtes s'applique par exemplaire de gateway.
 - **NetworkPolicies** : entrées et sorties limitées, mais non vérifiables sur kind (son CNI ne les applique pas) : à valider sur
   un cluster avec Calico ou Cilium. Le filtrage se fait par port, pas par nom de domaine : `ai-service` peut joindre tout
   serveur HTTPS public, pas seulement OpenRouter.
