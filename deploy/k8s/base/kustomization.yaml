@@ -8,6 +8,7 @@ resources:
   - postgres.yaml
   - object-storage.yaml
   - rabbitmq.yaml
+  - opensearch.yaml
   - auth-service.yaml
   - user-service.yaml
   - job-service.yaml

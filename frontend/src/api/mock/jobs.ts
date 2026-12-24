@@ -2,7 +2,7 @@ import { HttpError } from '../../lib/errors';
 import { FREE_ACTIVE_OFFERS } from '../../lib/subscription';
 import { FIXED_TERM_CONTRACTS, JOB_STATUS_TRANSITIONS, type Job, type RecruitmentStepRequest } from '../../types';
 import { isOwner } from '../companies';
-import type { JobCreateRequest, JobsApi, ScreeningQuestionRequest } from '../jobs';
+import type { Facet, JobCreateRequest, JobSearchParams, JobsApi, ScreeningQuestionRequest } from '../jobs';
 import { COVER_MAX_BYTES, coverIssue } from '../../lib/coverRules';
 import { CATEGORY_LABEL } from '../../lib/format';
 import { siteLocation } from '../../lib/companyPage';
@@ -236,6 +236,47 @@ function checkQuota(companyId: string) {
   }
 }
 
+/** Offers of a search, newest first (BE-JOB-04). */
+function matchingJobs({ keyword, location, skills, contractType, experienceLevel, companyId, status, workMode, minSalary, category, tag, language, benefit }: JobSearchParams) {
+  const account = currentAccount();
+  const own = account.role === 'RECRUITER' ? recruiterCompany(account.id) : undefined;
+  const mine = companyId === 'me';
+  if (mine && account.role !== 'RECRUITER') throw new HttpError(403);
+  // Candidates and the default view only see PUBLISHED offers; `me` and admins see every status.
+  const seesAll = account.role === 'ADMIN' || mine;
+  const term = keyword?.trim().toLowerCase();
+  const wanted = (skills ?? []).map(normalize).filter(Boolean);
+  const salaryFloor = minSalary === '' || minSalary === undefined ? null : Number(minSalary);
+  return db.jobs
+    .filter((j) => {
+      if (mine ? j.companyId !== own?.id : companyId && j.companyId !== companyId) return false;
+      if (!seesAll && j.status !== 'PUBLISHED') return false;
+      if (seesAll && status && j.status !== status) return false;
+      if (contractType && j.contractType !== contractType) return false;
+      if (experienceLevel && j.experienceLevel !== experienceLevel) return false;
+      if (workMode && j.workMode !== workMode) return false;
+      if (salaryFloor !== null && !paysAtLeast(j, salaryFloor)) return false;
+      if (category && j.category !== category) return false;
+      if (tag?.trim() && !j.tags?.some((t) => sameText(t, tag))) return false;
+      if (language?.trim() && !j.requiredLanguages?.some((l) => sameText(l.language, language))) return false;
+      if (benefit?.trim()) {
+        const company = db.companies.find((c) => c.id === j.companyId);
+        if (!offerBenefits(j, company).items.some((b) => sameText(b, benefit))) return false;
+      }
+      if (location && !j.location.toLowerCase().includes(location.toLowerCase())) return false;
+      if (term && !`${j.title} ${j.description}`.toLowerCase().includes(term)) return false;
+      if (wanted.length && !j.requiredSkills.some((s) => wanted.includes(normalize(s.name)))) return false;
+      return true;
+    })
+    .sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''));
+}
+
+function countBy<T extends string>(jobs: Job[], value: (job: Job) => T): Facet<T>[] {
+  const counts = new Map<T, number>();
+  jobs.forEach((job) => counts.set(value(job), (counts.get(value(job)) ?? 0) + 1));
+  return [...counts].map(([v, count]) => ({ value: v, count })).sort((x, y) => y.count - x.count || x.value.localeCompare(y.value)).slice(0, 10);
+}
+
 export const mockJobsApi: JobsApi = {
   async recommendations(limit = 10) {
     await delay();
@@ -264,47 +305,27 @@ export const mockJobsApi: JobsApi = {
       .slice(0, limit);
   },
 
-  async search({ keyword, location, skills, contractType, experienceLevel, companyId, status, workMode, minSalary, category, tag, language, benefit, page = 0, size = 20 }) {
+  async search(params) {
     await delay();
-    const account = currentAccount();
     closeExpiredJobs();
-    const own = account.role === 'RECRUITER' ? recruiterCompany(account.id) : undefined;
-    const mine = companyId === 'me';
-    if (mine && account.role !== 'RECRUITER') throw new HttpError(403);
-    // Candidates and the default view only see PUBLISHED offers; `me` and admins see every status.
-    const seesAll = account.role === 'ADMIN' || mine;
+    const { page = 0, size = 20, companyId } = params;
     const pageSize = Math.min(Math.max(size, 1), 50);
-    const term = keyword?.trim().toLowerCase();
-    const wanted = (skills ?? []).map(normalize).filter(Boolean);
-    const salaryFloor = minSalary === '' || minSalary === undefined ? null : Number(minSalary);
-    const filtered = db.jobs
-      .filter((j) => {
-        if (mine ? j.companyId !== own?.id : companyId && j.companyId !== companyId) return false;
-        if (!seesAll && j.status !== 'PUBLISHED') return false;
-        if (seesAll && status && j.status !== status) return false;
-        if (contractType && j.contractType !== contractType) return false;
-        if (experienceLevel && j.experienceLevel !== experienceLevel) return false;
-        if (workMode && j.workMode !== workMode) return false;
-        if (salaryFloor !== null && !paysAtLeast(j, salaryFloor)) return false;
-        if (category && j.category !== category) return false;
-        if (tag?.trim() && !j.tags?.some((t) => sameText(t, tag))) return false;
-        if (language?.trim() && !j.requiredLanguages?.some((l) => sameText(l.language, language))) return false;
-        if (benefit?.trim()) {
-          const company = db.companies.find((c) => c.id === j.companyId);
-          if (!offerBenefits(j, company).items.some((b) => sameText(b, benefit))) return false;
-        }
-        if (location && !j.location.toLowerCase().includes(location.toLowerCase())) return false;
-        if (term && !`${j.title} ${j.description}`.toLowerCase().includes(term)) return false;
-        if (wanted.length && !j.requiredSkills.some((s) => wanted.includes(normalize(s.name)))) return false;
-        return true;
-      })
-      .sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''));
+    const filtered = matchingJobs(params);
     return {
-      content: filtered.slice(page * pageSize, (page + 1) * pageSize).map((j) => summary(j.id, mine)),
+      content: filtered.slice(page * pageSize, (page + 1) * pageSize).map((j) => summary(j.id, companyId === 'me')),
       page,
       size: pageSize,
       totalElements: filtered.length,
       totalPages: Math.ceil(filtered.length / pageSize),
+    };
+  },
+
+  async facets(params) {
+    await delay();
+    return {
+      locations: countBy(matchingJobs({ ...params, location: '' }), (j) => j.location),
+      contractTypes: countBy(matchingJobs({ ...params, contractType: '' }), (j) => j.contractType),
+      experienceLevels: countBy(matchingJobs({ ...params, experienceLevel: '' }), (j) => j.experienceLevel),
     };
   },
 

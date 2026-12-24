@@ -1,0 +1,73 @@
+{{- if .Values.search.enabled }}
+# BE-OPS-15 : recherche d'offres. Sans volume : job-service recrée l'index tout seul, et cherche dans Postgres en attendant. Il ne
+# contient que des offres publiées, déjà publiques, et n'est joignable que par job-service (NetworkPolicy) : pas de compte.
+apiVersion: v1
+kind: Service
+metadata:
+  name: opensearch
+  labels:
+    {{- include "smartrecruit.componentLabels" (dict "root" . "name" "opensearch") | nindent 4 }}
+spec:
+  selector:
+    {{- include "smartrecruit.selectorLabels" (dict "root" . "name" "opensearch") | nindent 4 }}
+  ports:
+    - name: http
+      port: 9200
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opensearch
+  labels:
+    {{- include "smartrecruit.componentLabels" (dict "root" . "name" "opensearch") | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "smartrecruit.selectorLabels" (dict "root" . "name" "opensearch") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "smartrecruit.componentLabels" (dict "root" . "name" "opensearch") | nindent 8 }}
+        tier: search
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: opensearch
+          image: {{ .Values.search.image }}
+          env:
+            - { name: discovery.type, value: single-node }
+            - { name: DISABLE_SECURITY_PLUGIN, value: "true" }
+            - { name: DISABLE_INSTALL_DEMO_CONFIG, value: "true" }
+            - { name: DISABLE_PERFORMANCE_ANALYZER_AGENT_CLI, value: "true" }
+            - { name: node.store.allow_mmap, value: "false" }
+            - { name: action.auto_create_index, value: "false" }
+            - { name: OPENSEARCH_JAVA_OPTS, value: {{ .Values.search.javaOpts | quote }} }
+          ports:
+            - name: http
+              containerPort: 9200
+          startupProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.search.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+{{- end }}

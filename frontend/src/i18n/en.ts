@@ -825,6 +825,8 @@ export const EN: Record<string, string> = {
   'Signalements': 'Reports',
   'Filtrer les offres': 'Filter jobs',
   'Intitulé ou description': 'Title or description',
+  'Intitulé, compétence…': 'Title, skill…',
+  'Offres par ville': 'Jobs by city',
   'Statut': 'Status',
   'Rechercher': 'Search',
   'Aucune offre ne correspond': 'No matching jobs',

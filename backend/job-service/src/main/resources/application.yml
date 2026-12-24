@@ -68,6 +68,13 @@ jobs:
     enabled: ${JOBS_EXPIRY_ENABLED:true}
     interval: ${JOBS_EXPIRY_INTERVAL:5m}
 
+search:
+  # BE-OPS-15: OpenSearch, compared with the published offers every sync-interval; empty url = keyword search in the database.
+  url: ${SEARCH_URL:}
+  username: ${SEARCH_USERNAME:}
+  password: ${SEARCH_PASSWORD:}
+  sync-interval: ${SEARCH_SYNC_INTERVAL:1m}
+
 # BE-OPS-16: the trace of the request on every line (ECS logs contain it by themselves).
 logging:
   pattern:

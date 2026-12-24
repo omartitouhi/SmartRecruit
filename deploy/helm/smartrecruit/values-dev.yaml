@@ -59,7 +59,7 @@ postgres:
 services:
   auth-service: { resources: { requests: { cpu: 25m } } }
   user-service: { resources: { requests: { cpu: 25m } } }
-  job-service: { resources: { requests: { cpu: 25m } } }
+  job-service: { resources: { requests: { cpu: 25m } }, env: { SEARCH_URL: "" } }
   application-service: { resources: { requests: { cpu: 25m } } }
   dashboard-service: { resources: { requests: { cpu: 25m } } }
   api-gateway: { resources: { requests: { cpu: 25m } } }
@@ -74,6 +74,10 @@ objectStorage:
 rabbitmq:
   resources:
     requests: { cpu: 25m }
+
+# Recherche dans Postgres : OpenSearch demanderait 800 Mo de plus à une petite machine. L'activer : enabled et SEARCH_URL.
+search:
+  enabled: false
 
 # Activé par Terraform quand kube-prometheus-stack est installé (CRDs ServiceMonitor/PrometheusRule).
 monitoring:

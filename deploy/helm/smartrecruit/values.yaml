@@ -170,6 +170,9 @@ services:
     replicas: 1
     database: job_db
     secretEnv: [INTERNAL_AUTH_SECRET, RABBITMQ_PASSWORD]
+    env:
+      # BE-OPS-15 : vide = recherche dans Postgres.
+      SEARCH_URL: http://opensearch:9200
     resources:
       requests: { cpu: 100m, memory: 320Mi }
       limits: { memory: 640Mi }
@@ -271,6 +274,16 @@ rabbitmq:
   resources:
     requests: { cpu: 100m, memory: 256Mi }
     limits: { memory: 768Mi }
+
+# --- Recherche d'offres (BE-OPS-15) ------------------------------------------
+# enabled: false avec un OpenSearch existant (SEARCH_URL, SEARCH_USERNAME, SEARCH_PASSWORD de job-service) ou sans (SEARCH_URL vide).
+search:
+  enabled: true
+  image: opensearchproject/opensearch:3.10.1
+  javaOpts: "-Xms256m -Xmx256m"
+  resources:
+    requests: { cpu: 100m, memory: 768Mi }
+    limits: { memory: 1Gi }
 
 # --- Ingress (contrôleur ingress-nginx) --------------------------------------
 # /api -> api-gateway, / -> frontend

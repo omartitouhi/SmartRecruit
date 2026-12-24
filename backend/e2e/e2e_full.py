@@ -295,6 +295,26 @@ r = c.get(f"{GW}/jobs", headers=H1, params={"companyId": "me"})
 check("mes offres (companyId=me) avec compteur de candidatures", r.status_code == 200 and all("applicationsCount" in j for j in r.json()["content"]) and len(r.json()["content"]) == 2, r.text[:200])
 check("transition de statut interdite (400)", c.patch(f"{GW}/jobs/{job_id}/status", headers=H1, json={"status": "DRAFT"}).status_code == 400)
 
+# ---------------------------------------------------------------- recherche tolérante (BE-OPS-15)
+section("Recherche avec fautes et synonymes (BE-OPS-15)")
+
+
+def found_jobs(keyword):
+    r = c.get(f"{GW}/jobs", headers=HC1, params={"keyword": keyword, "size": 50})
+    return [j["id"] for j in r.json().get("content", [])] if r.status_code == 200 else []
+
+
+# Au premier démarrage, l'index peut encore être en création : la recherche exacte répond en attendant.
+for _ in range(75):
+    if job_id in found_jobs("devlopeur java"):
+        break
+    time.sleep(2)
+check("« devlopeur java » trouve l'offre « Developpeur Java »", job_id in found_jobs("devlopeur java"))
+check("« dev java backend » la trouve par synonyme", job_id in found_jobs("dev java backend"))
+r = c.get(f"{GW}/jobs/facets", headers=HC1, params={"keyword": "devlopeur java"})
+check("nombre d'offres par ville, contrat et niveau", r.status_code == 200 and any(f["value"] == "Ariana" and f["count"] >= 1 for f in r.json()["locations"])
+      and any(f["value"] == "CDI" for f in r.json()["contractTypes"]) and any(f["value"] == "INTERMEDIATE" for f in r.json()["experienceLevels"]), r.text[:200])
+
 # ---------------------------------------------------------------- candidatures et matching
 section("Candidatures et matching (BE-APP, BE-MATCH)")
 r = c.get(f"{GW}/applications/match-preview", headers=HC1, params={"jobId": job_id})

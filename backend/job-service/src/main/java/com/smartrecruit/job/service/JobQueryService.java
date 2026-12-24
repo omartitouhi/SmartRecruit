@@ -2,6 +2,7 @@ package com.smartrecruit.job.service;
 
 import com.smartrecruit.job.client.ApplicationCountsClient;
 import com.smartrecruit.job.client.CompanyDirectoryClient;
+import com.smartrecruit.job.dto.JobFacets;
 import com.smartrecruit.job.dto.JobResponse;
 import com.smartrecruit.job.dto.JobSummaryResponse;
 import com.smartrecruit.job.dto.PageResponse;
@@ -10,10 +11,19 @@ import com.smartrecruit.job.model.Job;
 import com.smartrecruit.job.model.JobStatus;
 import com.smartrecruit.job.repository.JobRepository;
 import com.smartrecruit.job.repository.JobSpecifications;
+import com.smartrecruit.job.search.SearchIndex;
 import com.smartrecruit.job.security.AuthenticatedUser;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Tuple;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Root;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -22,6 +32,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClientException;
 
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -41,6 +53,7 @@ import java.util.stream.Collectors;
 public class JobQueryService {
 
     private static final String ME = "me";
+    private static final int MAX_FACETS = 10;
 
     /** Newest publication first; drafts (no publication date) last; id keeps pages stable. */
     private static final Sort NEWEST_FIRST =
@@ -52,27 +65,22 @@ public class JobQueryService {
     private final RecruiterCompanies recruiterCompanies;
     private final TransactionTemplate transaction;
     private final SavedJobService savedJobs;
+    private final SearchIndex index;
+    private final EntityManager entities;
 
     public PageResponse<JobSummaryResponse> search(AuthenticatedUser user, JobSearchCriteria criteria, int page, int size) {
-        boolean mine = ME.equalsIgnoreCase(criteria.companyId() == null ? "" : criteria.companyId().strip());
-        Specification<Job> scope;
-        if (mine) {
-            Optional<UUID> company = ownCompanyId(user);
-            if (company.isEmpty()) {
-                return new PageResponse<>(List.of(), page, size, 0, 0);
-            }
-            scope = JobSpecifications.ownedBy(company.get());
-            if (criteria.status() != null) {
-                scope = scope.and(JobSpecifications.hasStatus(criteria.status()));
-            }
-        } else {
-            scope = visibility(user, criteria);
+        boolean mine = isMine(criteria);
+        Optional<Specification<Job>> scope = scope(user, criteria);
+        if (scope.isEmpty()) {
+            return new PageResponse<>(List.of(), page, size, 0, 0);
         }
-        Specification<Job> filter = filters(criteria).and(scope);
+        Optional<List<UUID>> ranked = ranked(criteria);
+        Specification<Job> filter = filters(criteria).and(mentioning(criteria, ranked)).and(scope.get());
         // Admins and a company's own listing may read why an offer was moderated.
         boolean withModerationReason = mine || "ADMIN".equals(user.role());
+        PageRequest paging = PageRequest.of(page, size, NEWEST_FIRST);
         Page<JobResponse> found = transaction.execute(status ->
-                jobRepository.findAll(filter, PageRequest.of(page, size, NEWEST_FIRST))
+                ranked.map(ids -> bestFirst(filter, ids, paging)).orElseGet(() -> jobRepository.findAll(filter, paging))
                         .map(job -> JobResponse.from(job, withModerationReason)));
 
         Map<UUID, String> companyNames = companyNames(found.getContent());
@@ -81,6 +89,70 @@ public class JobQueryService {
         return PageResponse.of(found, job -> new JobSummaryResponse(job, companyNames.get(job.getCompanyId()),
                 counts == null ? null : counts.getOrDefault(job.getId(), 0L),
                 saved == null ? null : saved.contains(job.getId())));
+    }
+
+    /** BE-OPS-15: cities (the 10 most frequent), contracts and levels of the offers {@link #search} finds. */
+    public JobFacets facets(AuthenticatedUser user, JobSearchCriteria criteria) {
+        Optional<Specification<Job>> scope = scope(user, criteria);
+        if (scope.isEmpty()) {
+            return new JobFacets(List.of(), List.of(), List.of());
+        }
+        Specification<Job> common = mentioning(criteria, ranked(criteria)).and(scope.get());
+        return transaction.execute(status -> new JobFacets(
+                count("location", filters(criteria.withoutLocation()).and(common)),
+                count("contractType", filters(criteria.withoutContractType()).and(common)),
+                count("experienceLevel", filters(criteria.withoutExperienceLevel()).and(common))));
+    }
+
+    private List<JobFacets.Facet> count(String field, Specification<Job> filter) {
+        CriteriaBuilder cb = entities.getCriteriaBuilder();
+        CriteriaQuery<Tuple> query = cb.createTupleQuery();
+        Root<Job> job = query.from(Job.class);
+        Path<Object> value = job.get(field);
+        Expression<Long> total = cb.count(job);
+        query.multiselect(value, total).where(cb.isNotNull(value), filter.toPredicate(job, query, cb))
+                .groupBy(value).orderBy(cb.desc(total), cb.asc(value));
+        return entities.createQuery(query).setMaxResults(MAX_FACETS).getResultList().stream()
+                .map(row -> new JobFacets.Facet(row.get(0).toString(), row.get(1, Long.class))).toList();
+    }
+
+    /**
+     * The offers best placed by the index first; those only the database found follow, newest first.
+     * shortcut: loads the matching offers without their collections to sort them, fine for some thousands of matches.
+     */
+    private Page<Job> bestFirst(Specification<Job> filter, List<UUID> ids, PageRequest paging) {
+        Map<UUID, Integer> rank = new HashMap<>();
+        ids.forEach(id -> rank.put(id, rank.size()));
+        List<Job> found = jobRepository.findAll(filter, NEWEST_FIRST).stream()
+                .sorted(Comparator.comparing(job -> rank.getOrDefault(job.getId(), Integer.MAX_VALUE))).toList();
+        int from = (int) Math.min(paging.getOffset(), found.size());
+        return new PageImpl<>(found.subList(from, Math.min(from + paging.getPageSize(), found.size())), paging, found.size());
+    }
+
+    private Optional<List<UUID>> ranked(JobSearchCriteria criteria) {
+        return isGiven(criteria.keyword()) ? index.matching(criteria.keyword().strip()) : Optional.empty();
+    }
+
+    /** The index is only trusted to add offers: one changed a second ago is still found by its exact words. */
+    private static Specification<Job> mentioning(JobSearchCriteria criteria, Optional<List<UUID>> ranked) {
+        if (!isGiven(criteria.keyword())) {
+            return Specification.unrestricted();
+        }
+        Specification<Job> exact = JobSpecifications.mentions(criteria.keyword());
+        return ranked.map(ids -> exact.or(JobSpecifications.isOneOf(ids))).orElse(exact);
+    }
+
+    private static boolean isMine(JobSearchCriteria criteria) {
+        return criteria.companyId() != null && ME.equalsIgnoreCase(criteria.companyId().strip());
+    }
+
+    /** What the caller may see; empty for a recruiter without company asking for their own offers. */
+    private Optional<Specification<Job>> scope(AuthenticatedUser user, JobSearchCriteria criteria) {
+        if (!isMine(criteria)) {
+            return Optional.of(visibility(user, criteria));
+        }
+        return ownCompanyId(user).map(company -> criteria.status() == null ? JobSpecifications.ownedBy(company)
+                : JobSpecifications.ownedBy(company).and(JobSpecifications.hasStatus(criteria.status())));
     }
 
     /**
@@ -156,9 +228,6 @@ public class JobQueryService {
 
     private Specification<Job> filters(JobSearchCriteria criteria) {
         Specification<Job> spec = Specification.unrestricted();
-        if (criteria.keyword() != null && !criteria.keyword().isBlank()) {
-            spec = spec.and(JobSpecifications.mentions(criteria.keyword()));
-        }
         if (criteria.location() != null && !criteria.location().isBlank()) {
             spec = spec.and(JobSpecifications.locatedIn(criteria.location()));
         }

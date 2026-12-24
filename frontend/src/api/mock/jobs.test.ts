@@ -38,6 +38,17 @@ describe('mock job search', () => {
     expect((await jobs.search({ keyword: 'Carthage Fret' })).totalElements).toBe(0);
   });
 
+  it('counts the offers by city, contract and level, leaving out the filter on each (BE-OPS-15)', async () => {
+    loginAs(EMAIL.candidate);
+    const all = await jobs.facets({});
+    const total = (await jobs.search({ size: 1 })).totalElements;
+    expect(all.contractTypes.reduce((sum, f) => sum + f.count, 0)).toBe(total);
+    const [first] = all.locations;
+    const inCity = await jobs.facets({ location: first.value });
+    expect(inCity.locations).toEqual(all.locations);
+    expect(inCity.contractTypes.reduce((sum, f) => sum + f.count, 0)).toBe(first.count);
+  });
+
   it('keeps offers that need at least one of the requested skills', async () => {
     loginAs(EMAIL.candidate);
     const page = await jobs.search({ skills: ['terraform', 'GraphQL'] });

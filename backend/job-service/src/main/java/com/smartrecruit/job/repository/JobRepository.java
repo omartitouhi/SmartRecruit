@@ -19,6 +19,16 @@ import java.util.UUID;
 
 public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificationExecutor<Job> {
 
+    interface JobVersion {
+        UUID getId();
+
+        Instant getUpdatedAt();
+    }
+
+    /** BE-OPS-15: what the search index should contain. */
+    @Query("select j.id as id, j.updatedAt as updatedAt from Job j where j.status = :status")
+    List<JobVersion> findVersions(@Param("status") JobStatus status);
+
     interface StatusCount {
         JobStatus getStatus();
 

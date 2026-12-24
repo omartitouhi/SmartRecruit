@@ -25,7 +25,7 @@ export interface JobSummary extends Job {
 }
 
 export interface JobSearchParams {
-  /** Cherche dans le titre et la description. */
+  /** Titre, compétences et description ; avec OpenSearch, malgré les fautes et par synonyme (BE-OPS-15). */
   keyword?: string;
   location?: string;
   /** Au moins une des compétences doit être demandée par l'offre. */
@@ -46,6 +46,18 @@ export interface JobSearchParams {
   benefit?: string;
   page?: number;
   size?: number;
+}
+
+export interface Facet<T extends string = string> {
+  value: T;
+  count: number;
+}
+
+/** BE-OPS-15 : nombre d'offres de la recherche par valeur, sans tenir compte du filtre sur ce champ ; 10 villes au plus. */
+export interface JobFacets {
+  locations: Facet[];
+  contractTypes: Facet<ContractType>[];
+  experienceLevels: Facet<ExperienceLevel>[];
 }
 
 /** Corps de POST /jobs : l'entreprise est déduite du recruteur, l'offre part PUBLISHED. */
@@ -99,6 +111,7 @@ export type ScreeningQuestionRequest = Omit<ScreeningQuestion, 'id'> & { id?: st
 export interface JobsApi {
   recommendations(limit?: number): Promise<RecommendedJob[]>;
   search(params: JobSearchParams): Promise<PaginatedResponse<JobSummary>>;
+  facets(params: JobSearchParams): Promise<JobFacets>;
   get(jobId: string): Promise<JobSummary>;
   create(request: JobCreateRequest): Promise<Job>;
   /** Merge patch ; 403 autre entreprise, 409 si l'offre est CLOSED ou MODERATED. */
@@ -140,6 +153,9 @@ export const httpJobsApi: JobsApi = {
   },
   async search(params) {
     return (await apiClient.get<PaginatedResponse<JobSummary>>('/jobs', { params: clean(params) })).data;
+  },
+  async facets(params) {
+    return (await apiClient.get<JobFacets>('/jobs/facets', { params: clean(params) })).data;
   },
   async get(jobId) {
     return (await apiClient.get<JobSummary>(`/jobs/${jobId}`)).data;

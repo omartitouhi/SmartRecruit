@@ -49,6 +49,9 @@ spec:
             - configMapRef:
                 name: app-config
           env:
+            # BE-OPS-15 : vide = recherche dans Postgres.
+            - name: SEARCH_URL
+              value: http://opensearch:9200
             - name: DB_NAME
               value: job_db
             - name: DB_USER

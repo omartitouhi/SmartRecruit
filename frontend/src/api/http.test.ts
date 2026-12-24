@@ -160,6 +160,12 @@ describe('job-service calls', () => {
     });
   });
 
+  it('asks the counts of a search with the same filters (BE-OPS-15)', async () => {
+    const calls = mockHttp();
+    await httpJobsApi.facets({ keyword: 'java', skills: ['Java', 'React'], location: '' });
+    expect(calls[0]).toMatchObject({ method: 'get', url: '/jobs/facets', params: { keyword: 'java', skills: 'Java,React' } });
+  });
+
   it('omits an empty skills list', async () => {
     const calls = mockHttp();
     await httpJobsApi.search({ skills: [] });

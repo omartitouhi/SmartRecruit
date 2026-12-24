@@ -73,6 +73,11 @@ public final class JobSpecifications {
         };
     }
 
+    /** BE-OPS-15: the offers found by the search index. */
+    public static Specification<Job> isOneOf(Collection<UUID> ids) {
+        return (root, query, cb) -> ids.isEmpty() ? cb.disjunction() : root.get("id").in(ids);
+    }
+
     public static Specification<Job> locatedIn(String location) {
         return (root, query, cb) -> cb.like(cb.lower(root.get("location")), contains(location), ESCAPE);
     }

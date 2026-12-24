@@ -400,6 +400,38 @@
   font-size: var(--text-sm);
 }
 
+.city-facets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.city-facets__item {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 6px 14px;
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.city-facets__item:hover {
+  border-color: var(--accent-ink);
+}
+
+.city-facets__item[aria-pressed='true'] {
+  border-color: var(--accent-ink);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.city-facets__count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .job-list .job-tags li + li {
   border-top: 0;
 }

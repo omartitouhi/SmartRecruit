@@ -2,6 +2,7 @@ package com.smartrecruit.job.controller;
 
 import com.smartrecruit.job.dto.ApprovalDecisionRequest;
 import com.smartrecruit.job.dto.JobCreateRequest;
+import com.smartrecruit.job.dto.JobFacets;
 import com.smartrecruit.job.dto.JobPatchRequest;
 import com.smartrecruit.job.dto.JobResponse;
 import com.smartrecruit.job.dto.JobStatusRequest;
@@ -54,7 +55,8 @@ public class JobController {
     private final JobQueryService queryService;
 
     /**
-     * Search and filters, newest publication first — BE-JOB-04. {@code skills} is a comma-separated
+     * Search and filters, newest publication first or, with a keyword, best match first when the search index answers
+     * (BE-OPS-15) — BE-JOB-04. {@code skills} is a comma-separated
      * list (the offer needs at least one of them).
      */
     @GetMapping
@@ -79,6 +81,27 @@ public class JobController {
                 new JobSearchCriteria(keyword, location, skills, contractType, experienceLevel, companyId, status,
                         workMode, minSalary, language, category, tag, benefit),
                 page, size);
+    }
+
+    /** Cities, contracts and levels of the offers the same search would find — BE-OPS-15. */
+    @GetMapping("/facets")
+    public JobFacets facets(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @RequestParam(required = false) @Size(max = 100) String keyword,
+            @RequestParam(required = false) @Size(max = 100) String location,
+            @RequestParam(required = false) List<String> skills,
+            @RequestParam(required = false) ContractType contractType,
+            @RequestParam(required = false) ExperienceLevel experienceLevel,
+            @RequestParam(required = false) String companyId,
+            @RequestParam(required = false) JobStatus status,
+            @RequestParam(required = false) WorkMode workMode,
+            @RequestParam(required = false) @Min(0) Integer minSalary,
+            @RequestParam(required = false) @Size(max = 100) String language,
+            @RequestParam(required = false) @Size(max = 100) String category,
+            @RequestParam(required = false) @Size(max = 100) String tag,
+            @RequestParam(required = false) @Size(max = 100) String benefit) {
+        return queryService.facets(user, new JobSearchCriteria(keyword, location, skills, contractType, experienceLevel, companyId, status,
+                workMode, minSalary, language, category, tag, benefit));
     }
 
     /** BE-SUB-01: plan of the recruiter's company and its offers online. */

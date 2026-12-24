@@ -1,0 +1,57 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "analysis": {
+      "filter": {
+        "french_elision": {"type": "elision", "articles_case": true, "articles": ["l", "m", "t", "qu", "n", "s", "j", "d", "c", "jusqu", "quoiqu", "lorsqu", "puisqu"]},
+        "french_stop": {"type": "stop", "stopwords": "_french_"},
+        "french_stemmer": {"type": "stemmer", "language": "light_french"},
+        "job_synonyms": {
+          "type": "synonym_graph",
+          "synonyms": [
+            "developpeur, developpeuse, developer, dev, programmeur, programmeuse",
+            "ingenieur, ingenieure, engineer",
+            "javascript, js",
+            "typescript, ts",
+            "kubernetes, k8s",
+            "postgresql, postgres",
+            "rh, ressources humaines, human resources",
+            "ia, ai, intelligence artificielle",
+            "machine learning, ml, apprentissage automatique",
+            "commercial, commerciale, vendeur, vendeuse, sales",
+            "comptable, accountant, comptabilite",
+            "chef de projet, cheffe de projet, project manager",
+            "fullstack, full stack",
+            "frontend, front end, front",
+            "backend, back end, back",
+            "devops, sre",
+            "testeur, testeuse, qa, tester",
+            "designer, graphiste",
+            "infirmier, infirmiere, nurse",
+            "stage, stagiaire, internship",
+            "alternance, alternant, alternante, apprentissage",
+            "teletravail, remote, distance",
+            "assistant, assistante, secretaire",
+            "donnees, data"
+          ]
+        }
+      },
+      "analyzer": {
+        "job_text": {"tokenizer": "standard", "filter": ["french_elision", "lowercase", "asciifolding", "french_stop", "french_stemmer"]},
+        "job_query": {"tokenizer": "standard", "filter": ["french_elision", "lowercase", "asciifolding", "job_synonyms", "french_stop", "french_stemmer"]},
+        "job_plain_query": {"tokenizer": "standard", "filter": ["french_elision", "lowercase", "asciifolding", "french_stop", "french_stemmer"]}
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "title": {"type": "text", "analyzer": "job_text", "search_analyzer": "job_query", "copy_to": "all"},
+      "skills": {"type": "text", "analyzer": "job_text", "search_analyzer": "job_query", "copy_to": "all"},
+      "description": {"type": "text", "analyzer": "job_text", "copy_to": "all"},
+      "all": {"type": "text", "analyzer": "job_text", "search_analyzer": "job_query"},
+      "updatedAt": {"type": "long"}
+    }
+  }
+}

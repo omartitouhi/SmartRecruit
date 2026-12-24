@@ -236,6 +236,23 @@ la file d'origine. Sous Kubernetes, ouvrir d'abord un tunnel : `kubectl -n smart
 - Échanges, files et compte viennent de `deploy/k8s/base/rabbitmq/`, rechargés à chaque démarrage. Après une modification, recopier le
   dossier dans `deploy/helm/smartrecruit/files/rabbitmq` (la CI vérifie qu'ils sont identiques).
 
+## Recherche d'offres : OpenSearch (BE-OPS-15)
+
+job-service met chaque offre publiée dans OpenSearch juste après son enregistrement, l'en retire à sa clôture, et compare tout chaque
+minute pour rattraper une panne ou remplir un index neuf. La recherche accepte fautes, accents et synonymes (« devlopeur java »,
+« dev java », « rh »), du plus pertinent au moins pertinent. OpenSearch ne donne que l'ordre et les identifiants : la base décide toujours
+de ce qui est visible et applique les autres filtres.
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `SEARCH_URL` | vide (compose, k8s : `http://opensearch:9200`) | Vide ou injoignable : recherche exacte dans Postgres, nouvel essai après 30 s |
+| `SEARCH_USERNAME`, `SEARCH_PASSWORD` | vides | Compte d'un OpenSearch protégé |
+| `SEARCH_SYNC_INTERVAL` | `1m` | Délai entre deux comparaisons |
+
+Les synonymes et l'analyse du français sont dans `backend/job-service/src/main/resources/search/jobs-index.json` ; après une modification,
+le nouvel index se construit seul au démarrage. Les nombres par ville, contrat et niveau (`GET /api/v1/jobs/facets`) viennent de la base et
+restent donc justes sans OpenSearch.
+
 ## Déployer sur une VM cloud (Azure for Students)
 
 `deploy/scripts/deploy-vm.sh` déploie tout depuis ce poste (Git Bash, WSL, Linux, macOS), sans jeton GitHub :

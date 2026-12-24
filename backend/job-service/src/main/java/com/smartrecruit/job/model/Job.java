@@ -1,9 +1,11 @@
 package com.smartrecruit.job.model;
 
+import com.smartrecruit.job.search.JobChangeListener;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
@@ -33,6 +35,7 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "jobs")
+@EntityListeners(JobChangeListener.class)
 @Getter
 @Setter
 @NoArgsConstructor
