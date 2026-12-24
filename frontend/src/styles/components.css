@@ -733,11 +733,19 @@ kbd {
 }
 .bell__menu {
   top: calc(100% + 8px);
-  left: 0;
-  right: auto;
   width: min(340px, 86vw);
   max-height: 70vh;
   overflow-y: auto;
+}
+@media (max-width: 760px) {
+  /* Anchored to the whole capsule: the bell is too far from the edge for a menu this wide. */
+  .bell {
+    position: static;
+  }
+  .bell__menu {
+    left: 0;
+    width: auto;
+  }
 }
 .bell__head {
   display: flex;

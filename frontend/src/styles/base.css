@@ -16,25 +16,24 @@ body {
   font-size: var(--text-md);
   line-height: 1.6;
   color: var(--ink);
-  background: linear-gradient(180deg, #eef2ff 0%, #fbf1fa 55%, #fff3ea 100%) fixed;
+  background: var(--page-bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Soft coloured light behind the glass: three blurred blobs fixed to the viewport. */
+/* Atmospheric halos behind the glass, fixed to the viewport. */
 body::before {
   content: '';
   position: fixed;
-  inset: -10%;
+  inset: 0;
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(38% 42% at 12% 8%, rgba(90, 200, 250, 0.55), rgba(10, 132, 255, 0.28) 55%, transparent 72%),
-    radial-gradient(34% 40% at 92% 30%, rgba(210, 139, 255, 0.5), rgba(125, 92, 255, 0.25) 55%, transparent 72%),
-    radial-gradient(36% 38% at 45% 105%, rgba(255, 184, 107, 0.48), rgba(255, 94, 138, 0.24) 55%, transparent 72%);
-  filter: blur(40px);
+    radial-gradient(420px circle at 8% 6%, var(--halo-1), transparent),
+    radial-gradient(400px circle at 92% 28%, var(--halo-2), transparent),
+    radial-gradient(460px circle at 48% 100%, var(--halo-3), transparent);
 }
 
 h1,
@@ -78,7 +77,7 @@ textarea {
 }
 
 ::selection {
-  background: rgba(0, 113, 227, 0.2);
+  background: var(--accent-soft);
   color: var(--strong);
 }
 

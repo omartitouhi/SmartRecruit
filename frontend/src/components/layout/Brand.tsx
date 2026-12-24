@@ -5,7 +5,12 @@ import { resetMockData } from '../../api/mock/store';
 export function Brand({ to = '/' }: { to?: string }) {
   return (
     <Link to={to} className="brand" aria-label="SmartRecruit, accueil">
-      <span className="brand__mark" aria-hidden="true" />
+      <span className="brand__mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <path d="M12 3L19.5 7.5V16.5L12 21L4.5 16.5V7.5L12 3Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+          <circle cx="12" cy="12" r="3" fill="currentColor" />
+        </svg>
+      </span>
       SmartRecruit
     </Link>
   );

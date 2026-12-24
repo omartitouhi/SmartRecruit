@@ -60,10 +60,10 @@ export function LandingPage() {
     <div className="landing" ref={rootRef}>
       <section className="hero">
         <div className="hero__text">
-          <h1 className="hero__title serif reveal">Des scores qui se justifient.</h1>
+          <h1 className="hero__title serif reveal">Le recrutement transparent, guidé par une IA explicable</h1>
           <p className="hero__lead reveal" style={{ '--i': 1 } as CSSProperties}>
-            SmartRecruit lit les CV, les compare aux offres et classe les candidatures. Chaque note arrive avec ses raisons,
-            pour le candidat comme pour le recruteur.
+            SmartRecruit lit les CV, les compare aux offres et classe les candidatures. Chaque score de compatibilité sur 100
+            est expliqué critère par critère, pour le candidat comme pour le recruteur.
           </p>
           <div className="hero__actions reveal" style={{ '--i': 2 } as CSSProperties}>
             <ButtonLink to={account ? startHref : '/register'} size="lg">

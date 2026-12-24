@@ -9,83 +9,32 @@ import { EmailVerificationBanner } from './EmailVerificationBanner';
 import { NotificationBell } from './NotificationBell';
 import { ThemeToggle } from './ThemeToggle';
 
-/** Stroke icon paths (24×24 grid), drawn inline so the sidebar needs no icon library. */
-const ICON = {
-  home: 'M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z',
-  search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM21 21l-4.3-4.3',
-  star: 'M12 3l2.4 5.2 5.6.7-4.1 3.9 1 5.6L12 15.6 7.1 18.4l1-5.6L4 8.9l5.6-.7z',
-  bookmark: 'M6 3h12v18l-6-4-6 4z',
-  doc: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6',
-  user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0',
-  jobs: 'M3 8a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2zM9 6V4h6v2',
-  plus: 'M12 5v14M5 12h14',
-  building: 'M4 21V5l8-2v18M12 9l8 2v10M8 9h1M8 13h1M8 17h1M16 15h1M16 18h1',
-  people:
-    'M16 20v-1a4 4 0 00-4-4H8a4 4 0 00-4 4v1M10 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM20 20v-1a3.5 3.5 0 00-2.5-3.3',
-  comment: 'M4 5h16v11H9l-5 4z',
-  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
-} as const;
-
-const NAV: Record<Role, { to: string; label: string; icon: keyof typeof ICON; end?: boolean; flag?: string }[]> = {
+const NAV: Record<Role, { to: string; label: string; end?: boolean; flag?: string }[]> = {
   CANDIDATE: [
-    { to: '/candidate', label: 'Tableau de bord', icon: 'home', end: true },
-    { to: '/candidate/jobs', label: 'Offres', icon: 'search' },
-    { to: '/candidate/recommendations', label: 'Recommandées', icon: 'star', flag: 'ai-recommendation' },
-    { to: '/candidate/saved', label: 'Favoris', icon: 'bookmark' },
-    { to: '/candidate/applications', label: 'Mes candidatures', icon: 'doc' },
-    { to: '/candidate/profile', label: 'Mon profil', icon: 'user' },
+    { to: '/candidate', label: 'Tableau de bord', end: true },
+    { to: '/candidate/jobs', label: 'Offres' },
+    { to: '/candidate/recommendations', label: 'Recommandées', flag: 'ai-recommendation' },
+    { to: '/candidate/saved', label: 'Favoris' },
+    { to: '/candidate/applications', label: 'Mes candidatures' },
+    { to: '/candidate/profile', label: 'Mon profil' },
   ],
   RECRUITER: [
-    { to: '/recruiter', label: 'Tableau de bord', icon: 'home', end: true },
-    { to: '/recruiter/jobs', label: 'Mes offres', icon: 'jobs', end: true },
-    { to: '/recruiter/jobs/new', label: 'Publier une offre', icon: 'plus' },
-    { to: '/recruiter/talents', label: 'CVthèque', icon: 'search' },
-    { to: '/recruiter/company', label: 'Entreprise', icon: 'building' },
-    { to: '/recruiter/team', label: 'Équipe', icon: 'people' },
-    { to: '/recruiter/profile', label: 'Mon profil', icon: 'user' },
+    { to: '/recruiter', label: 'Tableau de bord', end: true },
+    { to: '/recruiter/jobs', label: 'Mes offres', end: true },
+    { to: '/recruiter/jobs/new', label: 'Publier une offre' },
+    { to: '/recruiter/talents', label: 'CVthèque' },
+    { to: '/recruiter/company', label: 'Entreprise' },
+    { to: '/recruiter/team', label: 'Équipe' },
+    { to: '/recruiter/profile', label: 'Mon profil' },
   ],
   ADMIN: [
-    { to: '/admin', label: 'Tableau de bord', icon: 'home', end: true },
-    { to: '/admin/users', label: 'Utilisateurs', icon: 'people' },
-    { to: '/admin/jobs', label: 'Offres', icon: 'jobs' },
-    { to: '/admin/reviews', label: 'Avis', icon: 'comment' },
-    { to: '/admin/audit-log', label: 'Journal d’audit', icon: 'list' },
+    { to: '/admin', label: 'Tableau de bord', end: true },
+    { to: '/admin/users', label: 'Utilisateurs' },
+    { to: '/admin/jobs', label: 'Offres' },
+    { to: '/admin/reviews', label: 'Avis' },
+    { to: '/admin/audit-log', label: 'Journal d’audit' },
   ],
 };
-
-/** Short hint shown under the navigation, one per space. */
-const TIP: Record<Role, { title: string; text: string }> = {
-  CANDIDATE: {
-    title: 'Un profil complet',
-    text: 'Ajoutez compétences et expériences : vos scores de compatibilité gagnent en précision.',
-  },
-  RECRUITER: {
-    title: 'Chaque score s’explique',
-    text: 'Ouvrez une candidature pour voir le détail du score, critère par critère.',
-  },
-  ADMIN: {
-    title: 'Modération',
-    text: 'Les offres signalées et les comptes suspendus se gèrent depuis cet espace.',
-  },
-};
-
-function Icon({ path }: { path: string }) {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d={path} />
-    </svg>
-  );
-}
 
 export function AppLayout() {
   const [flags, setFlags] = useState<Record<string, boolean>>({});
@@ -134,12 +83,17 @@ export function AppLayout() {
         Aller au contenu
       </a>
       <DemoBanner />
-      <div className="app">
-        <aside className="side" data-open={navOpen}>
-          <div className="side__top">
-            <Brand to={HOME_BY_ROLE[account.role]} />
-            <NotificationBell />
-            <ThemeToggle />
+      <header className="bar bar--app" data-open={navOpen}>
+        <div className="bar__in">
+          <Brand to={HOME_BY_ROLE[account.role]} />
+          <nav className="nav" id="app-nav" aria-label="Navigation de l’espace">
+            {NAV[account.role].filter((item) => !item.flag || isEnabled(flags, item.flag)).map((item) => (
+              <NavLink key={item.to} to={item.to} end={item.end} className="nav__link">
+                {item.label}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="bar__actions">
             <button
               type="button"
               className="btn btn--quiet menu-toggle"
@@ -149,35 +103,21 @@ export function AppLayout() {
             >
               {navOpen ? 'Fermer' : 'Menu'}
             </button>
-          </div>
-          <nav className="side__nav" id="app-nav" aria-label="Navigation de l’espace">
-            {NAV[account.role].filter((item) => !item.flag || isEnabled(flags, item.flag)).map((item) => (
-              <NavLink key={item.to} to={item.to} end={item.end} className="side__link">
-                <Icon path={ICON[item.icon]} />
-                {item.label}
-              </NavLink>
-            ))}
-          </nav>
-          <div className="side__tip">
-            <b>{TIP[account.role].title}</b>
-            {TIP[account.role].text}
-          </div>
-          <div className="side__foot">
+            <ThemeToggle />
+            <NotificationBell />
             <div className="account" ref={menuRef}>
               <button
                 type="button"
                 className="account__button"
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
+                aria-label={`Mon compte, ${account.email}`}
                 onClick={() => setMenuOpen((o) => !o)}
               >
                 <span className="avatar" aria-hidden="true">
                   {initials(account.email)}
                 </span>
-                <span className="account__who">
-                  <b>{account.email}</b>
-                  <span className="account__label">{ROLE_LABEL[account.role]}</span>
-                </span>
+                <span className="account__email">{account.email}</span>
               </button>
               {menuOpen && (
                 <div className="account__menu" role="menu">
@@ -202,12 +142,12 @@ export function AppLayout() {
               )}
             </div>
           </div>
-        </aside>
-        <main id="main" className="main">
-          <EmailVerificationBanner />
-          <Outlet />
-        </main>
-      </div>
+        </div>
+      </header>
+      <main id="main" className="main">
+        <EmailVerificationBanner />
+        <Outlet />
+      </main>
     </>
   );
 }
