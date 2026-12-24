@@ -18,6 +18,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.Fetch;
 import org.hibernate.annotations.FetchMode;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -38,8 +39,12 @@ import java.util.UUID;
  * {@code matchScore} is stored as the raw JSON body returned by
  * {@code POST /api/v1/ai/matching/score} (see {@link MatchScoreDto}) in a JSON column;
  * it stays null until the AI score is computed (BE-MATCH-01).
+ *
+ * <p>Only the changed columns are written: the score arrives in the background and must not undo a status set by a
+ * recruiter at the same moment, nor the reverse.
  */
 @Entity
+@DynamicUpdate
 @Table(name = "applications")
 @Getter
 @Setter
