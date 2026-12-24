@@ -236,6 +236,24 @@ la file d'origine. Sous Kubernetes, ouvrir d'abord un tunnel : `kubectl -n smart
 - Échanges, files et compte viennent de `deploy/k8s/base/rabbitmq/`, rechargés à chaque démarrage. Après une modification, recopier le
   dossier dans `deploy/helm/smartrecruit/files/rabbitmq` (la CI vérifie qu'ils sont identiques).
 
+## Schéma des bases : Flyway (BE-OPS-08)
+
+Au démarrage, chaque service Spring applique les fichiers de `src/main/resources/db/migration` qui manquent à sa base, puis Hibernate vérifie
+que les tables correspondent aux entités : sinon le service refuse de démarrer et nomme la colonne en cause. Plusieurs exemplaires peuvent
+démarrer ensemble, Flyway les fait passer l'un après l'autre.
+
+**Changer une entité** : ajouter dans le même commit un fichier `V2__nom_court.sql` (puis `V3__`…) avec le SQL PostgreSQL. Ne jamais modifier
+un fichier déjà publié. Une colonne obligatoire sur une table remplie demande une valeur par défaut. Une nouvelle valeur d'un enum Java
+demande de remplacer la contrainte `…_check` de la colonne, ce que la vérification au démarrage ne signale pas. Les tests unitaires
+utilisent H2, sans ces fichiers : c'est le job e2e qui les essaie sur PostgreSQL.
+
+**Base créée avant Flyway** : elle est reconnue et garde ses données. Si elle date d'une version plus ancienne, le service s'arrête avec
+« missing column » ou « missing table » : lancer une seule fois avec `DDL_AUTO=update`, qui ajoute ce qui manque, puis l'enlever.
+
+```bash
+DDL_AUTO=update docker compose up -d
+```
+
 ## Partage entre exemplaires : Redis (BE-OPS-14)
 
 | Usage | Dans Redis | Redis arrêté ou `REDIS_HOST` vide |

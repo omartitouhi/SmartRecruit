@@ -5,6 +5,7 @@ name: smartrecruit
 services:
   postgres:
     image: postgres:16
+    command: ["-c", "max_connections=250"]
     environment:
       POSTGRES_USER: smartrecruit
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
@@ -37,6 +38,7 @@ services:
       DB_NAME: auth_db
       DB_USER: auth_db
       DB_PASSWORD: ${AUTH_DB_PASSWORD:?}
+      DDL_AUTO: ${DDL_AUTO:-validate}
       JWT_SECRET: ${JWT_SECRET:?}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
       # Administrateur de démarrage.
@@ -77,6 +79,7 @@ services:
       DB_NAME: user_db
       DB_USER: user_db
       DB_PASSWORD: ${USER_DB_PASSWORD:?}
+      DDL_AUTO: ${DDL_AUTO:-validate}
       RABBITMQ_HOST: ${RABBITMQ_HOST-rabbitmq}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
@@ -169,6 +172,7 @@ services:
       DB_NAME: job_db
       DB_USER: job_db
       DB_PASSWORD: ${JOB_DB_PASSWORD:?}
+      DDL_AUTO: ${DDL_AUTO:-validate}
       RABBITMQ_HOST: ${RABBITMQ_HOST-rabbitmq}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
@@ -229,6 +233,7 @@ services:
       DB_NAME: application_db
       DB_USER: application_db
       DB_PASSWORD: ${APPLICATION_DB_PASSWORD:?}
+      DDL_AUTO: ${DDL_AUTO:-validate}
       RABBITMQ_HOST: ${RABBITMQ_HOST-rabbitmq}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
@@ -274,6 +279,7 @@ services:
       DB_NAME: dashboard_db
       DB_USER: dashboard_db
       DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?}
+      DDL_AUTO: ${DDL_AUTO:-validate}
       RABBITMQ_HOST: ${RABBITMQ_HOST-rabbitmq}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
       REDIS_HOST: ${REDIS_HOST-redis}

@@ -87,6 +87,8 @@ spec:
       containers:
         - name: postgres
           image: {{ .Values.postgres.image }}
+          # 5 services × 10 connexions × 2 exemplaires, plus les mises à jour progressives et l'IA : la limite de 100 par défaut ne suffit pas.
+          args: ["-c", "max_connections=250"]
           ports:
             - name: postgres
               containerPort: 5432

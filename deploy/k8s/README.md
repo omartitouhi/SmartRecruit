@@ -152,8 +152,7 @@ compter dessus. Les fichiers sont dans le même cluster que la base : les copier
 
 - **Un seul `object-storage`**, sans réplication : son arrêt empêche de déposer et de lire les CV. En production : S3 managé.
 - **Postgres dans le cluster, sans réplication** (StatefulSet). En production : service managé ou opérateur (CloudNativePG).
-- **Schéma de base** : `ddl-auto: update`, sans migrations. Plusieurs exemplaires qui démarrent en même temps peuvent se
-  disputer la création des tables : déployer d'abord avec une réplique, ou ajouter Flyway.
+- **Schéma de `ai_db`** : créé par SQLAlchemy au démarrage, sans migrations ; les cinq autres bases ont Flyway.
 - **Un seul `redis`** : pendant son arrêt, la limite de requêtes s'applique par exemplaire de gateway.
 - **NetworkPolicies** : entrées et sorties limitées, mais non vérifiables sur kind (son CNI ne les applique pas) : à valider sur
   un cluster avec Calico ou Cilium. Le filtrage se fait par port, pas par nom de domaine : `ai-service` peut joindre tout

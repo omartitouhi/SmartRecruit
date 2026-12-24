@@ -83,6 +83,8 @@ spec:
       containers:
         - name: postgres
           image: postgres:16
+          # 5 services × 10 connexions × 2 exemplaires, plus les mises à jour progressives et l'IA : la limite de 100 par défaut ne suffit pas.
+          args: ["-c", "max_connections=250"]
           ports:
             - name: postgres
               containerPort: 5432
@@ -159,7 +161,7 @@ spec:
               cpu: 100m
               memory: 256Mi
             limits:
-              memory: 512Mi
+              memory: 1Gi
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql/data

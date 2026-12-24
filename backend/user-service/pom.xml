@@ -31,6 +31,16 @@
 		<awssdk.version>2.61.6</awssdk.version>
 	</properties>
 	<dependencies>
+		<!-- BE-OPS-08: versioned schema. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-flyway</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.flywaydb</groupId>
+			<artifactId>flyway-database-postgresql</artifactId>
+			<scope>runtime</scope>
+		</dependency>
 		<!-- BE-OPS-16: traces sent to Jaeger. -->
 		<dependency>
 			<groupId>io.opentelemetry</groupId>

@@ -29,7 +29,7 @@ postgres:
     storageClass: ""
   resources:
     requests: { cpu: 100m, memory: 256Mi }
-    limits: { memory: 512Mi }
+    limits: { memory: 1Gi }
   # Une base et un compte du même nom par microservice (BE-OPS-08).
   databases: [auth_db, user_db, job_db, application_db, dashboard_db, ai_db]
 

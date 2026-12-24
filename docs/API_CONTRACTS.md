@@ -18,7 +18,7 @@ BE-COMP, BE-JOB, BE-APP, BE-CV-02, BE-MATCH, BE-DASH, BE-ADMIN ; le frontend s'a
   `dashboard-service` 8085, `ai-service` 8000 (préfixe `/api/v1/ai`).
 - Les appels internes « best effort » (IA, audit, comptage) ne doivent jamais faire échouer la requête
   utilisateur : mode dégradé (valeur nulle / log warn sans donnée personnelle).
-- Pas de migration : `ddl-auto: update`. Chaque module garde sa propre base.
+- Schéma versionné par Flyway (BE-OPS-08, voir `DEVOPS.md`). Chaque module garde sa propre base.
 - Validation et assainissement des champs texte comme dans les contrôleurs existants (`@RawText`, sanitizer).
 
 ## 1. user-service (BE-COMP-01..03, BE-COMP-08, BE-COMP-11..16, BE-CV-02, BE-USER-05, BE-USER-09..15)
@@ -263,7 +263,7 @@ suit §5. Mode démo : un réglage par module (`VITE_MOCK_MODULES=jobs,applicati
 ## 7. Enrichissements métier (hors Product Backlog)
 
 Ajouts transverses qui ne correspondent à aucun ticket du backlog : ils sont référencés `EXT-*` dans le code,
-les tests et les commits. Mêmes règles qu'au §0 (validation, assainissement, best effort, `ddl-auto: update`).
+les tests et les commits. Mêmes règles qu'au §0 (validation, assainissement, best effort).
 Les champs ajoutés aux entités existantes sont **nullables en base** : les lignes déjà présentes restent lisibles
 et prennent la valeur par défaut indiquée à la lecture.
 
