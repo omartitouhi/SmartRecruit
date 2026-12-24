@@ -224,7 +224,7 @@ jobs:
         run: |
           npm ci
           npx playwright test --project=chromium a11y keyboard --reporter=list
-      # Après l'accessibilité : la collection se termine par la suppression du compte candidat de démonstration.
+      # Après l'accessibilité : la collection désactive un compte de la liste, celui du candidat de démonstration.
       - name: Collection Postman (newman)
         run: |
           npx --yes newman@6.2.1 run quality/postman/SmartRecruit.postman_collection.json \

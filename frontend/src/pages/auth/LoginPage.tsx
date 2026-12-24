@@ -55,9 +55,11 @@ export function LoginPage() {
       }
       setError(
         ui.status === 401
-          ? loginCode
-            ? 'Code incorrect ou déjà utilisé. Attendez le suivant.'
-            : 'Email ou mot de passe incorrect.'
+          ? /désactivé/.test(ui.message) // said only after the right password
+            ? 'Ce compte est désactivé. Contactez un administrateur.'
+            : loginCode
+              ? 'Code incorrect ou déjà utilisé. Attendez le suivant.'
+              : 'Email ou mot de passe incorrect.'
           : ui.status === 429
             ? 'Trop de tentatives sur ce compte. Il est bloqué 15 minutes.'
             : ui.message,

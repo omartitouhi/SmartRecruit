@@ -870,6 +870,7 @@ export const EN: Record<string, string> = {
   'Article supprimé.': 'Article deleted.',
   'Modifier l’article': 'Edit the article',
   'Ajouter l’article': 'Add the article',
+  'Ce compte est désactivé. Contactez un administrateur.': 'This account is disabled. Contact an administrator.',
   'Compte de {} désactivé.': 'Account of {0} disabled.',
   'Compte de {} réactivé.': 'Account of {0} reactivated.',
   'Désactivez un compte pour couper l’accès : ses sessions sont révoquées.': 'Disable an account to cut its access: its sessions are revoked.',
