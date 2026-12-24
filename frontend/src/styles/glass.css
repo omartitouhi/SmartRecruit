@@ -425,3 +425,32 @@
     min-height: 44px;
   }
 }
+
+/* Spacing between stacked surfaces, and between the title of a panel and its content.
+   `:where` keeps these defaults weaker than any class or inline margin. */
+:where(.page > .panel, .page > .toolbar) {
+  margin-block: var(--space-5);
+}
+
+:where(.panel > .panel__title, .panel > .panel__sub) + :where(:not(.panel__sub)) {
+  margin-top: var(--space-4);
+}
+
+/* Public bar on a phone: name, language, theme and sign-in link on one line. */
+@media (max-width: 480px) {
+  .bar:not(.bar--app) .brand {
+    font-size: 1.0625rem;
+  }
+
+  .bar:not(.bar--app) .btn--quiet:not(.theme-toggle) {
+    padding: 0 var(--space-2);
+  }
+
+  .bar:not(.bar--app) .bar__actions {
+    gap: 2px;
+  }
+
+  .bar:not(.bar--app) .nav__link {
+    padding: 0 var(--space-2);
+  }
+}
