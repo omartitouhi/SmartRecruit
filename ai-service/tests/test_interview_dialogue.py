@@ -277,9 +277,11 @@ def test_reports_are_private_and_can_be_deleted(me, job_id, db_session):
     url, other = f"{URL}/reports/{report['id']}", new_candidate(db_session)
     assert client.get(url, headers=other).status_code == 404
     assert client.get(f"{URL}/reports", headers=other).json() == []
-    assert client.delete(url, headers=other).status_code == 204
+    deleted = client.delete(url, headers=other)
+    assert deleted.status_code == 204
     assert client.get(url, headers=me).status_code == 200
-    assert client.delete(url, headers=me).status_code == 204
+    deleted = client.delete(url, headers=me)
+    assert deleted.status_code == 204
     assert client.get(url, headers=me).status_code == 404
 
 
@@ -294,7 +296,8 @@ def test_reports_are_exported_and_erased_with_the_account(me, job_id):
     data = f"/api/v1/ai/candidates/{me['X-Auth-User-Id']}/data"
     exported = client.get(data).json()
     assert [r["id"] for r in exported["practiceReports"]] == [report["id"]] and exported["parsedCv"]
-    assert client.delete(data).status_code == 204
+    deleted = client.delete(data)
+    assert deleted.status_code == 204
     assert client.get(data).json() == {"parsedCv": None, "parsedAt": None, "practiceReports": []}
 
 

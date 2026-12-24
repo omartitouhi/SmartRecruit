@@ -132,7 +132,7 @@ def build_report(session: PracticeSession, job: AnalyzedJob, previous: PracticeR
     checked = [(at, _checks(item)) for at, item in by_question(session.exchanges)]
     before = {c.criterion: c for c in previous.criteria} if previous else {}
     criteria, priorities = [], []
-    for criterion in Criterion:
+    for criterion in Criterion.__members__.values():
         results = [found[criterion] for _, found in checked if criterion in found]
         if not results:
             continue
