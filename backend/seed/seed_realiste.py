@@ -434,7 +434,7 @@ def take_tests(applications, job_ids):
     tested = {job_ids[title] for title in TESTS}
     taken = 0
     for index, (_, application, candidate) in enumerate(applications):
-        if application["jobId"] not in tested or index % 5 == 0:
+        if application["jobId"] not in tested or application["status"] == "WITHDRAWN" or index % 5 == 0:
             continue
         started = send("POST", f"/jobs/{application['jobId']}/test/start", candidate)
         if started.status_code != 200:
@@ -449,10 +449,11 @@ def take_tests(applications, job_ids):
 
 
 def all_applications(candidates, job_ids):
-    """[(entreprise, candidature, en-têtes du candidat)] des offres de ce script."""
+    """[(entreprise, candidature, en-têtes du candidat)] des offres de ce script, toujours dans le même ordre : la suite choisit par rang."""
     companies = {job_ids[job[1]]: job[0] for job in JOBS}
+    rank = {job_ids[job[1]]: position for position, job in enumerate(JOBS)}
     return [(companies[a["jobId"]], a, headers) for _, headers, _ in candidates
-            for a in call("GET", "/applications/me", headers=headers).json() if a["jobId"] in companies]
+            for a in sorted((a for a in call("GET", "/applications/me", headers=headers).json() if a["jobId"] in companies), key=lambda a: rank[a["jobId"]])]
 
 
 def seed_exchanges(teams, applications):
@@ -479,7 +480,8 @@ def seed_candidate_activity(candidates, job_ids, owners):
     jobs = list(demo.JOBS)
     for index, ((email, headers, skills), spec) in enumerate(zip(candidates, demo.CANDIDATES)):
         close = [job for job in jobs if set(job[5]) & skills]
-        for job in rng.sample(close, min(len(close), rng.randint(1, 4))):
+        r = random.Random(email)  # même tirage à chaque exécution
+        for job in r.sample(close, min(len(close), r.randint(1, 4))):
             send("PUT", f"/jobs/{job_ids[job[1]]}/saved", headers)
         if index % 2 == 0 and not call("GET", "/jobs/alerts", headers=headers).json():
             send("POST", "/jobs/alerts", headers, json={"name": f"{spec[4][0]} à {spec[2]}", "location": spec[2], "skills": [spec[4][0]]})
@@ -527,7 +529,7 @@ def seed_events(owners, job_ids, candidates):
             day = dt.datetime.now(dt.timezone.utc).date() + dt.timedelta(days=days)
             event = send("POST", "/events", headers, json={"title": title, "description": text, "startsAt": f"{day}T{hour:02d}:00:00Z", "location": location, "onlineUrl": url,
                                                           "capacity": capacity, "jobIds": [job_ids[j[1]] for j in JOBS if j[0] == company][:4]}).json()
-        for _, candidate, _ in rng.sample(candidates, min(capacity - 5, 18)):
+        for _, candidate, _ in random.Random(title).sample(candidates, min(capacity - 5, 18)):
             send("PUT", f"/events/{event['id']}/registration", candidate)
 
 
@@ -626,6 +628,7 @@ def spread_dates(company_ids, emails):
 
 
 def main():
+    demo.wait_for_services()
     admin = login(*demo.ADMIN) or sys.exit("connexion administrateur impossible : renseigner ADMIN_EMAIL et ADMIN_PASSWORD")
     configure_demo()
     owners, job_ids = demo.seed_companies_and_jobs()

@@ -10,12 +10,15 @@ Rejouable : un compte, une entreprise ou une offre déjà présents est réutili
 Tous les comptes ont le mot de passe `Motdepasse123`.
 Les adresses sont vérifiées (BE-AUTH-08) avec le lien reçu dans MailHog (http://localhost:8025, variable MAILHOG_URL),
 démarré par docker compose ; sans MailHog, lancer la stack avec EMAIL_VERIFICATION_REQUIRED=false.
+Le script attend que les services soient démarrés. La limite de connexions (10 par 5 minutes) est remise à zéro dans le Redis de
+docker compose quand elle est atteinte (REDIS_CONTAINER= pour ne pas y toucher : il faut alors plus de 20 minutes).
 """
 
 import datetime as dt
 import io
 import os
 import random
+import subprocess
 import sys
 import time
 
@@ -29,18 +32,60 @@ import mailhog  # noqa: E402  (backend/e2e/mailhog.py)
 GW = os.environ.get("GATEWAY", "http://localhost:8080") + "/api/v1"
 ADMIN = (os.environ.get("ADMIN_EMAIL", "admin@smartrecruit.local"), os.environ.get("ADMIN_PASSWORD", "Admin-Dev-2026!"))
 PASSWORD = "Motdepasse123"
+LOCAL = httpx.URL(GW).host in ("localhost", "127.0.0.1")
+REDIS_CONTAINER = os.environ.get("REDIS_CONTAINER", "smartrecruit-redis-1" if LOCAL else "")
 rng = random.Random(42)
 http = httpx.Client(timeout=60)
 
 
+def reset_rate_limit():
+    """Oublie les connexions déjà comptées par le gateway ; False si le Redis de docker compose n'est pas accessible."""
+    if not REDIS_CONTAINER:
+        return False
+    script = 'export REDISCLI_AUTH="$REDIS_PASSWORD"; redis-cli --scan --pattern "rate-limit:*" | xargs -r redis-cli del'
+    try:
+        return subprocess.run(["docker", "exec", REDIS_CONTAINER, "sh", "-c", script], capture_output=True, timeout=20).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def call(method, path, **kwargs):
     """Requête avec reprise si le limiteur de débit du gateway répond 429."""
-    for _ in range(8):
+    for attempt in range(8):
         response = http.request(method, f"{GW}{path}", **kwargs)
         if response.status_code != 429:
             return response
-        time.sleep(int(response.headers.get("Retry-After", "5")))
+        if attempt < 4 and reset_rate_limit():
+            continue
+        delay = int(response.headers.get("Retry-After", "5"))
+        print(f"  limite de connexions atteinte, reprise dans {delay} s", flush=True)
+        time.sleep(delay)
     return response
+
+
+def wait_for_services(timeout=240):
+    """Attend que chaque service réponde : juste après « docker compose up », le gateway est prêt avant les autres."""
+    nothing = "00000000-0000-0000-0000-000000000000"
+    probes = {"user-service": f"/users/companies/{nothing}", "job-service": f"/jobs/{nothing}", "application-service": "/notifications",
+              "dashboard-service": "/support/faq", "ai-service": f"/ai/cv-parsing/candidates/{nothing}"}
+    deadline, announced = time.time() + timeout, False
+    while True:
+        try:
+            token = call("POST", "/auth/login", json={"email": ADMIN[0], "password": ADMIN[1]})
+            headers = {"Authorization": "Bearer " + token.json()["accessToken"]} if token.status_code == 200 else {}
+            missing = ["auth-service"] if token.status_code >= 500 else [
+                name for name, path in probes.items() if call("GET", path, headers=headers).status_code >= 500]
+        except httpx.TransportError:
+            missing = ["api-gateway"]
+        if not missing:
+            return
+        if time.time() > deadline:
+            sys.exit(f"toujours sans réponse après {timeout} s : {', '.join(missing)}. Voir « docker compose ps -a » et « docker compose logs {missing[0]} » ; "
+                     "un service qui s'arrête au démarrage vient souvent d'une base créée par une ancienne version (« docker compose down -v » l'efface).")
+        if not announced:
+            print(f"attente du démarrage de : {', '.join(missing)}", flush=True)
+            announced = True
+        time.sleep(3)
 
 
 def login(email, password=PASSWORD):
@@ -702,16 +747,17 @@ def seed_admin_actions(owners, job_ids):
 
 
 if __name__ == "__main__":
+    wait_for_services()
     owners, job_ids = seed_companies_and_jobs()
-    print(f"{len(owners)} entreprises, {len(job_ids)} offres")
+    print(f"{len(owners)} entreprises, {len(job_ids)} offres", flush=True)
     seed_recruiter_profiles(owners)
     candidates = seed_candidates()
-    print(f"{len(candidates)} candidats avec CV analysé")
+    print(f"{len(candidates)} candidats avec CV analysé", flush=True)
     seed_preferences(candidates)
     seed_skill_levels(candidates)
     seed_rich_profiles(candidates)
-    print(f"{seed_applications(job_ids, candidates, owners)} candidatures créées")
-    print(f"{seed_reviews(candidates)} avis déposés")
+    print(f"{seed_applications(job_ids, candidates, owners)} candidatures créées", flush=True)
+    print(f"{seed_reviews(candidates)} avis déposés", flush=True)
     seed_saved_jobs(job_ids, candidates)
     seed_admin_actions(owners, job_ids)
     print(f"Comptes : candidat@ et recruteur[2-5]@ smartrecruit.test, prenom.nom@smartrecruit.test ; mot de passe {PASSWORD}")
