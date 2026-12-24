@@ -666,7 +666,7 @@ def main():
     print(f"{len(refused)} appel(s) refusé(s)")
     for line in sorted(set(refused)):
         print("  ", line)
-    print(f"Recruteur : {demo.COMPANIES[0]['email']} ; candidat : {candidates[0][0]} ; mot de passe {demo.PASSWORD}")
+    print(f"Recruteur : {demo.COMPANIES[0]['email']} ; candidat : {candidates[0][0]} ; mot de passe : voir l'en-tête de ce script")
 
 
 if __name__ == "__main__":
