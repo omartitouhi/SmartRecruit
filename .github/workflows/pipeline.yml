@@ -209,10 +209,6 @@ jobs:
       # BE-OPS-16 : la trace d'une candidature traverse tous les services.
       - name: Traces (e2e_tracing.py)
         run: python backend/e2e/e2e_tracing.py
-      - name: Collection Postman (newman)
-        run: |
-          npx --yes newman@6.2.1 run quality/postman/SmartRecruit.postman_collection.json \
-            --working-dir quality/postman --reporters cli,junit --reporter-junit-export e2e-reports/newman-junit.xml
       # FE-UI-04 : axe-core et contrastes sur tous les écrans, puis inscription et candidature au clavier seul.
       - uses: actions/setup-node@v7
         with:
@@ -228,6 +224,11 @@ jobs:
         run: |
           npm ci
           npx playwright test --project=chromium a11y keyboard --reporter=list
+      # Après l'accessibilité : la collection se termine par la suppression du compte candidat de démonstration.
+      - name: Collection Postman (newman)
+        run: |
+          npx --yes newman@6.2.1 run quality/postman/SmartRecruit.postman_collection.json \
+            --working-dir quality/postman --reporters cli,junit --reporter-junit-export e2e-reports/newman-junit.xml
       # BE-OPS-08 : les commandes de deploy/k8s/README.md (sauvegarde puis restauration), sur les données de démonstration.
       - name: Sauvegarde et restauration d'une base
         run: |
