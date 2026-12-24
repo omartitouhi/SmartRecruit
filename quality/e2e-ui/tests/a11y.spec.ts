@@ -172,13 +172,33 @@ async function lowContrast(page: Page, targets: string[]) {
   return low;
 }
 
+/** Attend que la page ne change plus de hauteur pendant une seconde : des données arrivent encore après le premier affichage. */
+async function settled(page: Page) {
+  let height = -1;
+  let same = 0;
+  for (let i = 0; i < 40 && same < 4; i++) {
+    const now = await page.evaluate(() => document.documentElement.scrollHeight);
+    same = now === height ? same + 1 : 0;
+    height = now;
+    await page.waitForTimeout(250);
+  }
+  return height;
+}
+
 async function audit(page: Page, name: string, evidence: boolean) {
   // L'écran entier est affiché d'un coup, pour mesurer aussi le bas des pages.
-  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  const height = await settled(page);
   await page.setViewportSize({ width: 1280, height: Math.min(Math.max(height, 720), 6000) });
+  await settled(page);
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   const unsure = result.incomplete.filter((r) => r.id === 'color-contrast').flatMap((r) => r.nodes);
-  const low = await lowContrast(page, unsure.map((n) => n.target.join(' ')));
+  // Un élément qui bouge entre le relevé et la photo donne un faux écart ; un vrai défaut se retrouve à chaque mesure.
+  let low = await lowContrast(page, unsure.map((n) => n.target.join(' ')));
+  for (let retry = 0; low.length && retry < 2; retry++) {
+    await settled(page);
+    const again = await lowContrast(page, unsure.map((n) => n.target.join(' ')));
+    low = low.filter((text) => again.includes(text));
+  }
   if (evidence) {
     const dir = path.join(__dirname, '..', '..', 'reports', 'a11y');
     fs.mkdirSync(dir, { recursive: true });
