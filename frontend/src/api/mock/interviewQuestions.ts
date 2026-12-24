@@ -13,16 +13,16 @@ const YEARS_EXPECTED = { JUNIOR: 0, INTERMEDIATE: 2, SENIOR: 5, LEAD: 8 } as con
 type Template = [question: string, purpose: string];
 
 const TECH: Template[] = [
-  ['Décrivez un projet récent où vous avez utilisé {skill} : quel problème résolviez-vous et quels choix techniques avez-vous faits ?', 'Maîtrise concrète de {skill} et capacité à justifier ses choix.'],
-  ['Quelles bonnes pratiques appliquez-vous avec {skill}, et comment vérifiez-vous la qualité de ce que vous livrez ?', 'Profondeur de la pratique de {skill} (qualité, tests, pièges connus).'],
+  ['Décrivez un projet récent où vous avez utilisé {skill} : quel problème résolviez-vous et quels choix avez-vous faits ?', 'Maîtrise concrète de {skill} et capacité à justifier ses choix.'],
+  ['Quelles bonnes pratiques appliquez-vous avec {skill}, et comment vérifiez-vous la qualité de ce que vous livrez ?', 'Profondeur de la pratique de {skill} (qualité, contrôles, pièges connus).'],
   ['Quelle est la difficulté la plus marquante que vous avez rencontrée avec {skill}, et comment l’avez-vous résolue ?', 'Autonomie et méthode de résolution de problèmes sur {skill}.'],
   ['Comment expliqueriez-vous les concepts clés de {skill} à un collègue qui débute ?', 'Compréhension des fondamentaux de {skill} et pédagogie.'],
 ];
 const TECH_GENERIC: Template[] = [
-  ['Quelle architecture proposeriez-vous pour une première fonctionnalité du poste de {title}, et pourquoi ?', 'Vision d’ensemble et capacité à structurer une solution.'],
-  ['Comment vous assurez-vous de la qualité et de la maintenabilité du code que vous écrivez ?', 'Rigueur technique (tests, revue de code, lisibilité).'],
-  ['Comment vous tenez-vous à jour sur les technologies de votre domaine ?', 'Curiosité et veille technologique.'],
-  ['Décrivez la façon dont vous diagnostiquez un problème en production.', 'Méthode de diagnostic et sang-froid.'],
+  ['Comment aborderiez-vous votre première mission importante sur le poste de {title}, et pourquoi ?', 'Vision d’ensemble et capacité à structurer une solution.'],
+  ['Comment vous assurez-vous de la qualité de votre travail avant de le livrer ?', 'Rigueur (vérifications, relecture, méthode).'],
+  ['Comment vous tenez-vous à jour dans votre domaine ?', 'Curiosité et veille.'],
+  ['Décrivez la façon dont vous cherchez la cause d’un problème urgent.', 'Méthode de diagnostic et sang-froid.'],
 ];
 const EXP: Template[] = [
   ['Chez {company} ({role}), quelle a été votre réalisation la plus importante et quelle était votre contribution personnelle ?', 'Impact réel et part personnelle chez {company}.'],
