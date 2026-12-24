@@ -141,6 +141,21 @@ def test_recommendations_use_the_capped_score():
     assert ranked[0].score == MANDATORY_CAP
 
 
+def test_capped_ties_are_ranked_by_the_score_before_the_cap():
+    offer = job(declared=[{"name": "Java"}, {"name": "Spring Boot"}, {"name": "Kubernetes"}])
+    weaker = CV.model_copy(update={"skills": ["Java"], "experiences": []})
+    weak_ids = [uuid.UUID(int=i) for i in range(25)]  # identifiants les plus petits : premiers sans départage
+    best = uuid.UUID(int=2**127)
+    ranked = recommend_candidates_rules(offer, {**dict.fromkeys(weak_ids, weaker), best: CV}).recommendations
+    assert ranked[0].score == ranked[1].score == MANDATORY_CAP
+    assert ranked[0].candidate_id == best
+
+    far = [job(declared=[{"name": "Java"}] + [{"name": n} for n in ("Kubernetes", "Terraform", "Go")]) for _ in range(12)]
+    jobs = recommend_rules(CV, [*far, offer]).recommendations
+    assert jobs[0].score == jobs[1].score == MANDATORY_CAP
+    assert jobs[0].job_id == offer.job_id
+
+
 def test_llm_engine_gets_the_code_computed_skills_criterion_and_the_cap(monkeypatch, stub_llm):
     monkeypatch.setattr(settings, "ai_engine", "llm")
     stub_llm.reply(EVALUATION, EVALUATION)
