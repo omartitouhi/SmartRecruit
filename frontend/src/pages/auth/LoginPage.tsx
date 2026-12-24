@@ -8,7 +8,7 @@ import { OAuthButtons } from '../../components/domain/OAuthButtons';
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/Field';
 import { Alert } from '../../components/ui/States';
-import { safeNext } from '../../lib/audience';
+import { loginPath, safeNext } from '../../lib/audience';
 import { toUiError } from '../../lib/errors';
 import { useDocumentTitle } from '../../lib/useAsync';
 import { AuthShell } from './AuthShell';
@@ -73,14 +73,7 @@ export function LoginPage() {
       <AuthShell
         title="Connexion"
         intro="Retrouvez vos offres, vos candidatures et l’explication de chaque score."
-        aside={
-          <>
-            Pas encore de compte ?{' '}
-            <Link className="text-link" to={next ? `/register?next=${encodeURIComponent(next)}` : '/register'}>
-              Créer un compte
-            </Link>
-          </>
-        }
+        tabs={{ login: next ? loginPath(next) : '/login', register: next ? `/register?next=${encodeURIComponent(next)}` : '/register' }}
       >
         <form className="form" onSubmit={onSubmit} noValidate>
           {params.get('registered') && !error && (

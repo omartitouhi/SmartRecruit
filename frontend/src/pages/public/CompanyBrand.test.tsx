@@ -104,10 +104,10 @@ describe('shared links (FE-JOB-06)', () => {
   it('keeps the destination between login and registration', async () => {
     const user = userEvent.setup();
     const view = renderAt(<LoginPage />, { route: '/login?next=%2Fjobs%2F1' });
-    expect(screen.getByRole('link', { name: 'Créer un compte' })).toHaveAttribute('href', '/register?next=%2Fjobs%2F1');
+    expect(screen.getByRole('link', { name: 'Inscription' })).toHaveAttribute('href', '/register?next=%2Fjobs%2F1');
     view.unmount();
     renderAt(<RegisterPage />, { route: '/register?next=%2Fjobs%2F1' });
-    expect(screen.getByRole('link', { name: 'Se connecter' })).toHaveAttribute('href', '/login?next=%2Fjobs%2F1');
+    expect(screen.getByRole('link', { name: 'Connexion' })).toHaveAttribute('href', '/login?next=%2Fjobs%2F1');
     await user.type(screen.getByLabelText('Email'), 'a@b.tn');
     await user.type(screen.getByLabelText('Mot de passe'), 'motdepasse');
     await user.click(screen.getByRole('button', { name: 'Créer mon compte' }));

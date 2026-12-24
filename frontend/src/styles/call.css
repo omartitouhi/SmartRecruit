@@ -110,7 +110,9 @@
   gap: var(--space-3);
   height: calc(100dvh - 120px);
   min-height: 460px;
-  padding: 8px 4px;
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: var(--space-4) var(--gutter);
 }
 
 .call__head {

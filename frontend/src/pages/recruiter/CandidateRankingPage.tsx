@@ -299,7 +299,7 @@ export function CandidateRankingPage() {
             : 'Les candidatures apparaîtront ici dès leur envoi, déjà classées par score.'}
         </EmptyState>
       ) : view === 'board' ? (
-        <div className="stack">
+        <div className="split split--board">
           <KanbanBoard
             items={visible}
             selectedId={selectedId}

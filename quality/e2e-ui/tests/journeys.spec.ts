@@ -21,8 +21,8 @@ test.describe('Candidat', () => {
   test('recherche d’offres filtrée par ville', async ({ page }) => {
     await page.goto('/candidate/jobs');
     await expect(page.getByRole('heading', { name: 'Offres', level: 1 })).toBeVisible();
-    await page.getByLabel('Ville').fill('Tunis');
-    await page.getByLabel('Ville').press('Enter');
+    await page.getByRole('textbox', { name: 'Ville' }).fill('Tunis');
+    await page.getByRole('textbox', { name: 'Ville' }).press('Enter');
     await expect(page).toHaveURL(/Tunis/);
     await expect(page.locator('main a[href^="/candidate/jobs/"]').first()).toBeVisible();
   });

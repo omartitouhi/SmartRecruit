@@ -54,6 +54,10 @@
   gap: var(--space-3);
 }
 
+.candidate-cell > :last-child {
+  min-width: 0;
+}
+
 .candidate-cell__headline {
   display: block;
   max-width: 26ch;

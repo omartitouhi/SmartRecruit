@@ -1,78 +1,130 @@
-/* ───── Top bar (public + app) ───── */
+/* ───── Floating capsule (public + signed-in) ───── */
 .bar {
   position: sticky;
-  top: 0;
+  top: 16px;
   z-index: var(--z-bar);
-  background: var(--paper);
-  box-shadow: 0 1px 3px rgba(17, 17, 17, 0.05); /* taste-skill-ignore: sticky bar is a real overlay */
+  width: calc(100% - 2 * var(--gutter));
+  max-width: calc(var(--page-max) - 2 * var(--gutter));
+  margin: 16px auto 0;
+  border-radius: var(--radius-pill);
 }
 
 .bar__in {
-  max-width: var(--page-max);
-  margin: 0 auto;
-  padding: 0 var(--gutter);
-  height: 60px;
+  min-height: 56px;
+  padding: 0 8px 0 12px;
   display: flex;
   align-items: center;
-  gap: var(--space-5);
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  font-weight: 600;
+  gap: var(--space-2);
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.15px;
   color: var(--strong);
   text-decoration: none;
-  margin-right: auto;
 }
 
 .brand__mark {
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-  background: var(--strong);
-  position: relative;
-}
-
-.brand__mark::after {
-  content: '';
-  position: absolute;
-  left: 4px;
-  right: 4px;
-  bottom: 4px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--paper);
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
 }
 
 .nav {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--track);
 }
 
 .nav__link {
   display: inline-flex;
   align-items: center;
-  height: 36px;
+  height: 34px;
   padding: 0 var(--space-3);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   font-size: var(--text-sm);
-  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--muted);
   text-decoration: none;
   transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 .nav__link:hover {
-  background: var(--sunken);
   color: var(--strong);
 }
 
 .nav__link[aria-current='page'] {
-  background: var(--sunken);
+  background: var(--raised);
   color: var(--strong);
-  font-weight: 500;
+  box-shadow: var(--glass-shadow);
+}
+
+/* Less used pages: a menu under the capsule. */
+.nav__more {
+  position: relative;
+}
+
+.nav__more-button {
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.nav__more-button[aria-expanded='true'],
+.nav__more-button[data-current='true'] {
+  background: var(--raised);
+  color: var(--strong);
+}
+
+.nav__menu {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 12px);
+  z-index: var(--z-menu);
+  min-width: 220px;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--overlay-bg);
+  box-shadow: var(--overlay-shadow);
+}
+
+.nav__menu[data-open='true'] {
+  display: grid;
+  gap: 2px;
+}
+
+.nav__menu .nav__link {
+  height: 40px;
+}
+
+.nav__menu .nav__link:hover {
+  background: var(--hover);
+}
+
+.nav__menu .nav__link[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  box-shadow: none;
 }
 
 .bar__actions {
@@ -94,13 +146,15 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  height: 36px;
-  padding: 0 var(--space-2) 0 4px;
-  border: 1px solid var(--line); /* taste-skill-ignore: option D (minimalist-ui) bordered surface */
-  border-radius: var(--radius-sm);
+  min-height: 40px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
   background: var(--paper);
+  color: var(--strong);
   cursor: pointer;
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
+  font-weight: 600;
   transition: border-color var(--dur-fast) var(--ease-out);
 }
 
@@ -109,15 +163,21 @@
 }
 
 .avatar {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--sunken);
-  color: var(--strong);
-  font-size: 12px;
+  background: var(--blue);
+  color: var(--blue-ink);
+  font-size: 13px;
   font-weight: 600;
+}
+
+.account__button .avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
 }
 
 .account__menu {
@@ -126,10 +186,10 @@
   top: calc(100% + 6px);
   z-index: var(--z-menu);
   min-width: 240px;
-  background: var(--paper);
-  border: 1px solid var(--line); /* taste-skill-ignore: option D (minimalist-ui) bordered surface */
+  background: var(--overlay-bg);
+  border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  box-shadow: 0 12px 32px rgba(17, 17, 17, 0.08); /* taste-skill-ignore: overlay or interaction state only, never at rest */
+  box-shadow: var(--overlay-shadow);
   padding: var(--space-2);
 }
 
@@ -167,7 +227,7 @@
 .page {
   max-width: var(--page-max);
   margin: 0 auto;
-  padding: var(--space-8) var(--gutter) var(--space-9);
+  padding: var(--space-6) var(--gutter) var(--space-9);
 }
 
 .page--doc {
@@ -180,7 +240,7 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-4) var(--space-5);
-  margin-bottom: var(--space-7);
+  margin-bottom: var(--space-6);
 }
 
 .page-head__title {
@@ -227,8 +287,12 @@
 .split {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  gap: var(--space-5);
+  gap: var(--space-6);
   align-items: start;
+}
+
+.split--board {
+  grid-template-columns: minmax(0, 2fr) minmax(340px, 1fr);
 }
 
 .split--even {
@@ -237,11 +301,12 @@
 
 .sticky {
   position: sticky;
-  top: 84px;
+  top: 92px;
   /* A detail panel taller than the screen scrolls on its own instead of leaving the list column empty. */
-  max-height: calc(100dvh - 104px);
+  max-height: calc(100dvh - 112px);
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .toolbar {
@@ -265,10 +330,6 @@
 }
 
 /* ───── Footer ───── */
-.footer {
-  background: var(--paper);
-}
-
 .footer__in {
   max-width: var(--page-max);
   margin: 0 auto;
@@ -296,6 +357,7 @@
 
 @media (max-width: 900px) {
   .split,
+  .split--board,
   .split--even {
     grid-template-columns: minmax(0, 1fr); /* 1fr seul laisse un tableau élargir la colonne et toute la page */
   }
@@ -307,8 +369,8 @@
   }
 }
 
-/* The app bar carries up to six links: it collapses into the menu before they overflow the page (~950px). */
-@media (max-width: 1024px) {
+/* Seven recruiter links: the capsule folds into a menu before they push the actions out. */
+@media (max-width: 1240px) {
   .bar--app .menu-toggle {
     display: inline-flex;
   }
@@ -318,13 +380,13 @@
     position: absolute;
     left: 0;
     right: 0;
-    top: 60px;
+    top: calc(100% + 8px);
     flex-direction: column;
     align-items: stretch;
-    gap: 2px;
-    padding: var(--space-2) var(--gutter) var(--space-4);
-    background: var(--paper);
-    border-bottom: 1px solid var(--line); /* taste-skill-ignore: option D (minimalist-ui) separates with 1px #EAEAEA dividers */
+    padding: var(--space-2);
+    border-radius: var(--radius-lg);
+    background: var(--overlay-bg);
+    box-shadow: var(--overlay-shadow);
   }
 
   .bar--app[data-open='true'] .nav {
@@ -334,6 +396,25 @@
   .bar--app .nav__link {
     height: 44px;
   }
+
+  /* Folded, every page is in the same list. */
+  .bar--app .nav__more-button {
+    display: none;
+  }
+
+  .bar--app .nav__menu {
+    display: grid;
+    position: static;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .bar--app .nav__link[aria-current='page'] {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
 }
 
 @media (max-width: 760px) {
@@ -342,37 +423,22 @@
     padding-bottom: var(--space-8);
   }
 
-  .bar .menu-toggle {
-    display: inline-flex;
-  }
-
   .bar__in {
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
 
-  .bar .nav {
-    display: none;
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 60px;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 2px;
-    padding: var(--space-2) var(--gutter) var(--space-4);
-    background: var(--paper);
-    border-bottom: 1px solid var(--line); /* taste-skill-ignore: option D (minimalist-ui) separates with 1px #EAEAEA dividers */
+  /* Without this the padding of the button leaves no room for its icon. */
+  .bar .theme-toggle {
+    flex: none;
+    width: 40px;
+    padding: 0;
   }
 
-  .bar[data-open='true'] .nav {
-    display: flex;
+  .bar--app .menu-toggle {
+    padding: 0 var(--space-2);
   }
 
-  .bar .nav__link {
-    height: 44px;
-  }
-
-  .account__label {
+  .bar:not(.bar--app) .nav {
     display: none;
   }
 
@@ -385,5 +451,13 @@
 @media (max-width: 420px) {
   .bar .bar__register {
     display: none;
+  }
+}
+
+/* Signed in, a phone has no room for the name next to four actions: the mark stays, the link keeps its label. */
+@media (max-width: 480px) {
+  .bar--app .brand {
+    gap: 0;
+    font-size: 0;
   }
 }

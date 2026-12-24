@@ -731,13 +731,8 @@ kbd {
   line-height: 18px;
   text-align: center;
 }
-/* La cloche est en haut de la barre : son menu descend, celui du compte (glass.css) remonte. */
 .bell .bell__menu.account__menu {
   top: calc(100% + 8px);
-  bottom: auto;
-  background: rgba(255, 255, 255, 0.97); /* --paper est transparent : le texte de la page se mêlerait à la liste */
-  left: 0;
-  right: auto;
   width: min(340px, 86vw);
   max-height: 70vh;
   overflow-y: auto;
@@ -775,8 +770,8 @@ kbd {
   font-weight: 400;
 }
 
-/* Sur téléphone, le menu prend la largeur de la barre au lieu de dépasser à droite. */
-@media (max-width: 1024px) {
+/* Sur téléphone, le menu prend la largeur de la capsule au lieu de dépasser. */
+@media (max-width: 760px) {
   .bell {
     position: static;
   }

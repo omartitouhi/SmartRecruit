@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { RegisterRequest } from '../../api/auth';
 import { useAuth } from '../../auth/context';
 import { GuestOnly } from '../../auth/RequireRole';
@@ -60,14 +60,7 @@ export function RegisterPage() {
       <AuthShell
         title="Créer un compte"
         intro="Deux minutes pour commencer. Vous compléterez votre profil juste après."
-        aside={
-          <>
-            Déjà inscrit·e ?{' '}
-            <Link className="text-link" to={next ? loginPath(next) : '/login'}>
-              Se connecter
-            </Link>
-          </>
-        }
+        tabs={{ login: next ? loginPath(next) : '/login', register: next ? `/register?next=${encodeURIComponent(next)}` : '/register' }}
       >
         <form className="form" onSubmit={onSubmit} noValidate>
           {formError && <Alert tone="error">{formError}</Alert>}

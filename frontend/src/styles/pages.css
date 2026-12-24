@@ -42,12 +42,42 @@
   font-size: var(--title-md);
 }
 
-.auth__intro {
-  margin-top: var(--space-3);
+/* Sign-in and sign-up: pitch on the left, card on the right (mockup « Accueil & Connexion ») */
+.auth--split {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 460px);
+  gap: var(--space-8);
+  align-items: center;
+  max-width: var(--page-max);
+  margin: 0 auto;
 }
 
-.auth__panel {
-  margin-top: var(--space-6);
+.segmented.auth__tabs {
+  display: flex;
+  margin-bottom: var(--space-5);
+}
+
+.auth__tabs .segmented__item {
+  flex: 1;
+  justify-content: center;
+}
+
+@media (max-width: 900px) {
+  .auth--split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .auth__pitch {
+    display: none;
+  }
+}
+
+.auth__intro {
+  margin-top: var(--space-2);
+  color: var(--muted);
+}
+
+.auth__panel .form {
+  margin-top: var(--space-5);
 }
 
 .auth__aside {
@@ -97,7 +127,7 @@
 .check input {
   width: 16px;
   height: 16px;
-  accent-color: var(--strong);
+  accent-color: var(--accent);
 }
 
 /* ───── Shared detail bits ───── */
@@ -190,8 +220,15 @@ aside .alert {
   gap: var(--space-3);
 }
 
+/* The reason of a recommendation sits under its card: the card takes what is left. */
+.reco > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 .reco__link {
-  height: 100%;
+  flex: 1;
   display: grid;
   gap: var(--space-2);
   align-content: start;
@@ -211,11 +248,7 @@ aside .alert {
 }
 
 .reco__score .score-chip {
-  font-family: var(--font-serif);
-  font-weight: 400;
-  font-size: 2.2rem;
-  letter-spacing: -0.03em;
-  line-height: 1;
+  font-size: var(--text-sm);
 }
 
 .reco__title {
@@ -450,7 +483,7 @@ aside .alert {
 .upload__bar {
   width: 100%;
   height: 6px;
-  accent-color: var(--strong);
+  accent-color: var(--accent);
 }
 
 .upload__photo {
@@ -505,8 +538,8 @@ aside .alert {
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: transparent;
+  border-radius: var(--radius-pill);
+  background: var(--paper);
   color: var(--muted);
   font: inherit;
   font-size: var(--text-sm);
@@ -514,8 +547,8 @@ aside .alert {
 }
 
 .steps__item[aria-current='step'] {
-  border-color: var(--strong);
-  color: var(--strong);
+  border-color: var(--accent);
+  color: var(--accent-ink);
   font-weight: 500;
 }
 
@@ -620,7 +653,7 @@ aside .alert {
   width: min(24px, 70%);
   min-height: 0;
   border-radius: 4px 4px 0 0;
-  background: #1f6c9f;
+  background: var(--meter);
   transition: filter var(--dur-fast) var(--ease-out);
 }
 
@@ -714,7 +747,7 @@ aside .alert {
   height: 16px;
   min-width: 2px;
   border-radius: 0 4px 4px 0;
-  background: #1f6c9f;
+  background: var(--meter);
 }
 
 .hbars__value {
@@ -788,7 +821,7 @@ aside .alert {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #e3e2de;
+  background: var(--sunken);
 }
 
 .window__body {
@@ -1206,8 +1239,8 @@ aside .alert {
   color: var(--yellow-ink);
 }
 
-.save-toggle--compact {
-  width: 36px;
+.btn.save-toggle--compact {
+  width: 40px;
   padding: 0;
   justify-content: center;
   flex: none;
@@ -1215,6 +1248,7 @@ aside .alert {
 
 /* Apply with an optional cover letter */
 .apply-box {
+  padding: var(--space-4);
   display: grid;
   gap: var(--space-3);
   width: 100%;
@@ -1458,15 +1492,17 @@ aside .alert {
 /* Kanban pipeline: the board scrolls inside its own frame, never the page. */
 .board {
   display: grid;
-  grid-template-columns: repeat(5, minmax(200px, 1fr));
+  grid-template-columns: repeat(5, minmax(190px, 1fr));
   gap: var(--space-3);
   overflow-x: auto;
   padding-bottom: var(--space-2);
   scroll-snap-type: x proximity;
+  scrollbar-width: thin;
 }
 
 .board__column {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* a long headline is cut, it never widens the card */
   align-content: start;
   gap: var(--space-3);
   min-height: 180px;
@@ -1501,6 +1537,7 @@ aside .alert {
 }
 
 .board__cards {
+  grid-template-columns: minmax(0, 1fr);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1510,6 +1547,7 @@ aside .alert {
 
 .board__card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   padding: var(--space-3);
   border: 1px solid var(--line); /* taste-skill-ignore: option D (minimalist-ui) bordered surface */
@@ -1528,6 +1566,7 @@ aside .alert {
 
 .board__open {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   padding: 0;
   border: 0;
@@ -1648,7 +1687,9 @@ aside .alert {
 
 /* ───── Vérification de l'adresse e-mail (FE-AUTH-07) ───── */
 .verify-banner {
-  margin-bottom: var(--space-5);
+  max-width: var(--page-max);
+  margin: var(--space-5) auto 0;
+  padding: 0 var(--gutter);
 }
 
 .verify-banner__actions {

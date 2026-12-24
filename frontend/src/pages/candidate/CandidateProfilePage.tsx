@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { candidatesApi, type CandidateProfileRequest } from '../../api/candidates';
 import { useAuth } from '../../auth/context';
+import { CompletenessCard } from '../../components/domain/CompletenessCard';
 import { SkillBadges } from '../../components/domain/SkillBadges';
 import { Button } from '../../components/ui/Button';
 import { TextAreaField, TextField } from '../../components/ui/Field';
@@ -214,6 +215,8 @@ function ProfileEditor({ existing, onSaved }: {
           </div>
         )
       )}
+
+      {existing && <CompletenessCard profile={existing} identity />}
 
       <div className="split">
         <div className="stack stack--lg">

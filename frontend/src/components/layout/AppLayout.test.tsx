@@ -72,6 +72,22 @@ describe('AppLayout', () => {
     expect(screen.getByRole('button', { name: 'Menu' })).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('lists the less used pages under « Plus », closed once a page is chosen', () => {
+    show(makeAccount('RECRUITER'), '/recruiter');
+    const plus = nav().getByRole('button', { name: 'Plus' });
+    expect(plus).toHaveAttribute('data-current', 'false');
+    fireEvent.click(plus);
+    expect(plus).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(plus).toHaveAttribute('aria-expanded', 'false');
+    expect(plus).toHaveFocus();
+    fireEvent.click(plus);
+    fireEvent.click(nav().getByRole('link', { name: 'Équipe' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/recruiter/team');
+    expect(plus).toHaveAttribute('aria-expanded', 'false');
+    expect(plus).toHaveAttribute('data-current', 'true');
+  });
+
   it('closes the account menu with Escape (focus back on the button) and with a click outside', () => {
     show(makeAccount('RECRUITER'), '/recruiter');
     fireEvent.click(account());

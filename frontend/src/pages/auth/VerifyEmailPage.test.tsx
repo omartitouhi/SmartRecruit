@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authApi } from '../../api/auth';
@@ -33,7 +33,7 @@ describe('VerifyEmailPage (FE-AUTH-07)', () => {
     vi.mocked(auth.reloadAccount).mockResolvedValue(makeAccount('RECRUITER', { emailVerified: true }));
 
     expect(await screen.findByRole('link', { name: 'Accéder à mon espace' })).toHaveAttribute('href', '/recruiter');
-    expect(auth.reloadAccount).toHaveBeenCalled();
+    await waitFor(() => expect(auth.reloadAccount).toHaveBeenCalled());
   });
 
   it('explains an expired or used link and resends a new one for the typed address', async () => {

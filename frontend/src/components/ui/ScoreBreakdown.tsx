@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { formatScore } from '../../lib/format';
+import { formatScore, scoreBand } from '../../lib/format';
 import type { MatchScore } from '../../types';
 
 /**
@@ -87,7 +87,7 @@ export function ScoreTotal({ score, label, action }: { score: number; label: Rea
 export function ScoreChip({ score }: { score: number | null | undefined }) {
   if (score === null || score === undefined) return <span className="muted">—</span>;
   return (
-    <span className="score-chip">
+    <span className={`score-chip score-chip--${scoreBand(score).tone}`}>
       {formatScore(score)}
       <small>/100</small>
     </span>
