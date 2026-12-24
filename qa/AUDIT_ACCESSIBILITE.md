@@ -1,18 +1,21 @@
 # Audit d'accessibilité — WCAG 2.1 AA (FE-UI-04)
 
-Date : 23 décembre 2026. Périmètre : tous les écrans de `frontend/src`.
+Date : 23 décembre 2026, mis à jour le 24 décembre 2026. Périmètre : tous les écrans de `frontend/src`.
 
-## Méthode, et ce qui n'a pas été fait
+## Méthode
 
-Cet audit est une **relecture du code** : un script a parcouru l'arbre syntaxique de chaque composant (champs sans
-libellé, boutons sans nom, images sans alternative, éléments cliquables à la souris seulement, titres de page), et les
-contrastes ont été calculés à partir des variables de `styles/tokens.css` et `styles/dark.css`.
+1. **Relecture du code** : champs sans libellé, boutons sans nom, images sans alternative, éléments cliquables à la souris seulement.
+2. **axe-core dans le navigateur** (`quality/e2e-ui/tests/a11y.spec.ts`), règles WCAG 2.1 A et AA : 38 écrans, en thème clair et
+   sombre, sur les données de démonstration. Résultat : **0 violation critique ou sérieuse**.
+3. **Contrastes mesurés à l'écran** par le même test : axe-core ne juge pas un texte posé sur un dégradé ou un panneau
+   translucide. L'écran est photographié sans ses textes, et chaque texte est comparé aux pixels derrière lui.
+4. **Parcours au clavier seul** (`quality/e2e-ui/tests/keyboard.spec.ts`) : inscription, connexion, profil, dépôt du CV,
+   recherche et candidature, sans un clic. Le test vérifie que le focus est visible sur chaque élément utilisé.
 
-Restent à faire, donc **la conformité n'est pas encore prouvée** :
+Les étapes 2 à 4 tournent dans le CI à chaque push : une régression bloque le pipeline.
 
-- **axe-core dans les tests** : la dépendance (`axe-core` ou `vitest-axe`) n'est pas installée ;
-- **parcours réel au clavier et avec NVDA** (inscription, recherche, candidature) ;
-- contrastes mesurés à l'écran : les panneaux translucides sont ici estimés sur les fonds les plus défavorables.
+**Reste à faire à la main** : le même parcours avec le lecteur d'écran **NVDA**, qu'un test automatique ne remplace pas.
+La salle d'entretien vidéo n'est pas dans la liste d'axe-core. Les écrans sont vérifiés en largeur ordinateur, pas en mobile.
 
 ## Écarts trouvés et corrigés
 
@@ -25,6 +28,9 @@ Restent à faire, donc **la conformité n'est pas encore prouvée** :
 | 4.1.2 Nom, rôle, valeur | `aria-label` ignoré sur deux `div` (chargement, étiquettes ajoutées) | Rôles `status` et `group` |
 | 1.3.1 Information et relations | Deux pages de retour de connexion sans titre `h1` en cas d'erreur | Titre ajouté |
 | 3.1.1 Langue de la page | Interface en anglais (FE-UI-01) | `lang="en"` sur le document |
+| 1.4.3 Contraste | Initiales des avatars (3,5:1 au début du dégradé), liens (4,4:1) et avertissements (4,1:1) sur les zones colorées, code de la page 404 et étoiles vides (1,4:1) | Couleurs foncées |
+| 1.3.1 Information et relations | « Modifier l'offre » sans titre `h1` quand l'offre est clôturée | Titre toujours affiché |
+| 1.4.10 Redistribution | Boutons de langue et de thème hors de la barre latérale | Ils passent à la ligne |
 
 ## Points vérifiés sans écart
 
@@ -36,5 +42,4 @@ Restent à faire, donc **la conformité n'est pas encore prouvée** :
 
 ## Pour terminer
 
-1. Installer `axe-core` en dépendance de développement et l'exécuter sur les pages principales dans Vitest.
-2. Faire le parcours inscription → recherche → candidature au clavier seul, puis avec NVDA, et noter ici le résultat.
+Faire le parcours inscription → recherche → candidature avec NVDA et noter ici le résultat (date, version, écarts).
