@@ -1,3 +1,4 @@
+import { Link, NavLink } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { localize } from './localize';
 import { createTranslator, startEnglish, translate } from './translate';
@@ -40,6 +41,11 @@ describe('interface in English (FE-UI-01)', () => {
     const icon = { type: 'svg' };
     expect(localize(Fragment, { children: [icon, 'Offres', 3] }, Fragment).children).toEqual([icon, 'Jobs', 3]);
     expect(localize('p', { children: icon }, Fragment).children).toBe(icon);
+  });
+
+  it('translates the links of the router, which do not use the runtime of the application', () => {
+    expect(localize(Link, { to: '/', children: 'Offres' }, Fragment).children).toBe('Jobs');
+    expect(localize(NavLink, { to: '/', children: 'Offres' }, Fragment).children).toBe('Jobs');
   });
 
   it('leaves components and translate="no" alone', () => {

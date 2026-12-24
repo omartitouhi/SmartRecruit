@@ -370,7 +370,7 @@
 }
 
 /* Seven recruiter links: the capsule folds into a menu before they push the actions out. */
-@media (max-width: 1180px) {
+@media (max-width: 1240px) {
   .bar--app .menu-toggle {
     display: inline-flex;
   }
