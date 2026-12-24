@@ -30,7 +30,7 @@
   /* Accent */
   --accent: #0071e3;
   --accent-hover: #0062c4;
-  --accent-ink: #0055ab; /* links on light glass */
+  --accent-ink: #00509f; /* links on light glass */
   --accent-soft: rgba(0, 113, 227, 0.12);
 
   /* Status (background / text) */
@@ -41,7 +41,7 @@
   --green: rgba(48, 164, 108, 0.16);
   --green-ink: #08603a;
   --yellow: rgba(255, 159, 10, 0.18);
-  --yellow-ink: #8a4b00;
+  --yellow-ink: #7a4200;
   --grey: rgba(0, 0, 0, 0.07);
   --grey-ink: #424245;
 

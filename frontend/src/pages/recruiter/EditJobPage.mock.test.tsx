@@ -63,6 +63,7 @@ describe('edit page on the simulated gateway', () => {
   it('does not open a moderated offer for edition', async () => {
     show(jobByTitle('Responsable exploitation').id);
     expect(await screen.findByRole('alert')).toHaveTextContent('non modifiable');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Modifier l’offre');
     expect(screen.queryByLabelText('Intitulé du poste')).not.toBeInTheDocument();
   });
 });

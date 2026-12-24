@@ -286,7 +286,7 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #bf5af2, #5e5ce6);
+  background: linear-gradient(135deg, #9f38d4, #5e5ce6);
   color: #fff;
   font-size: 13px;
 }
@@ -378,6 +378,8 @@
 
 .side__top {
   display: flex;
+  /* Logo, notifications, langue et thème ne tiennent pas sur une ligne de la barre latérale. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   padding: 0 6px 14px;
@@ -546,6 +548,7 @@
 
   .side__top {
     flex: 1;
+    flex-wrap: nowrap;
     padding: 0;
   }
 

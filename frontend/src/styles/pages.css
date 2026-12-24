@@ -1046,7 +1046,7 @@ aside .alert {
 /* ───── 404 ───── */
 .not-found__code {
   font-size: clamp(5rem, 14vw, 9rem);
-  color: var(--line-strong);
+  color: color-mix(in srgb, var(--muted) 80%, transparent);
   line-height: 1;
   margin-bottom: var(--space-4);
 }
@@ -1398,7 +1398,7 @@ aside .alert {
 }
 
 .stars__off {
-  color: var(--line-strong);
+  color: color-mix(in srgb, var(--muted) 80%, transparent);
 }
 
 .notes {

@@ -69,6 +69,17 @@ export function EditJobPage() {
   );
 }
 
+function Header({ title }: { title: string }) {
+  return (
+    <header className="page-head">
+      <div>
+        <h1 className="page-head__title">Modifier l’offre</h1>
+        <p className="page-head__text">{title}</p>
+      </div>
+    </header>
+  );
+}
+
 function Editor({ job }: { job: JobSummary }) {
   const notify = useToast();
   const [saved, setSaved] = useState<JobFormValues>(toDraft(job));
@@ -81,7 +92,12 @@ function Editor({ job }: { job: JobSummary }) {
   const { coverError } = (useLocation().state ?? {}) as { coverError?: string };
 
   if (job.status === 'CLOSED' || job.status === 'MODERATED') {
-    return <Alert tone="error">{LOCKED}</Alert>;
+    return (
+      <>
+        <Header title={job.title} />
+        <Alert tone="error">{LOCKED}</Alert>
+      </>
+    );
   }
 
   async function save(values: JobFormValues, cover: CoverChange) {
@@ -121,12 +137,7 @@ function Editor({ job }: { job: JobSummary }) {
 
   return (
     <>
-      <header className="page-head">
-        <div>
-          <h1 className="page-head__title">Modifier l’offre</h1>
-          <p className="page-head__text">{job.title}</p>
-        </div>
-      </header>
+      <Header title={job.title} />
       {job.pendingApproval && <Alert tone="info">Cette offre attend la validation d’un propriétaire de l’entreprise.</Alert>}
       {job.approvalRefusal && (
         <Alert tone="warning" title="Offre à revoir">
