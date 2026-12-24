@@ -1,6 +1,15 @@
 import { apiClient, isMocked } from './client';
 import { mockCoachingApi } from './mock/coaching';
 
+export type PracticeType = 'MIXED' | 'HR' | 'TECHNICAL';
+export type PracticeDifficulty = 'EASY' | 'STANDARD' | 'HARD';
+
+/** Choix du candidat avant de commencer (AI-INT-04). */
+export interface PracticeOptions {
+  type: PracticeType;
+  difficulty: PracticeDifficulty;
+}
+
 export interface PracticeQuestion {
   category: 'TECHNIQUE' | 'EXPERIENCE' | 'COMPETENCES_MANQUANTES' | 'COMPORTEMENTAL';
   question: string;
@@ -11,6 +20,8 @@ export interface PracticeAnswer {
   question: string;
   skills: string[];
   answer: string;
+  /** Une relance est jugée sur la précision qu'elle apporte. */
+  followUp: boolean;
 }
 
 /** Retour de la simulation (AI-INT-02) : jamais transmis au recruteur. */
@@ -22,7 +33,7 @@ export interface PracticeFeedback {
 
 /** Ce qui est installé sur la plateforme (AI-INT-03). */
 export interface VideoPracticeStatus {
-  /** Le modèle de vision joue le recruteur ; sinon, le retour vient des règles et sans relance. */
+  /** Le modèle de vision joue le recruteur ; sinon, le retour et les questions viennent des règles. */
   interviewer: boolean;
   /** Les réponses orales sont transcrites ; sinon, le candidat les écrit. */
   speech: boolean;
@@ -42,9 +53,56 @@ export interface VideoAnswerFeedback {
   score: number;
   strengths: string[];
   improvements: string[];
-  followUp: string | null;
   presence: Presence | null;
   engine: string;
+}
+
+/** Question choisie d'après toutes les réponses données : une relance, ou le sujet suivant. */
+export interface NextQuestion extends PracticeQuestion {
+  followUp: boolean;
+}
+
+/** Une question posée, la réponse et le retour reçu. */
+export interface PracticeExchange extends NextQuestion {
+  answer: string;
+  score: number;
+  strengths: string[];
+  improvements: string[];
+  /** Durée parlée ; null pour une réponse écrite. */
+  seconds: number | null;
+  presence: Presence | null;
+}
+
+export type PracticeCriterion = 'RELEVANCE' | 'EXAMPLE' | 'RESULT' | 'OWNERSHIP' | 'SKILLS' | 'DEVELOPMENT';
+
+export interface PracticeSession extends PracticeOptions {
+  jobId: string;
+  mode: 'VIDEO' | 'WRITTEN';
+  exchanges: PracticeExchange[];
+}
+
+/** Bilan d'une simulation (AI-INT-04), visible par le candidat seulement. `previous*` : dernier bilan de même type et difficulté. */
+export interface PracticeReport extends PracticeSession {
+  /** null tant que le candidat ne l'a pas enregistré. */
+  id: string | null;
+  jobTitle: string | null;
+  createdAt: string;
+  score: number;
+  previousScore: number | null;
+  criteria: { criterion: PracticeCriterion; met: number; total: number; previousMet: number | null; previousTotal: number | null }[];
+  /** À corriger d'abord ; `exchange` : rang de la question à refaire. */
+  priorities: { criterion: PracticeCriterion; exchange: number; recurring: boolean }[];
+  skillsToReview: string[];
+}
+
+export interface PracticeReportSummary extends PracticeOptions {
+  id: string;
+  jobId: string;
+  jobTitle: string | null;
+  mode: PracticeSession['mode'];
+  score: number;
+  createdAt: string;
+  mainPriority: PracticeCriterion | null;
 }
 
 /** Compétence à acquérir (AI-REC-03), la plus prioritaire d'abord. */
@@ -61,20 +119,46 @@ export interface ChatAnswer {
 }
 
 export interface CoachingApi {
-  practice(jobId: string): Promise<PracticeQuestion[]>;
+  /** Programme prévu : seule la première question est posée telle quelle, les suivantes viennent de `nextQuestion`. */
+  practice(jobId: string, options: PracticeOptions): Promise<PracticeQuestion[]>;
+  /** null : l'entretien est fini. */
+  nextQuestion(jobId: string, options: PracticeOptions, exchanges: (NextQuestion & { answer: string })[]): Promise<NextQuestion | null>;
+  /** `save` : le candidat garde ce bilan pour suivre ses progrès. */
+  practiceReport(session: PracticeSession, save: boolean): Promise<PracticeReport>;
+  /** Du plus récent au plus ancien. */
+  savedReports(): Promise<PracticeReportSummary[]>;
+  savedReport(id: string): Promise<PracticeReport>;
+  deleteReport(id: string): Promise<void>;
   feedback(jobId: string, answers: PracticeAnswer[]): Promise<PracticeFeedback>;
   videoStatus(): Promise<VideoPracticeStatus>;
   /** `wav` : PCM 16 bits mono 16 kHz, 3 minutes au plus. */
   transcribe(wav: Blob): Promise<{ text: string; durationSeconds: number }>;
   /** `frame` : JPEG en base64, sans préfixe. */
-  videoAnswer(jobId: string, answer: PracticeAnswer & { frame: string | null; followUpAllowed: boolean }): Promise<VideoAnswerFeedback>;
+  videoAnswer(jobId: string, answer: PracticeAnswer & { frame: string | null }): Promise<VideoAnswerFeedback>;
   plan(candidateId: string, jobId: string): Promise<LearningGoal[]>;
   chat(message: string, jobId?: string): Promise<ChatAnswer>;
 }
 
 export const httpCoachingApi: CoachingApi = {
-  async practice(jobId) {
-    return (await apiClient.post<{ questions: PracticeQuestion[] }>('/ai/interview/practice', { jobId })).data.questions;
+  async practice(jobId, options) {
+    return (await apiClient.post<{ questions: PracticeQuestion[] }>('/ai/interview/practice', { jobId, ...options })).data.questions;
+  },
+  async nextQuestion(jobId, options, exchanges) {
+    const sent = exchanges.map(({ category, question, skills, followUp, answer }) => ({ category, question, skills, followUp, answer }));
+    const { data } = await apiClient.post<{ question: NextQuestion | null }>('/ai/interview/practice/next', { jobId, ...options, exchanges: sent });
+    return data.question;
+  },
+  async practiceReport(session, save) {
+    return (await apiClient.post<PracticeReport>('/ai/interview/practice/reports', { ...session, save })).data;
+  },
+  async savedReports() {
+    return (await apiClient.get<PracticeReportSummary[]>('/ai/interview/practice/reports')).data;
+  },
+  async savedReport(id) {
+    return (await apiClient.get<PracticeReport>(`/ai/interview/practice/reports/${id}`)).data;
+  },
+  async deleteReport(id) {
+    await apiClient.delete(`/ai/interview/practice/reports/${id}`);
   },
   async feedback(jobId, answers) {
     return (await apiClient.post<PracticeFeedback>('/ai/interview/practice/feedback', { jobId, answers })).data;

@@ -291,6 +291,7 @@ export const mockCandidatesApi: CandidatesApi = {
     db.events.forEach((e) => (e.registrations = e.registrations.filter((r) => r.candidateId !== account.id)));
     db.jobReports = db.jobReports.filter((r) => r.candidateId !== account.id);
     db.supportRequests = db.supportRequests.filter((r) => r.authorId !== account.id);
+    db.practiceReports = db.practiceReports?.filter((r) => r.candidateId !== account.id);
     delete db.cvFiles[account.id];
     // BE-INT-03: the team's interview evaluations of the candidate are erased with the account.
     const applicationIds = new Set(db.applications.filter((a) => a.candidateId === account.id).map((a) => a.id));

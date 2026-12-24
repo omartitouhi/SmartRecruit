@@ -141,6 +141,23 @@ class AiAccessIntegrationTest {
     }
 
     @Test
+    void practiceReportsAreForCandidatesOnly() throws Exception {
+        String reports = "/api/v1/ai/interview/practice/reports";
+        String one = reports + "/" + UUID.randomUUID();
+        String[][] requests = {{"POST", "/api/v1/ai/interview/practice/next"}, {"POST", reports}, {"GET", reports}, {"GET", one}, {"DELETE", one}};
+        for (String[] request : requests) {
+            String body = "POST".equals(request[0]) ? "{}" : null;
+            assertThat(call(request[0], request[1], bearer(candidate, "CANDIDATE"), body).statusCode()).isEqualTo(200);
+            assertThat(LAST_HEADERS.get("x-auth-user-id")).isEqualTo(candidate.toString());
+            for (String role : List.of("RECRUITER", "ADMIN")) {
+                assertThat(call(request[0], request[1], bearer(otherCandidate, role), body).statusCode()).isEqualTo(403);
+            }
+        }
+        assertThat(call("DELETE", reports, bearer(candidate, "CANDIDATE"), null).statusCode()).isEqualTo(403);
+        assertThat(HITS.get()).isEqualTo(requests.length);
+    }
+
+    @Test
     void candidateReadsOwnSkillGap() throws Exception {
         HttpResponse<String> response = call("GET", skillGap(candidate), bearer(candidate, "CANDIDATE"), null);
 

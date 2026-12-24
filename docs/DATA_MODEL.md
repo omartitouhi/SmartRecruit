@@ -288,7 +288,8 @@ Vue API : `CalendarConnection` = `{provider: "google"|"outlook", label, configur
 
 ### 3.6 `ai-service` (Omar) — base `ai_db`, LLM via OpenRouter
 
-Tables `parsed_cvs` (dernier CV analysé par candidat) et `job_analyses` (offre analysée), voir §4 pour les contrats d'API.
+Tables `parsed_cvs` (dernier CV analysé par candidat), `job_analyses` (offre analysée) et `practice_reports`
+(bilans de simulation que le candidat a choisi de garder, lisibles par lui seul), voir §4 pour les contrats d'API.
 Aucun embedding ni `pgvector` : le matching est évalué par un LLM, le score global est calculé par le code.
 
 ---
@@ -432,7 +433,7 @@ Identifiants invalides → `401` avec un message générique (pas de distinction
 ### 4.6 Effacement RGPD — `DELETE /api/v1/ai/candidates/{candidateId}/data` (`BE-SEC-02`)
 
 Appelé par `user-service` après la suppression d'un compte candidat (`BE-USER-04`). Le
-service IA doit supprimer **toutes** les données liées au candidat (résultats de parsing du CV,
+service IA doit supprimer **toutes** les données liées au candidat (résultats de parsing du CV, bilans de simulation,
 embeddings `pgvector`, scores et recommandations en cache).
 
 - Réponse attendue : `204` (ou tout `2xx`), y compris si aucune donnée n'existe (idempotent).
@@ -445,7 +446,8 @@ L'équivalent côté `auth-service` est `DELETE /internal/v1/accounts/{accountId
 en `DELETED`, email et mot de passe sont remplacés, toutes les sessions sont révoquées.
 
 **Export RGPD (`BE-USER-05`).** `GET /api/v1/ai/candidates/{candidateId}/data` (même chemin, non routé par le gateway) renvoie
-`{"parsedCv": CVParsingResult | null, "parsedAt": datetime | null}` : le dernier CV analysé, jamais le fichier ni son empreinte ;
+`{"parsedCv": CVParsingResult | null, "parsedAt": datetime | null, "practiceReports": PracticeReport[]}` : le dernier CV analysé, jamais
+le fichier ni son empreinte, et les bilans de simulation enregistrés ;
 200 même sans donnée. Lu par `user-service` pour `GET /api/v1/users/candidates/me/export` (API_CONTRACTS.md §1).
 
 ### 4.7 Recommandations (`AI-REC-01` → `BE-REC-01`)

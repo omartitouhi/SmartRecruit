@@ -1,4 +1,4 @@
-"""AI-INT-03 — simulation d'entretien en vidéo : transcription, retour du modèle, relance, cadrage."""
+"""AI-INT-03 — simulation d'entretien en vidéo : transcription, retour du modèle, cadrage."""
 
 import base64
 import io
@@ -24,8 +24,7 @@ QUESTION = "Décrivez un projet récent où vous avez utilisé Java."
 GOOD_ANSWER = "Chez Acme, j'ai migré une API Java vers Spring Boot. " * 6 + "Le délai a été réduit de 30 %."
 FRAME = base64.b64encode(b"\xff\xd8\xff\xe0 jpeg").decode()
 QUOTE = {"aspect": "ACTION", "quote": "j'ai migré une API Java"}
-REVIEW = {"strengths": [QUOTE], "missing": ["ROLE", "ACTION"], "score": 80,
-          "followUp": "Quel était votre rôle exact dans cette migration ?"}
+REVIEW = {"strengths": [QUOTE], "missing": ["ROLE", "ACTION"], "score": 80}
 PRESENCE = {"faceVisible": True, "centered": False, "lookingAtCamera": True, "lighting": "DARK", "tidyBackground": True}
 
 
@@ -92,7 +91,7 @@ def test_nothing_installed_leaves_the_rules(candidate, job_id):
     assert client.get(f"{URL}/status").json() == {"interviewer": False, "speech": False}
     assert transcribe(candidate, wav()).status_code == 503
     body = ask(candidate, job_id, frame=FRAME).json()
-    assert (body["engine"], body["score"], body["presence"], body["followUp"]) == ("rules", 100, None, None)
+    assert (body["engine"], body["score"], body["presence"]) == ("rules", 100, None)
 
 
 def test_transcription(candidate, models):
@@ -119,25 +118,17 @@ def test_speech_server_down_gives_502(candidate, models):
     assert response.status_code == 502 and "écrivez votre réponse" in response.json()["message"]
 
 
-def test_model_reviews_follows_up_and_reads_the_framing(candidate, models, job_id):
-    body = ask(candidate, job_id, frame=FRAME, followUpAllowed=True).json()
+def test_model_reviews_and_reads_the_framing(candidate, models, job_id):
+    body = ask(candidate, job_id, frame=FRAME).json()
     assert body["engine"] == "lfm3-vl"
     assert body["score"] == 90  # moyenne de 80 (modèle) et 100 (règles)
     assert body["strengths"] == ["« j'ai migré une API Java » : on comprend ce que vous avez fait."]
     # Un aspect déjà montré par une citation n'est pas aussi reproché.
     assert body["improvements"] == ["Dites quel était votre rôle à vous, avec « je » plutôt que « on »."]
-    assert body["followUp"] == REVIEW["followUp"]
     assert body["presence"] == PRESENCE
     sent = json.loads(models["calls"][0].content)
     assert sent["chat_template_kwargs"] == {"enable_thinking": False}
     assert sent["response_format"]["type"] == "json_schema"
-    assert ask(candidate, job_id).json()["followUp"] is None
-
-
-@pytest.mark.parametrize("follow_up", ["Avez-vous des enfants à charge ?", "Très bien.", "Quoi ?", "Et avec Kafka, qu'avez-vous fait ?"])
-def test_unsuitable_follow_up_is_not_asked(candidate, models, job_id, follow_up):
-    models["review"] = {**REVIEW, "followUp": follow_up}
-    assert ask(candidate, job_id, followUpAllowed=True).json()["followUp"] is None
 
 
 @pytest.mark.parametrize("review", [None, {"score": 300}, {**REVIEW, "strengths": ["Texte libre."]}])

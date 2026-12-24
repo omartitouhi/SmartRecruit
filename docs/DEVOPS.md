@@ -187,6 +187,7 @@ docker run -d --network host coturn/coturn -n --use-auth-secret --static-auth-se
 
 Deux serveurs locaux, facultatifs : **LFM3-VL-2B** (Liquid AI, llama.cpp) joue le recruteur et regarde le cadrage ; **Whisper**
 (whisper.cpp) transcrit les réponses, car LFM3-VL n'accepte pas le son. Sans eux, le candidat écrit ses réponses, notées par règles.
+Le modèle formule aussi les relances d'après toutes les réponses (AI-INT-04) ; sans lui, elles viennent des règles.
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.interview-ai.yml up -d --build
@@ -195,7 +196,8 @@ docker compose -f docker-compose.yml -f docker-compose.interview-ai.yml \
   -f docker-compose.interview-ai.gpu.yml up -d --build
 ```
 
-Sans carte graphique, compter 20 à 50 s par réponse sur un portable ; au-delà de `VLM_TIMEOUT_SECONDS` (90 s), le retour vient des règles.
+Sans carte graphique, compter 20 à 50 s par réponse sur un portable, mesurés avant AI-INT-04 : le choix de la question suivante ajoute un
+appel au modèle, en même temps que le retour ; au-delà de `VLM_TIMEOUT_SECONDS` (90 s), le retour vient des règles.
 Pour l'inclure dans un simple `docker compose up -d`, mettre dans `.env`
 `COMPOSE_FILE=docker-compose.yml;docker-compose.interview-ai.yml` (séparateur `:` sous Linux et macOS).
 

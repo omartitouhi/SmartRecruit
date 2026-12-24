@@ -26,6 +26,7 @@ import { RecommendationsPage } from "./pages/candidate/RecommendationsPage";
 import { EventsPage } from "./pages/candidate/EventsPage";
 import { MarketPage } from "./pages/candidate/MarketPage";
 import { PracticePage } from "./pages/candidate/PracticePage";
+import { PracticeReportPage, PracticeReportsPage } from "./pages/candidate/PracticeReportsPage";
 import { TakeTestPage } from "./pages/candidate/TakeTestPage";
 import { SavedJobsPage } from "./pages/candidate/SavedJobsPage";
 import { HelpPage } from "./pages/HelpPage";
@@ -101,6 +102,8 @@ function App() {
           <Route path="candidate/match/:jobId" element={<MatchScorePage />} />
           <Route path="candidate/events" element={<EventsPage />} />
           <Route path="candidate/market" element={<MarketPage />} />
+          <Route path="candidate/practice" element={<PracticeReportsPage />} />
+          <Route path="candidate/practice/reports/:reportId" element={<PracticeReportPage />} />
           <Route path="candidate/practice/:jobId" element={<PracticePage />} />
           <Route path="candidate/tests/:jobId" element={<TakeTestPage />} />
           <Route path="candidate/saved" element={<SavedJobsPage />} />

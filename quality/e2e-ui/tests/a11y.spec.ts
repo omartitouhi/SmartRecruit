@@ -28,6 +28,7 @@ const SCREENS: Record<string, Screen[]> = {
     { name: 'candidatures', url: '/candidate/applications', evidence: true },
     { name: 'evenements', url: '/candidate/events' },
     { name: 'marche', url: '/candidate/market' },
+    { name: 'mes-entrainements', url: '/candidate/practice' },
     { name: 'favoris', url: '/candidate/saved' },
     { name: 'aide', url: '/help' },
     { name: 'securite', url: '/security' },

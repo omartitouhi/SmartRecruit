@@ -1,64 +1,57 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { coachingApi, type PracticeQuestion } from '../../api/coaching';
+import { coachingApi, type NextQuestion, type PracticeExchange, type PracticeOptions, type PracticeQuestion } from '../../api/coaching';
 import { toUiError } from '../../lib/errors';
-import { formatClock, scoreBand } from '../../lib/format';
+import { formatClock } from '../../lib/format';
 import { captureFrame, MAX_ANSWER_SECONDS, record, type Recording } from '../../lib/recorder';
 import { frenchVoiceKind, onVoicesChange, speak } from '../../lib/speak';
 import { useAsync } from '../../lib/useAsync';
 import { useLocalMedia, type LocalMedia } from '../../lib/useLocalMedia';
 import { useTracksStream } from '../../lib/useTracksStream';
-import { framingAdvice, MAX_FOLLOW_UPS, overallScore, speakingPace, type Exchange } from '../../lib/videoPractice';
-import { Button, ButtonLink } from '../ui/Button';
+import { Button } from '../ui/Button';
 import { TextAreaField } from '../ui/Field';
 import { Alert, ErrorState, PageSkeleton } from '../ui/States';
-import { Tag } from '../ui/Tag';
 import { HangUpIcon } from './CallIcons';
-import { FeedbackList } from './FeedbackList';
 import { CallButton, DeviceSettings, MicCamButtons } from './MediaControls';
 import { VideoTile } from './VideoTile';
 
-interface Props {
+interface CallProps {
   jobId: string;
+  options: PracticeOptions;
+  /** Programme prévu : la première question, et combien il y en a. */
   questions: PracticeQuestion[];
-  onRestart: () => void;
-  onWritten: () => void;
+  /** Vide si le candidat raccroche avant de répondre. */
+  onDone: (exchanges: PracticeExchange[]) => void;
 }
 
 /**
  * FE-INT-07 — appel vidéo avec l'IA (AI-INT-03) : elle lit chaque question, le candidat répond à voix haute (ou par écrit),
- * une image de la webcam sert aux conseils de cadrage. Rien n'est enregistré ni transmis à l'entreprise.
+ * une image de la webcam sert aux conseils de cadrage. Chaque question dépend de toutes les réponses (AI-INT-04).
+ * Le son et l'image ne sont jamais gardés, et rien n'est transmis à l'entreprise.
  */
-export default function VideoPractice({ jobId, questions, onRestart, onWritten }: Props) {
+export default function VideoPractice({ onWritten, ...call }: CallProps & { onWritten: () => void }) {
   const status = useAsync(() => coachingApi.videoStatus(), []);
-  const [phase, setPhase] = useState<'setup' | 'call'>('setup');
-  const [report, setReport] = useState<Exchange[] | null>(null);
+  const [inCall, setInCall] = useState(false);
 
-  if (report) return <Report jobId={jobId} exchanges={report} onRestart={onRestart} />;
   if (status.error) return <ErrorState error={status.error} onRetry={status.reload} />;
   if (!status.data) return <PageSkeleton />;
   return (
     <Studio
-      jobId={jobId}
-      questions={questions}
+      {...call}
       speech={status.data.speech}
       interviewer={status.data.interviewer}
-      inCall={phase === 'call'}
-      onStart={() => setPhase('call')}
+      inCall={inCall}
+      onStart={() => setInCall(true)}
       onWritten={onWritten}
-      onDone={setReport}
     />
   );
 }
 
-function Studio({ speech, interviewer, inCall, onStart, onWritten, ...call }: {
-  jobId: string;
-  questions: PracticeQuestion[];
+function Studio({ speech, interviewer, inCall, onStart, onWritten, ...call }: CallProps & {
   speech: boolean;
   interviewer: boolean;
   inCall: boolean;
   onStart: () => void;
   onWritten: () => void;
-  onDone: (exchanges: Exchange[]) => void;
 }) {
   const media = useLocalMedia();
   const preview = useTracksStream(media.video);
@@ -125,20 +118,14 @@ type Step = 'asking' | 'answering' | 'thinking';
 /** Assez tard pour que le candidat se soit installé, assez tôt pour les réponses courtes. */
 const FRAME_AFTER_MS = 3000;
 
-function Interview({ jobId, questions, media, speech, interviewer, onlineVoice, onDone }: {
-  jobId: string;
-  questions: PracticeQuestion[];
+function Interview({ jobId, options, questions, media, speech, interviewer, onlineVoice, onDone }: CallProps & {
   media: LocalMedia;
   speech: boolean;
   interviewer: boolean;
   onlineVoice: boolean;
-  onDone: (exchanges: Exchange[]) => void;
 }) {
-  const [at, setAt] = useState(0);
-  /** Relance en cours sur la question `at`. */
-  const [followUp, setFollowUp] = useState<string | null>(null);
-  const [followUps, setFollowUps] = useState(0);
-  const [exchanges, setExchanges] = useState<Exchange[]>([]);
+  const [current, setCurrent] = useState<NextQuestion>({ ...questions[0], followUp: false });
+  const [exchanges, setExchanges] = useState<PracticeExchange[]>([]);
   const [step, setStep] = useState<Step>('asking');
   const [typing, setTyping] = useState(!speech);
   const [text, setText] = useState('');
@@ -150,7 +137,8 @@ function Interview({ jobId, questions, media, speech, interviewer, onlineVoice, 
   const alive = useRef(true);
   const mine = useTracksStream(media.video);
 
-  const question = followUp ?? questions[at].question;
+  const { question } = current;
+  const at = exchanges.filter((e) => !e.followUp).length - (current.followUp ? 1 : 0);
   const oral = !typing && media.micOn;
   const { audio } = media;
 
@@ -189,11 +177,11 @@ function Interview({ jobId, questions, media, speech, interviewer, onlineVoice, 
   useEffect(() => {
     if (step !== 'answering' || !oral || !audio) return;
     try {
-      const current = record(audio);
-      recording.current = current;
+      const sound = record(audio);
+      recording.current = sound;
       return () => {
-        if (recording.current === current) {
-          current.cancel();
+        if (recording.current === sound) {
+          sound.cancel();
           recording.current = null;
         }
       };
@@ -204,17 +192,17 @@ function Interview({ jobId, questions, media, speech, interviewer, onlineVoice, 
   }, [step, question, oral, audio]);
 
   const submit = useCallback(async (skip = false) => {
-    const current = recording.current;
+    const sound = recording.current;
     recording.current = null;
     setStep('thinking');
     setElapsed(0);
     setError(null);
+    let answer = '';
     try {
-      let answer = '';
       let seconds: number | null = null;
-      if (skip) current?.cancel();
-      else if (current) {
-        const spoken = await coachingApi.transcribe(await current.stop());
+      if (skip) sound?.cancel();
+      else if (sound) {
+        const spoken = await coachingApi.transcribe(await sound.stop());
         answer = spoken.text.trim();
         seconds = spoken.durationSeconds;
         if (!answer) {
@@ -224,36 +212,33 @@ function Interview({ jobId, questions, media, speech, interviewer, onlineVoice, 
           return;
         }
       } else answer = text.trim();
-      const feedback = await coachingApi.videoAnswer(jobId, {
-        question,
-        skills: questions[at].skills,
-        // The API reads at most 3000 characters; two minutes and a half of speech fit.
-        answer: answer.slice(0, 3000),
-        frame: media.camOn && interviewer && !skip ? (frame.current ?? captureFrame(video.current)) : null,
-        followUpAllowed: !followUp && !skip && followUps < MAX_FOLLOW_UPS,
-      });
+      // The API reads at most 3000 characters; two minutes and a half of speech fit.
+      answer = answer.slice(0, 3000);
+      const image = media.camOn && interviewer && !skip ? (frame.current ?? captureFrame(video.current)) : null;
+      // Together: the candidate waits once, not twice.
+      const [{ score, strengths, improvements, presence }, next] = await Promise.all([
+        coachingApi.videoAnswer(jobId, { question: current.question, skills: current.skills, followUp: current.followUp, answer, frame: image }),
+        coachingApi.nextQuestion(jobId, options, [...exchanges, { ...current, answer }]),
+      ]);
       if (!alive.current) return;
-      const all = [...exchanges, { answer, seconds, feedback }];
+      const all = [...exchanges, { ...current, answer, score, strengths, improvements, seconds, presence }];
       setExchanges(all);
       setText('');
-      if (feedback.followUp) {
-        setFollowUp(feedback.followUp);
-        setFollowUps((n) => n + 1);
-        setStep('asking');
-      } else if (at + 1 < questions.length) {
-        setFollowUp(null);
-        setAt(at + 1);
-        setStep('asking');
-      } else onDone(all);
+      if (!next) return onDone(all);
+      setCurrent(next);
+      setStep('asking');
     } catch (err) {
       if (!alive.current) return;
       const { message, status } = toUiError(err);
       setError(message);
-      // Speech is down or refused the sound: the interview goes on in writing.
-      if (current && status !== 429) setTyping(true);
+      if (sound && answer) {
+        // Already transcribed: nothing to say again.
+        setText(answer);
+        setTyping(true);
+      } else if (sound && status !== 429) setTyping(true); // Speech is down or refused the sound: the interview goes on in writing.
       setStep('answering');
     }
-  }, [at, exchanges, followUp, followUps, interviewer, jobId, media.camOn, onDone, question, questions, text]);
+  }, [current, exchanges, interviewer, jobId, media.camOn, onDone, options, text]);
 
   useEffect(() => {
     if (step === 'answering' && oral && elapsed >= MAX_ANSWER_SECONDS) void submit();
@@ -265,7 +250,7 @@ function Interview({ jobId, questions, media, speech, interviewer, onlineVoice, 
       <header className="call__head">
         <p className="call__title" aria-live="polite">
           Question {at + 1} sur {questions.length}
-          {followUp && <span className="muted"> · relance</span>}
+          {current.followUp && <span className="muted"> · relance</span>}
         </p>
         {step === 'answering' && oral && (
           <span className="call__time call__time--rec" role="timer" aria-label="Durée de la réponse">
@@ -323,73 +308,6 @@ function Interview({ jobId, questions, media, speech, interviewer, onlineVoice, 
           <HangUpIcon />
         </CallButton>
       </div>
-    </div>
-  );
-}
-
-function Report({ jobId, exchanges, onRestart }: { jobId: string; exchanges: Exchange[]; onRestart: () => void }) {
-  const score = overallScore(exchanges);
-  const framing = framingAdvice(exchanges);
-  const pace = speakingPace(exchanges);
-  const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => title.current?.focus(), []);
-  return (
-    <div className="stack">
-      <section className="panel stack" aria-labelledby="report-title">
-        <h2 className="panel__title" id="report-title" ref={title} tabIndex={-1}>
-          Votre bilan
-        </h2>
-        {exchanges.length ? (
-          <>
-            <p className="detail-score">
-              <span className="serif">{score}</span>
-              <span className="muted"> / 100</span> <Tag tone={scoreBand(score).tone}>{scoreBand(score).label}</Tag>
-            </p>
-            <p className="muted">
-              Note indicative, sur le contenu de vos réponses. Une IA peut se tromper : gardez ce qui vous aide.
-            </p>
-          </>
-        ) : (
-          <p>Vous avez quitté l’appel avant de répondre : il n’y a pas de bilan.</p>
-        )}
-        <div className="detail-actions">
-          <Button onClick={onRestart}>Recommencer</Button>
-          <ButtonLink variant="ghost" to={`/candidate/jobs/${jobId}`}>
-            Retour à l’offre
-          </ButtonLink>
-        </div>
-      </section>
-      {(framing || pace) && (
-        <section className="panel" aria-labelledby="presence-title">
-          <h2 className="panel__title" id="presence-title">
-            À l’image et à l’oral
-          </h2>
-          <p className="muted">Des conseils pratiques, qui ne comptent pas dans la note.</p>
-          <ul className="career">
-            {pace && (
-              <li>
-                {pace.advice} <span className="muted">({pace.wordsPerMinute} mots par minute)</span>
-              </li>
-            )}
-            {framing?.map((advice) => <li key={advice}>{advice}</li>)}
-            {framing?.length === 0 && <li>Cadrage, lumière et arrière-plan : rien à changer.</li>}
-          </ul>
-        </section>
-      )}
-      {exchanges.map(({ answer, feedback }, i) => (
-        <section key={i} className="panel" aria-label={`Réponse ${i + 1}`}>
-          <h2 className="panel__title">{feedback.question}</h2>
-          <Tag tone={scoreBand(feedback.score).tone}>{feedback.score}/100</Tag>
-          {answer && (
-            <details className="cover-letter">
-              <summary>Votre réponse</summary>
-              <p className="cover-letter__text">{answer}</p>
-            </details>
-          )}
-          {feedback.strengths.length > 0 && <FeedbackList title="Points forts" items={feedback.strengths} />}
-          {feedback.improvements.length > 0 && <FeedbackList title="À améliorer" items={feedback.improvements} />}
-        </section>
-      ))}
     </div>
   );
 }

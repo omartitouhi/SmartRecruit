@@ -45,7 +45,7 @@ describe('real endpoints', () => {
     const video = '/ai/interview/practice/video';
     await httpCoachingApi.videoStatus();
     await httpCoachingApi.transcribe(new Blob(['x']));
-    await httpCoachingApi.videoAnswer('job', { question: 'Q', skills: [], answer: 'R', frame: null, followUpAllowed: true });
+    await httpCoachingApi.videoAnswer('job', { question: 'Q', skills: [], followUp: false, answer: 'R', frame: null });
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
       `get ${base}`, `post ${base}/peers`, `post ${base}/peers/me/sync`, `post ${base}/peers/me/signals`, `post ${base}/peers/me/chat`,
       `delete ${base}/peers/me`, `get ${video}/status`, `post ${video}/transcribe`, `post ${video}/answer`,

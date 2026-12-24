@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeAccount, makeProfile } from '../../test/fixtures';
 import { mockHttp, sentBody } from '../../test/http';
 import { renderAt } from '../../test/render';
@@ -7,6 +7,7 @@ import type { RecruitmentEvent } from '../../types';
 import { EventsPage } from './EventsPage';
 import { MarketPage } from './MarketPage';
 import { PracticePage } from './PracticePage';
+import { PracticeReportPage, PracticeReportsPage } from './PracticeReportsPage';
 
 const account = makeAccount('CANDIDATE', { id: 'candidate-id' });
 let replies: Record<string, { status?: number; data?: unknown }>;
@@ -90,20 +91,47 @@ describe('interview practice (FE-INT-05)', () => {
   ];
   const show = () => renderAt(<PracticePage />, { route: '/candidate/practice/job-1', path: '/candidate/practice/:jobId', account });
 
-  it('asks one question at a time, then shows the feedback and starts again', async () => {
+  const NEXT = 'post /ai/interview/practice/next';
+  const REPORTS = 'post /ai/interview/practice/reports';
+  const report = (overrides = {}) => ({
+    type: 'HR', difficulty: 'HARD', mode: 'WRITTEN', jobId: 'job-1', id: null, jobTitle: 'Dev', createdAt: '2026-12-24T10:00:00Z', score: 74, previousScore: 62,
+    exchanges: [
+      { ...questions[0], followUp: false, answer: 'Un arbre B.', score: 90, strengths: ['Précis'], improvements: [], seconds: null, presence: null },
+      { ...questions[1], followUp: true, answer: 'J’ai écouté.', score: 58, strengths: [], improvements: ['Donnez un exemple'], seconds: null, presence: null },
+    ],
+    criteria: [{ criterion: 'RESULT', met: 1, total: 2, previousMet: 0, previousTotal: 2 }],
+    priorities: [{ criterion: 'RESULT', exchange: 1, recurring: true }],
+    skillsToReview: ['SQL'],
+    ...overrides,
+  });
+
+  it('lets the candidate choose, adapts each question, then saves the report only when asked', async () => {
     replies[PRACTICE] = { data: { questions } };
+    replies[NEXT] = { data: { question: { ...questions[1], followUp: true } } };
     replies[FEEDBACK] = { status: 503 };
     show();
     // FE-INT-07 : en vidéo avec l’IA, ou par écrit.
-    fireEvent.click(await screen.findByRole('button', { name: 'Répondre par écrit' }));
+    const written = await screen.findByRole('button', { name: 'Répondre par écrit' });
+    expect(screen.getByText('Rien n’est transmis à l’entreprise, ni enregistré sans votre accord.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /^RH/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /^Exigeant/ }));
+    await waitFor(() => expect(written).toBeEnabled());
+    expect(sentBody(sent('post', '/ai/interview/practice').at(-1)!)).toEqual({ jobId: 'job-1', type: 'HR', difficulty: 'HARD' });
+    fireEvent.click(written);
     expect(await screen.findByLabelText('Qu’est-ce qu’un index ?')).toBeInTheDocument();
-    expect(sentBody(calls[0])).toEqual({ jobId: 'job-1' });
     expect(screen.getByText('Question 1 sur 2')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Passer la question' })).toBeInTheDocument();
     type('Qu’est-ce qu’un index ?', 'Un arbre B.');
-    click('Question suivante');
+    click('Envoyer ma réponse');
+    expect(await screen.findByLabelText('Parlez d’un conflit.')).toHaveValue('');
+    expect(screen.getByText('· relance', { exact: false }).closest('p')).toHaveTextContent('Question 1 sur 2 · relance');
+    expect(sentBody(sent('post', '/ai/interview/practice/next')[0])).toEqual({
+      jobId: 'job-1', type: 'HR', difficulty: 'HARD', exchanges: [{ ...questions[0], followUp: false, answer: 'Un arbre B.' }],
+    });
+
+    replies[NEXT] = { data: { question: null } };
     type('Parlez d’un conflit.', 'J’ai écouté.');
-    click('Voir mon bilan');
+    click('Envoyer ma réponse');
     // A failure keeps the last answer.
     expect(await screen.findByRole('alert')).toHaveTextContent('momentanément indisponible');
     expect(screen.getByLabelText('Parlez d’un conflit.')).toHaveValue('J’ai écouté.');
@@ -117,24 +145,70 @@ describe('interview practice (FE-INT-05)', () => {
         ],
       },
     };
-    click('Voir mon bilan');
-    expect(within(await screen.findByRole('region', { name: 'Note globale' })).getByText('74')).toBeInTheDocument();
-    expect(sentBody(sent('post', '/ai/interview/practice/feedback')[1])).toEqual({
-      jobId: 'job-1',
-      answers: [
-        { question: questions[0].question, skills: ['SQL'], answer: 'Un arbre B.' },
-        { question: questions[1].question, skills: [], answer: 'J’ai écouté.' },
-      ],
+    replies[REPORTS] = { data: report() };
+    click('Terminer et voir mon bilan');
+    expect(await screen.findByRole('heading', { name: 'Votre bilan' })).toHaveFocus();
+    expect(sentBody(sent('post', '/ai/interview/practice/reports')[0])).toEqual({
+      jobId: 'job-1', type: 'HR', difficulty: 'HARD', mode: 'WRITTEN', save: false, exchanges: report().exchanges,
     });
-    const first = within(screen.getByRole('region', { name: 'Question 1' }));
+    expect(screen.getByText('74')).toBeInTheDocument();
+    expect(screen.getByText('12 points de plus que la dernière fois.')).toBeInTheDocument();
+    const plan = within(screen.getByRole('region', { name: 'À corriger en priorité' }));
+    expect(plan.getByText('Donner un résultat')).toBeInTheDocument();
+    expect(plan.getByText('Déjà à corriger la dernière fois')).toBeInTheDocument();
+    expect(plan.getByText('Parlez d’un conflit.')).toBeInTheDocument();
+    expect(plan.getByText('SQL')).toBeInTheDocument();
+    expect(screen.getByText('1 sur 2')).toBeInTheDocument();
+    expect(screen.getByText('0 sur 2 la dernière fois')).toBeInTheDocument();
+    const first = within(screen.getByRole('region', { name: 'Réponse 1' }));
     expect(first.getByText('90/100')).toBeInTheDocument();
-    expect(first.getByText('Précis')).toBeInTheDocument();
     expect(first.queryByText('À améliorer')).not.toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'Question 2' })).getByText('Donnez un exemple')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Réponse 2' })).getByText('Relance')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Retour à l’offre' })).toHaveAttribute('href', '/candidate/jobs/job-1');
 
+    replies[REPORTS] = { status: 503 };
+    click('Enregistrer mon bilan');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    replies[REPORTS] = { data: report({ id: 'r1' }) };
+    click('Enregistrer mon bilan');
+    expect(await screen.findByText(/Bilan enregistré, visible par vous seul/)).toBeInTheDocument();
+    expect(sentBody(sent('post', '/ai/interview/practice/reports').at(-1)!)).toMatchObject({ save: true });
+    expect(screen.queryByRole('button', { name: 'Enregistrer mon bilan' })).not.toBeInTheDocument();
+
     click('Recommencer');
-    expect(screen.getByLabelText('Qu’est-ce qu’un index ?')).toHaveValue('');
+    expect(await screen.findByRole('radio', { name: /^Exigeant/ })).toBeChecked();
+  });
+
+  it('lists the saved reports, opens one and deletes one', async () => {
+    const summary = { id: 'r1', jobId: 'job-1', jobTitle: 'Dev', type: 'HR', difficulty: 'HARD', mode: 'WRITTEN', score: 74, createdAt: '2026-12-24T10:00:00Z', mainPriority: 'RESULT' };
+    replies['get /ai/interview/practice/reports'] = { data: [summary] };
+    renderAt(<PracticeReportsPage />, { route: '/candidate/practice', account });
+    expect(await screen.findByRole('link', { name: 'Dev' })).toHaveAttribute('href', '/candidate/practice/reports/r1');
+    expect(screen.getByText('74/100')).toBeInTheDocument();
+    expect(screen.getByText('Donner un résultat')).toBeInTheDocument();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+    click(/^Supprimer le bilan/);
+    expect(sent('delete', '/ai/interview/practice/reports/r1')).toHaveLength(0);
+    replies['delete /ai/interview/practice/reports/r1'] = { status: 503 };
+    click(/^Supprimer le bilan/);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    replies['delete /ai/interview/practice/reports/r1'] = { status: 204 };
+    click(/^Supprimer le bilan/);
+    expect(await screen.findByText('Aucun bilan enregistré')).toBeInTheDocument();
+    confirm.mockRestore();
+  });
+
+  it('shows a saved report, or says that it no longer exists', async () => {
+    replies['get /ai/interview/practice/reports/r1'] = { data: report({ id: 'r1', previousScore: 74, priorities: [], skillsToReview: [] }) };
+    const { unmount } = renderAt(<PracticeReportPage />, { route: '/candidate/practice/reports/r1', path: '/candidate/practice/reports/:reportId', account });
+    expect(await screen.findByRole('heading', { name: 'Dev' })).toBeInTheDocument();
+    expect(screen.getByText('Même note que la dernière fois.')).toBeInTheDocument();
+    expect(screen.getByText(/essayez une difficulté plus élevée/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Refaire une simulation' })).toHaveAttribute('href', '/candidate/practice/job-1');
+    unmount();
+    replies['get /ai/interview/practice/reports/r1'] = { status: 404, data: { message: 'Ce bilan n’existe pas ou a été supprimé.' } };
+    renderAt(<PracticeReportPage />, { route: '/candidate/practice/reports/r1', path: '/candidate/practice/reports/:reportId', account });
+    expect(await screen.findByText(/n’existe pas ou a été supprimé/)).toBeInTheDocument();
   });
 
   it('asks for a CV first (422), and offers a retry on another failure', async () => {
