@@ -38,7 +38,14 @@ public class ApplicationExport {
     public String csv(AuthenticatedUser user, UUID jobId) {
         List<Application> received = applications.receivedFor(user, jobId);
         StringBuilder csv = new StringBuilder("\uFEFF").append(line("Nom", "Statut", "Score", "Date de candidature", "Étape"));
-        Pipeline pipeline = received.isEmpty() ? null : pipelines.of(received.getFirst().getCompanyId(), jobId);
+        if (!received.isEmpty()) {
+            appendRows(csv, received, pipelines.of(received.getFirst().getCompanyId(), jobId));
+        }
+        audit.record(user.id(), "APPLICATIONS_EXPORTED", "JOB", jobId);
+        return csv.toString();
+    }
+
+    private void appendRows(StringBuilder csv, List<Application> received, Pipeline pipeline) {
         for (int i = 0; i < received.size(); i++) {
             Application application = received.get(i);
             csv.append(line(name(application, i + 1), STATUS.get(application.getStatus()),
@@ -46,8 +53,6 @@ public class ApplicationExport {
                     application.getAppliedAt() == null ? "" : LocalDate.ofInstant(application.getAppliedAt(), ZoneOffset.UTC).toString(),
                     pipeline.stageOf(application).map(PipelineStage::name).orElse("")));
         }
-        audit.record(user.id(), "APPLICATIONS_EXPORTED", "JOB", jobId);
-        return csv.toString();
     }
 
     /** Neither the name of a deleted account nor the one anonymous hiring still hides (BE-APP-09). */
