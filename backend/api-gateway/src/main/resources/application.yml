@@ -20,9 +20,10 @@ services:
     uri: ${AI_SERVICE_URI:http://localhost:8000}
 
 # BE-OPS-14: shared by the replicas; empty host = each one works alone.
-redis:
+# Not "redis.port" nor REDIS_PORT: Kubernetes sets that variable to tcp://… for the Service named redis.
+shared-store:
   host: ${REDIS_HOST:}
-  port: ${REDIS_PORT:6379}
+  port: ${REDIS_SERVER_PORT:6379}
   password: ${REDIS_PASSWORD:}
 
 management:

@@ -36,8 +36,8 @@ public class Redis {
     private StatefulRedisConnection<String, String> connection;
 
     @Autowired
-    public Redis(@Value("${redis.host:}") String host, @Value("${redis.port:6379}") int port,
-                 @Value("${redis.password:}") String password, Clock clock) {
+    public Redis(@Value("${shared-store.host:}") String host, @Value("${shared-store.port:6379}") int port,
+                 @Value("${shared-store.password:}") String password, Clock clock) {
         this(host.isBlank() ? null : client(host, port, password), clock);
     }
 

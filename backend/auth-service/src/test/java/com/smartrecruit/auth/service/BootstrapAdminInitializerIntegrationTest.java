@@ -12,12 +12,17 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static com.smartrecruit.auth.support.AuthTestHelper.login;
 import static com.smartrecruit.auth.support.AuthTestHelper.register;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -103,5 +108,14 @@ class BootstrapAdminInitializerIntegrationTest {
         mockMvc.perform(post("/api/v1/auth/register").contentType("application/json")
                         .content("{\"email\": \"x@example.com\", \"password\": \"Secret123!\", \"role\": \"ADMIN\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void anotherReplicaCreatingItAtTheSameTimeIsNotAFailure() {
+        AccountRepository racing = mock(AccountRepository.class);
+        when(racing.save(any()))
+                .thenThrow(new DataIntegrityViolationException("duplicate key"));
+        assertThatCode(() -> new BootstrapAdminInitializer(racing, passwordEncoder,
+                new AuthProperties(null, null, null, null, new AuthProperties.BootstrapAdmin(EMAIL, "Race-Admin-2026!"))).run(null)).doesNotThrowAnyException();
     }
 }

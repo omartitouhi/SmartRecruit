@@ -51,6 +51,8 @@ spec:
               args:
                 - |
                   set -euo pipefail
+                  # Les règles réseau s'appliquent à un nouveau pod après quelques secondes.
+                  for _ in $(seq 30); do pg_isready -q -h postgres && break; sleep 2; done
                   stamp=$(date +%Y%m%d-%H%M%S)
                   for db in {{ join " " .Values.postgres.databases }}; do
                     # Renommé une fois complet : un fichier .dump est toujours entier.

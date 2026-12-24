@@ -43,34 +43,27 @@ Après une modification du code : `docker compose build <service>` puis `deploy/
    créer un `imagePullSecret` ou rendre les paquets lisibles par le cluster).
 2. Installer `ingress-nginx` et `cert-manager` (ClusterIssuer `letsencrypt`) ; remplacer le nom d'hôte dans
    `overlays/prod/ingress.yaml`.
-3. Créer les secrets **avant** le déploiement (ils ne sont jamais dans le dépôt) :
+3. Créer les secrets **avant** le déploiement, chiffrés avec Sealed Secrets (BE-OPS-09) : le dépôt ne contient que la version chiffrée,
+   que seul le cluster sait lire.
 
 ```bash
-kubectl create namespace smartrecruit
-kubectl -n smartrecruit create secret generic app-secrets \
-  --from-literal=DB_USER=... --from-literal=DB_PASSWORD=... \
-  --from-literal=AUTH_DB_PASSWORD="$(openssl rand -hex 24)" \
-  --from-literal=USER_DB_PASSWORD="$(openssl rand -hex 24)" \
-  --from-literal=JOB_DB_PASSWORD="$(openssl rand -hex 24)" \
-  --from-literal=APPLICATION_DB_PASSWORD="$(openssl rand -hex 24)" \
-  --from-literal=DASHBOARD_DB_PASSWORD="$(openssl rand -hex 24)" \
-  --from-literal=AI_DB_PASSWORD="$(openssl rand -hex 24)" \
-  --from-literal=JWT_SECRET=... --from-literal=INTERNAL_AUTH_SECRET=... \
-  --from-literal=CV_S3_SECRET_KEY="$(openssl rand -hex 24)" \
-  --from-literal=RABBITMQ_PASSWORD="$(openssl rand -hex 24)" \
-  --from-literal=REDIS_PASSWORD="$(openssl rand -hex 24)" \
-  --from-literal=CV_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
-  --from-literal=TWO_FACTOR_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
-  --from-literal=CALENDAR_TOKEN_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
-  --from-literal=ADMIN_EMAIL=... --from-literal=ADMIN_PASSWORD=... \
-  --from-literal=PUSH_PUBLIC_KEY=... --from-literal=PUSH_PRIVATE_KEY=... \
-  --from-literal=OPENROUTER_API_KEY=...
+# Une fois par cluster
+kubectl apply -f https://github.com/bitnami-labs/sealed-secrets/releases/download/v0.33.1/controller.yaml
+# 1er passage : crée overlays/prod/secrets.env (ignoré par git), avec des valeurs tirées au hasard
+deploy/k8s/scripts/seal-secrets.sh
+# Renseigner ADMIN_EMAIL et ADMIN_PASSWORD dans ce fichier, puis :
+deploy/k8s/scripts/seal-secrets.sh
+git add deploy/k8s/overlays/prod    # sealed-secrets.yaml, son certificat public et kustomization.yaml
 ```
 
-   Facultatif : `PUSH_PUBLIC_KEY` et `PUSH_PRIVATE_KEY` pour les notifications push du navigateur (voir
-   [DEVOPS.md](../../docs/DEVOPS.md)).
+   - Changer un secret : modifier `secrets.env`, relancer le script, commiter, déployer, puis redémarrer les services concernés.
+   - Garder dans un coffre `secrets.env` **et** la clé du contrôleur. Sans elle, un cluster reconstruit ne lit plus les fichiers chiffrés :
+     `kubectl -n kube-system get secret -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml`.
+   - Nouveau cluster ou nouvelle clé : supprimer `sealed-secrets-cert.pem` avant de relancer le script.
+   - Facultatif : `PUSH_PUBLIC_KEY` et `PUSH_PRIVATE_KEY` pour les notifications push du navigateur (voir
+     [DEVOPS.md](../../docs/DEVOPS.md)), `OPENROUTER_API_KEY` pour l'IA d'OpenRouter.
+   - Les secrets de développement ne doivent jamais servir en production.
 
-   (ou Sealed Secrets / External Secrets). Les secrets de développement ne doivent jamais servir en production.
 4. Figer les versions puis déployer :
 
 ```bash
@@ -145,8 +138,8 @@ pg_restore -h postgres --clean --if-exists --no-owner --role=job_db -d job_db /b
 `--role` : les tables restaurées appartiennent au compte du service, qui sinon ne pourrait plus les lire.
 
 Redémarrer ensuite le service. Le pipeline exécute ces commandes à chaque passage (étape « Tests e2e »), sur la base des
-offres sous docker compose ; **le CronJob et son volume n'ont pas encore été essayés sur un cluster** : le faire une fois avant de
-compter dessus. Les fichiers sont dans le même cluster que la base : les copier ailleurs pour survivre à sa perte.
+offres sous docker compose ; le CronJob a été essayé sur un cluster k3s. Pour
+le lancer sans attendre la nuit : `kubectl -n smartrecruit create job essai --from=cronjob/postgres-backup`. Les fichiers sont dans le même cluster que la base : les copier ailleurs pour survivre à sa perte.
 
 ## Limites connues (choix du MVP, à revoir avant une vraie production)
 
@@ -154,8 +147,7 @@ compter dessus. Les fichiers sont dans le même cluster que la base : les copier
 - **Postgres dans le cluster, sans réplication** (StatefulSet). En production : service managé ou opérateur (CloudNativePG).
 - **Schéma de `ai_db`** : créé par SQLAlchemy au démarrage, sans migrations ; les cinq autres bases ont Flyway.
 - **Un seul `redis`** : pendant son arrêt, la limite de requêtes s'applique par exemplaire de gateway.
-- **NetworkPolicies** : entrées et sorties limitées, mais non vérifiables sur kind (son CNI ne les applique pas) : à valider sur
-  un cluster avec Calico ou Cilium. Le filtrage se fait par port, pas par nom de domaine : `ai-service` peut joindre tout
+- **NetworkPolicies** : vérifiées sur un cluster k3s, qui les applique (kind les ignore). Le filtrage se fait par port, pas par nom de domaine : `ai-service` peut joindre tout
   serveur HTTPS public, pas seulement OpenRouter.
 - **Métriques Prometheus** : exposées (`/actuator/prometheus`, `/metrics` pour l'IA) mais collectées seulement par le chart
   Helm (`monitoring.enabled`, voir [DEVOPS.md](../../docs/DEVOPS.md)) ; ces manifestes Kustomize ne créent pas de ServiceMonitor.
