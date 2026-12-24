@@ -195,6 +195,10 @@ docker compose -f docker-compose.yml -f docker-compose.interview-ai.yml \
   -f docker-compose.interview-ai.gpu.yml up -d --build
 ```
 
+Sans carte graphique, compter 20 à 50 s par réponse sur un portable ; au-delà de `VLM_TIMEOUT_SECONDS` (90 s), le retour vient des règles.
+Pour l'inclure dans un simple `docker compose up -d`, mettre dans `.env`
+`COMPOSE_FILE=docker-compose.yml;docker-compose.interview-ai.yml` (séparateur `:` sous Linux et macOS).
+
 Le premier démarrage télécharge environ 1,5 Go de modèles dans le volume `ai_models` ; ensuite, rien ne sort de la plateforme. Sans ces
 fichiers Compose, renseigner `VLM_BASE_URL` (`http://…/v1`) et `STT_BASE_URL` d'ai-service. Vérifier la licence de LFM3-VL-2B sur sa
 page Hugging Face avant un usage commercial.

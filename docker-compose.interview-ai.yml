@@ -1,12 +1,14 @@
 # Simulation d'entretien en vidéo (AI-INT-03), en plus de la stack :
 #   docker compose -f docker-compose.yml -f docker-compose.interview-ai.yml up -d --build
-# Avec une carte NVIDIA (réponses en 1 à 3 s au lieu de 10 à 30 s), ajouter -f docker-compose.interview-ai.gpu.yml
+# Avec une carte NVIDIA (réponses en 1 à 3 s au lieu de 20 à 50 s), ajouter -f docker-compose.interview-ai.gpu.yml
 # Premier démarrage : environ 1,5 Go de modèles téléchargés dans le volume ai_models. Ensuite, aucune connexion externe.
 services:
   ai-service:
     environment:
       VLM_BASE_URL: http://vlm:8080/v1
       STT_BASE_URL: http://stt:8080
+      # Un portable sans carte graphique met 20 à 50 s par réponse ; nginx coupe à 120 s.
+      VLM_TIMEOUT_SECONDS: ${VLM_TIMEOUT_SECONDS:-90}
 
   models:
     image: curlimages/curl:latest
