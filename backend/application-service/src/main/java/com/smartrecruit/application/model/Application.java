@@ -93,6 +93,15 @@ public class Application {
     @Embedded
     private Interview interview;
 
+    /** Stage of the pipeline (BE-PIPE-02); null for the first one of the status, see {@link Pipeline#stageOf}. */
+    private UUID stageId;
+
+    /** Round of {@link #interview}, from 1 (BE-PIPE-03); null on rows created before the rounds. */
+    private Integer interviewRound;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    private List<PastInterview> pastInterviews;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @Fetch(FetchMode.SUBSELECT)
     @OrderColumn(name = "position")
@@ -100,11 +109,41 @@ public class Application {
     @Builder.Default
     private List<StatusHistoryEntry> statusHistory = new ArrayList<>();
 
-    /** BE-APP-09: the hiring team learns who the candidate is from the INTERVIEW stage on. */
+    /**
+     * BE-APP-09: the hiring team learns who the candidate is from the INTERVIEW stage on. A candidate rejected before it
+     * stays anonymous.
+     */
     public boolean identityHidden() {
-        return Boolean.TRUE.equals(anonymous) && !IDENTITY_KNOWN.contains(status);
+        return Boolean.TRUE.equals(anonymous) && !IDENTITY_KNOWN.contains(status)
+                && !(status == ApplicationStatus.REJECTED && statusHistory.stream()
+                .anyMatch(entry -> entry.getStatus() == ApplicationStatus.INTERVIEW));
     }
 
-    public static final Set<ApplicationStatus> IDENTITY_KNOWN = EnumSet.of(ApplicationStatus.INTERVIEW,
-            ApplicationStatus.ACCEPTED, ApplicationStatus.REJECTED);
+    /** Statuses that say by themselves that the candidate reached the interviews. */
+    public static final Set<ApplicationStatus> IDENTITY_KNOWN = EnumSet.of(ApplicationStatus.INTERVIEW, ApplicationStatus.ACCEPTED);
+
+    public int round() {
+        return interviewRound == null ? 1 : interviewRound;
+    }
+
+    public List<PastInterview> earlierInterviews() {
+        return pastInterviews == null ? List.of() : pastInterviews;
+    }
+
+    /**
+     * What the candidate may read of the history: the stages are internal, so a move between two of them only appears when
+     * it came with a message, and never with the name of the stage.
+     */
+    public List<StatusHistoryEntry> candidateHistory() {
+        List<StatusHistoryEntry> visible = new ArrayList<>();
+        ApplicationStatus previous = null;
+        for (StatusHistoryEntry entry : statusHistory) {
+            if (entry.getStatus() != previous || entry.getMessage() != null) {
+                visible.add(new StatusHistoryEntry(entry.getStatus(), entry.getChangedAt(), entry.getChangedBy(),
+                        entry.getMessage(), entry.getRejectionReason(), entry.getMissingSkills(), null));
+            }
+            previous = entry.getStatus();
+        }
+        return visible;
+    }
 }

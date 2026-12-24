@@ -450,7 +450,7 @@ candidat** (ni dans ses vues, ni dans l'export de ses données `GET /internal/v1
 - Évaluable : entretien `CONFIRMED` (ou planifié directement, sans statut), ou dont `scheduledAt` est passé, et jamais `CANCELLED`.
 - `EvaluationRequest` = `{scores: {TECHNICAL_SKILLS, COMMUNICATION, MOTIVATION, CULTURE_FIT} (chacun 1..5, tous obligatoires, aucune autre clé),
   opinion (1..2000), recommendation: FAVORABLE | RESERVE | DEFAVORABLE}` ; 400 + `fieldErrors` pour `opinion`/`recommendation`/`scores` absents.
-- Critères par défaut : `TECHNICAL_SKILLS` « Compétences techniques », `COMMUNICATION` « Communication », `MOTIVATION` « Motivation »,
+- Critères par défaut, remplacés par ceux de l'étape si elle en a (§7.14) : `TECHNICAL_SKILLS` « Compétences techniques », `COMMUNICATION` « Communication », `MOTIVATION` « Motivation »,
   `CULTURE_FIT` « Adéquation culturelle ».
 - `InterviewEvaluation` = `{id, applicationId, authorId, scores, opinion, recommendation, createdAt, updatedAt}`.
 - `EvaluationSummary` = `{applicationId, count, criteria: [{key, label, average|null}] (les 4, ordre de la grille), overallAverage|null,
@@ -746,3 +746,33 @@ entreprise. En-tête, champs, événements et vérification de la signature HMAC
   `translate="no"` sur un élément protège un texte saisi par un utilisateur qui serait pris pour un libellé.
 - **Application installable** : `public/manifest.json`, `public/sw.js`, `public/offline.html`. Aucune réponse d'API n'est mise en cache.
 - **Accessibilité** : [qa/AUDIT_ACCESSIBILITE.md](../qa/AUDIT_ACCESSIBILITE.md), qui dit aussi ce qui reste à vérifier.
+
+### 7.14 Pipeline de recrutement flexible (`BE-PIPE-01` à `BE-PIPE-05`)
+
+Un pipeline se compose de 1 à 10 étapes, examen (`IN_REVIEW`) puis entretiens (`INTERVIEW`), au moins une de chaque. `RECEIVED`, `ACCEPTED`
+et `REJECTED` restent fixes. Une offre suit son propre pipeline, sinon celui de l'entreprise, sinon les deux étapes standard.
+
+| Méthode et chemin | Rôle | Comportement |
+|---|---|---|
+| `GET /api/v1/applications/pipelines/default` | RECRUITER | pipeline de son entreprise |
+| `PUT /api/v1/applications/pipelines/default` | RECRUITER propriétaire de l'entreprise | remplace le pipeline par défaut ; autre membre → 403 |
+| `GET /api/v1/applications/pipelines/jobs/{jobId}` | RECRUITER membre / ADMIN | pipeline suivi par l'offre |
+| `PUT /api/v1/applications/pipelines/jobs/{jobId}` | RECRUITER membre | donne à l'offre son propre pipeline |
+| `DELETE /api/v1/applications/pipelines/jobs/{jobId}` | RECRUITER membre | l'offre suit de nouveau celui de l'entreprise, renvoyé |
+| `POST /api/v1/applications/bulk/moves` | RECRUITER membre | `{applicationIds (1..100), status \| stageId, message?, rejectionReason?}` → `{updated: Application[], failed: [{applicationId, error}]}` |
+| `POST /internal/v1/applications/test-passed` | SERVICE | `{candidateId, jobId}` → 204, envoyé par job-service quand un test technique est réussi |
+
+- Réponse : `{companyId, jobId|null, source: JOB|COMPANY|STANDARD, stages: [{id, name, phase, criteria[], interviewers[]}], rules: [{trigger, targetStageId, message|null}]}`.
+- Corps de `PUT` : `{stages: [{id?, name (≤ 60), phase, criteria? (≤ 8), interviewers? (≤ 10 membres)}], rules: [{trigger, targetStage, message?}]}` ;
+  `targetStage` est la position de l'étape dans `stages`, à partir de 0. Renvoyer l'`id` d'une étape la garde avec ses candidats.
+- Supprimer une étape où se trouvent des candidats, ou en changer le type → **409**.
+- `PATCH /api/v1/applications/{id}/status` accepte `stageId`, seul ou avec le `status` de l'étape. Le déplacement est libre au sein d'un même statut.
+- **Tours d'entretiens (`BE-PIPE-03`)** : passer d'une étape d'entretien à une autre archive l'entretien passé dans `pastInterviews` et ouvre
+  le tour suivant ; un entretien encore à venir → 409, il faut d'abord l'annuler. Chaque tour a ses évaluations :
+  `GET /applications/{id}/evaluations?round=N` (tour en cours par défaut) ; un critère dont `current` est faux ne se note plus.
+- **Règles (`BE-PIPE-04`)** : `SCREENING_PASSED` (réponses de présélection attendues) et `TEST_PASSED`. Une règle ne fait qu'avancer vers
+  une étape ; elle ne refuse ni n'accepte jamais. Aucune règle ne dépend du score de l'IA. `changedBy` est alors null dans l'historique.
+- Dans les messages des règles et des actions groupées, `{prenom}` et `{offre}` sont remplacés ; le prénom est omis tant que la candidature est anonyme.
+- Le nom des étapes ne quitte pas l'entreprise : le candidat ne voit ni `stageId`, ni `stageName`, ni un déplacement sans message au sein d'un statut.
+- Une candidature anonyme refusée avant tout entretien reste anonyme.
+- Notification `STAGE_ENTERED` aux intervenants de l'étape ; audit `PIPELINE_UPDATED`, `APPLICATION_STAGE_CHANGED`, `APPLICATION_MOVED_BY_RULE`.

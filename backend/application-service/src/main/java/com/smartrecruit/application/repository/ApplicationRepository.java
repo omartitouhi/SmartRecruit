@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -22,6 +23,12 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID> 
     List<Application> findByCandidateIdOrderByAppliedAtDesc(UUID candidateId);
 
     List<Application> findByJobIdAndStatusNot(UUID jobId, ApplicationStatus excluded);
+
+    List<Application> findByJobIdAndStatusIn(UUID jobId, Collection<ApplicationStatus> statuses);
+
+    List<Application> findByCompanyIdAndStatusIn(UUID companyId, Collection<ApplicationStatus> statuses);
+
+    Optional<Application> findFirstByJobIdAndCandidateIdAndStatusNot(UUID jobId, UUID candidateId, ApplicationStatus excluded);
 
     /** Rows of {@code [jobId, count]} for the jobs that have at least one application of another status than {@code excluded}. */
     @Query("select a.jobId, count(a) from Application a where a.jobId in :jobIds and a.status <> :excluded group by a.jobId")
@@ -70,17 +77,22 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID> 
 
     /**
      * BE-APP-09: the candidates this company must not know yet. They have an application under anonymous hiring that
-     * has not reached INTERVIEW, and no other one that already made them known.
+     * has not reached INTERVIEW (even if it was rejected before), and no other one that already made them known.
      */
     default Set<UUID> hiddenCandidates(UUID companyId) {
-        return hiddenCandidates(companyId, Application.IDENTITY_KNOWN, ApplicationStatus.WITHDRAWN);
+        return hiddenCandidates(companyId, Application.IDENTITY_KNOWN, ApplicationStatus.WITHDRAWN,
+                ApplicationStatus.REJECTED, ApplicationStatus.INTERVIEW);
     }
 
     @Query("select a.candidateId from Application a where a.companyId = :companyId and a.anonymous = true "
-            + "and a.status not in :known and not exists (select b.id from Application b where b.companyId = :companyId "
+            + "and a.status not in :known and not (a.status = :rejected and exists (select 1 from Application c "
+            + "join c.statusHistory h where c.id = a.id and h.status = :interview)) and not exists (select b.id from Application b where b.companyId = :companyId "
             + "and b.candidateId = a.candidateId and b.status <> :withdrawn "
-            + "and (b.anonymous is null or b.anonymous = false or b.status in :known))")
-    Set<UUID> hiddenCandidates(UUID companyId, Collection<ApplicationStatus> known, ApplicationStatus withdrawn);
+            + "and (b.anonymous is null or b.anonymous = false or b.status in :known "
+            + "or (b.status = :rejected and exists (select 1 from Application d join d.statusHistory k "
+            + "where d.id = b.id and k.status = :interview))))")
+    Set<UUID> hiddenCandidates(UUID companyId, Collection<ApplicationStatus> known, ApplicationStatus withdrawn,
+                               ApplicationStatus rejected, ApplicationStatus interview);
 
     /** Right to be forgotten (EXT-APP-01): the cover letters and screening answers of a deleted candidate. */
     @Modifying

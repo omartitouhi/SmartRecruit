@@ -20,13 +20,14 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Interview evaluation of one recruiter for one application (BE-INT-03): one per recruiter, replaced on each save.
+ * Interview evaluation of one recruiter for one application (BE-INT-03): one per recruiter and per
+ * round (BE-PIPE-03), replaced on each save.
  * Internal to the hiring team, never exposed to the candidate (nor in their personal data export).
  */
 @Entity
 @Table(name = "interview_evaluations",
         uniqueConstraints = @UniqueConstraint(name = "uk_interview_evaluations_author",
-                columnNames = {"applicationId", "authorId"}))
+                columnNames = {"applicationId", "authorId", "round"}))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -44,7 +45,11 @@ public class InterviewEvaluation {
     @Column(nullable = false)
     private UUID authorId;
 
-    /** Score 1..5 per {@link InterviewCriterion} name, every criterion present. */
+    /** Round of interviews it is about, from 1. */
+    @Column(nullable = false)
+    private int round;
+
+    /** Score 1..5 per criterion: {@link InterviewCriterion} names, or the labels chosen for the stage. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false)
     private Map<String, Integer> scores;

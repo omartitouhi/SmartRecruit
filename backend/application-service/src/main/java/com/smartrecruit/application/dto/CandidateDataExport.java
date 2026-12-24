@@ -17,6 +17,7 @@ import com.smartrecruit.application.model.StatusHistoryEntry;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * Personal data of a candidate held by application-service, for the export of BE-USER-05 (right of access and
@@ -58,14 +59,16 @@ public record CandidateDataExport(List<ExportedApplication> applications, List<E
                                          List<EventRegistration> events) {
         List<ExportedApplication> exported = applications.stream().map(CandidateDataExport::application).toList();
         List<ExportedMessage> messages = applications.stream()
-                .flatMap(application -> application.getStatusHistory().stream()
+                .flatMap(application -> application.candidateHistory().stream()
                         .filter(entry -> entry.getMessage() != null)
                         .map(entry -> new ExportedMessage(application.getId(), entry.getStatus(), entry.getChangedAt(),
                                 entry.getMessage())))
                 .toList();
         List<ExportedInterview> interviews = applications.stream()
-                .filter(application -> application.getInterview() != null)
-                .map(application -> interview(application.getId(), application.getInterview()))
+                .flatMap(application -> Stream.concat(
+                        application.earlierInterviews().stream().map(past -> new ExportedInterview(application.getId(),
+                                InterviewStatus.CONFIRMED, past.scheduledAt(), past.durationMinutes(), past.mode(), null, List.of())),
+                        Stream.ofNullable(application.getInterview()).map(interview -> interview(application.getId(), interview))))
                 .toList();
         return new CandidateDataExport(exported, messages, interviews,
                 notifications.stream().map(NotificationResponse::from).toList(),
@@ -76,7 +79,7 @@ public record CandidateDataExport(List<ExportedApplication> applications, List<E
     }
 
     private static ExportedApplication application(Application application) {
-        List<ExportedStatusChange> history = application.getStatusHistory().stream()
+        List<ExportedStatusChange> history = application.candidateHistory().stream()
                 .map(CandidateDataExport::statusChange)
                 .toList();
         return new ExportedApplication(application.getId(), application.getJobId(), application.getStatus(),

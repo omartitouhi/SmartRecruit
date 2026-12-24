@@ -3,15 +3,22 @@ package com.smartrecruit.application.controller;
 import com.smartrecruit.application.dto.ApplicationStatsResponse;
 import com.smartrecruit.application.dto.FunnelStats;
 import com.smartrecruit.application.dto.IdentityVisibility;
+import com.smartrecruit.application.dto.PipelineDtos.TestPassed;
 import com.smartrecruit.application.model.Application;
 import com.smartrecruit.application.model.ApplicationStatus;
 import com.smartrecruit.application.model.StatusHistoryEntry;
 import com.smartrecruit.application.repository.ApplicationRepository;
+import com.smartrecruit.application.service.ApplicationService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -44,6 +51,7 @@ public class InternalApplicationController {
     private static final double SECONDS_PER_DAY = 86_400d;
 
     private final ApplicationRepository applications;
+    private final ApplicationService applicationService;
     private final Clock clock;
 
     /** Applications per job, withdrawn ones excluded; every requested job is present (0 when none). */
@@ -79,6 +87,13 @@ public class InternalApplicationController {
     }
 
     public record Applied(boolean applied) {
+    }
+
+    /** BE-PIPE-04: a candidate passed the technical test of an offer; moves the application if the pipeline has a rule for it. */
+    @PostMapping("/test-passed")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void testPassed(@Valid @RequestBody TestPassed passed) {
+        applicationService.testPassed(passed.candidateId(), passed.jobId());
     }
 
     /** Bounds used when the dashboard asks for no period. */

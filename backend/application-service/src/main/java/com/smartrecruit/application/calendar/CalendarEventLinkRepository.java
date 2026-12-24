@@ -15,5 +15,8 @@ public interface CalendarEventLinkRepository extends JpaRepository<CalendarEvent
                                                                         CalendarProvider provider);
 
     @Transactional
+    void deleteByApplicationId(UUID applicationId);
+
+    @Transactional
     void deleteByUserIdAndProvider(UUID userId, CalendarProvider provider);
 }

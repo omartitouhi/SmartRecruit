@@ -2,10 +2,10 @@ import { useState, type CSSProperties, type FormEvent } from 'react';
 import { applicationsApi } from '../../api/applications';
 import { useAuth } from '../../auth/context';
 import { toUiError } from '../../lib/errors';
-import { EVALUATION_CRITERIA, OPINION_MAX, RECOMMENDATIONS, recommendationLabel } from '../../lib/evaluation';
+import { OPINION_MAX, RECOMMENDATIONS, recommendationLabel } from '../../lib/evaluation';
 import { formatDateTime, formatInt, formatScore, pluralize } from '../../lib/format';
 import { useAsync } from '../../lib/useAsync';
-import type { EvaluationRecommendation, InterviewCriterion, InterviewEvaluation } from '../../types';
+import type { EvaluationRecommendation, InterviewEvaluation } from '../../types';
 import { Button } from '../ui/Button';
 import { TextAreaField } from '../ui/Field';
 import { Alert, SkeletonRows } from '../ui/States';
@@ -13,16 +13,18 @@ import { Tag } from '../ui/Tag';
 import { useToast } from '../ui/toast';
 import { Stars } from '../ui/Stars';
 
-type Scores = Partial<Record<InterviewCriterion, number>>;
+type Scores = Record<string, number>;
 
 const toneOf = (id: EvaluationRecommendation) => RECOMMENDATIONS.find((r) => r.id === id)!.tone;
 
 /**
- * FE-INT-03 — grille d'évaluation d'entretien (BE-INT-03) : chaque recruteur note les 4 critères de 1 à 5, donne son
+ * FE-INT-03 — grille d'évaluation d'entretien (BE-INT-03) : chaque recruteur note les critères de l'étape de 1 à 5, donne son
  * avis et une recommandation ; la synthèse de l'équipe montre les moyennes et les avis. Jamais visible du candidat.
  */
-export function InterviewEvaluationPanel({ applicationId, evaluable, readOnly }: {
+export function InterviewEvaluationPanel({ applicationId, round, evaluable, readOnly }: {
   applicationId: string;
+  /** Tour d'entretiens précédent (BE-PIPE-03) ; absent pour le tour en cours. */
+  round?: number;
   /** Entretien confirmé ou passé : la grille peut être remplie. */
   evaluable: boolean;
   /** Admin : synthèse en lecture seule. */
@@ -30,7 +32,10 @@ export function InterviewEvaluationPanel({ applicationId, evaluable, readOnly }:
 }) {
   const { account } = useAuth();
   const notify = useToast();
-  const summary = useAsync(() => applicationsApi.evaluations(applicationId), [applicationId]);
+  const summary = useAsync(() => (round ? applicationsApi.evaluations(applicationId, round) : applicationsApi.evaluations(applicationId)), [applicationId, round]);
+  // A criterion removed from the grid keeps its average, but can no longer be scored.
+  const criteria = (summary.data?.criteria ?? []).filter((c) => c.current !== false);
+  const headingId = `evaluation-${applicationId}${round ? `-${round}` : ''}`;
   const mine = summary.data?.evaluations.find((e) => e.authorId === account?.id) ?? null;
   const [editing, setEditing] = useState(false);
   const [scores, setScores] = useState<Scores>({});
@@ -41,7 +46,7 @@ export function InterviewEvaluationPanel({ applicationId, evaluable, readOnly }:
   const [error, setError] = useState<string | null>(null);
 
   function start(from: InterviewEvaluation | null) {
-    setScores(from ? { ...from.scores } : {});
+    setScores(Object.fromEntries(Object.entries(from?.scores ?? {}).filter(([key]) => criteria.some((c) => c.key === key))));
     setOpinion(from?.opinion ?? '');
     setRecommendation(from?.recommendation ?? null);
     setIssues({});
@@ -52,7 +57,7 @@ export function InterviewEvaluationPanel({ applicationId, evaluable, readOnly }:
   async function submit(e: FormEvent) {
     e.preventDefault();
     const next: Record<string, string> = {};
-    if (EVALUATION_CRITERIA.some((c) => !scores[c.key])) next.scores = 'Notez chaque critère de 1 à 5.';
+    if (criteria.some((c) => !scores[c.key])) next.scores = 'Notez chaque critère de 1 à 5.';
     if (!opinion.trim()) next.opinion = 'Donnez votre avis sur l’entretien.';
     if (!recommendation) next.recommendation = 'Choisissez une recommandation.';
     setIssues(next);
@@ -61,7 +66,7 @@ export function InterviewEvaluationPanel({ applicationId, evaluable, readOnly }:
     setError(null);
     try {
       await applicationsApi.saveEvaluation(applicationId, {
-        scores: scores as Record<InterviewCriterion, number>,
+        scores,
         opinion: opinion.trim(),
         recommendation,
       });
@@ -79,8 +84,8 @@ export function InterviewEvaluationPanel({ applicationId, evaluable, readOnly }:
 
   const data = summary.data;
   return (
-    <section className="evaluation" aria-labelledby={`evaluation-${applicationId}`}>
-      <h3 className="detail-sub" id={`evaluation-${applicationId}`}>
+    <section className="evaluation" aria-labelledby={headingId}>
+      <h3 className="detail-sub" id={headingId}>
         Synthèse de l’équipe
         {data && data.count > 0 && <span className="muted"> · {pluralize(data.count, 'évaluation')}</span>}
       </h3>
@@ -148,7 +153,7 @@ export function InterviewEvaluationPanel({ applicationId, evaluable, readOnly }:
           <form className="notes__form" onSubmit={submit} noValidate>
             <h4 className="evaluation__title">{mine ? 'Modifier mon évaluation' : 'Évaluer l’entretien'}</h4>
             <div className="evaluation__grid">
-              {EVALUATION_CRITERIA.map((c) => (
+              {criteria.map((c) => (
                 <div key={c.key} className="evaluation__row">
                   <span>{c.label}</span>
                   <span className="segmented" role="group" aria-label={`${c.label}, note de 1 à 5`}>

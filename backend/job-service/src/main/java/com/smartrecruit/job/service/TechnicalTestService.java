@@ -141,7 +141,7 @@ public class TechnicalTestService {
         attempt.setScore((int) Math.round(100.0 * right / test.getQuestions().size()));
         attempt.setSubmittedAt(now);
         attempts.save(attempt);
-        events.publishEvent(new TestGraded(candidateId, test.getSkill(), attempt.getScore(), test.getPassScore()));
+        events.publishEvent(new TestGraded(candidateId, jobId, test.getSkill(), attempt.getScore(), test.getPassScore()));
         return mine(test, attempt);
     }
 
