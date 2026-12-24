@@ -18,6 +18,7 @@ class Settings(BaseSettings):
 
     # Messages entre services (BE-OPS-13) ; sans hôte, tout passe par HTTP.
     rabbitmq_host: str | None = None
+    tracing_otlp_url: str = ""  # adresse des traces (Jaeger), vide = traceId dans les logs seulement (BE-OPS-16)
     rabbitmq_username: str = "smartrecruit"
     rabbitmq_password: str = ""
 

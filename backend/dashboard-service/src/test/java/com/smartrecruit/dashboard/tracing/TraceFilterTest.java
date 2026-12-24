@@ -6,15 +6,19 @@ import org.slf4j.MDC;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
+import java.io.IOException;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.headerDoesNotExist;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 /** BE-OPS-16: the trace received, written in the logs and passed on. */
@@ -43,8 +47,8 @@ class TraceFilterTest {
     @Test
     void keepsTheTraceReceivedAndReplacesAnUnreadableOne() throws Exception {
         assertThat(traceOf("00-" + ID + "-00f067aa0ba902b7-01")).isEqualTo(ID);
-        assertThat(traceOf(null)).matches("[0-9a-f]{32}");
-        assertThat(traceOf("00-x\nforged line-1-01")).matches("[0-9a-f]{32}");
+        assertThat(traceOf(null)).matches("(?!0{32})[0-9a-f]{32}");
+        assertThat(traceOf("00-x\nforged line-1-01")).matches("(?!0{32})[0-9a-f]{32}");
     }
 
     @Test
@@ -52,13 +56,15 @@ class TraceFilterTest {
         RestClient.Builder builder = TraceFilter.restClient();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         server.expect(requestTo("/a")).andExpect(headerDoesNotExist("traceparent")).andRespond(withSuccess());
-        server.expect(requestTo("/b")).andExpect(header("traceparent", matchesPattern("00-" + ID + "-[0-9a-f]{16}-01")))
+        server.expect(requestTo("/b")).andExpect(header("traceparent", matchesPattern("00-" + ID + "-[0-9a-f]{16}-0[13]")))
                 .andRespond(withSuccess());
+        server.expect(requestTo("/c")).andRespond(withException(new IOException("coupure")));
         RestClient client = builder.build();
 
         client.get().uri("/a").retrieve().toBodilessEntity();
-        MDC.put("traceId", ID);
+        MDC.put("traceparent", "00-" + ID + "-00f067aa0ba902b7-01");
         client.get().uri("/b").retrieve().toBodilessEntity();
+        assertThatThrownBy(() -> client.get().uri("/c").retrieve().toBodilessEntity()).isInstanceOf(ResourceAccessException.class);
 
         server.verify();
     }

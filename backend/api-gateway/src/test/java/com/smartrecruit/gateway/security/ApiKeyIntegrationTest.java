@@ -192,7 +192,7 @@ class ApiKeyIntegrationTest {
         assertThat(call("GET", JOBS, Map.of("X-Api-Key", KEY)).statusCode()).isEqualTo(503);
         assertThat(PROXIED).isEmpty();
 
-        ApiKeyFilter unreachable = new ApiKeyFilter("http://localhost:9", properties, Clock.systemUTC());
+        ApiKeyFilter unreachable = new ApiKeyFilter("http://localhost:9", properties, Clock.systemUTC(), new Redis("", 0, "", Clock.systemUTC()));
         assertThat(filter(unreachable, KEY).getStatus()).isEqualTo(503);
     }
 
@@ -224,7 +224,7 @@ class ApiKeyIntegrationTest {
             public Instant instant() {
                 return now[0];
             }
-        });
+        }, new Redis("", 0, "", Clock.systemUTC()));
         for (int i = 0; i < ApiKeyFilter.MAX_PER_MINUTE; i++) {
             assertThat(filter(filter, i % 2 == 0 ? KEY : "second-key").getStatus()).isEqualTo(200);
         }

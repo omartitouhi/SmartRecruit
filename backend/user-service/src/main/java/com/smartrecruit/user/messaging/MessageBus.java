@@ -1,5 +1,6 @@
 package com.smartrecruit.user.messaging;
 
+import com.smartrecruit.user.tracing.Spans;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.amqp.AmqpException;
@@ -51,7 +52,7 @@ public class MessageBus {
                 .setDeliveryMode(MessageDeliveryMode.PERSISTENT)
                 .setMessageId(UUID.randomUUID().toString())
                 .setHeader("occurredAt", clock.instant().toString())
-                .setHeaderIfAbsent("traceId", MDC.get("traceId") == null ? "" : MDC.get("traceId"))
+                .setHeader(Spans.HEADER, MDC.get(Spans.HEADER) == null ? "" : MDC.get(Spans.HEADER))
                 .build();
         try {
             rabbit.invoke(channel -> {

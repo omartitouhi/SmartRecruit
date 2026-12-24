@@ -10,6 +10,7 @@ resources:
   - rabbitmq.yaml
   - opensearch.yaml
   - redis.yaml
+  - jaeger.yaml
   - auth-service.yaml
   - user-service.yaml
   - job-service.yaml

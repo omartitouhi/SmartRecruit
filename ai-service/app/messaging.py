@@ -14,13 +14,14 @@ from contextlib import closing
 from datetime import datetime, timezone
 
 import pika
+from opentelemetry.trace import StatusCode
 from pika.adapters.blocking_connection import BlockingChannel
 from pika.exceptions import AMQPError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
 from app.core.database import get_engine
-from app.core.tracing import trace
+from app.core.tracing import header, trace
 from app.routers.job_analysis import JobAnalysisRequest, analyze_job
 from app.routers.matching import MatchRequest, compute_match_score
 from app.services.llm_client import get_llm_client
@@ -77,8 +78,7 @@ class Consumer(threading.Thread):
                 self._process(connection, channel, method, properties, body)
 
     def _process(self, connection, channel: BlockingChannel, method, properties, body: bytes) -> None:
-        trace_id = (properties.headers or {}).get("traceId") or uuid.uuid4().hex
-        with trace(trace_id):
+        with trace(f"receive {method.routing_key}", (properties.headers or {}).get("traceparent") or "") as span:
             for delay in (*RETRY_DELAYS, None):
                 try:
                     with closing(self._new_session()) as session:
@@ -88,6 +88,7 @@ class Consumer(threading.Thread):
                     logger.warning("Demande %s %s en échec : %s", method.routing_key, properties.message_id,
                                    getattr(exc, "detail", None) or type(exc).__name__)
                     if delay is None:
+                        span.set_status(StatusCode.ERROR)
                         channel.basic_reject(method.delivery_tag, requeue=False)
                         return
                     connection.sleep(delay)  # garde la connexion en vie
@@ -95,7 +96,7 @@ class Consumer(threading.Thread):
                 channel.basic_publish(EXCHANGE, "match.scored", json.dumps(answer).encode(), pika.BasicProperties(
                     content_type="application/json", delivery_mode=pika.DeliveryMode.Persistent,
                     message_id=str(uuid.uuid4()),
-                    headers={"occurredAt": datetime.now(timezone.utc).isoformat(), "traceId": trace_id},
+                    headers={"occurredAt": datetime.now(timezone.utc).isoformat(), "traceparent": header(span)},
                 ), mandatory=True)
             channel.basic_ack(method.delivery_tag)
 

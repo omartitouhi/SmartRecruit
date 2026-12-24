@@ -436,7 +436,7 @@ sum by (service) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
 - **Alertes** (PrometheusRule `smartrecruit-alerts`) : service injoignable, pods qui redémarrent en boucle, taux de 5xx
   au-dessus de 5 %, latence p95 au-dessus de 1 s, heap JVM au-dessus de 90 %.
 
-## Suivre une requête dans les logs (BE-OPS-16)
+## Suivre une requête : logs et Jaeger (BE-OPS-16)
 
 La gateway donne à chaque requête un `traceId` (en-tête W3C `traceparent`), transmis aux services et aux tâches de fond, et présent
 sur chaque ligne : entre crochets en local, champ `traceId` dans les logs JSON (Kibana : `traceId : "4bf9…"`).
@@ -445,7 +445,17 @@ sur chaque ligne : entre crochets en local, champ `traceId` dans les logs JSON (
 docker compose logs | grep 4bf92f3577b34da6a3ce929d0e0e4736
 ```
 
-Les traces visuelles (OpenTelemetry et Jaeger) ne sont pas en place : elles demandent de nouvelles dépendances, et liront le même en-tête.
+**Jaeger** montre la même requête étape par étape, avec les durées : http://localhost:16686, coller le `traceId` en haut à droite ou
+choisir `api-gateway` et « Find Traces ». Sous Kubernetes : `kubectl -n smartrecruit port-forward svc/jaeger 16686`. Une candidature envoyée
+passe par `api-gateway`, `application-service`, `job-service`, `user-service` et, pour son score, `ai-service`, y compris à travers RabbitMQ.
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `TRACING_OTLP_URL` | vide (compose, k8s : `http://jaeger:4318/v1/traces`) | Collecteur OTLP/HTTP ; vide = traceId dans les logs seulement |
+| `TRACING_SAMPLING` | `1.0` (prod : `0.1`) | Part des requêtes suivies, décidée par la gateway |
+
+Les étapes portent le modèle de la route (`GET /api/v1/jobs/{id}`), la méthode et le code de réponse : ni identifiant, ni jeton, ni contenu.
+Jaeger arrêté ne gêne personne : les services abandonnent leurs traces. Il garde les siennes en mémoire et les perd au redémarrage.
 
 ## Logs : ELK
 

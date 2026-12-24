@@ -2,10 +2,11 @@ package com.smartrecruit.dashboard.messaging;
 
 import com.smartrecruit.dashboard.dto.AuditEventRequest;
 import com.smartrecruit.dashboard.service.AuditLogService;
+import com.smartrecruit.dashboard.tracing.Spans;
+import io.opentelemetry.api.trace.SpanKind;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.MDC;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -32,8 +33,8 @@ public class AuditListener {
     @RabbitListener(queues = "dashboard-service.audit")
     public void onEvent(Message message) {
         MessageProperties properties = message.getMessageProperties();
-        MDC.put("traceId", String.valueOf(properties.<Object>getHeader("traceId")));
-        try {
+        String traceparent = String.valueOf(properties.<Object>getHeader(Spans.HEADER));
+        try (Spans.Current current = Spans.enter(Spans.start("receive audit.recorded", SpanKind.CONSUMER, traceparent))) {
             AuditEventRequest event = json.readValue(message.getBody(), AuditEventRequest.class);
             var errors = validator.validate(event);
             if (!errors.isEmpty()) {
@@ -41,8 +42,6 @@ public class AuditListener {
             }
             auditLog.record(UUID.fromString(properties.getMessageId()),
                     Instant.parse(properties.<Object>getHeader("occurredAt").toString()), event);
-        } finally {
-            MDC.remove("traceId");
         }
     }
 }

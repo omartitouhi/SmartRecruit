@@ -1,0 +1,70 @@
+{{- if .Values.tracing.enabled }}
+# BE-OPS-16 : traces des requêtes. Interface sans compte, donc jamais exposée : kubectl -n smartrecruit port-forward svc/jaeger 16686
+# shortcut: en mémoire, perdues au redémarrage. Pour les garder : stockage OpenSearch ou Elasticsearch de Jaeger.
+apiVersion: v1
+kind: Service
+metadata:
+  name: jaeger
+  labels:
+    {{- include "smartrecruit.componentLabels" (dict "root" . "name" "jaeger") | nindent 4 }}
+spec:
+  selector:
+    {{- include "smartrecruit.selectorLabels" (dict "root" . "name" "jaeger") | nindent 4 }}
+  ports:
+    - name: otlp-http
+      port: 4318
+      targetPort: otlp-http
+    - name: ui
+      port: 16686
+      targetPort: ui
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jaeger
+  labels:
+    {{- include "smartrecruit.componentLabels" (dict "root" . "name" "jaeger") | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "smartrecruit.selectorLabels" (dict "root" . "name" "jaeger") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "smartrecruit.componentLabels" (dict "root" . "name" "jaeger") | nindent 8 }}
+        tier: tracing
+    spec:
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: jaeger
+          image: {{ .Values.tracing.image }}
+          args: ["--set=extensions.jaeger_storage.backends.some_storage.memory.max_traces={{ .Values.tracing.maxTraces }}"]
+          ports:
+            - name: otlp-http
+              containerPort: 4318
+            - name: ui
+              containerPort: 16686
+          readinessProbe:
+            httpGet: { path: /, port: ui }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /, port: ui }
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.tracing.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+{{- end }}

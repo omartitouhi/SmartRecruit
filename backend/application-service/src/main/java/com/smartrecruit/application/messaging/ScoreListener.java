@@ -1,8 +1,9 @@
 package com.smartrecruit.application.messaging;
 
 import com.smartrecruit.application.service.ApplicationScoring;
+import com.smartrecruit.application.tracing.Spans;
+import io.opentelemetry.api.trace.SpanKind;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.MDC;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
@@ -20,11 +21,9 @@ public class ScoreListener {
 
     @RabbitListener(queues = "application-service.scores")
     public void onScore(Message message) {
-        MDC.put("traceId", String.valueOf(message.getMessageProperties().<Object>getHeader("traceId")));
-        try {
+        String traceparent = String.valueOf(message.getMessageProperties().<Object>getHeader(Spans.HEADER));
+        try (Spans.Current current = Spans.enter(Spans.start("receive match.scored", SpanKind.CONSUMER, traceparent))) {
             scoring.received(json.readValue(message.getBody(), ApplicationScoring.Scored.class));
-        } finally {
-            MDC.remove("traceId");
         }
     }
 }

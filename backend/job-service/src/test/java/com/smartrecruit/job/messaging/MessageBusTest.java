@@ -47,7 +47,7 @@ class MessageBusTest {
 
     @Test
     void anEventIsPersistentIdentifiedAndConfirmed() {
-        MDC.put("traceId", "abc");
+        MDC.put("traceparent", "abc");
         assertThat(bus("rabbitmq").publish("some.event", Map.of("a", 1))).isTrue();
 
         ArgumentCaptor<Message> sent = ArgumentCaptor.forClass(Message.class);
@@ -58,7 +58,7 @@ class MessageBusTest {
         assertThat(properties.getDeliveryMode()).isEqualTo(MessageDeliveryMode.PERSISTENT);
         assertThat(properties.getMessageId()).isNotBlank();
         assertThat(properties.<String>getHeader("occurredAt")).isEqualTo(NOW.toString());
-        assertThat(properties.<String>getHeader("traceId")).isEqualTo("abc");
+        assertThat(properties.<String>getHeader("traceparent")).isEqualTo("abc");
     }
 
     @Test

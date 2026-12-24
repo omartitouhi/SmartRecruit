@@ -127,6 +127,12 @@ interview-room:
   turn-urls: ${INTERVIEW_TURN_URLS:}
   turn-secret: ${INTERVIEW_TURN_SECRET:}
 
+# BE-OPS-16: address of the traces (Jaeger, OTLP over HTTP), empty = trace ids in the logs only. The gateway decides which
+# requests are recorded, the services follow.
+tracing:
+  otlp-url: ${TRACING_OTLP_URL:}
+  sampling: ${TRACING_SAMPLING:1.0}
+
 # BE-OPS-16: the trace of the request on every line (ECS logs contain it by themselves).
 logging:
   pattern:

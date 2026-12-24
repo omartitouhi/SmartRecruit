@@ -54,6 +54,9 @@ config:
   RABBITMQ_HOST: rabbitmq
   # BE-OPS-14 : vide = chaque exemplaire compte seul.
   REDIS_HOST: redis
+  # BE-OPS-16 : vide = aucune trace envoyée ; part des requêtes suivies, de 0 à 1.
+  TRACING_OTLP_URL: http://jaeger:4318/v1/traces
+  TRACING_SAMPLING: "1"
   AI_ENGINE: rules
   OPENROUTER_MODEL: anthropic/claude-haiku-5.5
   RATE_LIMIT_MAX_REQUESTS: "10"
@@ -277,6 +280,16 @@ rabbitmq:
   resources:
     requests: { cpu: 100m, memory: 256Mi }
     limits: { memory: 768Mi }
+
+# --- Traces des requêtes : Jaeger (BE-OPS-16) --------------------------------
+# enabled: false avec un autre collecteur OTLP (config.TRACING_OTLP_URL) ou sans traces (TRACING_OTLP_URL vide).
+tracing:
+  enabled: true
+  image: jaegertracing/jaeger:2.14.1
+  maxTraces: 20000
+  resources:
+    requests: { cpu: 25m, memory: 128Mi }
+    limits: { memory: 512Mi }
 
 # --- Limite de requêtes et statistiques partagées (BE-OPS-14) ----------------
 # enabled: false avec un Redis existant (config.REDIS_HOST) ou sans (REDIS_HOST vide).

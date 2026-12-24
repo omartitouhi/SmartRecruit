@@ -24,7 +24,7 @@ class TraceFilterTest {
         new TraceFilter().doFilter(request, new MockHttpServletResponse(), (forwarded, response) -> {
             HttpServletRequest seen = (HttpServletRequest) forwarded;
             String traceparent = seen.getHeader("TraceParent");
-            assertThat(traceparent).matches("00-[0-9a-f]{32}-[0-9a-f]{16}-01").contains(MDC.get("traceId")).isNotEqualTo(FORGED);
+            assertThat(traceparent).matches("00-(?!0{32})[0-9a-f]{32}-[0-9a-f]{16}-0[13]").contains(MDC.get("traceId")).isNotEqualTo(FORGED);
             assertThat(Collections.list(seen.getHeaders("traceparent"))).containsExactly(traceparent);
             assertThat(Collections.list(seen.getHeaderNames())).containsExactlyInAnyOrder("Accept", "traceparent");
             assertThat(seen.getHeader("Accept")).isEqualTo("text/html");

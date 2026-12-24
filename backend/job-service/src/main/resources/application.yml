@@ -75,6 +75,12 @@ search:
   password: ${SEARCH_PASSWORD:}
   sync-interval: ${SEARCH_SYNC_INTERVAL:1m}
 
+# BE-OPS-16: address of the traces (Jaeger, OTLP over HTTP), empty = trace ids in the logs only. The gateway decides which
+# requests are recorded, the services follow.
+tracing:
+  otlp-url: ${TRACING_OTLP_URL:}
+  sampling: ${TRACING_SAMPLING:1.0}
+
 # BE-OPS-16: the trace of the request on every line (ECS logs contain it by themselves).
 logging:
   pattern:

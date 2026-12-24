@@ -1,5 +1,8 @@
 package com.smartrecruit.user.tracing;
 
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -8,14 +11,13 @@ import org.slf4j.MDC;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.task.TaskDecorator;
+import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.servlet.HandlerMapping;
 
 import java.io.IOException;
-import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * BE-OPS-16: the {@code traceId} of every log line. It comes from the W3C {@code traceparent} header set by the
@@ -25,31 +27,51 @@ import java.util.regex.Pattern;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class TraceFilter extends OncePerRequestFilter implements TaskDecorator {
 
-    static final String HEADER = "traceparent";
-    static final String TRACE_ID = "traceId";
-    private static final Pattern TRACEPARENT = Pattern.compile("00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}");
+    /** Probes and metrics, called every few seconds. */
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return request.getRequestURI().startsWith("/actuator");
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String header = request.getHeader(HEADER);
-        Matcher matcher = TRACEPARENT.matcher(header == null ? "" : header);
-        MDC.put(TRACE_ID, matcher.matches() ? matcher.group(1) : newId());
+        Span span = Spans.start(request.getMethod(), SpanKind.SERVER, request.getHeader(Spans.HEADER));
+        Spans.Current current = Spans.enter(span);
         try {
             chain.doFilter(request, response);
         } finally {
-            MDC.remove(TRACE_ID);
+            Object route = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+            if (route != null) {
+                span.updateName(request.getMethod() + " " + route);
+            }
+            span.setAttribute("http.response.status_code", response.getStatus());
+            if (response.getStatus() >= 500) {
+                span.setStatus(StatusCode.ERROR);
+            }
+            current.close();
         }
     }
 
     /** Builder of the clients that call our own services; never for an external one. */
     public static RestClient.Builder restClient() {
         return RestClient.builder().requestInterceptor((request, body, execution) -> {
-            String traceId = MDC.get(TRACE_ID);
-            if (traceId != null) {
-                request.getHeaders().set(HEADER, "00-" + traceId + "-" + newId().substring(16) + "-01");
+            String traceparent = MDC.get(Spans.HEADER);
+            if (traceparent == null) {
+                return execution.execute(request, body);
             }
-            return execution.execute(request, body);
+            Span span = Spans.start(request.getMethod() + " " + request.getURI().getHost(), SpanKind.CLIENT, traceparent);
+            request.getHeaders().set(Spans.HEADER, Spans.header(span));
+            try {
+                ClientHttpResponse response = execution.execute(request, body);
+                span.setAttribute("http.response.status_code", response.getStatusCode().value());
+                return response;
+            } catch (IOException e) {
+                span.setStatus(StatusCode.ERROR, e.getClass().getSimpleName());
+                throw e;
+            } finally {
+                span.end();
+            }
         });
     }
 
@@ -60,21 +82,14 @@ public class TraceFilter extends OncePerRequestFilter implements TaskDecorator {
 
     /** The task, with the trace of the thread that submits it. */
     public static Runnable carry(Runnable task) {
-        String traceId = MDC.get(TRACE_ID);
-        if (traceId == null) {
+        String traceparent = MDC.get(Spans.HEADER);
+        if (traceparent == null) {
             return task;
         }
         return () -> {
-            MDC.put(TRACE_ID, traceId);
-            try {
+            try (Spans.Current current = Spans.enter(Spans.start("background task", SpanKind.INTERNAL, traceparent))) {
                 task.run();
-            } finally {
-                MDC.remove(TRACE_ID);
             }
         };
-    }
-
-    private static String newId() {
-        return UUID.randomUUID().toString().replace("-", "");
     }
 }

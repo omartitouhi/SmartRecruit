@@ -55,16 +55,18 @@ public class ApiKeyFilter extends OncePerRequestFilter {
     private final RestClient userService;
     private final String internalSecret;
     private final Clock clock;
-    // ponytail: in memory like RateLimitingFilter, a shared store if the gateway is replicated
+    private final Redis redis;
+    /** Used while Redis is not there to count for all the gateways (BE-OPS-14). */
     private final Map<UUID, Window> windows = new ConcurrentHashMap<>();
 
-    public ApiKeyFilter(@Value("${services.user-service.uri}") String userServiceUri, GatewaySecurityProperties properties, Clock clock) {
+    public ApiKeyFilter(@Value("${services.user-service.uri}") String userServiceUri, GatewaySecurityProperties properties, Clock clock, Redis redis) {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(3)).build());
         factory.setReadTimeout(Duration.ofSeconds(5));
         this.userService = RestClient.builder().baseUrl(userServiceUri).requestFactory(factory).build();
         this.internalSecret = properties.internalAuth().secret();
         this.clock = clock;
+        this.redis = redis;
     }
 
     @Override
@@ -92,14 +94,22 @@ public class ApiKeyFilter extends OncePerRequestFilter {
             return;
         }
         long now = clock.instant().getEpochSecond();
-        Window window = windows.merge(companyId, new Window(now / 60, 1),
-                (old, first) -> old.minute() == first.minute() ? new Window(old.minute(), old.calls() + 1) : first);
-        if (window.calls() > MAX_PER_MINUTE) {
+        if (callsThisMinute(companyId, now / 60) > MAX_PER_MINUTE) {
             response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(60 - now % 60));
             GatewayErrorWriter.write(response, request, HttpStatus.TOO_MANY_REQUESTS, "Plus de " + MAX_PER_MINUTE + " requêtes par minute");
             return;
         }
         chain.doFilter(new IdentityRequestWrapper(request, identity(companyId.toString(), "PARTNER", now)), response);
+    }
+
+    private long callsThisMinute(UUID companyId, long minute) {
+        return redis.ask(commands -> {
+            String key = "api-calls:" + companyId + ":" + minute;
+            long calls = commands.incr(key);
+            commands.expire(key, 120);
+            return calls;
+        }).orElseGet(() -> (long) windows.merge(companyId, new Window(minute, 1),
+                (old, first) -> old.minute() == first.minute() ? new Window(old.minute(), old.calls() + 1) : first).calls());
     }
 
     private UUID ownerOf(String key, String traceparent) {

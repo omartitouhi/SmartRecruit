@@ -16,6 +16,8 @@ JOB = uuid.uuid4()
 OFFER = {"jobId": str(JOB), "title": "Développeur Java", "description": "Java et Spring Boot exigés, 3 ans d'expérience.",
          "requiredSkills": [{"name": "Java", "mandatory": True, "weight": 3, "minLevel": None}]}
 
+TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
+
 
 class FakeBroker:
     """Connexion et canal à la fois : livre les messages puis arrête le consommateur."""
@@ -47,7 +49,7 @@ class FakeBroker:
         yield None, None, None
         for tag, (event, body) in enumerate(self.messages, 1):
             yield (SimpleNamespace(routing_key=event, delivery_tag=tag),
-                   SimpleNamespace(headers={"traceId": "abc"}, message_id="m"), json.dumps(body).encode())
+                   SimpleNamespace(headers={"traceparent": f"00-{TRACE_ID}-00f067aa0ba902b7-01"}, message_id="m"), json.dumps(body).encode())
         self.consumer.stop()
         yield None, None, None
 
@@ -93,7 +95,7 @@ def test_a_score_is_sent_back_with_its_request(run, monkeypatch):
     (event, body, properties), = broker.published
     assert event == "match.scored"
     assert body["applicationId"] == "a" and body["request"] == request and body["score"]["score"] == 72.5
-    assert properties.headers["traceId"] == "abc"
+    assert properties.headers["traceparent"].startswith(f"00-{TRACE_ID}-")
     assert broker.log == [("ack", 1)]
 
 

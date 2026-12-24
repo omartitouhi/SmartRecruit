@@ -32,6 +32,7 @@ services:
     ports:
       - "8081:8081"
     environment:
+      TRACING_OTLP_URL: ${TRACING_OTLP_URL-http://jaeger:4318/v1/traces}
       DB_HOST: postgres
       DB_NAME: auth_db
       DB_USER: auth_db
@@ -71,6 +72,7 @@ services:
     ports:
       - "8082:8082"
     environment:
+      TRACING_OTLP_URL: ${TRACING_OTLP_URL-http://jaeger:4318/v1/traces}
       DB_HOST: postgres
       DB_NAME: user_db
       DB_USER: user_db
@@ -162,6 +164,7 @@ services:
     ports:
       - "8083:8083"
     environment:
+      TRACING_OTLP_URL: ${TRACING_OTLP_URL-http://jaeger:4318/v1/traces}
       DB_HOST: postgres
       DB_NAME: job_db
       DB_USER: job_db
@@ -191,6 +194,15 @@ services:
       timeout: 5s
       retries: 5
 
+  # BE-OPS-16 : chaque étape d'une requête, de la passerelle à l'IA. Interface : http://localhost:16686. Tout est en mémoire :
+  # les 20 000 dernières traces. TRACING_OTLP_URL vide = rien n'est envoyé, le traceId reste dans les logs.
+  jaeger:
+    image: jaegertracing/jaeger:2.14.1
+    command: ["--set=extensions.jaeger_storage.backends.some_storage.memory.max_traces=20000"]
+    ports:
+      - "127.0.0.1:${JAEGER_HOST_PORT:-16686}:16686"
+    mem_limit: 512m
+
   # BE-OPS-15 : recherche d'offres malgré les fautes et par synonyme. Sans volume : job-service recrée l'index tout seul. Il ne
   # contient que des offres publiées, déjà publiques, et n'est joignable que par les services : pas de compte. Arrêté, la
   # recherche passe par Postgres. Pour s'en passer (800 Mo de mémoire) : SEARCH_URL= dans .env, puis
@@ -212,6 +224,7 @@ services:
     ports:
       - "8084:8084"
     environment:
+      TRACING_OTLP_URL: ${TRACING_OTLP_URL-http://jaeger:4318/v1/traces}
       DB_HOST: postgres
       DB_NAME: application_db
       DB_USER: application_db
@@ -256,6 +269,7 @@ services:
     ports:
       - "8085:8085"
     environment:
+      TRACING_OTLP_URL: ${TRACING_OTLP_URL-http://jaeger:4318/v1/traces}
       DB_HOST: postgres
       DB_NAME: dashboard_db
       DB_USER: dashboard_db
@@ -278,6 +292,7 @@ services:
     ports:
       - "${AI_HOST_PORT:-8000}:8000"
     environment:
+      TRACING_OTLP_URL: ${TRACING_OTLP_URL-http://jaeger:4318/v1/traces}
       DB_HOST: postgres
       DB_NAME: ai_db
       DB_USER: ai_db
@@ -299,6 +314,7 @@ services:
     ports:
       - "8080:8080"
     environment:
+      TRACING_OTLP_URL: ${TRACING_OTLP_URL-http://jaeger:4318/v1/traces}
       AUTH_SERVICE_URI: http://auth-service:8081
       USER_SERVICE_URI: http://user-service:8082
       JOB_SERVICE_URI: http://job-service:8083

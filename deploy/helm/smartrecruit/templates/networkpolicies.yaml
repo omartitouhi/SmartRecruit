@@ -322,6 +322,51 @@ spec:
         - protocol: TCP
           port: 6379
 ---
+# Traces (BE-OPS-16) : les services écrivent, l'interface ne s'ouvre que par port-forward.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-services-to-jaeger
+  labels:
+    {{- include "smartrecruit.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      tier: tracing
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: ["api-gateway", "auth-service", "user-service", "job-service", "application-service", "dashboard-service", "ai-service"]
+      ports:
+        - protocol: TCP
+          port: 4318
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-to-jaeger
+  labels:
+    {{- include "smartrecruit.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: ["api-gateway", "auth-service", "user-service", "job-service", "application-service", "dashboard-service", "ai-service"]
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              tier: tracing
+      ports:
+        - protocol: TCP
+          port: 4318
+---
 # Internet en HTTPS : OpenRouter (ai), agendas et webhooks (application), connexion Google / LinkedIn (auth).
 # Les plages privées restent fermées.
 apiVersion: networking.k8s.io/v1

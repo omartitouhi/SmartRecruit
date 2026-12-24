@@ -192,6 +192,9 @@ jobs:
       # BE-OPS-14 : limite de requêtes commune à deux passerelles, et panne de Redis.
       - name: Partage entre exemplaires (e2e_redis.py)
         run: python backend/e2e/e2e_redis.py
+      # BE-OPS-16 : la trace d'une candidature traverse tous les services.
+      - name: Traces (e2e_tracing.py)
+        run: python backend/e2e/e2e_tracing.py
       - name: Collection Postman (newman)
         run: |
           npx --yes newman@6.2.1 run quality/postman/SmartRecruit.postman_collection.json \
