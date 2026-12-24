@@ -147,7 +147,7 @@
   align-items: center;
   gap: var(--space-2);
   min-height: 40px;
-  padding: 0 var(--space-3) 0 6px;
+  padding: 0 6px;
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
   background: var(--paper);
@@ -160,13 +160,6 @@
 
 .account__button:hover {
   border-color: var(--line-strong);
-}
-
-.account__email {
-  max-width: 130px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .avatar {
@@ -421,16 +414,6 @@
   .bar--app .nav__link[aria-current='page'] {
     background: var(--accent-soft);
     color: var(--accent-ink);
-  }
-}
-
-@media (max-width: 1280px) {
-  .account__email {
-    display: none;
-  }
-
-  .account__button {
-    padding: 0 6px;
   }
 }
 

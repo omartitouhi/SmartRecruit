@@ -168,7 +168,6 @@ export function AppLayout() {
                 <span className="avatar" aria-hidden="true">
                   {initials(account.email)}
                 </span>
-                <span className="account__email">{account.email}</span>
               </button>
               {menuOpen && (
                 <div className="account__menu">
