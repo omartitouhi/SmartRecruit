@@ -12,9 +12,16 @@ data:
   APPLICATION_SERVICE_URI: http://application-service:8084
   DASHBOARD_SERVICE_URI: http://dashboard-service:8085
   AI_SERVICE_URI: http://ai-service:8000
+  # BE-OPS-13 : vide = appels HTTP directs entre services.
+  RABBITMQ_HOST: rabbitmq
   AI_ENGINE: rules
   OPENROUTER_MODEL: anthropic/claude-haiku-5.5
   RATE_LIMIT_MAX_REQUESTS: "10"
+  # BE-OPS-14 : vide = chaque exemplaire compte seul.
+  REDIS_HOST: redis
+  # BE-OPS-16 : traces envoyées à Jaeger, vide = aucune ; part des requêtes suivies, de 0 à 1.
+  TRACING_OTLP_URL: http://jaeger:4318/v1/traces
+  TRACING_SAMPLING: "1"
   # BE-NOTIF-02 / BE-AUTH-08 : pas de serveur SMTP dans le cluster, les e-mails sont écrits dans les logs et
   # les comptes sont créés vérifiés. Avec un SMTP : SMTP_HOST, SMTP_PORT, FRONTEND_BASE_URL, puis "true" pour les deux.
   MAIL_ENABLED: "false"

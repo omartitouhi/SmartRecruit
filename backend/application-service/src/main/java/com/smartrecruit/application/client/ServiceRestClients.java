@@ -2,6 +2,7 @@ package com.smartrecruit.application.client;
 
 import com.smartrecruit.application.security.InternalIdentityVerifier;
 import com.smartrecruit.application.exception.ApiException;
+import com.smartrecruit.application.tracing.TraceFilter;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.HttpClientErrorException;
@@ -31,7 +32,7 @@ final class ServiceRestClients {
                 .connectTimeout(Duration.ofSeconds(3)).build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(readTimeout);
-        return RestClient.builder()
+        return TraceFilter.restClient()
                 .baseUrl(baseUri)
                 .requestFactory(requestFactory)
                 .requestInterceptor((request, body, execution) -> {

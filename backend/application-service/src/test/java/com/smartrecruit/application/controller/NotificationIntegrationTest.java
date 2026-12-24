@@ -53,7 +53,7 @@ class NotificationIntegrationTest extends ApiTestSupport {
         mockMvc.perform(as(get("/api/v1/notifications"), me, "CANDIDATE")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].type").value("APPLICATION_STATUS_CHANGED"))
-                .andExpect(jsonPath("$.content[0].link").value("/candidate/applications"))
+                .andExpect(jsonPath("$.content[0].link").value("/candidate/applications?id=" + application.getId()))
                 .andExpect(jsonPath("$.unreadCount").value(1));
     }
 

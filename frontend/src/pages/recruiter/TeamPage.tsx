@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { companiesApi } from '../../api/companies';
+import { companiesApi, isOwner } from '../../api/companies';
 import { recruiterName, recruitersApi } from '../../api/recruiters';
 import { useAuth } from '../../auth/context';
 import { NoCompany } from '../../components/domain/NoCompany';
 import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/Field';
-import { EmptyState, ErrorState, PageSkeleton, SkeletonRows } from '../../components/ui/States';
+import { Alert, EmptyState, ErrorState, PageSkeleton, SkeletonRows } from '../../components/ui/States';
 import { Tag } from '../../components/ui/Tag';
 import { useToast } from '../../components/ui/toast';
 import { toUiError } from '../../lib/errors';
@@ -38,11 +38,29 @@ export function TeamPage() {
       </div>
     );
   }
-  return <Team company={company.data} />;
+  return <Team company={company.data} onChange={company.setData} />;
 }
 
-function Team({ company }: { company: Company }) {
+function Team({ company, onChange }: { company: Company; onChange: (company: Company) => void }) {
   const { account } = useAuth();
+  const mayManage = isOwner(company, account?.id);
+  const [managed, setManaged] = useState<string | null>(null);
+  const [manageError, setManageError] = useState<string | null>(null);
+
+  /** FE-COMP-04: a role change or a removal; the server keeps at least one owner. */
+  async function manage(memberId: string, action: () => Promise<Company>, done: string) {
+    setManaged(memberId);
+    setManageError(null);
+    try {
+      onChange(await action());
+      notify(done);
+    } catch (err) {
+      setManageError(toUiError(err).message);
+    } finally {
+      setManaged(null);
+    }
+  }
+
   const notify = useToast();
   const invitations = useAsync(() => companiesApi.invitations(company.id), [company.id]);
   // Photo, name and job title of each member (BE-COMP-08); a member without a profile keeps a placeholder.
@@ -104,7 +122,8 @@ function Team({ company }: { company: Company }) {
                     <span className="cell-strong">{name}</span>
                     {me && profile && <span className="muted"> · vous</span>}
                     {me && !profile && account?.email && <span className="muted"> · {account.email}</span>}
-                    {!profile && !me && <span className="muted id"> {id.slice(0, 8)}</span>}
+                    {!profile && !me && <span className="muted id"> {id.slice(0, 8)}</span>}{' '}
+                    <Tag tone={isOwner(company, id) ? 'blue' : 'grey'}>{isOwner(company, id) ? 'Propriétaire' : 'Membre'}</Tag>
                   </span>
                   <span className="muted">
                     {profile ? (
@@ -120,10 +139,71 @@ function Team({ company }: { company: Company }) {
                     )}
                   </span>
                 </span>
+                {mayManage && company.members.length > 1 && (
+                  <span className="detail-actions">
+                    <Button
+                      variant="quiet"
+                      loading={managed === id}
+                      disabled={managed !== null}
+                      aria-label={isOwner(company, id) ? `Passer ${name} en simple membre` : `Nommer ${name} propriétaire`}
+                      onClick={() => {
+                        const role = isOwner(company, id) ? 'MEMBER' : 'OWNER';
+                        const question = me
+                          ? 'Vous ne pourrez plus gérer l’équipe. Continuer ?'
+                          : role === 'OWNER'
+                            ? `Nommer ${name} propriétaire ? Cette personne pourra gérer l’équipe et l’entreprise.`
+                            : `Passer ${name} en simple membre ? Cette personne ne pourra plus gérer l’équipe.`;
+                        if (!window.confirm(question)) return;
+                        void manage(id, () => companiesApi.changeRole(company.id, id, role), role === 'OWNER' ? `${name} est propriétaire.` : `${name} est simple membre.`);
+                      }}
+                    >
+                      {isOwner(company, id) ? 'Passer membre' : 'Nommer propriétaire'}
+                    </Button>
+                    {!me && (
+                      <Button
+                        variant="quiet"
+                        disabled={managed !== null}
+                        aria-label={`Retirer ${name} de l’entreprise`}
+                        onClick={() => {
+                          if (!window.confirm(`Retirer ${name} de l’entreprise ? Son accès aux offres et candidatures s’arrête aussitôt.`)) return;
+                          void manage(
+                            id,
+                            async () => {
+                              await companiesApi.removeMember(company.id, id);
+                              return companiesApi.getMine();
+                            },
+                            `${name} ne fait plus partie de l’entreprise.`,
+                          );
+                        }}
+                      >
+                        Retirer
+                      </Button>
+                    )}
+                  </span>
+                )}
               </li>
             );
           })}
         </ul>
+        {manageError && <Alert tone="error">{manageError}</Alert>}
+        {mayManage && (
+          <label className="check" style={{ marginTop: 'var(--space-4)' }}>
+            <input
+              type="checkbox"
+              checked={company.jobApprovalRequired ?? false}
+              disabled={managed !== null}
+              onChange={(e) => {
+                const jobApprovalRequired = e.target.checked;
+                void manage(
+                  'approval',
+                  () => companiesApi.update(company.id, { jobApprovalRequired }),
+                  jobApprovalRequired ? 'Les offres des membres attendront votre validation.' : 'Les membres publient sans validation.',
+                );
+              }}
+            />
+            Les offres des simples membres doivent être validées par un propriétaire
+          </label>
+        )}
       </section>
 
       <section className="panel stack" aria-labelledby="invite-title" style={{ marginTop: 'var(--space-5)' }}>

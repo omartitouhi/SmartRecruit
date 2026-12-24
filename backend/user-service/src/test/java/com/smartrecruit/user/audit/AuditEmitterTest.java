@@ -1,6 +1,7 @@
 package com.smartrecruit.user.audit;
 
 import com.smartrecruit.user.config.ServicesProperties;
+import com.smartrecruit.user.messaging.MessageBus;
 import com.smartrecruit.user.security.InternalIdentityVerifier;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -18,6 +19,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /** Audit events towards dashboard-service: payload, identity, HTTP/1.1 and best-effort behaviour. */
 class AuditEmitterTest {
@@ -26,6 +31,7 @@ class AuditEmitterTest {
     private final List<String> requests = new CopyOnWriteArrayList<>();
     private volatile int code = 201;
     private final InternalIdentityVerifier signer = new InternalIdentityVerifier("test-secret", Clock.systemUTC());
+    private final MessageBus bus = mock(MessageBus.class);
     private final UUID actor = UUID.randomUUID();
     private final UUID candidate = UUID.randomUUID();
 
@@ -52,7 +58,7 @@ class AuditEmitterTest {
     }
 
     private AuditEmitter emitter(String uri) {
-        return new AuditEmitter(new ServicesProperties(uri), signer);
+        return new AuditEmitter(new ServicesProperties(uri), signer, bus);
     }
 
     private AuditEmitter emitterToFakeDashboard() {
@@ -69,6 +75,14 @@ class AuditEmitterTest {
         assertThat(request).doesNotContain("h2c");
         assertThat(request).contains("\"actorId\":\"" + actor + "\"", "\"action\":\"CV_VIEWED\"",
                 "\"resourceType\":\"CANDIDATE\"", "\"resourceId\":\"" + candidate + "\"");
+    }
+
+    /** BE-OPS-13: the broker keeps the event, dashboard-service is not called. */
+    @Test
+    void anEventAcceptedByTheBrokerIsNotSentTwice() {
+        when(bus.publish(eq("audit.recorded"), any())).thenReturn(true);
+        emitterToFakeDashboard().emit(actor, AuditAction.CV_VIEWED, candidate);
+        assertThat(requests).isEmpty();
     }
 
     @Test

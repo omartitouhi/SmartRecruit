@@ -11,7 +11,7 @@ function renderGuarded(route: string, auth: Partial<AuthContextValue>, roles: ('
   const value: AuthContextValue = {
     status: 'anonymous',
     account: null,
-    login: vi.fn(),
+    login: vi.fn(), loginWithProvider: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),
     reloadAccount: vi.fn(),

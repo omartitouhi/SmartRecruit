@@ -3,14 +3,12 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { jobsApi, type JobSummary } from '../../api/jobs';
 import { JobForm } from '../../components/domain/JobForm';
 import type { CoverChange } from '../../lib/coverRules';
-import type { JobFormValues } from '../../lib/jobForm';
-import { editableSteps } from '../../lib/recruitment';
-import type { Job } from '../../types';
+import { toDraft, type JobFormValues } from '../../lib/jobForm';
 import { Alert, ErrorState, PageSkeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/toast';
 import { HttpError, toUiError } from '../../lib/errors';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
-import { useMyCompany } from '../../lib/useCompany';
+import { useMyCompany, useTeam } from '../../lib/useCompany';
 
 const LOCKED = 'Offre clôturée ou retirée : non modifiable.';
 
@@ -37,36 +35,11 @@ const FIELDS: (keyof JobFormValues)[] = [
   'category',
   'tags',
   'benefits',
+  'anonymous',
+  'screeningQuestions',
+  'contactRecruiterId',
+  'publishAt',
 ];
-
-/**
- * An offer saved before EXT-JOB-01 may lack the new fields: they read as their defaults. Before BE-JOB-17
- * it only had a description (read as the missions); before BE-JOB-18 its skills were mandatory, weight 3.
- */
-const toDraft = (job: Job): JobFormValues => ({
-  title: job.title,
-  missions: job.missions || job.description,
-  profile: job.profile ?? null,
-  offer: job.offer ?? null,
-  requiredSkills: job.requiredSkills.map((s) => ({ ...s, minLevel: s.minLevel ?? null })),
-  experienceLevel: job.experienceLevel,
-  contractType: job.contractType,
-  location: job.location,
-  siteId: job.siteId ?? null,
-  workMode: job.workMode ?? 'ON_SITE',
-  salaryMin: job.salaryMin ?? null,
-  salaryMax: job.salaryMax ?? null,
-  applicationDeadline: job.applicationDeadline ?? null,
-  positions: job.positions ?? 1,
-  requiredLanguages: job.requiredLanguages ?? [],
-  minEducation: job.minEducation ?? null,
-  startDate: job.startDate ?? null,
-  durationMonths: job.durationMonths ?? null,
-  recruitmentSteps: editableSteps(job.recruitmentSteps),
-  category: job.category ?? null,
-  tags: job.tags ?? [],
-  benefits: job.benefits ?? [],
-});
 
 /** Merge patch (API_CONTRACTS.md §2, §7.1): only the fields that differ from the saved offer; null removes an optional one. */
 const changes = (saved: JobFormValues, next: JobFormValues) =>
@@ -96,18 +69,35 @@ export function EditJobPage() {
   );
 }
 
+function Header({ title }: { title: string }) {
+  return (
+    <header className="page-head">
+      <div>
+        <h1 className="page-head__title">Modifier l’offre</h1>
+        <p className="page-head__text">{title}</p>
+      </div>
+    </header>
+  );
+}
+
 function Editor({ job }: { job: JobSummary }) {
   const notify = useToast();
   const [saved, setSaved] = useState<JobFormValues>(toDraft(job));
   const [coverUrl, setCoverUrl] = useState(job.coverUrl ?? null);
   // The sites are a shortcut for the location: without them it is typed by hand.
-  const sites = useMyCompany().data?.sites;
+  const company = useMyCompany().data;
+  const team = useTeam(company?.members).data;
   const [done, setDone] = useState(false);
   // Set by the publication page when the offer was created but its cover could not be sent.
   const { coverError } = (useLocation().state ?? {}) as { coverError?: string };
 
   if (job.status === 'CLOSED' || job.status === 'MODERATED') {
-    return <Alert tone="error">{LOCKED}</Alert>;
+    return (
+      <>
+        <Header title={job.title} />
+        <Alert tone="error">{LOCKED}</Alert>
+      </>
+    );
   }
 
   async function save(values: JobFormValues, cover: CoverChange) {
@@ -147,18 +137,19 @@ function Editor({ job }: { job: JobSummary }) {
 
   return (
     <>
-      <header className="page-head">
-        <div>
-          <h1 className="page-head__title">Modifier l’offre</h1>
-          <p className="page-head__text">{job.title}</p>
-        </div>
-      </header>
+      <Header title={job.title} />
+      {job.pendingApproval && <Alert tone="info">Cette offre attend la validation d’un propriétaire de l’entreprise.</Alert>}
+      {job.approvalRefusal && (
+        <Alert tone="warning" title="Offre à revoir">
+          {job.approvalRefusal}
+        </Alert>
+      )}
       {done && (
         <Alert tone="success" action={<Link className="text-link" to="/recruiter/jobs">Retour à Mes offres</Link>}>
           Les modifications sont enregistrées.
         </Alert>
       )}
-      <JobForm sites={sites} initial={saved} submitLabel="Enregistrer" cancelTo="/recruiter/jobs" onSubmit={save} coverOf={{ id: job.id, coverUrl }} coverError={coverUrl ? undefined : coverError} />
+      <JobForm sites={company?.sites} team={team} schedulable={job.status === 'DRAFT'} initial={saved} submitLabel="Enregistrer" cancelTo="/recruiter/jobs" onSubmit={save} coverOf={{ id: job.id, coverUrl }} coverError={coverUrl ? undefined : coverError} />
     </>
   );
 }

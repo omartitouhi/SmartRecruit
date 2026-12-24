@@ -1,0 +1,73 @@
+{{- if .Values.redis.enabled }}
+# BE-OPS-14 : limite de requêtes commune à toutes les passerelles et statistiques du tableau de bord, gardées quelques minutes : rien
+# à conserver, donc sans volume. Arrêté, chaque exemplaire travaille seul.
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  labels:
+    {{- include "smartrecruit.componentLabels" (dict "root" . "name" "redis") | nindent 4 }}
+spec:
+  selector:
+    {{- include "smartrecruit.selectorLabels" (dict "root" . "name" "redis") | nindent 4 }}
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  labels:
+    {{- include "smartrecruit.componentLabels" (dict "root" . "name" "redis") | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "smartrecruit.selectorLabels" (dict "root" . "name" "redis") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "smartrecruit.componentLabels" (dict "root" . "name" "redis") | nindent 8 }}
+        tier: cache
+    spec:
+      # Les variables que Kubernetes ajoute pour le Service (REDIS_PORT=tcp://…) ne servent à personne.
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redis
+          image: {{ .Values.redis.image }}
+          command: ["sh", "-c"]
+          args:
+            - 'exec redis-server --save "" --appendonly no --maxmemory 64mb --maxmemory-policy volatile-ttl --requirepass "$REDIS_PASSWORD"'
+          ports:
+            - name: redis
+              containerPort: 6379
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "smartrecruit.secretName" . }}
+                  key: REDIS_PASSWORD
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: redis }
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.redis.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+{{- end }}

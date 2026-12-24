@@ -11,6 +11,6 @@ public interface DeletedCandidateRepository extends JpaRepository<DeletedCandida
 
     /** Deletions not yet propagated to every service (BE-SEC-02). */
     @Query("select d.id from DeletedCandidate d where d.authErasedAt is null or d.aiErasedAt is null"
-            + " or d.jobsErasedAt is null or d.applicationsErasedAt is null order by d.deletedAt")
+            + " or d.jobsErasedAt is null or d.applicationsErasedAt is null or d.supportErasedAt is null order by d.deletedAt")
     List<UUID> findPendingErasureIds();
 }

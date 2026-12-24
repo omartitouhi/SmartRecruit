@@ -25,6 +25,27 @@ public class JobExpiryService {
 
     private final JobRepository jobRepository;
     private final Clock clock;
+    private final JobNotifier notifier;
+
+    /** BE-JOB-14: how long before the deadline the recruiter is warned. */
+    static final int WARNING_DAYS = 3;
+
+    /**
+     * BE-JOB-14: warns once per deadline; a warning that could not be sent is tried again by the next run. The other
+     * services are called outside any transaction.
+     *
+     * @return number of offers whose recruiter was warned by this run
+     */
+    public int warnBeforeExpiry() {
+        LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
+        List<Job> warned = jobRepository.findByStatusAndApplicationDeadlineBetween(
+                        JobStatus.PUBLISHED, today, today.plusDays(WARNING_DAYS)).stream()
+                .filter(job -> !job.getApplicationDeadline().equals(job.getExpiryWarnedFor()))
+                .filter(notifier::expiring)
+                .toList();
+        warned.forEach(job -> jobRepository.markExpiryWarned(job.getId(), job.getApplicationDeadline()));
+        return warned.size();
+    }
 
     /** @return number of offers closed by this run */
     @Transactional

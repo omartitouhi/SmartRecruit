@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -36,12 +37,16 @@ public class BootstrapAdminInitializer implements ApplicationRunner {
         if (accountRepository.existsByEmail(email)) {
             return;
         }
-        accountRepository.save(Account.builder()
-                .email(email)
-                .passwordHash(passwordEncoder.encode(admin.password()))
-                .role(Role.ADMIN)
-                .status(AccountStatus.ACTIVE)
-                .build());
-        log.info("Compte administrateur de démarrage créé");
+        try {
+            accountRepository.save(Account.builder()
+                    .email(email)
+                    .passwordHash(passwordEncoder.encode(admin.password()))
+                    .role(Role.ADMIN)
+                    .status(AccountStatus.ACTIVE)
+                    .build());
+            log.info("Compte administrateur de démarrage créé");
+        } catch (DataIntegrityViolationException e) {
+            log.info("Compte administrateur déjà créé par un autre exemplaire démarré en même temps");
+        }
     }
 }

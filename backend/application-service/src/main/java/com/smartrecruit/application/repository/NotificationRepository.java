@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,6 +20,8 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
     long countByUserIdAndReadFalse(UUID userId);
 
     Optional<Notification> findByIdAndUserId(UUID id, UUID userId);
+
+    boolean existsByUserIdAndTypeAndLinkAndCreatedAtAfter(UUID userId, String type, String link, Instant after);
 
     @Modifying
     @Query("update Notification n set n.read = true where n.userId = :userId and n.read = false")

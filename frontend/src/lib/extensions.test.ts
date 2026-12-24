@@ -87,7 +87,8 @@ describe('EXT-APP-02 interview rules', () => {
     expect(draftErrors(fresh, NOW)).toEqual({});
     const two = { ...fresh, slots: [...fresh.slots, nextSlot(fresh, NOW)], location: '  https://meet.demo.tn/x  ' };
     const request = draftToRequest(two);
-    expect(request).toMatchObject({ durationMinutes: 60, mode: 'VIDEO', location: 'https://meet.demo.tn/x' });
+    expect(request).toMatchObject({ durationMinutes: 60, mode: 'VIDEO', type: 'HR', location: null });
+    expect(draftToRequest({ ...two, mode: 'ON_SITE' }).location).toBe('https://meet.demo.tn/x');
     expect(request.slots).toHaveLength(2);
     expect(new Date(request.slots[1]).getTime() - new Date(request.slots[0]).getTime()).toBeGreaterThanOrEqual(23 * 3600_000);
     const again = interviewDraft({
@@ -98,7 +99,7 @@ describe('EXT-APP-02 interview rules', () => {
       status: 'PROPOSED',
       slots: request.slots.map((startsAt, i) => ({ id: String(i), startsAt })),
     });
-    expect(draftToRequest(again)).toEqual({ slots: request.slots, durationMinutes: 45, mode: 'PHONE', location: null });
+    expect(draftToRequest(again)).toEqual({ slots: request.slots, durationMinutes: 45, mode: 'PHONE', type: 'HR', location: null });
     const confirmed = interviewDraft({ scheduledAt: request.slots[0], durationMinutes: 30, mode: 'ON_SITE', location: 'Salle B' });
     expect(draftToRequest(confirmed).slots).toEqual([request.slots[0]]);
     expect(draftErrors({ ...fresh, slots: [''] }, NOW)['slots.0']).toBeDefined();

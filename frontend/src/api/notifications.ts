@@ -27,4 +27,11 @@ export const notificationsApi = {
   async readAll(): Promise<void> {
     await apiClient.post('/notifications/read-all');
   },
+  /** BE-NOTIF-03: null when the server has no push keys. */
+  async pushKey(): Promise<string | null> {
+    return (await apiClient.get<{ publicKey: string | null }>('/notifications/push')).data.publicKey;
+  },
+  async subscribePush(subscription: { endpoint: string; p256dh: string; auth: string }): Promise<void> {
+    await apiClient.post('/notifications/push', subscription);
+  },
 };

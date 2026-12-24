@@ -1,6 +1,8 @@
 import { HttpError } from '../../lib/errors';
+import { FREE_ACTIVE_OFFERS } from '../../lib/subscription';
 import { FIXED_TERM_CONTRACTS, JOB_STATUS_TRANSITIONS, type Job, type RecruitmentStepRequest } from '../../types';
-import type { JobCreateRequest, JobsApi } from '../jobs';
+import { isOwner } from '../companies';
+import type { Facet, JobCreateRequest, JobSearchParams, JobsApi, ScreeningQuestionRequest } from '../jobs';
 import { COVER_MAX_BYTES, coverIssue } from '../../lib/coverRules';
 import { CATEGORY_LABEL } from '../../lib/format';
 import { siteLocation } from '../../lib/companyPage';
@@ -24,6 +26,7 @@ import {
   findProfile,
   now,
   PERSISTED_IMAGE_MAX,
+  quotaReached,
   recruiterCompany,
   requireRole,
   requireVerifiedEmail,
@@ -36,6 +39,7 @@ import {
 } from './store';
 
 const SALARY_MAX = 1_000_000;
+const MAX_QUESTIONS = 5;
 export const MAX_SAVED_JOBS = 200;
 const WORK_MODES = ['ON_SITE', 'HYBRID', 'REMOTE'];
 
@@ -140,7 +144,50 @@ function validateJob(request: Partial<JobCreateRequest>, partial: boolean, curre
       e.durationMonths = 'La durée ne s’applique qu’aux CDD, stages et alternances';
     }
   }
+  // BE-JOB-09: 5 questions, at least 2 choices for a multiple choice.
+  const questions = request.screeningQuestions ?? [];
+  if (questions.length > MAX_QUESTIONS) e.screeningQuestions = `${MAX_QUESTIONS} questions de présélection au plus`;
+  questions.forEach((q, i) => {
+    const options = q.type === 'CHOICE' ? cleanList(q.options) : [];
+    const answers = q.type === 'YES_NO' ? ['YES', 'NO'] : options;
+    if (!q.text.trim() || q.text.trim().length > 300) e[`screeningQuestions[${i}].text`] = 'La question est obligatoire (300 caractères maximum)';
+    else if (q.type === 'CHOICE' && options.length < 2) e[`screeningQuestions[${i}].options`] = 'Au moins 2 réponses';
+    else if (options.length > 10 || options.some((o) => o.length > 150)) e[`screeningQuestions[${i}].options`] = '10 choix de 150 caractères au plus';
+    else if (q.expectedAnswer?.trim() && !answers.includes(q.expectedAnswer.trim())) {
+      e[`screeningQuestions[${i}].expectedAnswer`] = 'La réponse attendue doit être l’une des réponses proposées';
+    }
+  });
+  if (request.publishAt && current) {
+    if (current.status !== 'DRAFT') e.publishAt = 'Seul un brouillon peut être programmé';
+    else if (request.publishAt !== current.publishAt && Date.parse(request.publishAt) <= Date.now()) {
+      e.publishAt = 'La date de publication doit être dans le futur';
+    }
+  }
+  const publishAt = 'publishAt' in request ? request.publishAt : current?.publishAt;
+  const deadline = 'applicationDeadline' in request ? request.applicationDeadline : current?.applicationDeadline;
+  if (publishAt && deadline && publishAt.slice(0, 10) > deadline) e.applicationDeadline = 'La clôture doit suivre la date de publication';
   if (Object.keys(e).length) throw new HttpError(400, 'Requête invalide', e);
+}
+
+const toQuestions = (questions: ScreeningQuestionRequest[] = []) =>
+  questions.map((q) => ({ ...q, id: q.id ?? uuid(), text: q.text.trim(), options: q.type === 'CHOICE' ? cleanList(q.options) : [] }));
+
+/** BE-JOB-15: must this recruiter wait for an owner before publishing? */
+function needsApproval(accountId: string) {
+  const company = recruiterCompany(accountId);
+  return Boolean(company?.jobApprovalRequired) && !isOwner(company!, accountId);
+}
+
+/** BE-JOB-15: a member changing a scheduled offer, its cover or its test needs an owner again. */
+export function scheduledOfferChanged(job: Job) {
+  if (job.status === 'DRAFT' && job.publishAt && needsApproval(requireRole('RECRUITER').id)) Object.assign(job, { pendingApproval: true, approvalRefusal: null });
+}
+
+function ownersOnly() {
+  const account = requireRole('RECRUITER');
+  const company = recruiterCompany(account.id);
+  if (!company || !isOwner(company, account.id)) throw new HttpError(403, 'Réservé aux propriétaires de l’entreprise.');
+  return { account, company };
 }
 
 /** BE-COMP-13: the location of an offer attached to a site is the one of the site; 400 for another company's. */
@@ -148,6 +195,13 @@ function locationOfSite(companyId: string, siteId: string) {
   const site = db.companies.find((c) => c.id === companyId)?.sites?.find((s) => s.id === siteId);
   if (!site) throw new HttpError(400, 'Requête invalide', { siteId: 'Ce site n’existe pas dans votre entreprise' });
   return siteLocation(site);
+}
+
+/** BE-JOB-16: the contact of an offer is a member of the company. */
+function assertContact(companyId: string, contactId?: string | null) {
+  if (contactId && !db.companies.some((c) => c.id === companyId && c.members.includes(contactId))) {
+    throw new HttpError(400, 'Requête invalide', { contactRecruiterId: 'Le référent doit être membre de votre entreprise' });
+  }
 }
 
 /** Responses always carry the stage of a step (BE-JOB-22). */
@@ -174,6 +228,54 @@ const normalize = (s: string) => s.trim().toLowerCase();
 /** EXT-JOB-01: keeps offers paying at least `minSalary` (by their maximum, else their minimum). */
 const paysAtLeast = (job: Job, minSalary: number) =>
   job.salaryMax != null ? job.salaryMax >= minSalary : job.salaryMin != null && job.salaryMin >= minSalary;
+
+/** BE-SUB-01 : 402 au-delà des offres en ligne de l'offre gratuite. */
+function checkQuota(companyId: string) {
+  if (quotaReached(companyId)) {
+    throw new HttpError(402, `L’offre gratuite est limitée à ${FREE_ACTIVE_OFFERS} offres en ligne : clôturez-en une ou passez à l’offre Premium.`);
+  }
+}
+
+/** Offers of a search, newest first (BE-JOB-04). */
+function matchingJobs({ keyword, location, skills, contractType, experienceLevel, companyId, status, workMode, minSalary, category, tag, language, benefit }: JobSearchParams) {
+  const account = currentAccount();
+  const own = account.role === 'RECRUITER' ? recruiterCompany(account.id) : undefined;
+  const mine = companyId === 'me';
+  if (mine && account.role !== 'RECRUITER') throw new HttpError(403);
+  // Candidates and the default view only see PUBLISHED offers; `me` and admins see every status.
+  const seesAll = account.role === 'ADMIN' || mine;
+  const term = keyword?.trim().toLowerCase();
+  const wanted = (skills ?? []).map(normalize).filter(Boolean);
+  const salaryFloor = minSalary === '' || minSalary === undefined ? null : Number(minSalary);
+  return db.jobs
+    .filter((j) => {
+      if (mine ? j.companyId !== own?.id : companyId && j.companyId !== companyId) return false;
+      if (!seesAll && j.status !== 'PUBLISHED') return false;
+      if (seesAll && status && j.status !== status) return false;
+      if (contractType && j.contractType !== contractType) return false;
+      if (experienceLevel && j.experienceLevel !== experienceLevel) return false;
+      if (workMode && j.workMode !== workMode) return false;
+      if (salaryFloor !== null && !paysAtLeast(j, salaryFloor)) return false;
+      if (category && j.category !== category) return false;
+      if (tag?.trim() && !j.tags?.some((t) => sameText(t, tag))) return false;
+      if (language?.trim() && !j.requiredLanguages?.some((l) => sameText(l.language, language))) return false;
+      if (benefit?.trim()) {
+        const company = db.companies.find((c) => c.id === j.companyId);
+        if (!offerBenefits(j, company).items.some((b) => sameText(b, benefit))) return false;
+      }
+      if (location && !j.location.toLowerCase().includes(location.toLowerCase())) return false;
+      if (term && !`${j.title} ${j.description}`.toLowerCase().includes(term)) return false;
+      if (wanted.length && !j.requiredSkills.some((s) => wanted.includes(normalize(s.name)))) return false;
+      return true;
+    })
+    .sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''));
+}
+
+function countBy<T extends string>(jobs: Job[], value: (job: Job) => T): Facet<T>[] {
+  const counts = new Map<T, number>();
+  jobs.forEach((job) => counts.set(value(job), (counts.get(value(job)) ?? 0) + 1));
+  return [...counts].map(([v, count]) => ({ value: v, count })).sort((x, y) => y.count - x.count || x.value.localeCompare(y.value)).slice(0, 10);
+}
 
 export const mockJobsApi: JobsApi = {
   async recommendations(limit = 10) {
@@ -203,47 +305,27 @@ export const mockJobsApi: JobsApi = {
       .slice(0, limit);
   },
 
-  async search({ keyword, location, skills, contractType, experienceLevel, companyId, status, workMode, minSalary, category, tag, language, benefit, page = 0, size = 20 }) {
+  async search(params) {
     await delay();
-    const account = currentAccount();
     closeExpiredJobs();
-    const own = account.role === 'RECRUITER' ? recruiterCompany(account.id) : undefined;
-    const mine = companyId === 'me';
-    if (mine && account.role !== 'RECRUITER') throw new HttpError(403);
-    // Candidates and the default view only see PUBLISHED offers; `me` and admins see every status.
-    const seesAll = account.role === 'ADMIN' || mine;
+    const { page = 0, size = 20, companyId } = params;
     const pageSize = Math.min(Math.max(size, 1), 50);
-    const term = keyword?.trim().toLowerCase();
-    const wanted = (skills ?? []).map(normalize).filter(Boolean);
-    const salaryFloor = minSalary === '' || minSalary === undefined ? null : Number(minSalary);
-    const filtered = db.jobs
-      .filter((j) => {
-        if (mine ? j.companyId !== own?.id : companyId && j.companyId !== companyId) return false;
-        if (!seesAll && j.status !== 'PUBLISHED') return false;
-        if (seesAll && status && j.status !== status) return false;
-        if (contractType && j.contractType !== contractType) return false;
-        if (experienceLevel && j.experienceLevel !== experienceLevel) return false;
-        if (workMode && j.workMode !== workMode) return false;
-        if (salaryFloor !== null && !paysAtLeast(j, salaryFloor)) return false;
-        if (category && j.category !== category) return false;
-        if (tag?.trim() && !j.tags?.some((t) => sameText(t, tag))) return false;
-        if (language?.trim() && !j.requiredLanguages?.some((l) => sameText(l.language, language))) return false;
-        if (benefit?.trim()) {
-          const company = db.companies.find((c) => c.id === j.companyId);
-          if (!offerBenefits(j, company).items.some((b) => sameText(b, benefit))) return false;
-        }
-        if (location && !j.location.toLowerCase().includes(location.toLowerCase())) return false;
-        if (term && !`${j.title} ${j.description}`.toLowerCase().includes(term)) return false;
-        if (wanted.length && !j.requiredSkills.some((s) => wanted.includes(normalize(s.name)))) return false;
-        return true;
-      })
-      .sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''));
+    const filtered = matchingJobs(params);
     return {
-      content: filtered.slice(page * pageSize, (page + 1) * pageSize).map((j) => summary(j.id, mine)),
+      content: filtered.slice(page * pageSize, (page + 1) * pageSize).map((j) => summary(j.id, companyId === 'me')),
       page,
       size: pageSize,
       totalElements: filtered.length,
       totalPages: Math.ceil(filtered.length / pageSize),
+    };
+  },
+
+  async facets(params) {
+    await delay();
+    return {
+      locations: countBy(matchingJobs({ ...params, location: '' }), (j) => j.location),
+      contractTypes: countBy(matchingJobs({ ...params, contractType: '' }), (j) => j.contractType),
+      experienceLevels: countBy(matchingJobs({ ...params, experienceLevel: '' }), (j) => j.experienceLevel),
     };
   },
 
@@ -259,6 +341,7 @@ export const mockJobsApi: JobsApi = {
     if (dataUrl.length <= PERSISTED_IMAGE_MAX) db.covers[jobId] = dataUrl;
     job.coverUrl = `/api/v1/jobs/${jobId}/cover?v=${uuid()}`;
     job.updatedAt = now();
+    scheduledOfferChanged(job);
     save();
     return clone(job);
   },
@@ -267,6 +350,7 @@ export const mockJobsApi: JobsApi = {
     await delay();
     const job = editableJob(jobId);
     dropCover(jobId);
+    if (job.coverUrl) scheduledOfferChanged(job);
     job.coverUrl = null;
     job.updatedAt = now();
     save();
@@ -300,7 +384,12 @@ export const mockJobsApi: JobsApi = {
     if (!company) throw new HttpError(403, 'Créez d’abord votre entreprise.');
     if (request.siteId) request = { ...request, location: locationOfSite(company.id, request.siteId) };
     validateJob(request, false);
+    assertContact(company.id, request.contactRecruiterId);
     const stamp = now();
+    const scheduled = Boolean(request.publishAt && request.publishAt > stamp);
+    const waiting = needsApproval(account.id);
+    const online = !scheduled && !waiting;
+    if (online) checkQuota(company.id);
     const job: Job = {
       title: request.title,
       description: composeDescription(request.missions, request.profile, request.offer),
@@ -325,11 +414,17 @@ export const mockJobsApi: JobsApi = {
       category: request.category ?? null,
       tags: cleanList(request.tags ?? []),
       benefits: cleanList(request.benefits ?? []),
+      anonymous: Boolean(request.anonymous),
+      screeningQuestions: toQuestions(request.screeningQuestions),
+      contactRecruiterId: request.contactRecruiterId ?? account.id,
+      publishAt: scheduled ? request.publishAt : null,
+      pendingApproval: waiting,
+      approvalRefusal: null,
       coverUrl: null,
       id: uuid(),
       companyId: company.id,
-      status: 'PUBLISHED',
-      publishedAt: stamp,
+      status: online ? 'PUBLISHED' : 'DRAFT',
+      publishedAt: online ? stamp : null,
       updatedAt: stamp,
       moderationReason: null,
     };
@@ -344,8 +439,11 @@ export const mockJobsApi: JobsApi = {
     if (patch.siteId) patch = { ...patch, location: locationOfSite(job.companyId, patch.siteId) };
     else if (patch.location !== undefined && patch.location !== job.location) patch = { ...patch, siteId: null };
     validateJob(patch, true, job);
+    assertContact(job.companyId, patch.contactRecruiterId);
     Object.assign(job, patch, { updatedAt: now() });
     if (patch.recruitmentSteps) job.recruitmentSteps = withStages(patch.recruitmentSteps);
+    if (patch.screeningQuestions) job.screeningQuestions = toQuestions(patch.screeningQuestions);
+    scheduledOfferChanged(job);
     if (patch.tags) job.tags = cleanList(patch.tags);
     if (patch.benefits) job.benefits = cleanList(patch.benefits);
     for (const key of ['profile', 'offer'] as const) if (!job[key]?.trim()) job[key] = null;
@@ -372,7 +470,14 @@ export const mockJobsApi: JobsApi = {
           : 'La date limite de candidature est dépassée : modifiez-la ou supprimez-la avant de publier.',
       );
     }
+    if (job.status === 'DRAFT' && needsApproval(account.id)) {
+      Object.assign(job, { pendingApproval: true, approvalRefusal: null, updatedAt: now() });
+      save();
+      return clone(job);
+    }
+    if (status === 'PUBLISHED') checkQuota(job.companyId);
     job.status = status;
+    Object.assign(job, { publishAt: null, pendingApproval: false, approvalRefusal: null });
     job.updatedAt = now();
     if (status === 'PUBLISHED' && !job.publishedAt) job.publishedAt = job.updatedAt;
     save();
@@ -388,12 +493,15 @@ export const mockJobsApi: JobsApi = {
     const copy: Job = {
       ...clone(source),
       id: uuid(),
-      title: `${source.title} (copie)`.slice(0, 255),
+      title: `${source.title.slice(0, 247)} (copie)`,
       status: 'DRAFT',
       publishedAt: null,
       updatedAt: now(),
       applicationDeadline: null,
       moderationReason: null,
+      publishAt: null,
+      pendingApproval: false,
+      approvalRefusal: null,
     };
     // Like job-service, the copy keeps the cover.
     if (source.coverUrl) {
@@ -407,6 +515,33 @@ export const mockJobsApi: JobsApi = {
     return clone(copy);
   },
 
+  async pendingApproval() {
+    await delay();
+    const { company } = ownersOnly();
+    return clone(db.jobs.filter((j) => j.companyId === company.id && j.pendingApproval));
+  },
+
+  async decideApproval(jobId, approved, reason) {
+    await delay();
+    const { account } = ownersOnly();
+    if (approved) requireVerifiedEmail(account);
+    assertOwnsJob(account.id, jobId);
+    const job = findJob(jobId);
+    if (!job.pendingApproval) throw new HttpError(409, 'Cette offre n’attend pas de validation.');
+    if (!approved && !reason?.trim()) throw new HttpError(400, 'Un refus doit être motivé');
+    if ((reason?.length ?? 0) > 500) throw new HttpError(400, 'Requête invalide', { reason: '500 caractères maximum' });
+    if (approved && deadlinePassed(job.applicationDeadline)) {
+      throw new HttpError(409, 'La date limite de candidature est dépassée : modifiez-la avant de valider.');
+    }
+    const stamp = now();
+    if (approved && (!job.publishAt || job.publishAt <= stamp)) checkQuota(job.companyId);
+    Object.assign(job, { pendingApproval: false, approvalRefusal: approved ? null : reason!.trim(), updatedAt: stamp });
+    if (!approved) job.publishAt = null;
+    else if (!job.publishAt || job.publishAt <= stamp) Object.assign(job, { status: 'PUBLISHED', publishAt: null, publishedAt: job.publishedAt ?? stamp });
+    save();
+    return clone(job);
+  },
+
   async remove(jobId) {
     await delay();
     const account = requireRole('RECRUITER');
@@ -415,6 +550,7 @@ export const mockJobsApi: JobsApi = {
       throw new HttpError(409, 'Seule une offre en brouillon peut être supprimée : clôturez plutôt une offre publiée.');
     }
     db.jobs = db.jobs.filter((j) => j.id !== jobId);
+    delete db.tests[jobId];
     dropCover(jobId);
     save();
   },

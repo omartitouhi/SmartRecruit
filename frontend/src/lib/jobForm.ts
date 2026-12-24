@@ -1,8 +1,9 @@
 import type { JobCreateRequest } from '../api/jobs';
 import { FIXED_TERM_CONTRACTS, type ContractType, type EducationLevel, type Job, type JobCategory, type JobSkill } from '../types';
 import { isoDay } from './format';
+import { isoToLocalInput, localInputToIso } from './interview';
 import { BENEFIT_MAX, listIssue, MAX_BENEFITS, MAX_TAGS, TAG_MAX } from './offerLists';
-import { toStepDrafts, toSteps, type StepDraft } from './recruitment';
+import { editableSteps, toStepDrafts, toSteps, type StepDraft } from './recruitment';
 
 /** Tous les champs du formulaire d'offre, y compris ceux facultatifs à la création (EXT-JOB-01). */
 export type JobFormValues = Required<JobCreateRequest>;
@@ -30,7 +31,44 @@ export const EMPTY_JOB: JobFormValues = {
   category: null,
   tags: [],
   benefits: [],
+  anonymous: false,
+  screeningQuestions: [],
+  contactRecruiterId: null,
+  publishAt: null,
 };
+
+/**
+ * An offer saved before EXT-JOB-01 may lack the new fields: they read as their defaults. Before BE-JOB-17
+ * it only had a description (read as the missions); before BE-JOB-18 its skills were mandatory, weight 3.
+ */
+export const toDraft = (job: Job): JobFormValues => ({
+  title: job.title,
+  missions: job.missions || job.description,
+  profile: job.profile ?? null,
+  offer: job.offer ?? null,
+  requiredSkills: job.requiredSkills.map((s) => ({ ...s, minLevel: s.minLevel ?? null })),
+  experienceLevel: job.experienceLevel,
+  contractType: job.contractType,
+  location: job.location,
+  siteId: job.siteId ?? null,
+  workMode: job.workMode ?? 'ON_SITE',
+  salaryMin: job.salaryMin ?? null,
+  salaryMax: job.salaryMax ?? null,
+  applicationDeadline: job.applicationDeadline ?? null,
+  positions: job.positions ?? 1,
+  requiredLanguages: job.requiredLanguages ?? [],
+  minEducation: job.minEducation ?? null,
+  startDate: job.startDate ?? null,
+  durationMonths: job.durationMonths ?? null,
+  recruitmentSteps: editableSteps(job.recruitmentSteps),
+  category: job.category ?? null,
+  tags: job.tags ?? [],
+  benefits: job.benefits ?? [],
+  anonymous: job.anonymous ?? false,
+  screeningQuestions: job.screeningQuestions ?? [],
+  contactRecruiterId: job.contactRecruiterId ?? null,
+  publishAt: job.publishAt ?? null,
+});
 
 /** Un CDI ou un freelance n'a pas de durée : le champ est masqué et vidé. */
 export const hasDuration = (contract: ContractType) => FIXED_TERM_CONTRACTS.includes(contract);
@@ -79,7 +117,7 @@ export const skillOf = (name: string): JobSkill => ({ name, mandatory: true, wei
 export interface JobFormState
   extends Omit<
     JobFormValues,
-    'salaryMin' | 'salaryMax' | 'positions' | 'applicationDeadline' | 'profile' | 'offer' | 'minEducation' | 'startDate' | 'durationMonths' | 'recruitmentSteps' | 'category'
+    'salaryMin' | 'salaryMax' | 'positions' | 'applicationDeadline' | 'profile' | 'offer' | 'minEducation' | 'startDate' | 'durationMonths' | 'recruitmentSteps' | 'category' | 'publishAt'
   > {
   profile: string;
   offer: string;
@@ -92,6 +130,8 @@ export interface JobFormState
   durationMonths: string;
   recruitmentSteps: StepDraft[];
   category: JobCategory | '';
+  /** Heure locale, telle que la donne `datetime-local`. */
+  publishAt: string;
 }
 
 export const toFormState = (v: JobFormValues): JobFormState => ({
@@ -107,6 +147,7 @@ export const toFormState = (v: JobFormValues): JobFormState => ({
   durationMonths: v.durationMonths === null ? '' : String(v.durationMonths),
   recruitmentSteps: toStepDrafts(v.recruitmentSteps),
   category: v.category ?? '',
+  publishAt: isoToLocalInput(v.publishAt),
 });
 
 const toNumber = (text: string) => (text.trim() === '' ? null : Number(text.trim()));
@@ -124,13 +165,14 @@ export const toFormValues = (s: JobFormState): JobFormValues => ({
   durationMonths: hasDuration(s.contractType) ? toNumber(s.durationMonths) : null,
   recruitmentSteps: toSteps(s.recruitmentSteps),
   category: s.category || null,
+  publishAt: s.publishAt ? localInputToIso(s.publishAt) : null,
 });
 
 /**
  * Same rules as the API (API_CONTRACTS.md §2, §7.1). The deadline is only checked when it changes, so that
  * editing another field of an offer whose deadline is today keeps working tomorrow.
  */
-export function validateJobForm(form: JobFormState, initialDeadline: string | null, today = isoDay()) {
+export function validateJobForm(form: JobFormState, initialDeadline: string | null, today = isoDay(), initialPublishAt = '') {
   const found: Record<string, string> = {};
   if (!form.title.trim()) found.title = 'L’intitulé est obligatoire.';
   if (!form.location.trim()) found.location = 'Le lieu est obligatoire.';
@@ -147,6 +189,16 @@ export function validateJobForm(form: JobFormState, initialDeadline: string | nu
   form.recruitmentSteps.forEach((step, i) => {
     if (!step.name.trim()) found[`recruitmentSteps[${i}].name`] = 'Nommez cette étape ou retirez-la.';
   });
+  form.screeningQuestions.forEach((q, i) => {
+    if (!q.text.trim()) found[`screeningQuestions[${i}].text`] = 'Écrivez la question ou retirez-la.';
+    else if (q.type === 'CHOICE' && q.options.length < 2) found[`screeningQuestions[${i}].options`] = 'Proposez au moins deux réponses.';
+  });
+  if (form.publishAt && form.publishAt !== initialPublishAt && new Date(form.publishAt).getTime() <= Date.now()) {
+    found.publishAt = 'Choisissez une date et une heure à venir.';
+  }
+  if (form.publishAt && form.applicationDeadline && form.publishAt.slice(0, 10) > form.applicationDeadline) {
+    found.applicationDeadline = 'La clôture doit suivre la date de publication.';
+  }
   const tagsIssue = listIssue(form.tags, MAX_TAGS, TAG_MAX);
   if (tagsIssue) found.tags = tagsIssue;
   const benefitsIssue = listIssue(form.benefits, MAX_BENEFITS, BENEFIT_MAX);

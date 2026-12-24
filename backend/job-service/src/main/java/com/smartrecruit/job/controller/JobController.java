@@ -1,6 +1,9 @@
 package com.smartrecruit.job.controller;
 
+import com.smartrecruit.job.dto.ApprovalDecisionRequest;
 import com.smartrecruit.job.dto.JobCreateRequest;
+import com.smartrecruit.job.dto.JobFacets;
+import com.smartrecruit.job.dto.JobPatchRequest;
 import com.smartrecruit.job.dto.JobResponse;
 import com.smartrecruit.job.dto.JobStatusRequest;
 import com.smartrecruit.job.exception.ApiException;
@@ -52,7 +55,8 @@ public class JobController {
     private final JobQueryService queryService;
 
     /**
-     * Search and filters, newest publication first — BE-JOB-04. {@code skills} is a comma-separated
+     * Search and filters, newest publication first or, with a keyword, best match first when the search index answers
+     * (BE-OPS-15) — BE-JOB-04. {@code skills} is a comma-separated
      * list (the offer needs at least one of them).
      */
     @GetMapping
@@ -79,6 +83,34 @@ public class JobController {
                 page, size);
     }
 
+    /** Cities, contracts and levels of the offers the same search would find — BE-OPS-15. */
+    @GetMapping("/facets")
+    public JobFacets facets(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @RequestParam(required = false) @Size(max = 100) String keyword,
+            @RequestParam(required = false) @Size(max = 100) String location,
+            @RequestParam(required = false) List<String> skills,
+            @RequestParam(required = false) ContractType contractType,
+            @RequestParam(required = false) ExperienceLevel experienceLevel,
+            @RequestParam(required = false) String companyId,
+            @RequestParam(required = false) JobStatus status,
+            @RequestParam(required = false) WorkMode workMode,
+            @RequestParam(required = false) @Min(0) Integer minSalary,
+            @RequestParam(required = false) @Size(max = 100) String language,
+            @RequestParam(required = false) @Size(max = 100) String category,
+            @RequestParam(required = false) @Size(max = 100) String tag,
+            @RequestParam(required = false) @Size(max = 100) String benefit) {
+        return queryService.facets(user, new JobSearchCriteria(keyword, location, skills, contractType, experienceLevel, companyId, status,
+                workMode, minSalary, language, category, tag, benefit));
+    }
+
+    /** BE-SUB-01: plan of the recruiter's company and its offers online. */
+    @GetMapping("/quota")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public JobService.Quota quota(@AuthenticationPrincipal AuthenticatedUser user) {
+        return jobService.quota(user.id());
+    }
+
     /** One offer, also for visitors (BE-JOB-08); unpublished ones only for their company and admins — BE-JOB-05. */
     @GetMapping("/{id}")
     public JobSummaryResponse get(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) {
@@ -100,7 +132,11 @@ public class JobController {
     @PreAuthorize("hasRole('RECRUITER')")
     public JobResponse update(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
                               @RequestBody JsonNode body) {
-        return jobService.update(user.id(), id, patchParser.parse(body));
+        JobPatchRequest patch = patchParser.parse(body);
+        if (patch.publishAt() != null) {
+            requireVerifiedEmail(user);
+        }
+        return jobService.update(user.id(), id, patch);
     }
 
     /** Deletes a draft offer of the recruiter's company (other statuses: 409, close them instead). */
@@ -128,6 +164,24 @@ public class JobController {
             requireVerifiedEmail(user);
         }
         return jobService.changeStatus(user.id(), id, request.status());
+    }
+
+    /** Offers of the company waiting for the approval of an owner — BE-JOB-15. */
+    @GetMapping("/pending-approval")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public List<JobResponse> pendingApproval(@AuthenticationPrincipal AuthenticatedUser user) {
+        return jobService.pendingApproval(user.id());
+    }
+
+    /** An owner approves the offer or sends it back to draft with a reason — BE-JOB-15. */
+    @PostMapping("/{id}/approval")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public JobResponse decideApproval(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
+                                      @Valid @RequestBody ApprovalDecisionRequest request) {
+        if (request.approved()) {
+            requireVerifiedEmail(user);
+        }
+        return jobService.decideApproval(user.id(), id, request.approved(), request.reason());
     }
 
     private static void requireVerifiedEmail(AuthenticatedUser user) {

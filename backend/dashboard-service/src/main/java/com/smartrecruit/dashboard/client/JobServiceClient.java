@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -16,6 +17,13 @@ public class JobServiceClient {
 
     /** {@code closingSoon}: published offers whose deadline falls within 7 days (EXT-DASH-01), null from an older job-service. */
     public record JobStats(long total, long draft, long published, long closed, long moderated, Long closingSoon) {
+    }
+
+    /** BE-DASH-05: figures of the offers of the last 90 days, most frequent first. */
+    public record MarketCount(String name, long offers) {
+    }
+
+    public record Market(long offers, List<MarketCount> skills, List<MarketCount> contracts, List<MarketCount> cities) {
     }
 
     private final RestClient client;
@@ -36,6 +44,24 @@ public class JobServiceClient {
                 })
                 .retrieve()
                 .body(JobStats.class);
+    }
+
+    /** @param location part of a place name, empty for every place */
+    public Market market(String location) {
+        return client.get()
+                .uri("/internal/v1/jobs/market?location={location}", location)
+                .retrieve()
+                .body(Market.class);
+    }
+
+    /** BE-ADMIN-04: offers with open reports, the most reported first. */
+    public List<Map<String, Object>> reports() {
+        return client.get().uri("/internal/v1/jobs/reports").retrieve().body(new ParameterizedTypeReference<>() {
+        });
+    }
+
+    public void dismissReports(UUID jobId) {
+        client.post().uri("/internal/v1/jobs/{id}/reports/dismissal", jobId).retrieve().toBodilessEntity();
     }
 
     /** @return the moderated job exactly as job-service describes it */

@@ -63,7 +63,8 @@ spec:
             - |
               until pg_isready -h postgres -p 5432 -U "$DB_USER"; do echo "waiting for postgres"; sleep 2; done
           env:
-            {{- include "smartrecruit.secretEnv" (dict "root" $root "key" "DB_USER") | nindent 12 }}
+            - name: DB_USER
+              value: {{ $svc.database }}
           resources:
             requests: { cpu: 10m, memory: 16Mi }
             limits: { memory: 64Mi }
@@ -78,7 +79,7 @@ spec:
           imagePullPolicy: {{ $root.Values.images.pullPolicy }}
           ports:
             - name: http
-              containerPort: {{ $svc.port }}
+              containerPort: {{ $svc.containerPort | default $svc.port }}
           {{- if ne $svc.type "web" }}
           envFrom:
             - configMapRef:
@@ -87,6 +88,14 @@ spec:
             {{- if $svc.database }}
             - name: DB_NAME
               value: {{ $svc.database }}
+            # BE-OPS-08 : compte du même nom que la base, limité à celle-ci.
+            - name: DB_USER
+              value: {{ $svc.database }}
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "smartrecruit.secretName" $root }}
+                  key: {{ upper $svc.database }}_PASSWORD
             {{- end }}
             {{- range $k, $val := $svc.env }}
             - name: {{ $k }}
@@ -94,6 +103,10 @@ spec:
             {{- end }}
             {{- range $svc.secretEnv }}
             {{- include "smartrecruit.secretEnv" (dict "root" $root "key" .) | nindent 12 }}
+            {{- end }}
+            {{- range $svc.optionalSecretEnv }}
+            {{- include "smartrecruit.secretEnv" (dict "root" $root "key" .) | nindent 12 }}
+                  optional: true
             {{- end }}
           {{- end }}
           {{- if eq $svc.type "spring" }}
@@ -148,21 +161,12 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-            {{- if $svc.cvStorage }}
-            - name: cv-data
-              mountPath: /data/cvs
-            {{- end }}
           {{- end }}
       {{- if ne $svc.type "web" }}
       volumes:
         # Système de fichiers racine en lecture seule : /tmp en mémoire.
         - name: tmp
           emptyDir: {}
-        {{- if $svc.cvStorage }}
-        - name: cv-data
-          persistentVolumeClaim:
-            claimName: {{ include "smartrecruit.fullname" $root }}-cv-data
-        {{- end }}
       {{- end }}
 {{- end }}
 {{- end }}

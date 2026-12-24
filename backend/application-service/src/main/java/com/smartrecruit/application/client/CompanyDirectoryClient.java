@@ -14,7 +14,16 @@ import java.util.UUID;
 @Component
 public class CompanyDirectoryClient {
 
-    public record CompanySummary(UUID id, String name, String logoUrl) {
+    /** {@code role}: OWNER or MEMBER (BE-COMP-05). */
+    public record CompanySummary(UUID id, String name, String logoUrl, String role) {
+
+        public CompanySummary(UUID id, String name, String logoUrl) {
+            this(id, name, logoUrl, null);
+        }
+
+        public boolean isOwner() {
+            return !"MEMBER".equals(role);
+        }
     }
 
     private final RestClient client;

@@ -2,7 +2,8 @@
 // backend's rules (roles, 401/403/404/409, status transitions, CV limits) so screens behave as they will for real.
 
 import { HttpError } from '../../lib/errors';
-import { type Account, type AuditLogEntry, type PaginatedResponse, type Role } from '../../types';
+import { FREE_ACTIVE_OFFERS } from '../../lib/subscription';
+import { type Account, type Application, type AuditLogEntry, type Job, type PaginatedResponse, type Role } from '../../types';
 import type { JobSummary } from '../jobs';
 import { tokenStore } from '../client';
 import { createSeed, DB_VERSION, type MockDb } from './seed';
@@ -147,6 +148,9 @@ export function viewer(): Account | null {
   }
 }
 
+const questionsFor = (job: Job, team: boolean) =>
+  (job.screeningQuestions ?? []).map((q) => (team ? clone(q) : { ...clone(q), expectedAnswer: null }));
+
 export function summary(jobId: string, withCount = false): JobSummary {
   const job = findJob(jobId);
   const caller = viewer();
@@ -154,6 +158,8 @@ export function summary(jobId: string, withCount = false): JobSummary {
     ...clone(job),
     // BE-JOB-08: only the owner and admins learn why an offer was moderated.
     moderationReason: caller ? job.moderationReason : null,
+    // BE-JOB-09: the expected answers stay within the company.
+    screeningQuestions: questionsFor(job, Boolean(caller) && (caller!.role === 'ADMIN' || recruiterCompany(caller!.id)?.id === job.companyId)),
     companyName: db.companies.find((c) => c.id === job.companyId)?.name ?? null,
     applicationsCount: withCount ? db.applications.filter((a) => a.jobId === jobId && a.status !== 'WITHDRAWN').length : null,
     // EXT-SAVED-01: only candidates get a saved flag.
@@ -167,10 +173,24 @@ export const today = () => new Date().toISOString().slice(0, 10);
 /** A deadline is the last day one may apply: it is passed from the next day on. */
 export const deadlinePassed = (deadline: string | null) => Boolean(deadline && deadline < today());
 
-/** What the scheduled job of job-service does every 5 minutes: close published offers past their deadline. */
+/** BE-SUB-01: a free company already has all the online offers it may have. */
+export const quotaReached = (companyId: string) =>
+  db.companies.find((c) => c.id === companyId)?.plan !== 'PREMIUM' &&
+  db.jobs.filter((j) => j.companyId === companyId && j.status === 'PUBLISHED').length >= FREE_ACTIVE_OFFERS;
+
+/** What the scheduled jobs of job-service do: publish the offers whose date has come (BE-JOB-14), close those past their deadline. */
 export function closeExpiredJobs() {
   let changed = false;
   for (const job of db.jobs) {
+    if (job.status === 'DRAFT' && job.publishAt && job.publishAt <= now() && !job.pendingApproval) {
+      job.publishAt = null;
+      if (!deadlinePassed(job.applicationDeadline) && !quotaReached(job.companyId)) {
+        job.status = 'PUBLISHED';
+        job.publishedAt ??= now();
+      }
+      job.updatedAt = now();
+      changed = true;
+    }
     if (job.status === 'PUBLISHED' && deadlinePassed(job.applicationDeadline)) {
       job.status = 'CLOSED';
       job.updatedAt = now();
@@ -178,6 +198,17 @@ export function closeExpiredJobs() {
     }
   }
   if (changed) save();
+}
+
+/** BE-APP-09: the hiring team learns who the candidate is from the interview on. */
+export const identityHidden = (application: Application) =>
+  Boolean(application.anonymous) && !['INTERVIEW', 'ACCEPTED', 'REJECTED'].includes(application.status);
+
+/** Hidden from a company by one application, unless another one already made the candidate known. */
+export function hiddenFromCompany(companyId: string, candidateId: string) {
+  const jobIds = new Set(db.jobs.filter((j) => j.companyId === companyId).map((j) => j.id));
+  const made = db.applications.filter((a) => a.candidateId === candidateId && jobIds.has(a.jobId));
+  return made.some(identityHidden) && !made.some((a) => !identityHidden(a) && a.status !== 'WITHDRAWN');
 }
 
 export function recruiterCompany(accountId: string) {

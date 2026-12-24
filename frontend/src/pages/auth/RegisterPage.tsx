@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { RegisterRequest } from '../../api/auth';
 import { useAuth } from '../../auth/context';
 import { GuestOnly } from '../../auth/RequireRole';
+import { OAuthButtons } from '../../components/domain/OAuthButtons';
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/Field';
 import { Alert } from '../../components/ui/States';
@@ -106,6 +107,7 @@ export function RegisterPage() {
             Vos données sont traitées selon le RGPD. Vous pouvez supprimer votre compte à tout moment depuis votre profil.
           </p>
         </form>
+        <OAuthButtons role={role} next={next} />
       </AuthShell>
     </GuestOnly>
   );

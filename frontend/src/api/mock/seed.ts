@@ -13,12 +13,26 @@ import type {
   Company,
   Invitation,
   Job,
+  JobAlert,
   JobCategory,
+  JobTemplate,
   LanguageLevel,
+  MessageTemplate,
   MyReview,
+  ApiKey,
+  Portfolio,
+  RecruitmentEventInput,
   RecruiterProfile,
+  RecruiterSettings,
   RecruitmentStage,
+  Referral,
   SkillLevel,
+  TechnicalTest,
+  ThreadMessage,
+  FaqArticle,
+  ReportReason,
+  SupportRequest,
+  Webhook,
 } from '../../types';
 import bannerImage from '../../assets/tunis-avenue-habib-bourguiba.jpg';
 import coverImage from '../../assets/demo-cover.jpg';
@@ -66,11 +80,56 @@ export interface MockDb {
   reviews: (MyReview & { candidateId: string; reportedAt: string | null; reportReason: string | null; moderatedAt: string | null })[];
   /** Profils personnels des recruteurs (BE-COMP-08). */
   recruiterProfiles: RecruiterProfile[];
+  /** Alertes emploi (BE-JOB-07), modèles d'offres (BE-JOB-13), tests techniques par offre et passages (BE-JOB-11). */
+  alerts: (JobAlert & { candidateId: string })[];
+  templates: JobTemplate[];
+  tests: Record<string, MockTest>;
+  testAttempts: MockAttempt[];
+  /** Messages des candidatures (BE-MSG-01) et modèles de l'entreprise (BE-COMP-04). */
+  messages: (ThreadMessage & { applicationId: string })[];
+  messageTemplates: (MessageTemplate & { companyId: string })[];
+  /** Signalements d'offres (BE-ADMIN-04), FAQ et demandes au support (BE-SUP-01). */
+  jobReports: { jobId: string; candidateId: string; reason: ReportReason; comment: string | null; createdAt: string; closed: boolean }[];
+  faq: FaqArticle[];
+  supportRequests: SupportRequest[];
+  /** Événements de recrutement (BE-EVT-01), inscriptions dans l'ordre d'arrivée. */
+  events: MockEvent[];
+  /** Double authentification (BE-AUTH-09), par compte. */
+  twoFactor: Record<string, { enabled: boolean; backupCodes: string[] }>;
+  /** Clés d'API (BE-API-01) et webhook par entreprise (BE-API-02). */
+  apiKeys: (ApiKey & { companyId: string })[];
+  webhooks: Record<string, Webhook>;
+  /** Portfolios (BE-USER-07), par candidat. */
+  portfolios: Record<string, Portfolio>;
+  /** Vivier (BE-COMP-07) et invitations à postuler (BE-REC-02). */
+  talentLists: { id: string; companyId: string; name: string; entries: { candidateId: string; tags: string[]; addedAt: string }[] }[];
+  jobInvitations: { jobId: string; candidateId: string; invitedAt: string }[];
+  /** Cooptations (BE-APP-10). */
+  referrals: Referral[];
+  /** Réglages personnels des recruteurs (BE-COMP-09), par compte. */
+  recruiterSettings: Record<string, RecruiterSettings>;
   /** Liens de vérification d'e-mail « envoyés » (BE-AUTH-08) ; le jeton reste côté « serveur ». */
   emailVerifications: { token: string; accountId: string; expiresAt: string; usedAt: string | null }[];
 }
 
-export const DB_VERSION = 14;
+export interface MockEvent extends RecruitmentEventInput {
+  id: string;
+  companyId: string;
+  companyName: string;
+  cancelled: boolean;
+  registrations: { candidateId: string; registeredAt: string }[];
+}
+
+export type MockTest = TechnicalTest;
+export interface MockAttempt {
+  jobId: string;
+  candidateId: string;
+  expiresAt: string;
+  submittedAt: string | null;
+  score: number | null;
+}
+
+export const DB_VERSION = 21;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -344,6 +403,8 @@ export function createSeed(): MockDb {
     {
       id: '6c307511-b2b9-437a-a8df-6ec4ce4a2bbd',
       name: 'Carthage Fret',
+      plan: 'PREMIUM',
+      planSince: '2026-09-01T09:00:00Z',
       sector: 'Transport et logistique',
       description: 'Transitaire basé aux Berges du Lac. Nous suivons 1 200 conteneurs par mois entre Radès, Marseille et Hambourg, et nous construisons nos propres outils de suivi.',
       logoUrl: null,
@@ -673,6 +734,73 @@ export function createSeed(): MockDb {
     cvUploadedAt: {},
     covers,
     photos: {},
+    alerts: [],
+    templates: [],
+    talentLists: [],
+    jobInvitations: [],
+    tests: {},
+    testAttempts: [],
+    messages: [],
+    messageTemplates: [
+      {
+        id: '6a1c0f7e-2f0b-4c0a-9a57-0c5f4d2e0001',
+        companyId: fret.id,
+        name: 'Convocation à un entretien',
+        content: 'Bonjour {prenom},\n\nVotre candidature pour « {offre} » nous intéresse. Choisissez un créneau dans votre espace pour en parler.',
+        updatedAt: '2026-10-05T09:00:00Z',
+      },
+      {
+        id: '6a1c0f7e-2f0b-4c0a-9a57-0c5f4d2e0002',
+        companyId: fret.id,
+        name: 'Refus après étude du dossier',
+        content: 'Bonjour {prenom},\n\nMerci pour votre candidature à « {offre} ». Nous avançons avec des profils plus proches du besoin et vous souhaitons une belle suite.',
+        updatedAt: '2026-10-05T09:10:00Z',
+      },
+    ],
+    jobReports: [],
+    faq: [
+      {
+        id: '7c2d0f7e-2f0b-4c0a-9a57-0c5f4d2e0001',
+        question: 'Comment mon score de compatibilité est-il calculé ?',
+        answer: 'Il compare vos compétences, votre expérience, vos langues et votre formation à ce que demande l’offre. Ouvrez « Voir mon score expliqué » sur une offre pour lire le détail de chaque critère.',
+        updatedAt: '2026-10-05T09:00:00Z',
+      },
+      {
+        id: '7c2d0f7e-2f0b-4c0a-9a57-0c5f4d2e0002',
+        question: 'Puis-je retirer une candidature ?',
+        answer: 'Oui, tant qu’aucune décision n’est prise : ouvrez « Mes candidatures », puis « Retirer ».',
+        updatedAt: '2026-10-05T09:00:00Z',
+      },
+      {
+        id: '7c2d0f7e-2f0b-4c0a-9a57-0c5f4d2e0003',
+        question: 'Comment supprimer mon compte et mes données ?',
+        answer: 'Dans « Mon profil », la section sur vos données permet de télécharger une copie complète puis de supprimer le compte.',
+        updatedAt: '2026-10-05T09:00:00Z',
+      },
+    ],
+    supportRequests: [],
+    events: [
+      {
+        id: '3d7a5c10-8f1b-4a7e-b1f5-6b0c2e4d0001',
+        companyId: companies[0].id,
+        companyName: companies[0].name,
+        title: 'Job dating développeurs',
+        description: 'Trois entretiens de dix minutes avec l’équipe, puis une visite du terminal.',
+        startsAt: `${dayFromNow(14)}T13:00:00.000Z`,
+        location: 'Rue du Lac Léman, Les Berges du Lac, Tunis',
+        onlineUrl: null,
+        capacity: 20,
+        jobIds: [backend.id],
+        cancelled: false,
+        registrations: [],
+      },
+    ],
+    twoFactor: {},
+    apiKeys: [],
+    webhooks: {},
+    portfolios: {},
+    referrals: [],
+    recruiterSettings: {},
     savedJobs: [
       { candidateId: amira.id, jobId: backend.id, savedAt: '2026-10-12T08:00:00Z' },
       { candidateId: amira.id, jobId: jobs[8].id, savedAt: '2026-10-14T18:30:00Z' },

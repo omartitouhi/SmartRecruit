@@ -171,12 +171,16 @@ class JobEnrichmentIntegrationTest extends JobApiTest {
     }
 
     @Test
-    void patchOfTheNewFieldsDoesNotAskForANewAnalysis() throws Exception {
+    void onlyAFactTheAiComparesAsksForANewAnalysis() throws Exception {
         Job job = saveJob(companyId, "Développeur Java", JobStatus.PUBLISHED);
 
-        patchJob(job.getId(), "{\"workMode\": \"REMOTE\", \"positions\": 4}").andExpect(status().isOk());
-
+        patchJob(job.getId(), "{\"positions\": 4}").andExpect(status().isOk());
+        finishBackgroundTasks();
         assertThat(BACKENDS.callsTo(ANALYZE)).isEmpty();
+
+        patchJob(job.getId(), "{\"workMode\": \"REMOTE\"}").andExpect(status().isOk()); // AI-REC-05
+        finishBackgroundTasks();
+        assertThat(BACKENDS.callsTo(ANALYZE)).hasSize(1);
     }
 
     @Test

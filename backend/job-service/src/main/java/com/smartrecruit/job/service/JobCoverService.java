@@ -1,5 +1,6 @@
 package com.smartrecruit.job.service;
 
+import com.smartrecruit.job.client.CompanyDirectoryClient.CompanySummary;
 import com.smartrecruit.job.dto.JobResponse;
 import com.smartrecruit.job.exception.ApiException;
 import com.smartrecruit.job.model.Job;
@@ -46,27 +47,29 @@ public class JobCoverService {
         byte[] content = read(file);
         String contentType = contentTypeOf(content).orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
                 "L'image de couverture doit être un fichier PNG, JPEG ou WebP"));
-        UUID companyId = recruiterCompanies.requireCompanyId(recruiterId);
+        CompanySummary company = recruiterCompanies.requireMembership(recruiterId);
         return transaction.execute(status -> {
-            Job job = jobService.editableJob(jobId, companyId);
+            Job job = jobService.editableJob(jobId, company.id());
             covers.save(new JobCover(jobId, contentType, content));
             Instant now = clock.instant();
             long previous = job.getCoverVersion() == null ? 0 : job.getCoverVersion();
             job.setCoverVersion(Math.max(now.toEpochMilli(), previous + 1));
             job.setUpdatedAt(now);
+            jobService.scheduledOfferChanged(job, company, recruiterId);
             return JobResponse.from(job);
         });
     }
 
     /** Idempotent: nothing happens when the offer has no cover. */
     public void delete(UUID recruiterId, UUID jobId) {
-        UUID companyId = recruiterCompanies.requireCompanyId(recruiterId);
+        CompanySummary company = recruiterCompanies.requireMembership(recruiterId);
         transaction.executeWithoutResult(status -> {
-            Job job = jobService.editableJob(jobId, companyId);
+            Job job = jobService.editableJob(jobId, company.id());
             if (job.getCoverVersion() != null) {
                 covers.deleteById(jobId);
                 job.setCoverVersion(null);
                 job.setUpdatedAt(clock.instant());
+                jobService.scheduledOfferChanged(job, company, recruiterId);
             }
         });
     }

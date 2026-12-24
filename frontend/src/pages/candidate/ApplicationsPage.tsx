@@ -5,7 +5,11 @@ import { reviewsApi } from '../../api/reviews';
 import { jobsApi, type JobSummary } from '../../api/jobs';
 import { InterviewSummary } from '../../components/domain/InterviewSummary';
 import { RecruitmentTimeline } from '../../components/domain/RecruitmentTimeline';
+import { RejectionNotice } from '../../components/domain/RejectionNotice';
 import { ReviewPanel } from '../../components/domain/ReviewPanel';
+import { testsApi } from '../../api/jobExtras';
+import { MessageThread } from '../../components/domain/MessageThread';
+import { ScreeningAnswers } from '../../components/domain/ScreeningAnswers';
 import { StatusTimeline } from '../../components/domain/StatusTimeline';
 import { Button, ButtonLink } from '../../components/ui/Button';
 import { ScoreBreakdown, ScoreChip } from '../../components/ui/ScoreBreakdown';
@@ -16,7 +20,7 @@ import { toUiError } from '../../lib/errors';
 import { downloadBlob } from '../../lib/csv';
 import { formatDateShort, formatDateTimeLong, formatScore } from '../../lib/format';
 import { icsFilename } from '../../lib/ics';
-import { interviewState } from '../../lib/interview';
+import { canJoinRoom, interviewState, roomPath } from '../../lib/interview';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 import { APPLICATION_STATUS_TRANSITIONS, type Application, type ApplicationStatus } from '../../types';
 
@@ -131,6 +135,11 @@ export function ApplicationsPage() {
     }
   }
 
+  // The tests are a bonus: the page stays usable if job-service does not answer.
+  const jobIds = [...new Set(list.map((r) => r.application.jobId))];
+  const tests = useAsync(() => testsApi.mine(jobIds).catch(() => []), [jobIds.join(',')]);
+  const selectedTest = tests.data?.find((t) => t.jobId === selected?.application.jobId);
+
   return (
     <div className="page">
       <header className="page-head">
@@ -218,6 +227,8 @@ export function ApplicationsPage() {
                 </div>
               </div>
 
+              <RejectionNotice application={selected.application} />
+
               {selected.application.matchScore ? (
                 <>
                   <p className="detail-score">
@@ -263,7 +274,10 @@ export function ApplicationsPage() {
                     </fieldset>
                   )}
                   {interviewState(selected.application.interview) === 'CONFIRMED' && (
-                    <span>
+                    <span className="detail-actions">
+                      {canJoinRoom(selected.application.interview) && (
+                        <ButtonLink to={roomPath(selected.application.id)}>Rejoindre l’entretien</ButtonLink>
+                      )}
                       <Button
                         variant="ghost"
                         loading={interviewBusy === 'ics'}
@@ -286,8 +300,34 @@ export function ApplicationsPage() {
                 </>
               )}
 
+              {selectedTest && selected.application.status !== 'WITHDRAWN' && (
+                <>
+                  <h3 className="detail-sub">Test technique</h3>
+                  {selectedTest.state === 'SUBMITTED' ? (
+                    <p>
+                      Votre note : <strong>{selectedTest.score} %</strong>
+                    </p>
+                  ) : selectedTest.state === 'EXPIRED' ? (
+                    <p className="muted">Temps écoulé, sans réponse envoyée.</p>
+                  ) : (
+                    <ButtonLink to={`/candidate/tests/${selected.application.jobId}`}>
+                      {selectedTest.state === 'IN_PROGRESS' ? 'Reprendre le test' : 'Passer le test'}
+                    </ButtonLink>
+                  )}
+                </>
+              )}
+
+              <ScreeningAnswers answers={selected.application.screeningAnswers} />
+
               <h3 className="detail-sub">Historique</h3>
               <StatusTimeline history={selected.application.statusHistory} messageLabel="Message du recruteur" />
+
+              <MessageThread
+                key={`messages-${selected.application.id}`}
+                applicationId={selected.application.id}
+                viewer="candidate"
+                other={selected.job?.companyName ?? 'L’entreprise'}
+              />
 
               {FINISHED.includes(selected.application.status) && reviews.data && (
                 <ReviewPanel

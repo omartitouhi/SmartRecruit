@@ -1,0 +1,27 @@
+# BE-OPS-11 : plafond du namespace. Compté sur les exemplaires maximum de hpa.yaml, avec une marge pour les mises à jour
+# progressives ; à relever avec eux.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: smartrecruit
+spec:
+  hard:
+    requests.cpu: "12"
+    requests.memory: 20Gi
+    limits.memory: 40Gi
+    pods: "60"
+    persistentvolumeclaims: "10"
+---
+# Valeurs des conteneurs qui n'en déclarent pas (attente de Postgres au démarrage).
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: smartrecruit
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 20m
+        memory: 32Mi
+      default:
+        memory: 128Mi

@@ -24,8 +24,17 @@ secrets:
   values:
     DB_USER: smartrecruit
     DB_PASSWORD: smartrecruit
+    AUTH_DB_PASSWORD: smartrecruit
+    USER_DB_PASSWORD: smartrecruit
+    JOB_DB_PASSWORD: smartrecruit
+    APPLICATION_DB_PASSWORD: smartrecruit
+    DASHBOARD_DB_PASSWORD: smartrecruit
+    AI_DB_PASSWORD: smartrecruit
     JWT_SECRET: dev-only-secret-change-in-production
     INTERNAL_AUTH_SECRET: dev-only-internal-secret-change-in-production
+    CV_S3_SECRET_KEY: dev-only-object-storage-secret
+    RABBITMQ_PASSWORD: dev-only-rabbitmq-password
+    REDIS_PASSWORD: dev-only-redis-password
     CV_ENCRYPTION_KEY: c21hcnRyZWNydWl0LWRldi1vbmx5LWN2LWtleS0zMmI=
     ADMIN_EMAIL: admin@smartrecruit.local
     ADMIN_PASSWORD: Admin-Dev-2026!
@@ -51,15 +60,25 @@ postgres:
 services:
   auth-service: { resources: { requests: { cpu: 25m } } }
   user-service: { resources: { requests: { cpu: 25m } } }
-  job-service: { resources: { requests: { cpu: 25m } } }
+  job-service: { resources: { requests: { cpu: 25m } }, env: { SEARCH_URL: "" } }
   application-service: { resources: { requests: { cpu: 25m } } }
   dashboard-service: { resources: { requests: { cpu: 25m } } }
   api-gateway: { resources: { requests: { cpu: 25m } } }
   ai-service: { resources: { requests: { cpu: 25m } } }
   frontend: { resources: { requests: { cpu: 10m } } }
 
-cvStorage:
+objectStorage:
   size: 1Gi
+  resources:
+    requests: { cpu: 25m }
+
+rabbitmq:
+  resources:
+    requests: { cpu: 25m }
+
+# Recherche dans Postgres : OpenSearch demanderait 800 Mo de plus à une petite machine. L'activer : enabled et SEARCH_URL.
+search:
+  enabled: false
 
 # Activé par Terraform quand kube-prometheus-stack est installé (CRDs ServiceMonitor/PrometheusRule).
 monitoring:

@@ -29,4 +29,16 @@ public record JobSearchCriteria(
         String tag,
         String benefit
 ) {
+
+    JobSearchCriteria withoutLocation() {
+        return new JobSearchCriteria(keyword, null, skills, contractType, experienceLevel, companyId, status, workMode, minSalary, language, category, tag, benefit);
+    }
+
+    JobSearchCriteria withoutContractType() {
+        return new JobSearchCriteria(keyword, location, skills, null, experienceLevel, companyId, status, workMode, minSalary, language, category, tag, benefit);
+    }
+
+    JobSearchCriteria withoutExperienceLevel() {
+        return new JobSearchCriteria(keyword, location, skills, contractType, null, companyId, status, workMode, minSalary, language, category, tag, benefit);
+    }
 }

@@ -58,7 +58,7 @@ describe('Kanban pipeline', () => {
     expect(onMove).toHaveBeenCalledWith('i', 'REJECTED');
   });
 
-  it('accepts a drop on an allowed column and ignores one on a forbidden column', () => {
+  it('accepts a drop on an allowed column and explains why a forbidden one is refused', () => {
     const { onMove } = show();
     const card = screen.getByText('Rania').closest('li') as HTMLElement;
     const transfer = dataTransfer();
@@ -68,10 +68,14 @@ describe('Kanban pipeline', () => {
 
     drop(column(/^Acceptée/), transfer);
     expect(onMove).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Une candidature « Reçue » ne peut pas passer à « Acceptée ». Étapes possibles : « En revue ».',
+    );
 
     fireEvent(card, start);
     drop(column(/^En revue/), transfer);
     expect(onMove).toHaveBeenCalledWith('r', 'IN_REVIEW');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('opens a card on click', async () => {

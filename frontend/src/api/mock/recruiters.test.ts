@@ -87,3 +87,27 @@ describe('mock candidate preferences (BE-USER-13)', () => {
     expect(!view.deleted && view.preferences?.availability).toBe('ACTIVE');
   });
 });
+
+describe('mock recruiter settings (BE-COMP-09, BE-COMP-10)', () => {
+  const slot = { day: 1, start: '09:00', end: '12:00' };
+
+  it('starts from the defaults and replaces every setting', async () => {
+    loginAs(EMAIL.recruiter);
+    const defaults = await recruiters.getSettings();
+    expect(defaults).toMatchObject({ signature: null, availability: [], language: 'fr' });
+    await recruiters.saveSettings({ ...defaults, signature: ' Sami ', availability: [slot] });
+    expect(await recruiters.getSettings()).toMatchObject({ signature: 'Sami', availability: [slot] });
+    loginAs(EMAIL.otherRecruiter);
+    expect((await recruiters.getSettings()).signature).toBeNull();
+  });
+
+  it('refuses a reversed slot, more than 21 slots and a long signature (400), and candidates (403)', async () => {
+    loginAs(EMAIL.recruiter);
+    const defaults = await recruiters.getSettings();
+    expect(await statusOf(recruiters.saveSettings({ ...defaults, availability: [{ ...slot, end: '08:00' }] }))).toBe(400);
+    expect(await statusOf(recruiters.saveSettings({ ...defaults, availability: Array.from({ length: 22 }, () => slot) }))).toBe(400);
+    expect(await statusOf(recruiters.saveSettings({ ...defaults, signature: 'x'.repeat(501) }))).toBe(400);
+    loginAs(EMAIL.candidate);
+    expect(await statusOf(recruiters.getSettings())).toBe(403);
+  });
+});

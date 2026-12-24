@@ -18,6 +18,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -120,6 +121,19 @@ public class JobCreateRequest {
      * {@link #getBenefits()}, which cleans the list.
      */
     private List<String> benefits;
+
+    /** BE-APP-09, optional: hide the identity of the candidates until the interview. */
+    private Boolean anonymous;
+
+    /** BE-JOB-09, optional. */
+    @Size(max = 5, message = "5 questions de présélection au plus")
+    private List<@NotNull(message = "Une question ne peut pas être vide") @Valid ScreeningQuestionRequest> screeningQuestions;
+
+    /** BE-JOB-16, optional: a member of the company, the author of the offer by default. */
+    private UUID contactRecruiterId;
+
+    /** BE-JOB-14, optional: a date to come keeps the offer in DRAFT until then. */
+    private Instant publishAt;
 
     /** The missions, or the description sent by a client predating BE-JOB-17. */
     @NotBlank(message = "Les missions sont obligatoires")

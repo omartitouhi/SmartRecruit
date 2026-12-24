@@ -7,10 +7,30 @@ spring:
     exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   application:
     name: application-service
+  rabbitmq:
+    # BE-OPS-13: broker of the events between services; without host they travel over HTTP.
+    host: ${RABBITMQ_HOST:}
+    username: ${RABBITMQ_USERNAME:smartrecruit}
+    password: ${RABBITMQ_PASSWORD:}
+    connection-timeout: 3s
+    publisher-confirm-type: simple
+    listener:
+      simple:
+        # Three attempts, then the message goes to the <queue>.dead queue of the broker.
+        default-requeue-rejected: false
+        prefetch: 10
+        retry:
+          enabled: true
+          max-retries: 2
+          initial-interval: 2s
+          multiplier: 5
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:application_db}
-    username: ${DB_USER:smartrecruit}
+    username: ${DB_USER:application_db}
     password: ${DB_PASSWORD:smartrecruit}
+    hikari:
+      # Up to 10 connections when busy, given back when idle: PostgreSQL shares its limit between all the replicas.
+      minimum-idle: 2
   # BE-NOTIF-02: SMTP server (MailHog in docker compose, UI on http://localhost:8025).
   mail:
     host: ${SMTP_HOST:localhost}
@@ -23,11 +43,16 @@ spring:
       mail.smtp.connectiontimeout: 5000
       mail.smtp.timeout: 5000
       mail.smtp.writetimeout: 5000
+  flyway:
+    # A database created before Flyway already has V1.
+    baseline-on-migrate: true
+    baseline-version: 1
   jpa:
     # Kept on (lazy @ElementCollection read in controllers); set explicitly to silence the startup warning.
     open-in-view: true
     hibernate:
-      ddl-auto: update
+      # BE-OPS-08: the schema comes from db/migration. "update" once, to catch up a database older than Flyway.
+      ddl-auto: ${DDL_AUTO:validate}
     show-sql: false
     properties:
       hibernate:
@@ -35,6 +60,9 @@ spring:
 
 management:
   health:
+    # BE-OPS-13: without broker the events go over HTTP, the service still works.
+    rabbit:
+      enabled: false
     # SMTP is best effort (BE-NOTIF-02): an unreachable mail server must not mark the service DOWN.
     mail:
       enabled: false
@@ -67,6 +95,12 @@ mail-delivery:
   from: ${MAIL_FROM:SmartRecruit <no-reply@smartrecruit.local>}
   frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:5173}
 
+push:
+  # BE-NOTIF-03: notifications on closed browsers. VAPID keys, base64url (docs/DEVOPS.md); empty = no push.
+  public-key: ${PUSH_PUBLIC_KEY:}
+  private-key: ${PUSH_PRIVATE_KEY:}
+  subject: ${PUSH_SUBJECT:https://smartrecruit.local}
+
 calendar:
   # BE-INT-04: Google Agenda / Outlook synchronisation of interviews. A provider without client id and secret is
   # reported as "not configured" (authorize -> 503): the service runs without any credentials.
@@ -91,3 +125,23 @@ calendar:
     # Microsoft identity platform has no token revocation endpoint: disconnecting forgets the tokens.
     revoke-uri: ${MS_CALENDAR_REVOKE_URI:}
     api-base-uri: ${MS_CALENDAR_API_BASE_URI:https://graph.microsoft.com/v1.0}
+
+interview-room:
+  # BE-INT-05: video room of the interviews. Browsers connect to each other; STUN tells them their public address
+  # (empty = same network only). TURN (coturn) relays for the networks that block direct connections, see docs/DEVOPS.md.
+  open-before: ${INTERVIEW_ROOM_OPEN_BEFORE:15m}
+  close-after: ${INTERVIEW_ROOM_CLOSE_AFTER:1h}
+  stun-urls: ${INTERVIEW_STUN_URLS:stun:stun.l.google.com:19302}
+  turn-urls: ${INTERVIEW_TURN_URLS:}
+  turn-secret: ${INTERVIEW_TURN_SECRET:}
+
+# BE-OPS-16: address of the traces (Jaeger, OTLP over HTTP), empty = trace ids in the logs only. The gateway decides which
+# requests are recorded, the services follow.
+tracing:
+  otlp-url: ${TRACING_OTLP_URL:}
+  sampling: ${TRACING_SAMPLING:1.0}
+
+# BE-OPS-16: the trace of the request on every line (ECS logs contain it by themselves).
+logging:
+  pattern:
+    correlation: "[%X{traceId:--}] "

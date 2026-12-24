@@ -70,6 +70,13 @@ export interface InterviewQuestion {
 }
 
 /** Réponse de POST /api/v1/ai/interview/questions — DATA_MODEL.md §4.9 (AI-INT-01) */
+export interface ApplicationSummary {
+  profile: string;
+  strengths: string;
+  concerns: string;
+  engine: string;
+}
+
 export interface InterviewQuestionsResult {
   /** 8 à 10 questions, triées par catégorie. */
   questions: InterviewQuestion[];

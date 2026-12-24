@@ -19,7 +19,7 @@ import { SavedJobsPage } from './SavedJobsPage';
 
 vi.mock('../../api/jobs', async (original) => ({
   ...(await original<typeof import('../../api/jobs')>()),
-  jobsApi: { search: vi.fn(), get: vi.fn(), recommendations: vi.fn(), saved: vi.fn(), save: vi.fn(), unsave: vi.fn() },
+  jobsApi: { search: vi.fn(), facets: vi.fn(), get: vi.fn(), recommendations: vi.fn(), saved: vi.fn(), save: vi.fn(), unsave: vi.fn() },
 }));
 vi.mock('../../api/applications', async (original) => ({
   ...(await original<typeof import('../../api/applications')>()),
@@ -58,6 +58,7 @@ const enriched = makeJob({
 beforeEach(() => {
   vi.resetAllMocks();
   applications.mine.mockResolvedValue([]);
+  jobs.facets.mockRejectedValue(new Error('indisponible'));
   jobs.get.mockResolvedValue(enriched);
   jobs.saved.mockResolvedValue([]);
   jobs.recommendations.mockResolvedValue([]);

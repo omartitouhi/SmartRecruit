@@ -1,6 +1,8 @@
 package com.smartrecruit.application.controller;
 
 import com.smartrecruit.application.dto.ApplicationStatsResponse;
+import com.smartrecruit.application.dto.FunnelStats;
+import com.smartrecruit.application.dto.IdentityVisibility;
 import com.smartrecruit.application.model.Application;
 import com.smartrecruit.application.model.ApplicationStatus;
 import com.smartrecruit.application.model.StatusHistoryEntry;
@@ -57,6 +59,28 @@ public class InternalApplicationController {
         return counts;
     }
 
+    /** BE-APP-09: is the candidate hidden from this company? */
+    @GetMapping("/identity")
+    @Transactional(readOnly = true)
+    public IdentityVisibility identity(@RequestParam UUID candidateId, @RequestParam UUID companyId) {
+        return new IdentityVisibility(applications.hiddenCandidates(companyId).contains(candidateId));
+    }
+
+    /** BE-APP-09: every candidate hidden from this company, left out of its talent search. */
+    @GetMapping("/hidden-candidates")
+    public Set<UUID> hiddenCandidates(@RequestParam UUID companyId) {
+        return applications.hiddenCandidates(companyId);
+    }
+
+    /** BE-JOB-11: only a candidate with an active application may take the test of an offer. */
+    @GetMapping("/applied")
+    public Applied applied(@RequestParam UUID candidateId, @RequestParam UUID jobId) {
+        return new Applied(applications.existsByJobIdAndCandidateIdAndStatusNot(jobId, candidateId, ApplicationStatus.WITHDRAWN));
+    }
+
+    public record Applied(boolean applied) {
+    }
+
     /** Bounds used when the dashboard asks for no period. */
     private static final Instant NO_START = Instant.EPOCH;
     private static final Instant NO_END = Instant.parse("9999-12-31T00:00:00Z");
@@ -82,6 +106,15 @@ public class InternalApplicationController {
         return ApplicationStatsResponse.from(applications.statusAndScoreOfCompany(companyId, ApplicationStatus.WITHDRAWN, start, end),
                 averageDecisionDays(applications.decidedOfCompanyBetween(companyId, DECIDED, start, end)),
                 applications.countUpcomingInterviewsOfCompany(companyId, ApplicationStatus.INTERVIEW, now));
+    }
+
+    /** BE-DASH-03: funnel of a company, or of one of its offers; withdrawn applications are left out. */
+    @GetMapping("/funnel")
+    @Transactional(readOnly = true)
+    public FunnelStats funnel(@RequestParam UUID companyId, @RequestParam(required = false) UUID jobId) {
+        return FunnelStats.of(jobId == null
+                ? applications.findByCompanyIdAndStatusNot(companyId, ApplicationStatus.WITHDRAWN)
+                : applications.findByCompanyIdAndJobIdAndStatusNot(companyId, jobId, ApplicationStatus.WITHDRAWN));
     }
 
     /** Mean days from {@code appliedAt} to the first ACCEPTED/REJECTED history entry, 1 decimal; null when none. */

@@ -1,11 +1,14 @@
 package com.smartrecruit.user.service;
 
+import com.smartrecruit.user.audit.AuditAction;
+import com.smartrecruit.user.audit.AuditEmitter;
 import com.smartrecruit.user.dto.CompanyPatchRequest;
 import com.smartrecruit.user.dto.CompanyPublicResponse;
 import com.smartrecruit.user.dto.CompanyResponse;
 import com.smartrecruit.user.dto.TestimonialRequest;
 import com.smartrecruit.user.exception.ApiException;
 import com.smartrecruit.user.model.Company;
+import com.smartrecruit.user.model.CompanyRole;
 import com.smartrecruit.user.repository.CompanyRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -14,8 +17,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -29,13 +34,15 @@ public class CompanyService {
     static final String ALREADY_IN_COMPANY = "Vous appartenez déjà à une entreprise";
 
     private final CompanyRepository companyRepository;
+    private final AuditEmitter audit;
 
     @Transactional
     public CompanyResponse create(UUID accountId, CompanyPatchRequest request) {
         if (companyRepository.findByMember(accountId).isPresent()) {
             throw new ApiException(HttpStatus.CONFLICT, ALREADY_IN_COMPANY);
         }
-        Company company = Company.builder().id(UUID.randomUUID()).members(new ArrayList<>(List.of(accountId))).build();
+        Company company = Company.builder().id(UUID.randomUUID()).members(new ArrayList<>(List.of(accountId)))
+                .owners(new HashSet<>(Set.of(accountId))).build();
         apply(company, request);
         try {
             return CompanyResponse.from(companyRepository.saveAndFlush(company));
@@ -57,8 +64,61 @@ public class CompanyService {
     @Transactional
     public CompanyResponse patch(UUID accountId, UUID companyId, CompanyPatchRequest request) {
         Company company = findForMember(accountId, companyId);
+        if (request.has("jobApprovalRequired")) {
+            requireOwner(accountId, company);
+        }
         apply(company, request);
         return CompanyResponse.from(companyRepository.saveAndFlush(company));
+    }
+
+    /** BE-COMP-05: an owner makes another member OWNER or MEMBER; 409 for the last owner. */
+    @Transactional
+    public CompanyResponse changeRole(UUID ownerId, UUID companyId, UUID memberId, CompanyRole role) {
+        Company company = lockForOwner(ownerId, companyId, memberId);
+        if (company.isOwner(memberId) != (role == CompanyRole.OWNER)) {
+            if (role == CompanyRole.OWNER) {
+                company.getOwners().add(memberId);
+            } else {
+                removeOwner(company, memberId);
+            }
+            audit.emit(ownerId, AuditAction.COMPANY_MEMBER_ROLE_CHANGED, "ACCOUNT", memberId);
+        }
+        return CompanyResponse.from(companyRepository.saveAndFlush(company));
+    }
+
+    /** BE-COMP-05: an owner removes a member, or leaves; 409 for the last owner. */
+    @Transactional
+    public void removeMember(UUID ownerId, UUID companyId, UUID memberId) {
+        Company company = lockForOwner(ownerId, companyId, memberId);
+        if (company.isOwner(memberId)) {
+            removeOwner(company, memberId);
+        }
+        company.getMembers().remove(memberId);
+        companyRepository.saveAndFlush(company);
+        audit.emit(ownerId, AuditAction.COMPANY_MEMBER_REMOVED, "ACCOUNT", memberId);
+    }
+
+    private Company lockForOwner(UUID ownerId, UUID companyId, UUID memberId) {
+        Company company = lockForMember(ownerId, companyId);
+        requireOwner(ownerId, company);
+        if (!company.getMembers().contains(memberId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Ce compte n'est pas membre de votre entreprise");
+        }
+        company.nameOwners();
+        return company;
+    }
+
+    private static void removeOwner(Company company, UUID memberId) {
+        if (company.getOwners().size() == 1) {
+            throw new ApiException(HttpStatus.CONFLICT, "Nommez d'abord un autre propriétaire : une entreprise en garde toujours un");
+        }
+        company.getOwners().remove(memberId);
+    }
+
+    private static void requireOwner(UUID accountId, Company company) {
+        if (!company.isOwner(accountId)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Réservé aux propriétaires de l'entreprise");
+        }
     }
 
     private static void apply(Company company, CompanyPatchRequest request) {
@@ -114,6 +174,9 @@ public class CompanyService {
         if (request.has("testimonials")) {
             replace(company.getTestimonials(), request.testimonials() == null ? null
                     : request.testimonials().stream().map(TestimonialRequest::toModel).toList());
+        }
+        if (request.has("jobApprovalRequired")) {
+            company.setJobApprovalRequired(Boolean.TRUE.equals(request.jobApprovalRequired()));
         }
         if (request.has("technologies")) {
             replace(company.getTechnologies(), request.technologies());

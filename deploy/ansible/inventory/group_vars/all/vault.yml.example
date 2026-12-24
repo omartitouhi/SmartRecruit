@@ -5,5 +5,11 @@
 vault_openrouter_api_key: "sk-or-..."
 vault_admin_password: "Changer-Moi-2026!"
 vault_db_password: "changer-moi"
+# openssl rand -hex 32
+vault_jwt_secret: "..."
+vault_internal_auth_secret: "..."
+# openssl rand -base64 32 ; ne plus changer ensuite (CV et doubles authentifications illisibles).
+vault_cv_encryption_key: "..."
+vault_two_factor_encryption_key: "..."
 # Dépôt GitHub privé : jeton « fine-grained » limité au dépôt SmartRecruit, permission Contents en lecture seule.
 vault_github_token: "github_pat_..."

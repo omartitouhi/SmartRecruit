@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.UUID;
 
 /**
  * Issues and parses access JWTs. Claims follow {@code DATA_MODEL.md} §1: {@code sub} = account id,
@@ -35,12 +36,16 @@ public class JwtService {
         this.clock = clock;
     }
 
-    public String generateAccessToken(Account account) {
+    /** BE-AUTH-10: session the token comes from, read back by auth-service only. */
+    public static final String SESSION_CLAIM = "sid";
+
+    public String generateAccessToken(Account account, UUID sessionId) {
         Instant now = clock.instant();
         return Jwts.builder()
                 .subject(account.getId().toString())
                 .claim(ROLE_CLAIM, account.getRole().name())
                 .claim(EMAIL_VERIFIED_CLAIM, account.isEmailVerified())
+                .claim(SESSION_CLAIM, sessionId.toString())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(accessTokenTtl)))
                 .signWith(key)
@@ -57,6 +62,16 @@ public class JwtService {
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
+    }
+
+    /** Session of an {@code Authorization} header; null when it has none (token issued before BE-AUTH-10). */
+    public UUID sessionOf(String authorization) {
+        try {
+            String sid = parse(authorization.substring("Bearer ".length()).strip()).get(SESSION_CLAIM, String.class);
+            return sid == null ? null : UUID.fromString(sid);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     public Duration getAccessTokenTtl() {

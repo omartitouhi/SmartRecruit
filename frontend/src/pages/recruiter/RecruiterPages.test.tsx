@@ -56,7 +56,7 @@ vi.mock('../../api/recruiters', async (original) => ({
 }));
 vi.mock('../../api/dashboard', async (original) => ({
   ...(await original<typeof import('../../api/dashboard')>()),
-  dashboardApi: { companyStats: vi.fn() },
+  dashboardApi: { companyStats: vi.fn(), funnel: vi.fn() },
 }));
 
 const candidates = vi.mocked(candidatesApi);
@@ -72,6 +72,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   companies.getMine.mockResolvedValue(makeCompany());
   applications.upcomingInterviews.mockResolvedValue([]);
+  recruiters.get.mockRejectedValue(new HttpError(404));
+  dashboard.funnel.mockResolvedValue({ steps: [], rejected: 0, averageTimeToHireDays: null });
 });
 
 /** Fields of the company page left empty in the form (FE-COMP-11 to 16). */
@@ -242,6 +244,10 @@ describe('publication form', () => {
       category: null,
       tags: [],
       benefits: [],
+      anonymous: false,
+      contactRecruiterId: null,
+      publishAt: null,
+      screeningQuestions: [],
     });
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/recruiter/jobs'));
   });
@@ -608,7 +614,7 @@ describe('accept-invitation page', () => {
 
   it.each([
     [410, /a expiré/],
-    [400, /pas valide ou a déjà été utilisée/],
+    [400, /pas valide/],
     [409, /déjà rattaché à une entreprise/],
   ])('explains a %s answer', async (status, message) => {
     const user = userEvent.setup();

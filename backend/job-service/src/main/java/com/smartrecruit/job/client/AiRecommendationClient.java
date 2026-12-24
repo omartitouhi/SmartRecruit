@@ -48,4 +48,24 @@ public class AiRecommendationClient {
                 .body(AiRecommendations.class);
         return response == null || response.recommendations() == null ? List.of() : response.recommendations();
     }
+
+    /** {@code POST /api/v1/ai/recommendation/candidates} (AI-REC-04, {@code DATA_MODEL.md} §4.8). */
+    public record AiCandidate(UUID candidateId, double score, List<String> matchedSkills, String explanation) {
+    }
+
+    record AiCandidates(List<AiCandidate> recommendations) {
+    }
+
+    /**
+     * The best candidates for an offer; those without an analysed CV are left out.
+     *
+     * @throws org.springframework.web.client.HttpClientErrorException.NotFound if the offer was never analysed
+     * @throws org.springframework.web.client.RestClientException               if ai-service fails or is unreachable
+     */
+    public List<AiCandidate> recommendCandidates(UUID jobId, List<UUID> candidateIds) {
+        AiCandidates response = client.post().uri("/api/v1/ai/recommendation/candidates")
+                .body(Map.of("jobId", jobId, "candidateIds", candidateIds))
+                .retrieve().body(AiCandidates.class);
+        return response == null || response.recommendations() == null ? List.of() : response.recommendations();
+    }
 }

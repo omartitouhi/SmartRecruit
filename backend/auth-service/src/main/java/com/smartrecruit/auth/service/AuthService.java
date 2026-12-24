@@ -10,6 +10,7 @@ import com.smartrecruit.auth.exception.ApiException;
 import com.smartrecruit.auth.exception.EmailAlreadyUsedException;
 import com.smartrecruit.auth.model.Account;
 import com.smartrecruit.auth.model.AccountStatus;
+import com.smartrecruit.auth.model.RefreshToken;
 import com.smartrecruit.auth.model.Role;
 import com.smartrecruit.auth.repository.AccountRepository;
 import org.springframework.http.HttpStatus;
@@ -35,6 +36,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
     private final EmailVerificationService emailVerificationService;
+    private final TwoFactorService twoFactor;
     private final AuthProperties.Lockout lockout;
     private final Clock clock;
     // Compared against when the email is unknown so both failure paths cost one BCrypt check.
@@ -42,12 +44,14 @@ public class AuthService {
 
     public AuthService(AccountRepository accountRepository, PasswordEncoder passwordEncoder, JwtService jwtService,
                        RefreshTokenService refreshTokenService, EmailVerificationService emailVerificationService,
+                       TwoFactorService twoFactor,
                        AuthProperties properties, Clock clock) {
         this.accountRepository = accountRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.refreshTokenService = refreshTokenService;
         this.emailVerificationService = emailVerificationService;
+        this.twoFactor = twoFactor;
         this.lockout = properties.lockout();
         this.clock = clock;
         this.dummyPasswordHash = passwordEncoder.encode("dummy-password-for-timing");
@@ -84,11 +88,12 @@ public class AuthService {
     }
 
     /**
-     * Failed attempts must be persisted even though the method ends with an exception,
+     * 428 asks for the code of an account with two-factor authentication (BE-AUTH-09); a wrong code counts as a
+     * failed attempt. Failed attempts must be persisted even though the method ends with an exception,
      * hence {@code noRollbackFor}.
      */
     @Transactional(noRollbackFor = ApiException.class)
-    public TokenResponse login(LoginRequest request) {
+    public TokenResponse login(LoginRequest request, Device device) {
         Instant now = clock.instant();
         Optional<Account> found = accountRepository.findByEmail(normalizeEmail(request.email()));
         if (found.isEmpty()) {
@@ -109,19 +114,29 @@ public class AuthService {
         if (account.getStatus() != AccountStatus.ACTIVE) {
             throw invalidCredentials();
         }
+        if (account.hasTwoFactor()) {
+            if (request.code() == null || request.code().isBlank()) {
+                throw new ApiException(HttpStatus.PRECONDITION_REQUIRED, "Code de vérification requis");
+            }
+            if (!twoFactor.accept(account, request.code())) {
+                registerFailedAttempt(account, now);
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "Code de vérification incorrect");
+            }
+        }
         account.setFailedLoginAttempts(0);
         account.setFirstFailedLoginAt(null);
         account.setLockedUntil(null);
         accountRepository.recordActivity(account.getId(), AccountStatus.ACTIVE, now);
-        return issueTokens(account);
+        return issueTokens(account, null, device);
     }
 
     /**
      * Exchanges a refresh token for a new access token and a new refresh token (rotation).
      */
     @Transactional(noRollbackFor = ApiException.class)
-    public TokenResponse refresh(RefreshTokenRequest request) {
-        Account account = refreshTokenService.consume(request.refreshToken())
+    public TokenResponse refresh(RefreshTokenRequest request, Device device) {
+        RefreshToken consumed = refreshTokenService.consume(request.refreshToken()).orElse(null);
+        Account account = Optional.ofNullable(consumed).map(RefreshToken::getAccountId)
                 .flatMap(accountRepository::findById)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED,
                         "Refresh token invalide, expiré ou révoqué. Veuillez vous reconnecter."));
@@ -129,7 +144,7 @@ public class AuthService {
             throw new ApiException(HttpStatus.UNAUTHORIZED, ACCOUNT_DISABLED);
         }
         accountRepository.recordActivity(account.getId(), AccountStatus.ACTIVE, clock.instant());
-        return issueTokens(account);
+        return issueTokens(account, consumed, device);
     }
 
     @Transactional
@@ -137,10 +152,10 @@ public class AuthService {
         refreshTokenService.revoke(request.refreshToken());
     }
 
-    TokenResponse issueTokens(Account account) {
-        String accessToken = jwtService.generateAccessToken(account);
-        String refreshToken = refreshTokenService.issue(account.getId());
-        return TokenResponse.bearer(accessToken, refreshToken, jwtService.getAccessTokenTtl().toSeconds());
+    TokenResponse issueTokens(Account account, RefreshToken previous, Device device) {
+        RefreshTokenService.Issued issued = refreshTokenService.issue(account.getId(), previous, device);
+        String accessToken = jwtService.generateAccessToken(account, issued.sessionId());
+        return TokenResponse.bearer(accessToken, issued.rawToken(), jwtService.getAccessTokenTtl().toSeconds());
     }
 
     private void registerFailedAttempt(Account account, Instant now) {

@@ -2,6 +2,7 @@ import type {
   Application,
   ApplicationNote,
   ApplicationStatus,
+  ApplicationSummary,
   EvaluationRequest,
   EvaluationSummary,
   InterviewEvaluation,
@@ -9,6 +10,8 @@ import type {
   InterviewQuestionsResult,
   InterviewRequest,
   MatchScore,
+  Referral,
+  RejectionReason,
   SkillGapResult,
   UpcomingInterview,
 } from '../types';
@@ -20,6 +23,8 @@ export interface StatusChangeOptions {
   /** Explication adressée au candidat, 2000 caractères au plus. */
   message?: string;
   interview?: InterviewRequest;
+  /** BE-APP-08 — seulement vers REJECTED. */
+  rejectionReason?: RejectionReason;
 }
 
 export interface NoteRequest {
@@ -28,9 +33,29 @@ export interface NoteRequest {
   rating?: number | null;
 }
 
+/** Réponse à une question de présélection (BE-JOB-09) : YES, NO, un choix ou un texte. */
+export interface ScreeningReply {
+  questionId: string;
+  answer: string;
+}
+
+export interface CoverLetterDraft {
+  letter: string;
+  matchedSkills: string[];
+  engine: string;
+}
+
 export interface ApplicationsApi {
   /** Lettre de motivation facultative (5000 caractères) ; 409 si la date limite de l'offre est passée. */
-  apply(jobId: string, coverLetter?: string): Promise<Application>;
+  apply(jobId: string, coverLetter?: string, answers?: ScreeningReply[]): Promise<Application>;
+  /** AI-APP-01 — brouillon de lettre pour le candidat connecté ; 422 sans CV analysé. */
+  coverLetter(candidateId: string, jobId: string): Promise<CoverLetterDraft>;
+  /** BE-APP-10 — invite une personne à postuler par email ; 409 si elle est déjà cooptée pour l'offre. */
+  refer(jobId: string, email: string, message?: string): Promise<Referral>;
+  /** BE-INT-05 — créneaux libres selon les disponibilités et les entretiens du recruteur (instants ISO). */
+  suggestSlots(applicationId: string, durationMinutes?: number): Promise<string[]>;
+  /** BE-DASH-04 — fichier CSV des candidatures d'une offre (nom, statut, score, date) ; l'export est audité. */
+  exportCsv(jobId: string): Promise<Blob>;
   mine(): Promise<Application[]>;
   /** Triées par score décroissant (sans score en dernier), sans les candidatures retirées. */
   forJob(jobId: string): Promise<Application[]>;
@@ -63,6 +88,8 @@ export interface ApplicationsApi {
   skillGap(candidateId: string, jobId: string): Promise<SkillGapResult>;
   /** AI-INT-01 — 8 à 10 questions d'entretien par catégorie (recruteur) ; 422 si le CV n'est pas analysé. */
   interviewQuestions(candidateId: string, jobId: string): Promise<InterviewQuestionsResult>;
+  /** AI-APP-02 — résumé en 3 phrases (recruteur) ; 422 si le CV n'est pas analysé. */
+  summary(candidateId: string, jobId: string): Promise<ApplicationSummary>;
   /** BE-INT-03 — synthèse des évaluations d'entretien de l'équipe (recruteur membre ou admin). */
   evaluations(applicationId: string): Promise<EvaluationSummary>;
   /** BE-INT-03 — crée ou remplace l'évaluation du recruteur connecté ; 409 si l'entretien n'est ni confirmé ni passé. */
@@ -71,9 +98,25 @@ export interface ApplicationsApi {
 
 // application-service — API_CONTRACTS.md §3.
 export const httpApplicationsApi: ApplicationsApi = {
-  async apply(jobId, coverLetter) {
-    const body = coverLetter?.trim() ? { jobId, coverLetter: coverLetter.trim() } : { jobId };
+  async apply(jobId, coverLetter, answers) {
+    const body = {
+      jobId,
+      ...(coverLetter?.trim() ? { coverLetter: coverLetter.trim() } : {}),
+      ...(answers?.length ? { answers } : {}),
+    };
     return (await apiClient.post<Application>('/applications', body)).data;
+  },
+  async coverLetter(candidateId, jobId) {
+    return (await apiClient.post<CoverLetterDraft>('/ai/cover-letter', { candidateId, jobId })).data;
+  },
+  async refer(jobId, email, message) {
+    return (await apiClient.post<Referral>('/applications/referrals', { jobId, email, message: message?.trim() || null })).data;
+  },
+  async suggestSlots(applicationId, durationMinutes = 60) {
+    return (await apiClient.get<string[]>(`/applications/${applicationId}/interview/suggestions`, { params: { durationMinutes } })).data;
+  },
+  async exportCsv(jobId) {
+    return (await apiClient.get<Blob>('/applications/export', { params: { jobId }, responseType: 'blob' })).data;
   },
   async mine() {
     return (await apiClient.get<Application[]>('/applications/me')).data;
@@ -86,6 +129,7 @@ export const httpApplicationsApi: ApplicationsApi = {
       status,
       ...(options.message?.trim() ? { message: options.message.trim() } : {}),
       ...(options.interview ? { interview: options.interview } : {}),
+      ...(options.rejectionReason ? { rejectionReason: options.rejectionReason } : {}),
     };
     return (await apiClient.patch<Application>(`/applications/${applicationId}/status`, body)).data;
   },
@@ -134,6 +178,9 @@ export const httpApplicationsApi: ApplicationsApi = {
   // AI-INT-01 — DATA_MODEL.md §4.9.
   async interviewQuestions(candidateId, jobId) {
     return (await apiClient.post<InterviewQuestionsResult>('/ai/interview/questions', { candidateId, jobId })).data;
+  },
+  async summary(candidateId, jobId) {
+    return (await apiClient.post<ApplicationSummary>('/ai/applications/summary', { candidateId, jobId })).data;
   },
   // BE-INT-03 — API_CONTRACTS.md §7.7.
   async evaluations(applicationId) {

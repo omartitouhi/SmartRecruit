@@ -1,6 +1,7 @@
 package com.smartrecruit.user.gdpr;
 
 import com.smartrecruit.user.security.InternalIdentityVerifier;
+import com.smartrecruit.user.tracing.TraceFilter;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -20,16 +21,19 @@ public class ErasureClient {
     private final RestClient aiService;
     private final RestClient jobService;
     private final RestClient applicationService;
+    private final RestClient dashboardService;
     private final InternalIdentityVerifier signer;
 
     public ErasureClient(GdprErasureProperties properties, InternalIdentityVerifier signer) {
         HttpClient httpClient = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(5)).build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofSeconds(10));
-        this.authService = RestClient.builder().baseUrl(properties.authServiceUri()).requestFactory(requestFactory).build();
-        this.aiService = RestClient.builder().baseUrl(properties.aiServiceUri()).requestFactory(requestFactory).build();
-        this.jobService = RestClient.builder().baseUrl(properties.jobServiceUri()).requestFactory(requestFactory).build();
-        this.applicationService = RestClient.builder().baseUrl(properties.applicationServiceUri())
+        this.authService = TraceFilter.restClient().baseUrl(properties.authServiceUri()).requestFactory(requestFactory).build();
+        this.aiService = TraceFilter.restClient().baseUrl(properties.aiServiceUri()).requestFactory(requestFactory).build();
+        this.jobService = TraceFilter.restClient().baseUrl(properties.jobServiceUri()).requestFactory(requestFactory).build();
+        this.applicationService = TraceFilter.restClient().baseUrl(properties.applicationServiceUri())
+                .requestFactory(requestFactory).build();
+        this.dashboardService = TraceFilter.restClient().baseUrl(properties.dashboardServiceUri())
                 .requestFactory(requestFactory).build();
         this.signer = signer;
     }
@@ -58,6 +62,11 @@ public class ErasureClient {
      */
     public void eraseApplicationData(UUID candidateId) {
         delete(applicationService, "/internal/v1/candidates/{id}/data", candidateId);
+    }
+
+    /** Removes the support requests from dashboard-service (BE-SUP-01). Any non-2xx answer throws. */
+    public void eraseSupportRequests(UUID candidateId) {
+        delete(dashboardService, "/internal/v1/candidates/{id}/data", candidateId);
     }
 
     private void delete(RestClient client, String path, UUID id) {

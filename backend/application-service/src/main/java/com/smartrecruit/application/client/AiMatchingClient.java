@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -29,6 +30,19 @@ public class AiMatchingClient {
 
     public AiMatchingClient(ServiceEndpointsProperties endpoints, InternalIdentityVerifier signer, Clock clock) {
         this.client = ServiceRestClients.create(endpoints.aiServiceUri(), signer, clock, Duration.ofSeconds(15));
+    }
+
+    private record SkillGap(List<String> missingSkills) {
+    }
+
+    /** Skills of the offer missing from the analysed CV (AI-REC-02); empty Optional when ai-service cannot tell. */
+    public Optional<List<String>> missingSkills(UUID candidateId, UUID jobId) {
+        try {
+            return ServiceRestClients.find(client, SkillGap.class, "ai-service",
+                    "/api/v1/ai/skill-gap/candidates/{candidateId}/jobs/{jobId}", candidateId, jobId).map(SkillGap::missingSkills);
+        } catch (ApiException e) {
+            return Optional.empty();
+        }
     }
 
     /** @throws ApiException 503 if ai-service fails, times out or answers nothing */

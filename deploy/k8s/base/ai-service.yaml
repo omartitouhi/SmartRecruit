@@ -34,10 +34,11 @@ spec:
               until pg_isready -h postgres -p 5432 -U "$DB_USER"; do echo "waiting for postgres"; sleep 2; done
           env:
             - name: DB_USER
-              valueFrom:
-                secretKeyRef:
-                  name: app-secrets
-                  key: DB_USER
+              value: ai_db
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
       containers:
         - name: ai-service
           image: ghcr.io/omartitouhi/smartrecruit/ai-service:latest
@@ -51,15 +52,17 @@ spec:
             - name: DB_NAME
               value: ai_db
             - name: DB_USER
-              valueFrom:
-                secretKeyRef:
-                  name: app-secrets
-                  key: DB_USER
+              value: ai_db
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: app-secrets
-                  key: DB_PASSWORD
+                  key: AI_DB_PASSWORD
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: RABBITMQ_PASSWORD
             - name: OPENROUTER_API_KEY
               valueFrom:
                 secretKeyRef:
@@ -88,7 +91,7 @@ spec:
               cpu: 100m
               memory: 128Mi
             limits:
-              memory: 512Mi
+              memory: 768Mi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

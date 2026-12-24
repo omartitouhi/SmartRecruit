@@ -4,6 +4,7 @@ import { isMocked } from '../../api/client';
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '../../api/mock/seed';
 import { HOME_BY_ROLE, useAuth } from '../../auth/context';
 import { GuestOnly } from '../../auth/RequireRole';
+import { OAuthButtons } from '../../components/domain/OAuthButtons';
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/Field';
 import { Alert } from '../../components/ui/States';
@@ -22,6 +23,8 @@ export function LoginPage() {
   const [email, setEmail] = useState(registeredEmail ?? '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  /** null : pas encore demandé (FE-AUTH-07). */
+  const [code, setCode] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   function onSubmit(e: FormEvent) {
@@ -30,20 +33,33 @@ export function LoginPage() {
       setError('Renseignez votre email et votre mot de passe.');
       return;
     }
-    void signIn(email, password);
+    if (code !== null && !code.trim()) {
+      setError('Saisissez le code de votre application, ou un code de secours.');
+      return;
+    }
+    void signIn(email, password, code?.trim());
   }
 
-  async function signIn(loginEmail: string, loginPassword: string) {
+  async function signIn(loginEmail: string, loginPassword: string, loginCode?: string) {
     setSubmitting(true);
     setError(null);
     try {
-      const account = await login(loginEmail, loginPassword);
+      const account = await (loginCode ? login(loginEmail, loginPassword, loginCode) : login(loginEmail, loginPassword));
       navigate(next ?? HOME_BY_ROLE[account.role], { replace: true });
     } catch (err) {
       const ui = toUiError(err);
+      if (ui.status === 428) {
+        setCode('');
+        setSubmitting(false);
+        return;
+      }
       setError(
         ui.status === 401
-          ? 'Email ou mot de passe incorrect.'
+          ? /désactivé/.test(ui.message) // said only after the right password
+            ? 'Ce compte est désactivé. Contactez un administrateur.'
+            : loginCode
+              ? 'Code incorrect ou déjà utilisé. Attendez le suivant.'
+              : 'Email ou mot de passe incorrect.'
           : ui.status === 429
             ? 'Trop de tentatives sur ce compte. Il est bloqué 15 minutes.'
             : ui.message,
@@ -67,12 +83,26 @@ export function LoginPage() {
             </Alert>
           )}
           {error && <Alert tone="error">{error}</Alert>}
+          {code !== null && (
+            <TextField
+              label="Code de vérification"
+              autoComplete="one-time-code"
+              maxLength={20}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              hint="Les 6 chiffres de votre application, ou un code de secours."
+              autoFocus
+            />
+          )}
           <TextField
             label="Email"
             type="email"
             autoComplete="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setCode(null);
+            }}
             autoFocus
             required
           />
@@ -93,6 +123,7 @@ export function LoginPage() {
             Se connecter
           </Button>
         </form>
+        <OAuthButtons next={next} />
 
         {isMocked('auth') && (
           <div className="demo-accounts">

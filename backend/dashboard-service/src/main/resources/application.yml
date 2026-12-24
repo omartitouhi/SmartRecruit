@@ -7,21 +7,60 @@ spring:
     exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   application:
     name: dashboard-service
+  rabbitmq:
+    # BE-OPS-13: broker of the events between services; without host they travel over HTTP.
+    host: ${RABBITMQ_HOST:}
+    username: ${RABBITMQ_USERNAME:smartrecruit}
+    password: ${RABBITMQ_PASSWORD:}
+    connection-timeout: 3s
+    listener:
+      simple:
+        # Three attempts, then the message goes to the <queue>.dead queue of the broker.
+        default-requeue-rejected: false
+        prefetch: 10
+        retry:
+          enabled: true
+          max-retries: 2
+          initial-interval: 2s
+          multiplier: 5
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:dashboard_db}
-    username: ${DB_USER:smartrecruit}
+    username: ${DB_USER:dashboard_db}
     password: ${DB_PASSWORD:smartrecruit}
+    hikari:
+      # Up to 10 connections when busy, given back when idle: PostgreSQL shares its limit between all the replicas.
+      minimum-idle: 2
+  flyway:
+    # A database created before Flyway already has V1.
+    baseline-on-migrate: true
+    baseline-version: 1
   jpa:
     # Kept on (lazy @ElementCollection read in controllers); set explicitly to silence the startup warning.
     open-in-view: true
     hibernate:
-      ddl-auto: update
+      # BE-OPS-08: the schema comes from db/migration. "update" once, to catch up a database older than Flyway.
+      ddl-auto: ${DDL_AUTO:validate}
     show-sql: false
     properties:
       hibernate:
         format_sql: true
 
+# BE-OPS-14: shared by the replicas; empty host = each one works alone.
+# Not "redis.port" nor REDIS_PORT: Kubernetes sets that variable to tcp://… for the Service named redis.
+shared-store:
+  host: ${REDIS_HOST:}
+  port: ${REDIS_SERVER_PORT:6379}
+  password: ${REDIS_PASSWORD:}
+
+stats:
+  # BE-OPS-14: how long the figures of a dashboard may be reused; 0 = never.
+  cache-ttl: ${STATS_CACHE_TTL:60s}
+
 management:
+  health:
+    # BE-OPS-13: without broker the events go over HTTP, the service still works.
+    rabbit:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -41,3 +80,14 @@ services:
 internal-auth:
   # Verifies the identity headers signed by the api-gateway (BE-SEC-04).
   secret: ${INTERNAL_AUTH_SECRET:dev-only-internal-auth-secret-change-in-production}
+
+# BE-OPS-16: address of the traces (Jaeger, OTLP over HTTP), empty = trace ids in the logs only. The gateway decides which
+# requests are recorded, the services follow.
+tracing:
+  otlp-url: ${TRACING_OTLP_URL:}
+  sampling: ${TRACING_SAMPLING:1.0}
+
+# BE-OPS-16: the trace of the request on every line (ECS logs contain it by themselves).
+logging:
+  pattern:
+    correlation: "[%X{traceId:--}] "

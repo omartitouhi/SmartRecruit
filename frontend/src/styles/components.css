@@ -731,21 +731,11 @@ kbd {
   line-height: 18px;
   text-align: center;
 }
-.bell__menu {
+.bell .bell__menu.account__menu {
   top: calc(100% + 8px);
   width: min(340px, 86vw);
   max-height: 70vh;
   overflow-y: auto;
-}
-@media (max-width: 760px) {
-  /* Anchored to the whole capsule: the bell is too far from the edge for a menu this wide. */
-  .bell {
-    position: static;
-  }
-  .bell__menu {
-    left: 0;
-    width: auto;
-  }
 }
 .bell__head {
   display: flex;
@@ -754,11 +744,18 @@ kbd {
   gap: 8px;
   padding: 8px 12px;
 }
+.bell__push {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  font-size: var(--text-sm);
+}
 .bell__empty {
   padding: 8px 12px 12px;
 }
-.bell__item {
+.bell .bell__item {
   display: block;
+  height: auto;
+  padding-block: 8px;
   width: 100%;
   text-align: left;
   white-space: normal;
@@ -771,6 +768,18 @@ kbd {
   display: block;
   font-size: var(--text-xs);
   font-weight: 400;
+}
+
+/* Sur téléphone, le menu prend la largeur de la capsule au lieu de dépasser. */
+@media (max-width: 760px) {
+  .bell {
+    position: static;
+  }
+  .bell .bell__menu.account__menu {
+    left: 0;
+    right: 0;
+    width: auto;
+  }
 }
 
 /* FE-USER-09 / FE-USER-10 — compétences du profil avec niveau, langues avec niveau CECRL. */

@@ -54,6 +54,7 @@ class ImmediateErasureIntegrationTest {
         registry.add("gdpr.erasure.ai-service-uri", () -> uri);
         registry.add("gdpr.erasure.job-service-uri", () -> uri);
         registry.add("gdpr.erasure.application-service-uri", () -> uri);
+        registry.add("gdpr.erasure.dashboard-service-uri", () -> uri);
     }
 
     @AfterAll
@@ -83,6 +84,6 @@ class ImmediateErasureIntegrationTest {
             Thread.sleep(50);
         }
         assertThat(deletedRepository.findById(candidateId).orElseThrow().isFullyErased()).isTrue();
-        assertThat(HITS.get()).isEqualTo(4);
+        assertThat(HITS.get()).isEqualTo(5);
     }
 }

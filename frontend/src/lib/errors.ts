@@ -11,6 +11,7 @@ export interface UiError {
 const FALLBACK: Record<number, string> = {
   400: 'La requête contient des erreurs.',
   401: 'Votre session a expiré. Reconnectez-vous.',
+  402: 'Cette action demande l’offre Premium.',
   403: 'Vous n’avez pas accès à cette ressource.',
   404: 'Ressource introuvable.',
   409: 'Cette ressource existe déjà.',

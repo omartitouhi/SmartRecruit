@@ -1,4 +1,4 @@
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 # Réseau lent ou instable : cache npm conservé entre les builds, réessais et timeouts longs.
@@ -10,7 +10,12 @@ ARG VITE_MOCK_MODULES=
 ENV VITE_USE_MOCKS=$VITE_USE_MOCKS VITE_MOCK_MODULES=$VITE_MOCK_MODULES
 RUN npm run build
 
-FROM nginx:alpine
+# BE-OPS-11 : nginx sans root, donc sur un port au-dessus de 1024.
+FROM nginxinc/nginx-unprivileged:alpine
+# Correctifs Alpine parus depuis la publication de l'image de base (Trivy bloque les failles critiques corrigeables).
+USER root
+RUN apk upgrade --no-cache
+USER 101
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
-EXPOSE 80
+EXPOSE 8080

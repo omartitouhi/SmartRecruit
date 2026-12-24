@@ -10,6 +10,7 @@ import type {
   PaginatedResponse,
   RecommendedJob,
   RecruitmentStepRequest,
+  ScreeningQuestion,
   WorkMode,
 } from '../types';
 import { apiClient, isMocked } from './client';
@@ -24,7 +25,7 @@ export interface JobSummary extends Job {
 }
 
 export interface JobSearchParams {
-  /** Cherche dans le titre et la description. */
+  /** Titre, compétences et description ; avec OpenSearch, malgré les fautes et par synonyme (BE-OPS-15). */
   keyword?: string;
   location?: string;
   /** Au moins une des compétences doit être demandée par l'offre. */
@@ -45,6 +46,18 @@ export interface JobSearchParams {
   benefit?: string;
   page?: number;
   size?: number;
+}
+
+export interface Facet<T extends string = string> {
+  value: T;
+  count: number;
+}
+
+/** BE-OPS-15 : nombre d'offres de la recherche par valeur, sans tenir compte du filtre sur ce champ ; 10 villes au plus. */
+export interface JobFacets {
+  locations: Facet[];
+  contractTypes: Facet<ContractType>[];
+  experienceLevels: Facet<ExperienceLevel>[];
 }
 
 /** Corps de POST /jobs : l'entreprise est déduite du recruteur, l'offre part PUBLISHED. */
@@ -83,11 +96,22 @@ export interface JobCreateRequest {
   tags?: string[];
   /** 20 avantages au plus ; liste vide = ceux de l'entreprise. */
   benefits?: string[];
+  /** BE-APP-09 : recrutement anonyme, false par défaut. */
+  anonymous?: boolean;
+  /** BE-JOB-09 : 5 au plus ; `id` absent pour une nouvelle question. */
+  screeningQuestions?: ScreeningQuestionRequest[];
+  /** BE-JOB-16 : membre de l'entreprise, l'auteur par défaut. */
+  contactRecruiterId?: string | null;
+  /** BE-JOB-14 : une date à venir garde l'offre en brouillon jusque-là. */
+  publishAt?: string | null;
 }
+
+export type ScreeningQuestionRequest = Omit<ScreeningQuestion, 'id'> & { id?: string };
 
 export interface JobsApi {
   recommendations(limit?: number): Promise<RecommendedJob[]>;
   search(params: JobSearchParams): Promise<PaginatedResponse<JobSummary>>;
+  facets(params: JobSearchParams): Promise<JobFacets>;
   get(jobId: string): Promise<JobSummary>;
   create(request: JobCreateRequest): Promise<Job>;
   /** Merge patch ; 403 autre entreprise, 409 si l'offre est CLOSED ou MODERATED. */
@@ -96,6 +120,10 @@ export interface JobsApi {
   updateStatus(jobId: string, status: JobStatus): Promise<Job>;
   /** Copie en brouillon (« (copie) »), sans date limite ; 409 si l'offre est MODERATED. */
   duplicate(jobId: string): Promise<Job>;
+  /** BE-JOB-15 : offres en attente de validation ; 403 si l'appelant n'est pas propriétaire. */
+  pendingApproval(): Promise<Job[]>;
+  /** BE-JOB-15 : publie l'offre, ou la renvoie en brouillon avec un motif. */
+  decideApproval(jobId: string, approved: boolean, reason?: string): Promise<Job>;
   /** Supprime un brouillon de son entreprise ; 409 pour une offre déjà publiée (la clôturer). */
   remove(jobId: string): Promise<void>;
   /** Candidat : ajoute l'offre (PUBLISHED) à ses favoris, idempotent ; 404 sinon, 409 au-delà de 200. */
@@ -126,6 +154,9 @@ export const httpJobsApi: JobsApi = {
   async search(params) {
     return (await apiClient.get<PaginatedResponse<JobSummary>>('/jobs', { params: clean(params) })).data;
   },
+  async facets(params) {
+    return (await apiClient.get<JobFacets>('/jobs/facets', { params: clean(params) })).data;
+  },
   async get(jobId) {
     return (await apiClient.get<JobSummary>(`/jobs/${jobId}`)).data;
   },
@@ -141,6 +172,12 @@ export const httpJobsApi: JobsApi = {
   // EXT-JOB-01 / EXT-SAVED-01 — API_CONTRACTS.md §7.1, §7.2.
   async duplicate(jobId) {
     return (await apiClient.post<Job>(`/jobs/${jobId}/duplicate`)).data;
+  },
+  async pendingApproval() {
+    return (await apiClient.get<Job[]>('/jobs/pending-approval')).data;
+  },
+  async decideApproval(jobId, approved, reason) {
+    return (await apiClient.post<Job>(`/jobs/${jobId}/approval`, { approved, reason })).data;
   },
   async remove(jobId) {
     await apiClient.delete(`/jobs/${jobId}`);

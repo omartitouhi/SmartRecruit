@@ -63,6 +63,16 @@ class InterviewIntegrationTest extends ApiTestSupport {
     }
 
     @Test
+    void theLinkOfAVideoCallIsKeptAsTyped() throws Exception {
+        Application application = save(companyId, ApplicationStatus.INTERVIEW, null);
+        String link = "https://meet.example/abc?pwd=1&region=eu&copy=2";
+
+        schedule(recruiterId, application.getId(), interview(tomorrow, ",\"location\":\"" + link + "\""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.interview.location").value(link));
+    }
+
+    @Test
     void movingToInterviewWithAnInterviewPlansItWithDefaultDuration() throws Exception {
         Application application = save(companyId, ApplicationStatus.IN_REVIEW, null);
 

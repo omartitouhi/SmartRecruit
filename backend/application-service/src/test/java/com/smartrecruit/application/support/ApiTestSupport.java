@@ -109,6 +109,36 @@ public abstract class ApiTestSupport {
                 "{\"id\":\"%s\",\"name\":\"Acme\",\"logoUrl\":null}".formatted(companyId));
     }
 
+    /** @param role OWNER or MEMBER (BE-COMP-05) */
+    protected static void stubMembership(UUID recruiterId, UUID companyId, String role) {
+        FakeServices.on("GET /internal/v1/companies/by-member/" + recruiterId, 200,
+                "{\"id\":\"%s\",\"name\":\"Acme\",\"logoUrl\":null,\"role\":\"%s\"}".formatted(companyId, role));
+    }
+
+    protected static void stubMembers(UUID companyId, UUID... members) {
+        FakeServices.on("GET /internal/v1/companies/" + companyId + "/members", 200,
+                "[" + String.join(",", java.util.Arrays.stream(members).map(m -> "\"" + m + "\"").toList()) + "]");
+    }
+
+    protected static void stubName(UUID candidateId, String firstName, String lastName) {
+        FakeServices.on("GET /internal/v1/candidates/" + candidateId + "/name", 200,
+                "{\"firstName\":\"%s\",\"lastName\":\"%s\"}".formatted(firstName, lastName));
+    }
+
+    protected static void stubAccount(UUID accountId, String email, String status) {
+        FakeServices.on("GET /internal/v1/accounts/" + accountId, 200,
+                "{\"id\":\"%s\",\"email\":\"%s\",\"status\":\"%s\"}".formatted(accountId, email, status));
+    }
+
+    /** Signed request with an optional JSON body. */
+    protected org.springframework.test.web.servlet.ResultActions call(MockHttpServletRequestBuilder request, UUID userId,
+                                                                      String role, String json) throws Exception {
+        if (json != null) {
+            request.contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(json);
+        }
+        return mockMvc.perform(as(request, userId, role));
+    }
+
     protected static final String AI_SCORE = "POST /api/v1/ai/matching/score";
 
     protected static void stubScore(double score) {

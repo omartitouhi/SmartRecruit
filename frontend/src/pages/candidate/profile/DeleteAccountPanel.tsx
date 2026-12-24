@@ -51,7 +51,7 @@ export function DeleteAccountPanel() {
             <Button variant="danger" disabled={typed !== 'SUPPRIMER'} loading={deleting} onClick={onDelete}>
               Supprimer définitivement
             </Button>
-            <Button variant="ghost" onClick={() => (setOpen(false), setTyped(''))}>
+            <Button variant="ghost" onClick={() => (setOpen(false), setTyped(''), setError(null))}>
               Annuler
             </Button>
           </div>

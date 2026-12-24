@@ -1,0 +1,130 @@
+openapi: 3.0.3
+info:
+  title: API publique SmartRecruit
+  version: '1'
+  description: |
+    Lecture des offres et des candidatures de votre entreprise (BE-API-01).
+
+    Un propriétaire de l'entreprise crée la clé dans « Abonnement ». Au plus 100 requêtes par minute et par
+    entreprise, toutes clés confondues ; au-delà, 429 avec l'en-tête `Retry-After` (secondes).
+
+    ## Webhook
+    À chaque événement, l'adresse enregistrée reçoit un `POST` JSON :
+
+        {"id": "…", "event": "application.received", "createdAt": "2026-12-01T09:00:00Z",
+         "data": {"applicationId": "…", "jobId": "…", "status": "RECEIVED"}}
+
+    Événements : `application.received`, `application.status_changed`. Vérifiez la signature avant de lire le corps :
+    `X-SmartRecruit-Signature` vaut `sha256=` suivi de l'hexadécimal de
+    `HMAC-SHA256(secret, X-SmartRecruit-Timestamp + "." + corps)`. Refusez un horodatage ancien.
+    Répondez 2xx en moins de 10 secondes ; sinon l'envoi est refait après 1 minute, 10 minutes et 1 heure, puis
+    marqué en échec. Un même `id` peut arriver deux fois.
+servers:
+  - url: /api/public/v1
+security:
+  - apiKey: []
+paths:
+  /jobs:
+    get:
+      summary: Offres de l'entreprise, tous statuts
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/size'
+      responses:
+        '200':
+          description: Une page d'offres
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      content:
+                        type: array
+                        items: { $ref: '#/components/schemas/Job' }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /applications:
+    get:
+      summary: Candidatures reçues par l'entreprise
+      parameters:
+        - name: jobId
+          in: query
+          description: Seulement les candidatures de cette offre
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/size'
+      responses:
+        '200':
+          description: Une page de candidatures
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      content:
+                        type: array
+                        items: { $ref: '#/components/schemas/Application' }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    apiKey: { type: apiKey, in: header, name: X-Api-Key }
+  parameters:
+    page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+    size:
+      name: size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+  responses:
+    Error:
+      description: Erreur
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              timestamp: { type: string, format: date-time }
+              status: { type: integer }
+              error: { type: string }
+              message: { type: string }
+              path: { type: string }
+  schemas:
+    Page:
+      type: object
+      properties:
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+    Job:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        status: { type: string, enum: [DRAFT, PUBLISHED, CLOSED, MODERATED] }
+        contractType: { type: string }
+        experienceLevel: { type: string }
+        location: { type: string }
+        skills: { type: array, items: { type: string } }
+        salaryMin: { type: integer, nullable: true }
+        salaryMax: { type: integer, nullable: true }
+        publishedAt: { type: string, format: date-time, nullable: true }
+        applicationDeadline: { type: string, format: date, nullable: true }
+    Application:
+      type: object
+      description: Sans nom ni coordonnées, qui se lisent sur la plateforme.
+      properties:
+        id: { type: string, format: uuid }
+        jobId: { type: string, format: uuid }
+        candidateId: { type: string, format: uuid }
+        status: { type: string, enum: [RECEIVED, IN_REVIEW, INTERVIEW, ACCEPTED, REJECTED, WITHDRAWN] }
+        appliedAt: { type: string, format: date-time }
+        matchScore: { type: number, nullable: true }

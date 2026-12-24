@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applicationsApi } from '../../api/applications';
@@ -32,7 +32,7 @@ vi.mock('../../api/candidates', async (original) => ({
 }));
 vi.mock('../../api/dashboard', async (original) => ({
   ...(await original<typeof import('../../api/dashboard')>()),
-  dashboardApi: { companyStats: vi.fn(), globalStats: vi.fn() },
+  dashboardApi: { companyStats: vi.fn(), globalStats: vi.fn(), funnel: vi.fn() },
 }));
 
 const jobs = vi.mocked(jobsApi);
@@ -48,6 +48,7 @@ beforeEach(() => {
   companies.getMine.mockResolvedValue(makeCompany());
   applications.upcomingInterviews.mockResolvedValue([]);
   applications.forJob.mockResolvedValue([]);
+  dashboard.funnel.mockResolvedValue({ steps: [], rejected: 0, averageTimeToHireDays: null });
 });
 
 describe('job form extras (EXT-JOB-01)', () => {
@@ -68,8 +69,10 @@ describe('job form extras (EXT-JOB-01)', () => {
     await user.type(screen.getByLabelText('Date limite de candidature'), day(10));
     await user.click(screen.getByRole('button', { name: 'Publier l’offre' }));
 
-    expect(jobs.create).toHaveBeenCalledWith(
-      expect.objectContaining({ workMode: 'HYBRID', positions: 3, salaryMin: 2500, salaryMax: 3500, applicationDeadline: day(10) }),
+    await waitFor(() =>
+      expect(jobs.create).toHaveBeenCalledWith(
+        expect.objectContaining({ workMode: 'HYBRID', positions: 3, salaryMin: 2500, salaryMax: 3500, applicationDeadline: day(10) }),
+      ),
     );
   }, 15_000); // types into many fields: slow when the whole suite runs in parallel
 
@@ -87,7 +90,7 @@ describe('job form extras (EXT-JOB-01)', () => {
 });
 
 describe('duplicating an offer (EXT-JOB-01)', () => {
-  it('adds the draft copy at the top of the list', async () => {
+  it('opens the draft copy in the form (FE-JOB-14)', async () => {
     const user = userEvent.setup();
     jobs.search.mockResolvedValue(
       page([makeJob({ id: 'j1', title: 'Backend', applicationDeadline: day(2), positions: 2, applicationsCount: 4 }), makeJob({ id: 'm', title: 'Retirée', status: 'MODERATED' })]),
@@ -101,9 +104,7 @@ describe('duplicating an offer (EXT-JOB-01)', () => {
 
     await user.click(within(row).getByRole('button', { name: 'Dupliquer l’offre Backend' }));
     expect(jobs.duplicate).toHaveBeenCalledWith('j1');
-    const rows = await screen.findAllByRole('row');
-    expect(within(rows[1]).getByText('Backend (copie)')).toBeInTheDocument();
-    expect(within(rows[1]).getByText('Brouillon')).toBeInTheDocument();
+    expect(await screen.findByText('/recruiter/jobs/copy/edit')).toBeInTheDocument();
     expect(screen.getByText(/Brouillon « Backend \(copie\) » créé/, { selector: '.toast' })).toBeInTheDocument();
   });
 

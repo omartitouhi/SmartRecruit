@@ -119,6 +119,14 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText('Email')).toHaveValue('a@mail.tn');
   });
 
+  it('says that a disabled account is disabled', async () => {
+    const user = userEvent.setup();
+    const { auth } = renderAt(<LoginPage />, { route: '/login' });
+    vi.mocked(auth.login).mockRejectedValue(new HttpError(401, 'Ce compte est désactivé. Contactez un administrateur.'));
+    await fillAndSubmit(user);
+    expect(await screen.findByText('Ce compte est désactivé. Contactez un administrateur.')).toBeInTheDocument();
+  });
+
   it('tells a locked-out user to wait', async () => {
     const user = userEvent.setup();
     const { auth } = renderAt(<LoginPage />, { route: '/login' });

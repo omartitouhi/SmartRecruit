@@ -4,6 +4,9 @@ spring:
     username: sa
     password:
     driver-class-name: org.h2.Driver
+  # H2 gets its schema from the entities; the migrations are PostgreSQL ones, checked by the e2e job.
+  flyway:
+    enabled: false
   jpa:
     hibernate:
       ddl-auto: create-drop
@@ -28,3 +31,13 @@ mail-delivery:
 calendar:
   redirect-base-url: http://frontend.test
   token-encryption-key: dGVzdC1vbmx5LWNhbGVuZGFyLXRva2VuLWtleS0zMmI=
+
+# No background sending during the tests: they call WebhookService themselves.
+webhooks:
+  enabled: false
+
+management:
+  health:
+    # BE-OPS-13: no broker in the tests.
+    rabbit:
+      enabled: false

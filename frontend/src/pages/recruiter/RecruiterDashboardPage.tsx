@@ -6,6 +6,7 @@ import { dashboardApi } from '../../api/dashboard';
 import { jobsApi } from '../../api/jobs';
 import { AvailableTag } from '../../components/domain/AvailableTag';
 import { Funnel } from '../../components/domain/Funnel';
+import { HiringFunnelPanel } from '../../components/domain/HiringFunnelPanel';
 import { NoCompany } from '../../components/domain/NoCompany';
 import { PeriodFilter } from '../../components/domain/PeriodFilter';
 import { ButtonLink } from '../../components/ui/Button';
@@ -27,6 +28,7 @@ import {
 import { periodOf } from '../../lib/period';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 import { useMyCompany } from '../../lib/useCompany';
+import { canJoinRoom, roomPath } from '../../lib/interview';
 import type { Application, CandidateView, Company, UpcomingInterview } from '../../types';
 
 const JOBS_SCANNED = 3;
@@ -185,6 +187,8 @@ function Dashboard({ company }: { company: Company }) {
         </div>
       )}
 
+      <HiringFunnelPanel companyId={company.id} />
+
       <div className="dash-columns">
         <section className="stack" aria-labelledby="agenda-title">
           <h2 className="section-title" id="agenda-title">
@@ -209,6 +213,11 @@ function Dashboard({ company }: { company: Company }) {
                       · {INTERVIEW_MODE_LABEL[interview.mode]}, {formatDuration(interview.durationMinutes)}
                     </span>
                   </span>
+                  {canJoinRoom(interview) && (
+                    <Link className="text-link" to={roomPath(interview.applicationId)}>
+                      Rejoindre
+                    </Link>
+                  )}
                   <Link className="text-link" to={`/recruiter/jobs/${interview.jobId}/candidates?id=${interview.applicationId}`}>
                     Préparer
                   </Link>

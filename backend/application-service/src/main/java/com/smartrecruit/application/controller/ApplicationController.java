@@ -14,8 +14,11 @@ import com.smartrecruit.application.dto.UpcomingInterviewResponse;
 import com.smartrecruit.application.model.Application;
 import com.smartrecruit.application.security.AuthenticatedUser;
 import com.smartrecruit.application.service.ApplicationNoteService;
+import com.smartrecruit.application.service.ApplicationExport;
 import com.smartrecruit.application.service.ApplicationService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import com.smartrecruit.application.exception.ApiException;
 import org.springframework.http.ContentDisposition;
@@ -38,6 +41,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -48,6 +52,7 @@ import java.util.UUID;
 public class ApplicationController {
 
     private final ApplicationService applicationService;
+    private final ApplicationExport applicationExport;
     private final ApplicationNoteService noteService;
 
     /** BE-APP-01, with an optional cover letter (EXT-APP-01); 403 until the email is verified (BE-AUTH-08). */
@@ -58,7 +63,7 @@ public class ApplicationController {
         if (!user.emailVerified()) {
             throw new ApiException(HttpStatus.FORBIDDEN, AuthenticatedUser.EMAIL_NOT_VERIFIED);
         }
-        return ApplicationResponse.from(applicationService.apply(user.id(), request.jobId(), request.coverLetter()));
+        return ApplicationResponse.from(applicationService.apply(user.id(), request));
     }
 
     /** BE-APP-03, each application with its team notes summary (EXT-APP-03). */
@@ -71,6 +76,15 @@ public class ApplicationController {
                 .map(application -> ApplicationResponse.forTeam(application,
                         notes.getOrDefault(application.getId(), NoteSummary.NONE)))
                 .toList();
+    }
+
+    /** BE-DASH-04. */
+    @GetMapping(value = "/export", produces = "text/csv;charset=UTF-8")
+    @PreAuthorize("hasAnyRole('RECRUITER', 'ADMIN')")
+    public ResponseEntity<String> export(@AuthenticationPrincipal AuthenticatedUser user, @RequestParam UUID jobId) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"candidatures-" + jobId + ".csv\"")
+                .body(applicationExport.csv(user, jobId));
     }
 
     @GetMapping("/me")
@@ -98,7 +112,7 @@ public class ApplicationController {
     public ApplicationResponse changeStatus(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
                                             @Valid @RequestBody StatusChangeRequest request) {
         Application changed = applicationService.changeStatus(user.id(), id, request.status(), request.message(),
-                request.interview());
+                request.interview(), request.rejectionReason());
         return ApplicationResponse.forTeam(changed, noteService.summaryOf(changed.getId()));
     }
 
@@ -118,6 +132,14 @@ public class ApplicationController {
                                                 @Valid @RequestBody InterviewProposalRequest request) {
         Application proposed = applicationService.proposeInterview(user.id(), id, request);
         return ApplicationResponse.forTeam(proposed, noteService.summaryOf(proposed.getId()));
+    }
+
+    /** BE-COMP-09 — slots to propose, from the recruiter's weekly availability; empty without any. */
+    @GetMapping("/{id}/interview/suggestions")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public List<Instant> suggestSlots(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
+                                      @RequestParam(defaultValue = "60") @Min(15) @Max(480) int durationMinutes) {
+        return applicationService.suggestSlots(user.id(), id, durationMinutes);
     }
 
     /** BE-INT-01 — cancels the interview; the candidate is notified. */

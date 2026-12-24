@@ -29,6 +29,7 @@ vi.mock('../../api/applications', async (original) => ({
     proposeInterview: vi.fn(),
     cancelInterview: vi.fn(),
     interviewCalendar: vi.fn(),
+    suggestSlots: vi.fn(async () => []),
     notes: vi.fn(),
     addNote: vi.fn(),
     deleteNote: vi.fn(),
@@ -229,7 +230,7 @@ describe('status changes', () => {
     const detail = await screen.findByRole('complementary', { name: 'Détail du candidat' });
     await user.click(within(detail).getByRole('button', { name: 'Passer en revue' }));
     await user.click(within(detail).getByRole('button', { name: 'Confirmer' }));
-    expect(await within(detail).findByRole('alert')).toHaveTextContent('Transition impossible');
+    expect((await within(detail).findByText(/Transition impossible/)).closest('[role=alert]')).toBeInTheDocument();
   });
 });
 
@@ -283,6 +284,8 @@ describe('interviews and explained decisions (EXT-APP-01/02)', () => {
     fireEvent.change(within(detail).getByLabelText('Créneau 1'), { target: { value: '2099-03-15T10:30' } });
     await user.click(within(detail).getByRole('button', { name: 'Ajouter un créneau' }));
     expect(within(detail).getByLabelText('Créneau 2')).toHaveValue('2099-03-16T10:30');
+    await user.selectOptions(within(detail).getByLabelText('Type d’entretien'), 'TECHNICAL');
+    expect(within(detail).getByText(/L’appel vidéo a lieu dans SmartRecruit/)).toBeInTheDocument();
     await user.selectOptions(within(detail).getByLabelText('Format'), 'ON_SITE');
     await user.type(within(detail).getByLabelText('Adresse'), 'Les Berges du Lac');
     await user.type(within(detail).getByLabelText('Message au candidat (facultatif)'), 'Rencontrons-nous.');
@@ -293,6 +296,7 @@ describe('interviews and explained decisions (EXT-APP-01/02)', () => {
       slots: [new Date('2099-03-15T10:30').toISOString(), new Date('2099-03-16T10:30').toISOString()],
       durationMinutes: 60,
       mode: 'ON_SITE',
+      type: 'TECHNICAL',
       location: 'Les Berges du Lac',
     });
     expect(await within(detail).findByText('En attente du choix du candidat.')).toBeInTheDocument();
@@ -337,8 +341,16 @@ describe('interviews and explained decisions (EXT-APP-01/02)', () => {
     await user.click(within(detail).getByRole('button', { name: 'Ne pas retenir' }));
     expect(within(detail).getByText(/Une décision expliquée est mieux reçue/)).toBeInTheDocument();
     await user.type(within(detail).getByLabelText('Message au candidat (facultatif)'), 'Profil plus senior retenu.');
+    // The reason is mandatory.
     await user.click(within(detail).getByRole('button', { name: 'Confirmer' }));
-    expect(applications.updateStatus).toHaveBeenCalledWith('iv', 'REJECTED', { message: 'Profil plus senior retenu.' });
+    expect(within(detail).getByText(/Choisissez un motif/)).toBeInTheDocument();
+    expect(applications.updateStatus).not.toHaveBeenCalled();
+    await user.selectOptions(within(detail).getByLabelText('Motif du refus'), 'SKILLS');
+    await user.click(within(detail).getByRole('button', { name: 'Confirmer' }));
+    expect(applications.updateStatus).toHaveBeenCalledWith('iv', 'REJECTED', {
+      message: 'Profil plus senior retenu.',
+      rejectionReason: 'SKILLS',
+    });
   });
 
   it('shows a confirmed interview, re-proposes slots from it, exports it and cancels it (BE-INT-01/02)', async () => {
@@ -384,7 +396,8 @@ describe('interviews and explained decisions (EXT-APP-01/02)', () => {
       slots: ['2099-01-10T09:00:00.000Z'],
       durationMinutes: 30,
       mode: 'VIDEO',
-      location: 'https://meet.demo.tn/x',
+      type: 'HR',
+      location: null,
     });
     expect(await within(detail).findByText('30 min')).toBeInTheDocument();
     expect(within(detail).getByText('Proposé')).toBeInTheDocument();
@@ -437,6 +450,8 @@ describe('team notes (EXT-APP-03)', () => {
     expect(await notes.findByText('Très bon échange.')).toBeInTheDocument();
     expect(notes.getByText('Vous')).toBeInTheDocument();
     expect(notes.getByText('Un·e collègue')).toBeInTheDocument();
+    // The latest note first (FE-APP-05).
+    expect(notes.getByText('À challenger sur Kafka.').compareDocumentPosition(notes.getByText('Très bon échange.'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     // Only one's own notes can be deleted.
     expect(notes.getAllByRole('button', { name: 'Supprimer ma note' })).toHaveLength(1);
 

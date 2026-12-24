@@ -184,4 +184,56 @@ class CompanyStatsIntegrationTest extends AbstractUpstreamIntegrationTest {
                 .andExpect(status().isBadRequest());
         assertThat(FAKE.calls()).isEmpty();
     }
+
+    /** BE-DASH-03. */
+    @Test
+    void theFunnelOfTheCompanyOrOfOneOfferIsRelayedToItsMembers() throws Exception {
+        String funnel = "/internal/v1/applications/funnel";
+        UUID jobId = UUID.randomUUID();
+        membership(companyId);
+        FAKE.respond("GET", funnel, 200, """
+                {"steps": [{"status": "RECEIVED", "reached": 8, "conversionRate": null},
+                 {"status": "IN_REVIEW", "reached": 4, "conversionRate": 0.5}], "rejected": 3, "averageTimeToHireDays": 12.5}""");
+
+        perform(get(URL + "/funnel", companyId), recruiterId, "RECRUITER")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.steps[0].conversionRate").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.steps[1].conversionRate").value(0.5))
+                .andExpect(jsonPath("$.rejected").value(3))
+                .andExpect(jsonPath("$.averageTimeToHireDays").value(12.5));
+        asAdmin(get(URL + "/funnel", companyId).param("jobId", jobId.toString())).andExpect(status().isOk());
+
+        assertThat(FAKE.callsTo("GET", funnel)).extracting(call -> call.target().split("\\?")[1])
+                .containsExactly("companyId=" + companyId, "companyId=" + companyId + "&jobId=" + jobId);
+    }
+
+    @Test
+    void theFunnelIsRefusedToOthersAndFailsWithItsSource() throws Exception {
+        membership(UUID.randomUUID());
+        perform(get(URL + "/funnel", companyId), recruiterId, "RECRUITER").andExpect(status().isForbidden());
+        perform(get(URL + "/funnel", companyId), UUID.randomUUID(), "CANDIDATE").andExpect(status().isForbidden());
+        assertThat(FAKE.callsTo("GET", "/internal/v1/applications/funnel")).isEmpty();
+
+        FAKE.respond("GET", "/internal/v1/applications/funnel", 503, "");
+        asAdmin(get(URL + "/funnel", companyId)).andExpect(status().isBadGateway());
+    }
+
+    @Test
+    void anOpenEndedPeriodIsAccepted() throws Exception {
+        sourcesUp();
+        asAdmin(get(URL, companyId).param("from", "2026-10-01")).andExpect(status().isOk());
+        asAdmin(get(URL, companyId).param("to", "2026-10-31")).andExpect(status().isOk());
+
+        assertThat(FAKE.callsTo("GET", "/internal/v1/applications/stats")).extracting(call -> call.target().split("&", 2)[1])
+                .containsExactly("from=2026-10-01", "to=2026-10-31");
+    }
+
+    @Test
+    void aSourceThatReportsNoStatusGivesAnEmptyFunnel() throws Exception {
+        sourcesUp();
+        FAKE.respond("GET", "/internal/v1/applications/stats", 200, "{\"total\": 0, \"accepted\": 0, \"decided\": 0}");
+
+        asAdmin(get(URL, companyId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.applicationsByStatus.RECEIVED").value(0));
+    }
 }

@@ -134,6 +134,10 @@ r = c.post(f"{GW}/users/companies", headers=H1, json=co)
 check("recruteur cree son entreprise (201)", r.status_code == 201, r.text[:150])
 co1 = r.json() if r.status_code == 201 else {}
 check("le createur est premier membre", r1_id in co1.get("members", []), co1)
+# BE-SUB-01 : l'offre gratuite s'arrete a 3 offres en ligne, le scenario en publie davantage.
+check("formule modifiable par un proprietaire seulement (403/404)", c.put(f"{GW}/users/companies/{co1.get('id')}/plan", headers=H2, json={"plan": "PREMIUM"}).status_code in (403, 404))
+r = c.put(f"{GW}/users/companies/{co1.get('id')}/plan", headers=H1, json={"plan": "PREMIUM"})
+check("passage a l'offre Premium (200)", r.status_code == 200, r.text[:150])
 check("seconde entreprise du meme recruteur refusee (409)", c.post(f"{GW}/users/companies", headers=H1, json=co).status_code == 409)
 check("un candidat ne peut pas creer d'entreprise (403)", c.post(f"{GW}/users/companies", headers=HC1, json=co).status_code == 403)
 check("creation avec champs manquants (400)", c.post(f"{GW}/users/companies", headers=H4, json={"name": ""}).status_code == 400)
@@ -234,8 +238,15 @@ check("candidat trouve par competence et niveau", talents(skills=SKILL.lower(), 
 check("niveau trop bas ecarte", talents(skills=SKILL, minLevel="EXPERT") == [])
 check("resultats sans coordonnees", "email" not in c.get(TALENTS, headers=H1, params={"skills": SKILL}).json()["content"][0])
 check("CVtheque interdite aux candidats (403)", c.get(TALENTS, headers=HC1).status_code == 403)
+POOL = f"{GW}/users/talent-lists"
+pool_id = c.post(POOL, headers=H1, json={"name": "Backend"}).json()["id"]
+r = c.put(f"{POOL}/{pool_id}/candidates/{c1_id}", headers=H1, json={"tags": ["senior"]})
+check("candidat ajoute au vivier (204)", r.status_code == 204, r.text[:200])
+check("vivier avec ses tags", [x["tags"] for x in c.get(f"{POOL}/{pool_id}/candidates", headers=H1).json()] == [["senior"]])
+check("vivier interdit aux candidats (403)", c.get(POOL, headers=HC1).status_code == 403)
 c.put(f"{ME}/visibility", headers=HC1, json={"phone": True, "location": True, "expectedSalary": True, "searchable": False})
 check("candidat retire de la CVtheque aussitot", talents(skills=SKILL) == [])
+check("candidat retire du vivier aussitot", c.get(f"{POOL}/{pool_id}/candidates", headers=H1).json() == [])
 c.patch(ME, headers=HC1, json={"skills": MY_SKILLS})
 
 _, rx_id, HX = register("RECRUITER", "recx")
@@ -283,6 +294,26 @@ check("modification par une autre entreprise (403)", c.patch(f"{GW}/jobs/{job_id
 r = c.get(f"{GW}/jobs", headers=H1, params={"companyId": "me"})
 check("mes offres (companyId=me) avec compteur de candidatures", r.status_code == 200 and all("applicationsCount" in j for j in r.json()["content"]) and len(r.json()["content"]) == 2, r.text[:200])
 check("transition de statut interdite (400)", c.patch(f"{GW}/jobs/{job_id}/status", headers=H1, json={"status": "DRAFT"}).status_code == 400)
+
+# ---------------------------------------------------------------- recherche tolérante (BE-OPS-15)
+section("Recherche avec fautes et synonymes (BE-OPS-15)")
+
+
+def found_jobs(keyword):
+    r = c.get(f"{GW}/jobs", headers=HC1, params={"keyword": keyword, "size": 50})
+    return [j["id"] for j in r.json().get("content", [])] if r.status_code == 200 else []
+
+
+# Au premier démarrage, l'index peut encore être en création : la recherche exacte répond en attendant.
+for _ in range(75):
+    if job_id in found_jobs("devlopeur java"):
+        break
+    time.sleep(2)
+check("« devlopeur java » trouve l'offre « Developpeur Java »", job_id in found_jobs("devlopeur java"))
+check("« dev java backend » la trouve par synonyme", job_id in found_jobs("dev java backend"))
+r = c.get(f"{GW}/jobs/facets", headers=HC1, params={"keyword": "devlopeur java"})
+check("nombre d'offres par ville, contrat et niveau", r.status_code == 200 and any(f["value"] == "Ariana" and f["count"] >= 1 for f in r.json()["locations"])
+      and any(f["value"] == "CDI" for f in r.json()["contractTypes"]) and any(f["value"] == "INTERMEDIATE" for f in r.json()["experienceLevels"]), r.text[:200])
 
 # ---------------------------------------------------------------- candidatures et matching
 section("Candidatures et matching (BE-APP, BE-MATCH)")
@@ -334,6 +365,18 @@ check("candidature retiree absente de la liste du recruteur", r.status_code == 2
 r = c.get(f"{GW}/jobs", headers=H1, params={"companyId": "me"})
 check("compteur de candidatures reel (1 active)", r.status_code == 200 and any(j["id"] == job_id and j["applicationsCount"] == 1 for j in r.json()["content"]), [(j["title"], j.get("applicationsCount")) for j in r.json()["content"]])
 check("recommandations du candidat (200)", c.get(f"{GW}/jobs/recommendations", headers=HC1).status_code == 200)
+SOURCING = f"{GW}/jobs/{job_id}"
+def recommended_candidates():
+    r = c.get(f"{SOURCING}/recommended-candidates", headers=H1)
+    return {x["candidate"]["id"]: x for x in r.json()} if r.status_code == 200 else r.status_code
+check("candidat non visible jamais recommande", c1_id not in recommended_candidates())
+c.put(f"{ME}/visibility", headers=HC1, json={"phone": True, "location": True, "expectedSalary": True, "searchable": True})
+found = recommended_candidates()
+check("candidat recommande pour l'offre, score et explication", c1_id in found and found[c1_id]["score"] > 0 and bool(found[c1_id]["explanation"]), str(found)[:200])
+check("candidats recommandes interdits a une autre entreprise (403)", c.get(f"{SOURCING}/recommended-candidates", headers=H2).status_code == 403)
+check("invitation a postuler (204) puis doublon (409)", [c.put(f"{SOURCING}/invitations/{c1_id}", headers=H1).status_code for _ in range(2)] == [204, 409])
+check("invitation notifiee au candidat", any(n["type"] == "JOB_INVITATION" for n in c.get(f"{GW}/notifications", headers=HC1).json()["content"]))
+c.put(f"{ME}/visibility", headers=HC1, json={"phone": True, "location": True, "expectedSalary": True, "searchable": False})
 
 # ---------------------------------------------------------------- niveaux, score pondere, preferences
 section("Niveaux, score pondere et preferences (BE-USER-10/11, AI-MATCH-05, AI-REC-05)")
@@ -628,6 +671,24 @@ check("entretiens a venir du recruteur", r.status_code == 200 and any(i["applica
 check("entretiens a venir d'une autre entreprise (vide)", all(i["applicationId"] != app_x.get("id") for i in c.get(f"{GW}/applications/interviews/upcoming", headers=H2).json()))
 mine = c.get(f"{GW}/applications/me", headers=HC1).json()
 mine_x = next((a for a in mine if a["id"] == app_x.get("id")), {})
+# BE-INT-05 : salle de visio
+soon = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 300))
+room = f"{GW}/applications/{app_x.get('id')}/interview/room"
+check("pas de salle pour un entretien sur place (409)", c.get(room, headers=H1).status_code == 409)
+c.put(f"{GW}/applications/{app_x.get('id')}/interview", headers=H1, json={"scheduledAt": soon, "durationMinutes": 30, "mode": "VIDEO", "type": "TECHNICAL"})
+r = c.get(room, headers=HC1)
+check("la salle est ouverte 5 minutes avant (200)", r.status_code == 200 and r.json()["open"] and r.json()["type"] == "TECHNICAL", r.text[:200])
+check("salle refusee a une autre entreprise (403)", c.get(room, headers=H2).status_code == 403)
+media = {"micOn": True, "camOn": True, "sharing": False}
+peer_c = c.post(f"{room}/peers", headers=HC1, json=media).json().get("peerId")
+peer_r = c.post(f"{room}/peers", headers=H1, json=media).json().get("peerId")
+check("mise en relation (204)", c.post(f"{room}/peers/{peer_c}/signals", headers=HC1, json={"to": peer_r, "data": "{}"}).status_code == 204)
+r = c.post(f"{room}/peers/{peer_r}/sync", headers=H1, json={"media": media, "received": [], "chatCount": 0})
+check("le recruteur recoit le signal et voit deux participants", r.status_code == 200 and len(r.json()["signals"]) == 1
+      and len(r.json()["participants"]) == 2, r.text[:300])
+for peer, headers in ((peer_c, HC1), (peer_r, H1)):
+    c.delete(f"{room}/peers/{peer}", headers=headers)
+c.put(f"{GW}/applications/{app_x.get('id')}/interview", headers=H1, json={**interview, "mode": "ON_SITE", "location": "Siege, Tunis"})
 check("le candidat voit son entretien et le message", (mine_x.get("interview") or {}).get("mode") == "ON_SITE" and any(h.get("message") for h in mine_x.get("statusHistory", [])), mine_x)
 r = c.post(f"{GW}/applications/{app_x.get('id')}/notes", headers=H1, json={"content": "Bon niveau SQL", "rating": 4})
 note = r.json() if r.status_code == 201 else {}
@@ -736,8 +797,12 @@ check("agendas refuses au candidat (403)", c.get(f"{GW}/calendar/connections", h
 check("agendas sans token (401)", c.get(f"{GW}/calendar/connections").status_code == 401)
 
 section("Pilotage enrichi (EXT-DASH-01)")
-r = c.get(f"{GW}/dashboard/stats/company/{co1.get('id')}", headers=H1)
-s = r.json() if r.status_code == 200 else {}
+for _ in range(15):  # BE-OPS-14 : les chiffres lus plus haut restent une minute dans Redis
+    r = c.get(f"{GW}/dashboard/stats/company/{co1.get('id')}", headers=H1)
+    s = r.json() if r.status_code == 200 else {}
+    if (s.get("applicationsByStatus") or {}).get("REJECTED", 0) >= 1:
+        break
+    time.sleep(5)
 check("entonnoir par statut (entreprise)", isinstance(s.get("applicationsByStatus"), dict) and s["applicationsByStatus"].get("REJECTED", 0) >= 1, s)
 check("delai moyen de decision (entreprise)", s.get("averageDecisionDays") is not None, s)
 check("offres bientot cloturees (entreprise)", (s.get("jobsClosingSoon") or 0) >= 1, s)

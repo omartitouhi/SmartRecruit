@@ -49,6 +49,8 @@ public class CandidateProfileResponse {
     private String cvUrl;
     private Instant cvParsedAt;
     private CvAnalysisStatus cvAnalysisStatus;
+    /** Why the file could not be read, told to the candidate only. */
+    private String cvAnalysisError;
     /** Job preferences and availability (BE-USER-13), also shown to recruiters. */
     private CandidatePreferences preferences;
     /** What recruiters see (BE-USER-15), told to the candidate only: null in the view of the others. */
@@ -59,9 +61,35 @@ public class CandidateProfileResponse {
     /** true when the candidate exercised the right to be forgotten: every personal field is then null. */
     private boolean deleted;
 
+    /** BE-APP-09: true when the identity is hidden by anonymous hiring; only skills, experiences and languages remain. */
+    private boolean anonymous;
+
     /** Placeholder shown instead of a deleted profile (BE-USER-04): no personal data at all. */
     public static CandidateProfileResponse deletedAccount(UUID id) {
         return CandidateProfileResponse.builder().id(id).deleted(true).build();
+    }
+
+    /**
+     * This profile without anything telling who the candidate is, or their age (BE-APP-09): the free texts and the
+     * links go too, since they may name the candidate.
+     */
+    public CandidateProfileResponse anonymized() {
+        return CandidateProfileResponse.builder()
+                .id(id)
+                .skills(skills)
+                .experiences(experiences.stream()
+                        .map(e -> Experience.builder().title(e.getTitle()).company(e.getCompany())
+                                .startDate(e.getStartDate()).endDate(e.getEndDate()).build())
+                        .toList())
+                .education(List.of())
+                .languages(languages)
+                .certifications(List.of())
+                .softSkills(List.of())
+                .interests(List.of())
+                .cvParsedAt(cvParsedAt)
+                .cvAnalysisStatus(cvAnalysisStatus)
+                .anonymous(true)
+                .build();
     }
 
     static String photoUrl(CandidateProfile profile) {
@@ -90,6 +118,7 @@ public class CandidateProfileResponse {
                 .cvUrl(profile.getCvUrl())
                 .cvParsedAt(profile.getCvParsedAt())
                 .cvAnalysisStatus(profile.analysisStatus())
+                .cvAnalysisError(profile.getCvAnalysisError())
                 .preferences(CandidatePreferences.from(profile))
                 .visibility(ProfileVisibility.from(profile))
                 .createdAt(profile.getCreatedAt())
@@ -105,6 +134,7 @@ public class CandidateProfileResponse {
         CandidateProfileResponse view = from(profile);
         ProfileVisibility visibility = view.visibility;
         view.visibility = null;
+        view.cvAnalysisError = null;
         if (!visibility.phone()) {
             view.phone = null;
         }

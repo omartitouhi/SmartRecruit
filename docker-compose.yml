@@ -1,22 +1,31 @@
-# Toute la stack depuis la racine du monorepo : docker compose up --build
+# Toute la stack depuis la racine du monorepo : cp .env.example .env, puis docker compose up --build
+# BE-OPS-09 : aucun secret ici ; « required variable ... is missing » = ligne absente de .env (voir .env.example).
 name: smartrecruit
 
 services:
   postgres:
     image: postgres:16
+    command: ["-c", "max_connections=250"]
     environment:
       POSTGRES_USER: smartrecruit
-      POSTGRES_PASSWORD: smartrecruit
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       POSTGRES_DB: postgres
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD:?}
+      JOB_DB_PASSWORD: ${JOB_DB_PASSWORD:?}
+      APPLICATION_DB_PASSWORD: ${APPLICATION_DB_PASSWORD:?}
+      DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?}
+      AI_DB_PASSWORD: ${AI_DB_PASSWORD:?}
     ports:
       - "${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./backend/postgres-init:/docker-entrypoint-initdb.d
+      - ./backend/postgres-init:/scripts:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U smartrecruit"]
+      # BE-OPS-08 : prêt une fois les comptes des services créés, y compris sur un volume d'avant les comptes dédiés.
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U smartrecruit && { [ -f /tmp/accounts ] || { bash /scripts/accounts.sh && touch /tmp/accounts; }; }"]
       interval: 5s
-      timeout: 5s
+      timeout: 60s
       retries: 10
 
   auth-service:
@@ -24,15 +33,24 @@ services:
     ports:
       - "8081:8081"
     environment:
+      TRACING_OTLP_URL: ${TRACING_OTLP_URL-http://jaeger:4318/v1/traces}
       DB_HOST: postgres
       DB_NAME: auth_db
-      DB_USER: smartrecruit
-      DB_PASSWORD: smartrecruit
-      JWT_SECRET: dev-only-secret-change-in-production
-      INTERNAL_AUTH_SECRET: dev-only-internal-secret-change-in-production
-      # Administrateur de démarrage (développement uniquement : surcharger dans .env).
+      DB_USER: auth_db
+      DB_PASSWORD: ${AUTH_DB_PASSWORD:?}
+      DDL_AUTO: ${DDL_AUTO:-validate}
+      JWT_SECRET: ${JWT_SECRET:?}
+      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
+      # Administrateur de démarrage.
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@smartrecruit.local}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin-Dev-2026!}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
+      # BE-AUTH-09 : clé AES-256 des secrets de double authentification.
+      TWO_FACTOR_ENCRYPTION_KEY: ${TWO_FACTOR_ENCRYPTION_KEY:?}
+      # BE-AUTH-07 : connexion Google / LinkedIn (vides = pas de bouton).
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      LINKEDIN_OAUTH_CLIENT_ID: ${LINKEDIN_OAUTH_CLIENT_ID:-}
+      LINKEDIN_OAUTH_CLIENT_SECRET: ${LINKEDIN_OAUTH_CLIENT_SECRET:-}
       # BE-AUTH-08 : false = comptes créés déjà vérifiés (environnement sans serveur SMTP).
       EMAIL_VERIFICATION_REQUIRED: ${EMAIL_VERIFICATION_REQUIRED:-true}
       # BE-SEC-06 : purge RGPD des candidats inactifs (effacement via user-service).
@@ -56,59 +74,169 @@ services:
     ports:
       - "8082:8082"
     environment:
+      TRACING_OTLP_URL: ${TRACING_OTLP_URL-http://jaeger:4318/v1/traces}
       DB_HOST: postgres
       DB_NAME: user_db
-      DB_USER: smartrecruit
-      DB_PASSWORD: smartrecruit
-      INTERNAL_AUTH_SECRET: dev-only-internal-secret-change-in-production
-      CV_STORAGE_DIR: /data/cvs
+      DB_USER: user_db
+      DB_PASSWORD: ${USER_DB_PASSWORD:?}
+      DDL_AUTO: ${DDL_AUTO:-validate}
+      RABBITMQ_HOST: ${RABBITMQ_HOST-rabbitmq}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
+      # BE-OPS-17 : CV chiffrés dans un stockage objet S3, partagé par toutes les répliques.
+      CV_S3_ENDPOINT: ${CV_S3_ENDPOINT:-http://object-storage:8333}
+      CV_S3_BUCKET: ${CV_S3_BUCKET:-cvs}
+      CV_S3_ACCESS_KEY: ${CV_S3_ACCESS_KEY:-cv-storage}
+      CV_S3_SECRET_KEY: ${CV_S3_SECRET_KEY:?}
       AUTH_SERVICE_URI: http://auth-service:8081
       AI_SERVICE_URI: http://ai-service:8000
       DASHBOARD_SERVICE_URI: http://dashboard-service:8085
       # Right to be forgotten also erases saved offers and cover letters / recruiter notes.
       JOB_SERVICE_URI: http://job-service:8083
       APPLICATION_SERVICE_URI: http://application-service:8084
-      CV_ENCRYPTION_KEY: c21hcnRyZWNydWl0LWRldi1vbmx5LWN2LWtleS0zMmI=
+      CV_ENCRYPTION_KEY: ${CV_ENCRYPTION_KEY:?}
       # BE-NOTIF-02: e-mails transactionnels vers MailHog (interface http://localhost:8025).
       SMTP_HOST: ${SMTP_HOST:-mailhog}
       SMTP_PORT: ${SMTP_PORT:-1025}
       MAIL_FROM: ${MAIL_FROM:-SmartRecruit <no-reply@smartrecruit.local>}
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:5173}
-    volumes:
-      - cv_data:/data/cvs
     depends_on:
       postgres:
         condition: service_healthy
+      cv-migration:
+        condition: service_completed_successfully
       mailhog:
         condition: service_started
+
+  # BE-OPS-17 : stockage objet compatible S3 (MinIO n'est plus maintenu ni distribué). Seul le port S3, protégé par
+  # identifiants, sort du conteneur ; les autres n'écoutent que sur 127.0.0.1.
+  object-storage:
+    image: chrislusf/seaweedfs:4.59
+    command: >-
+      server -dir=/data -ip=127.0.0.1 -ip.bind=127.0.0.1 -master.volumeSizeLimitMB=1024 -volume.max=0
+      -s3 -s3.ip.bind=0.0.0.0 -s3.port=8333 -s3.port.iceberg=0 -s3.port.lance=0
+    environment:
+      AWS_ACCESS_KEY_ID: ${CV_S3_ACCESS_KEY:-cv-storage}
+      AWS_SECRET_ACCESS_KEY: ${CV_S3_SECRET_KEY:?}
+    volumes:
+      - object_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8333/readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # BE-OPS-13 : événements entre services (audit, analyse des offres, score des candidatures). Interface : http://localhost:15672,
+  # compte smartrecruit. RABBITMQ_HOST vide = les services s'appellent en HTTP, comme avant.
+  rabbitmq:
+    image: rabbitmq:4.2-management
+    hostname: rabbitmq
+    user: rabbitmq
+    entrypoint: ["sh", "/config/start.sh"]
+    environment:
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+    ports:
+      - "127.0.0.1:${RABBITMQ_UI_HOST_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - ./deploy/k8s/base/rabbitmq:/config:ro
+    healthcheck:
+      test: ["CMD", "sh", "-c", "HOME=/tmp rabbitmq-diagnostics -q check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  # Copie une fois les CV de l'ancien volume cv_data, puis ne fait plus rien (voir docs/DEVOPS.md, « Stockage des CV »).
+  cv-migration:
+    image: rclone/rclone:1.76.1
+    entrypoint: ["sh", "/cv-migration.sh"]
+    environment:
+      CV_S3_ENDPOINT: ${CV_S3_ENDPOINT:-http://object-storage:8333}
+      CV_S3_BUCKET: ${CV_S3_BUCKET:-cvs}
+      CV_S3_ACCESS_KEY: ${CV_S3_ACCESS_KEY:-cv-storage}
+      CV_S3_SECRET_KEY: ${CV_S3_SECRET_KEY:?}
+    volumes:
+      - cv_data:/data/cvs:ro
+      - ./deploy/scripts/cv-migration.sh:/cv-migration.sh:ro
+    depends_on:
+      object-storage:
+        condition: service_healthy
 
   job-service:
     build: ./backend/job-service
     ports:
       - "8083:8083"
     environment:
+      TRACING_OTLP_URL: ${TRACING_OTLP_URL-http://jaeger:4318/v1/traces}
       DB_HOST: postgres
       DB_NAME: job_db
-      DB_USER: smartrecruit
-      DB_PASSWORD: smartrecruit
-      INTERNAL_AUTH_SECRET: dev-only-internal-secret-change-in-production
+      DB_USER: job_db
+      DB_PASSWORD: ${JOB_DB_PASSWORD:?}
+      DDL_AUTO: ${DDL_AUTO:-validate}
+      RABBITMQ_HOST: ${RABBITMQ_HOST-rabbitmq}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
       AI_SERVICE_URI: http://ai-service:8000
       USER_SERVICE_URI: http://user-service:8082
       APPLICATION_SERVICE_URI: http://application-service:8084
+      SEARCH_URL: ${SEARCH_URL-http://opensearch:9200}
     depends_on:
       postgres:
         condition: service_healthy
+
+  # BE-OPS-14 : limite de requêtes commune à toutes les passerelles et statistiques gardées une minute. Rien à conserver, donc sans
+  # volume. REDIS_HOST vide, ou serveur arrêté = chaque exemplaire travaille seul.
+  redis:
+    image: redis:8.4-alpine
+    user: redis
+    command: ["sh", "-c", 'exec redis-server --save "" --appendonly no --maxmemory 64mb --maxmemory-policy volatile-ttl --requirepass "$$REDIS_PASSWORD"']
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # BE-OPS-16 : chaque étape d'une requête, de la passerelle à l'IA. Interface : http://localhost:16686. Tout est en mémoire :
+  # les 20 000 dernières traces. TRACING_OTLP_URL vide = rien n'est envoyé, le traceId reste dans les logs.
+  jaeger:
+    image: jaegertracing/jaeger:2.14.1
+    command: ["--set=extensions.jaeger_storage.backends.some_storage.memory.max_traces=20000"]
+    ports:
+      - "127.0.0.1:${JAEGER_HOST_PORT:-16686}:16686"
+    mem_limit: 512m
+
+  # BE-OPS-15 : recherche d'offres malgré les fautes et par synonyme. Sans volume : job-service recrée l'index tout seul. Il ne
+  # contient que des offres publiées, déjà publiques, et n'est joignable que par les services : pas de compte. Arrêté, la
+  # recherche passe par Postgres. Pour s'en passer (800 Mo de mémoire) : SEARCH_URL= dans .env, puis
+  # docker compose up --scale opensearch=0
+  opensearch:
+    image: opensearchproject/opensearch:3.10.1
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      DISABLE_PERFORMANCE_ANALYZER_AGENT_CLI: "true"
+      node.store.allow_mmap: "false"
+      action.auto_create_index: "false"
+      OPENSEARCH_JAVA_OPTS: -Xms256m -Xmx256m
+    mem_limit: 1g
 
   application-service:
     build: ./backend/application-service
     ports:
       - "8084:8084"
     environment:
+      TRACING_OTLP_URL: ${TRACING_OTLP_URL-http://jaeger:4318/v1/traces}
       DB_HOST: postgres
       DB_NAME: application_db
-      DB_USER: smartrecruit
-      DB_PASSWORD: smartrecruit
-      INTERNAL_AUTH_SECRET: dev-only-internal-secret-change-in-production
+      DB_USER: application_db
+      DB_PASSWORD: ${APPLICATION_DB_PASSWORD:?}
+      DDL_AUTO: ${DDL_AUTO:-validate}
+      RABBITMQ_HOST: ${RABBITMQ_HOST-rabbitmq}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
       JOB_SERVICE_URI: http://job-service:8083
       USER_SERVICE_URI: http://user-service:8082
       AI_SERVICE_URI: http://ai-service:8000
@@ -127,6 +255,14 @@ services:
       MS_CALENDAR_TENANT: ${MS_CALENDAR_TENANT:-common}
       CALENDAR_REDIRECT_BASE_URL: ${CALENDAR_REDIRECT_BASE_URL:-${FRONTEND_BASE_URL:-http://localhost:5173}}
       CALENDAR_TOKEN_ENCRYPTION_KEY: ${CALENDAR_TOKEN_ENCRYPTION_KEY:-}
+      # BE-NOTIF-03 : notifications push du navigateur (clés vides = désactivées, voir docs/DEVOPS.md).
+      PUSH_PUBLIC_KEY: ${PUSH_PUBLIC_KEY:-}
+      PUSH_PRIVATE_KEY: ${PUSH_PRIVATE_KEY:-}
+      PUSH_SUBJECT: ${PUSH_SUBJECT:-https://smartrecruit.local}
+      # BE-INT-05 : salle de visioconférence (STUN / TURN, voir docs/DEVOPS.md).
+      INTERVIEW_STUN_URLS: ${INTERVIEW_STUN_URLS-stun:stun.l.google.com:19302}
+      INTERVIEW_TURN_URLS: ${INTERVIEW_TURN_URLS:-}
+      INTERVIEW_TURN_SECRET: ${INTERVIEW_TURN_SECRET:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -138,11 +274,17 @@ services:
     ports:
       - "8085:8085"
     environment:
+      TRACING_OTLP_URL: ${TRACING_OTLP_URL-http://jaeger:4318/v1/traces}
       DB_HOST: postgres
       DB_NAME: dashboard_db
-      DB_USER: smartrecruit
-      DB_PASSWORD: smartrecruit
-      INTERNAL_AUTH_SECRET: dev-only-internal-secret-change-in-production
+      DB_USER: dashboard_db
+      DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?}
+      DDL_AUTO: ${DDL_AUTO:-validate}
+      RABBITMQ_HOST: ${RABBITMQ_HOST-rabbitmq}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      REDIS_HOST: ${REDIS_HOST-redis}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
       AUTH_SERVICE_URI: http://auth-service:8081
       USER_SERVICE_URI: http://user-service:8082
       JOB_SERVICE_URI: http://job-service:8083
@@ -156,13 +298,19 @@ services:
     ports:
       - "${AI_HOST_PORT:-8000}:8000"
     environment:
+      TRACING_OTLP_URL: ${TRACING_OTLP_URL-http://jaeger:4318/v1/traces}
       DB_HOST: postgres
       DB_NAME: ai_db
-      DB_USER: smartrecruit
-      DB_PASSWORD: smartrecruit
+      DB_USER: ai_db
+      DB_PASSWORD: ${AI_DB_PASSWORD:?}
+      RABBITMQ_HOST: ${RABBITMQ_HOST-rabbitmq}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
       AI_ENGINE: ${AI_ENGINE:-rules}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-anthropic/claude-haiku-5.5}
+      # AI-INT-03 : simulation d'entretien en vidéo (vides = entraînement écrit seulement, voir docs/DEVOPS.md).
+      VLM_BASE_URL: ${VLM_BASE_URL:-}
+      STT_BASE_URL: ${STT_BASE_URL:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -172,15 +320,18 @@ services:
     ports:
       - "8080:8080"
     environment:
+      TRACING_OTLP_URL: ${TRACING_OTLP_URL-http://jaeger:4318/v1/traces}
       AUTH_SERVICE_URI: http://auth-service:8081
       USER_SERVICE_URI: http://user-service:8082
       JOB_SERVICE_URI: http://job-service:8083
       APPLICATION_SERVICE_URI: http://application-service:8084
       DASHBOARD_SERVICE_URI: http://dashboard-service:8085
       AI_SERVICE_URI: http://ai-service:8000
-      JWT_SECRET: dev-only-secret-change-in-production
-      INTERNAL_AUTH_SECRET: dev-only-internal-secret-change-in-production
+      JWT_SECRET: ${JWT_SECRET:?}
+      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
       RATE_LIMIT_MAX_REQUESTS: ${RATE_LIMIT_MAX_REQUESTS:-10}
+      REDIS_HOST: ${REDIS_HOST-redis}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
     depends_on:
       - auth-service
       - user-service
@@ -202,10 +353,13 @@ services:
     # nginx exits if api-gateway is not resolvable yet: retry instead of staying down.
     restart: unless-stopped
     ports:
-      - "${FRONTEND_HOST_PORT:-5173}:80"
+      - "${FRONTEND_HOST_PORT:-5173}:8080"
     depends_on:
       - api-gateway
 
 volumes:
   postgres_data:
+  rabbitmq_data:
+  object_data:
+  # Ancien stockage des CV, lu une seule fois par cv-migration.
   cv_data:

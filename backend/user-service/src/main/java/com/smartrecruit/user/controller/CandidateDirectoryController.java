@@ -7,6 +7,7 @@ import com.smartrecruit.user.dto.CandidateSearchResult;
 import com.smartrecruit.user.dto.PageResponse;
 import com.smartrecruit.user.model.SkillLevel;
 import com.smartrecruit.user.security.AuthenticatedUser;
+import com.smartrecruit.user.service.AnonymousHiringGuard;
 import com.smartrecruit.user.service.CandidateAccountDeletionService;
 import com.smartrecruit.user.service.CandidateSearchService;
 import lombok.RequiredArgsConstructor;
@@ -34,23 +35,27 @@ public class CandidateDirectoryController {
     private final CandidateAccountDeletionService deletionService;
     private final CandidateSearchService searchService;
     private final AuditEmitter auditEmitter;
+    private final AnonymousHiringGuard anonymousHiring;
 
-    /** Talent search among the candidates who opted in — BE-USER-06. Opening a profile is what gets audited. */
+    /** Talent search among the candidates who opted in — BE-USER-06. Opening a profile is what gets audited.
+     *  Those an anonymous offer still hides from the company are left out (BE-APP-09). */
     @GetMapping("/search")
-    public PageResponse<CandidateSearchResult> search(@RequestParam(defaultValue = "") List<String> skills,
+    public PageResponse<CandidateSearchResult> search(@AuthenticationPrincipal AuthenticatedUser user,
+                                                      @RequestParam(defaultValue = "") List<String> skills,
                                                       @RequestParam(required = false) SkillLevel minLevel,
                                                       @RequestParam(defaultValue = "") String location,
                                                       @RequestParam(defaultValue = "0") int page,
                                                       @RequestParam(defaultValue = "20") int size) {
-        return searchService.search(skills, minLevel, location, page, size);
+        return searchService.search(skills, minLevel, location, anonymousHiring.hiddenFrom(user), page, size);
     }
 
-    /** Profile of a candidate, or {@code {"id": ..., "deleted": true}} if the account was deleted (BE-USER-04). */
+    /** Profile of a candidate, or {@code {"id": ..., "deleted": true}} if the account was deleted (BE-USER-04);
+     *  without identity while an anonymous offer hides it (BE-APP-09). */
     @GetMapping("/{candidateId}")
     public CandidateProfileResponse get(@AuthenticationPrincipal AuthenticatedUser user,
                                         @PathVariable UUID candidateId) {
         CandidateProfileResponse profile = deletionService.viewCandidate(candidateId);
         auditEmitter.emit(user.id(), AuditAction.PROFILE_VIEWED, candidateId);
-        return profile;
+        return !profile.isDeleted() && anonymousHiring.hides(user, candidateId) ? profile.anonymized() : profile;
     }
 }

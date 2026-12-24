@@ -37,6 +37,14 @@ export interface CandidateProfileRequest {
   interests: string[];
 }
 
+/** PDF, Word et photo (BE-CV-03). */
+export const CV_TYPES = [
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'image/png',
+  'image/jpeg',
+];
+
 /** Filtres de la CVthèque, cumulés : toutes les compétences, chacune au niveau minimum. */
 export interface CandidateSearchParams {
   skills?: string[];
@@ -149,8 +157,9 @@ export const isAvailable = (candidate: CandidateView | null | undefined) =>
   Boolean(candidate && !candidate.deleted && candidate.preferences?.availability === 'ACTIVE');
 
 /** Nom et photo : un profil, un résultat de la CVthèque ou un compte supprimé. */
-export type CandidateIdentity = Pick<CandidateProfile, 'firstName' | 'lastName' | 'photoUrl' | 'deleted'> | DeletedCandidate;
+export type CandidateIdentity = Pick<CandidateProfile, 'firstName' | 'lastName' | 'photoUrl' | 'deleted' | 'anonymous'> | DeletedCandidate;
 
 export function fullName(candidate: CandidateIdentity) {
+  if (!candidate.deleted && candidate.anonymous) return 'Candidat anonyme';
   return candidate.deleted ? 'Compte supprimé' : `${candidate.firstName} ${candidate.lastName}`;
 }

@@ -1,6 +1,7 @@
 package com.smartrecruit.job.service;
 
 import com.smartrecruit.job.client.AiJobAnalysisClient;
+import com.smartrecruit.job.messaging.MessageBus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
@@ -16,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Best-effort AI analysis of an offer, on its own thread and only after the commit: a slow or failing
  * ai-service never delays or breaks the recruiter's request. An analysis that fails is retried every
  * {@code jobs.analysis.retry-interval} until ai-service answers, otherwise the offer could never be scored.
+ * BE-OPS-13: with RabbitMQ the request waits in the queue of ai-service instead, and survives a restart of both.
  */
 @Slf4j
 @Component
@@ -23,14 +25,17 @@ import java.util.concurrent.ConcurrentHashMap;
 public class JobAnalysisListener {
 
     private final AiJobAnalysisClient aiClient;
+    private final MessageBus bus;
 
-    // shortcut: kept in memory, lost if job-service restarts during an ai-service outage; persist a flag on Job if that matters.
+    // shortcut: kept in memory, only used without broker; lost if job-service restarts during an ai-service outage.
     private final Map<UUID, JobAnalysisRequested> pending = new ConcurrentHashMap<>();
 
     @Async
     @TransactionalEventListener
     public void analyze(JobAnalysisRequested event) {
-        if (!send(event)) {
+        if (send(event)) {
+            pending.remove(event.jobId());
+        } else {
             pending.put(event.jobId(), event); // the latest content of the offer wins
             log.warn("Analyse IA de l'offre {} indisponible, l'offre reste valide ; nouvel essai planifié", event.jobId());
         }
@@ -53,7 +58,9 @@ public class JobAnalysisListener {
 
     private boolean send(JobAnalysisRequested event) {
         try {
-            aiClient.analyze(event);
+            if (!bus.publish("job.analysis-requested", aiClient.body(event))) {
+                aiClient.analyze(event);
+            }
             return true;
         } catch (RuntimeException e) {
             log.debug("Analyse IA de l'offre {} échouée : {}", event.jobId(), e.getMessage());

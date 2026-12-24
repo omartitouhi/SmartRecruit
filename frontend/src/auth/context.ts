@@ -7,7 +7,10 @@ export type AuthStatus = 'loading' | 'anonymous' | 'authenticated';
 export interface AuthContextValue {
   status: AuthStatus;
   account: Account | null;
-  login(email: string, password: string): Promise<Account>;
+  /** `code` : double authentification (BE-AUTH-09), après une première réponse 428. */
+  login(email: string, password: string, code?: string): Promise<Account>;
+  /** Retour de Google ou LinkedIn (BE-AUTH-07). */
+  loginWithProvider(provider: string, code: string, state: string): Promise<Account>;
   /** Crée le compte sans le connecter : l'utilisateur passe ensuite par la page de connexion. */
   register(request: RegisterRequest): Promise<Account>;
   logout(): Promise<void>;

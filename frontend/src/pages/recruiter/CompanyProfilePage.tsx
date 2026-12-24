@@ -151,9 +151,9 @@ function CompanyForm({ initial, onSaved }: { initial: Company | null; onSaved: (
     const issue = listIssue(form.benefits, MAX_BENEFITS, BENEFIT_MAX);
     if (issue) found.benefits = issue;
     setErrors(found);
+    setFormError(null);
     if (Object.keys(found).length) return;
     setSaving(true);
-    setFormError(null);
     try {
       const saved = await (initial ? companiesApi.update(initial.id, request) : companiesApi.create(request));
       onSaved(saved);

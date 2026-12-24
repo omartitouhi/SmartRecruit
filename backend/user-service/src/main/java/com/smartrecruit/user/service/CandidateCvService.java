@@ -20,8 +20,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.UUID;
 
 /**
@@ -34,7 +32,6 @@ import java.util.UUID;
 public class CandidateCvService {
 
     public static final long MAX_CV_SIZE = 5L * 1024 * 1024;
-    private static final byte[] PDF_SIGNATURE = "%PDF-".getBytes(StandardCharsets.US_ASCII);
 
     private final CandidateProfileRepository profileRepository;
     private final CvStorage cvStorage;
@@ -47,13 +44,13 @@ public class CandidateCvService {
     }
 
     /**
-     * Stores the PDF and links it to the profile. A previous CV is deleted once the new one is
+     * Stores the file (PDF, DOCX, PNG or JPEG) and links it to the profile. A previous CV is deleted once the new one is
      * committed, and {@code cvParsedAt} is reset with the analysis status back to PENDING, since the new
      * file has not been analysed yet. Once committed, the AI analysis starts asynchronously (BE-CV-01).
      */
     @Transactional
     public CandidateProfileResponse upload(UUID candidateId, MultipartFile file) {
-        byte[] content = validatePdf(file);
+        byte[] content = validate(file);
         deletionGuard.ensureNotDeleted(candidateId);
         CandidateProfile profile = profileRepository.findById(candidateId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,
@@ -67,6 +64,7 @@ public class CandidateCvService {
         profile.setCvUrl(cvUrlOf(candidateId));
         profile.setCvParsedAt(null);
         profile.setCvAnalysisStatus(CvAnalysisStatus.PENDING);
+        profile.setCvAnalysisError(null);
         return CandidateProfileResponse.from(profileRepository.saveAndFlush(profile));
     }
 
@@ -102,7 +100,7 @@ public class CandidateCvService {
         });
     }
 
-    private static byte[] validatePdf(MultipartFile file) {
+    private static byte[] validate(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Aucun fichier reçu : envoyez le CV dans le champ 'file'");
         }
@@ -115,11 +113,8 @@ public class CandidateCvService {
         } catch (IOException e) {
             throw new UncheckedIOException("Lecture du fichier impossible", e);
         }
-        boolean declaredPdf = "application/pdf".equalsIgnoreCase(file.getContentType());
-        boolean looksLikePdf = content.length >= PDF_SIGNATURE.length
-                && Arrays.equals(content, 0, PDF_SIGNATURE.length, PDF_SIGNATURE, 0, PDF_SIGNATURE.length);
-        if (!declaredPdf || !looksLikePdf) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Format non supporté : le CV doit être un fichier PDF");
+        if (CvFormat.of(content).filter(format -> format.mediaType.equalsIgnoreCase(file.getContentType())).isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Format non supporté : le CV doit être un fichier PDF, Word (.docx), PNG ou JPG");
         }
         return content;
     }

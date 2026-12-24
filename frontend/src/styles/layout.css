@@ -75,6 +75,58 @@
   box-shadow: var(--glass-shadow);
 }
 
+/* Less used pages: a menu under the capsule. */
+.nav__more {
+  position: relative;
+}
+
+.nav__more-button {
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.nav__more-button[aria-expanded='true'],
+.nav__more-button[data-current='true'] {
+  background: var(--raised);
+  color: var(--strong);
+}
+
+.nav__menu {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 12px);
+  z-index: var(--z-menu);
+  min-width: 220px;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--overlay-bg);
+  box-shadow: var(--overlay-shadow);
+}
+
+.nav__menu[data-open='true'] {
+  display: grid;
+  gap: 2px;
+}
+
+.nav__menu .nav__link {
+  height: 40px;
+}
+
+.nav__menu .nav__link:hover {
+  background: var(--hover);
+}
+
+.nav__menu .nav__link[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+
 .bar__actions {
   display: flex;
   align-items: center;
@@ -350,6 +402,20 @@
 
   .bar--app .nav__link {
     height: 44px;
+  }
+
+  /* Folded, every page is in the same list. */
+  .bar--app .nav__more-button {
+    display: none;
+  }
+
+  .bar--app .nav__menu {
+    display: grid;
+    position: static;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
   }
 
   .bar--app .nav__link[aria-current='page'] {

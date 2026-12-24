@@ -177,3 +177,51 @@ describe('mock audit log', () => {
     ]);
   });
 });
+
+describe('mock hiring funnel (BE-DASH-05)', () => {
+  it('counts an application in every step it went through', async () => {
+    loginAs(EMAIL.recruiter);
+    const companyId = db.companies[0].id;
+    const backend = jobByTitle('Développeur·se backend');
+    const { steps, rejected, averageTimeToHireDays } = await dashboard.funnel(companyId, backend.id);
+    expect(steps.map((s) => s.status)).toEqual(['RECEIVED', 'IN_REVIEW', 'INTERVIEW', 'ACCEPTED']);
+    expect(steps[0]).toEqual({ status: 'RECEIVED', reached: 6, conversionRate: null });
+    expect(steps[3].reached).toBe(1);
+    for (let i = 1; i < 4; i++) {
+      expect(steps[i].reached).toBeLessThanOrEqual(steps[i - 1].reached);
+      expect(steps[i].conversionRate).toBe(steps[i].reached / steps[i - 1].reached);
+    }
+    expect(rejected).toBe(db.applications.filter((a) => a.jobId === backend.id && a.status === 'REJECTED').length);
+    expect(averageTimeToHireDays).toBeGreaterThan(0);
+    expect((await dashboard.funnel(companyId)).steps[0].reached).toBeGreaterThan(6);
+  });
+
+  it('is empty without applications, open to admins and closed to other companies', async () => {
+    loginAs(EMAIL.admin);
+    expect((await dashboard.funnel('nope')).steps.every((s) => s.reached === 0 && s.conversionRate === null)).toBe(true);
+    loginAs(EMAIL.otherRecruiter);
+    expect(await statusOf(dashboard.funnel(db.companies[0].id))).toBe(403);
+  });
+});
+
+describe('mock market trends', () => {
+  it('ranks skills, contracts and cities of the public offers, for a place or everywhere', async () => {
+    loginAs(EMAIL.candidate);
+    const all = await dashboard.market();
+    expect(all.offers).toBe(db.jobs.filter((j) => j.status === 'PUBLISHED').length);
+    expect(all.contracts[0]).toEqual({ name: 'CDI', offers: 4 });
+    expect(all.skills.length).toBeLessThanOrEqual(20);
+    expect(all.skills.map((s) => s.offers)).toEqual(all.skills.map((s) => s.offers).sort((a, b) => b - a));
+    const sfax = await dashboard.market(' sfax ');
+    expect(sfax.cities).toEqual([{ name: 'Sfax', offers: 2 }]);
+  });
+});
+
+describe('mock statistics period', () => {
+  it('refuses a reversed period (400)', async () => {
+    loginAs(EMAIL.admin);
+    const reversed = { from: '2026-10-10', to: '2026-10-01' };
+    expect(await statusOf(dashboard.globalStats(reversed))).toBe(400);
+    expect(await statusOf(dashboard.companyStats(db.companies[0].id, reversed))).toBe(400);
+  });
+});

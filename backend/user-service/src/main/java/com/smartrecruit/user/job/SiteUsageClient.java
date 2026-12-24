@@ -3,6 +3,7 @@ package com.smartrecruit.user.job;
 import com.smartrecruit.user.exception.ApiException;
 import com.smartrecruit.user.gdpr.GdprErasureProperties;
 import com.smartrecruit.user.security.InternalIdentityVerifier;
+import com.smartrecruit.user.tracing.TraceFilter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -29,7 +30,7 @@ public class SiteUsageClient {
                 .connectTimeout(Duration.ofSeconds(3)).build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofSeconds(5));
-        this.jobService = RestClient.builder().baseUrl(properties.jobServiceUri()).requestFactory(requestFactory).build();
+        this.jobService = TraceFilter.restClient().baseUrl(properties.jobServiceUri()).requestFactory(requestFactory).build();
         this.signer = signer;
     }
 

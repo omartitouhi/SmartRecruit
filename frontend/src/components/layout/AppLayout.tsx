@@ -1,40 +1,75 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { HOME_BY_ROLE, useAuth } from '../../auth/context';
 import { isEnabled, loadFeatureFlags } from '../../lib/featureFlags';
 import { initials, ROLE_LABEL } from '../../lib/format';
 import type { Role } from '../../types';
+import { AssistantChat } from '../domain/AssistantChat';
 import { Brand, DemoBanner } from './Brand';
 import { EmailVerificationBanner } from './EmailVerificationBanner';
 import { NotificationBell } from './NotificationBell';
+import { LanguageToggle } from './LanguageToggle';
 import { ThemeToggle } from './ThemeToggle';
 
-const NAV: Record<Role, { to: string; label: string; end?: boolean; flag?: string }[]> = {
+type NavItem = { to: string; label: string; end?: boolean; flag?: string; more?: boolean };
+
+/** `more`: listed under « Plus » when the capsule is laid out in one line. */
+const NAV: Record<Role, NavItem[]> = {
   CANDIDATE: [
     { to: '/candidate', label: 'Tableau de bord', end: true },
     { to: '/candidate/jobs', label: 'Offres' },
     { to: '/candidate/recommendations', label: 'Recommandées', flag: 'ai-recommendation' },
-    { to: '/candidate/saved', label: 'Favoris' },
+    { to: '/candidate/saved', label: 'Favoris et alertes' },
     { to: '/candidate/applications', label: 'Mes candidatures' },
     { to: '/candidate/profile', label: 'Mon profil' },
+    { to: '/candidate/events', label: 'Événements', more: true },
+    { to: '/candidate/market', label: 'Tendances', more: true },
+    { to: '/help', label: 'Aide', more: true },
   ],
   RECRUITER: [
     { to: '/recruiter', label: 'Tableau de bord', end: true },
     { to: '/recruiter/jobs', label: 'Mes offres', end: true },
     { to: '/recruiter/jobs/new', label: 'Publier une offre' },
     { to: '/recruiter/talents', label: 'CVthèque' },
+    { to: '/recruiter/talent-pool', label: 'Vivier' },
     { to: '/recruiter/company', label: 'Entreprise' },
-    { to: '/recruiter/team', label: 'Équipe' },
-    { to: '/recruiter/profile', label: 'Mon profil' },
+    { to: '/recruiter/team', label: 'Équipe', more: true },
+    { to: '/recruiter/events', label: 'Événements', more: true },
+    { to: '/recruiter/subscription', label: 'Abonnement', more: true },
+    { to: '/recruiter/templates', label: 'Modèles de messages', more: true },
+    { to: '/recruiter/profile', label: 'Mon profil', more: true },
+    { to: '/help', label: 'Aide', more: true },
   ],
   ADMIN: [
     { to: '/admin', label: 'Tableau de bord', end: true },
     { to: '/admin/users', label: 'Utilisateurs' },
     { to: '/admin/jobs', label: 'Offres' },
     { to: '/admin/reviews', label: 'Avis' },
+    { to: '/admin/support', label: 'Support' },
     { to: '/admin/audit-log', label: 'Journal d’audit' },
   ],
 };
+
+/** An open menu closes on a click outside and on Escape, which gives the focus back to its button. */
+function useDismiss(ref: RefObject<HTMLDivElement | null>, open: boolean, close: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) close();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      close();
+      ref.current?.querySelector('button')?.focus();
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [ref, open, close]);
+}
 
 export function AppLayout() {
   const [flags, setFlags] = useState<Record<string, boolean>>({});
@@ -46,7 +81,9 @@ export function AppLayout() {
   const location = useLocation();
   const [navOpen, setNavOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
 
   // Close menus on navigation (state adjusted during render, not in an effect).
   const [path, setPath] = useState(location.pathname);
@@ -54,21 +91,11 @@ export function AppLayout() {
     setPath(location.pathname);
     setNavOpen(false);
     setMenuOpen(false);
+    setMoreOpen(false);
   }
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onPointer = (e: PointerEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
-    document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [menuOpen]);
+  useDismiss(menuRef, menuOpen, useCallback(() => setMenuOpen(false), []));
+  useDismiss(moreRef, moreOpen, useCallback(() => setMoreOpen(false), []));
 
   if (!account) return null;
 
@@ -76,6 +103,14 @@ export function AppLayout() {
     await logout();
     navigate('/login', { replace: true });
   }
+
+  const items = NAV[account.role].filter((item) => !item.flag || isEnabled(flags, item.flag));
+  const more = items.filter((item) => item.more);
+  const link = (item: NavItem) => (
+    <NavLink key={item.to} to={item.to} end={item.end} className="nav__link">
+      {item.label}
+    </NavLink>
+  );
 
   return (
     <>
@@ -87,11 +122,27 @@ export function AppLayout() {
         <div className="bar__in">
           <Brand to={HOME_BY_ROLE[account.role]} />
           <nav className="nav" id="app-nav" aria-label="Navigation de l’espace">
-            {NAV[account.role].filter((item) => !item.flag || isEnabled(flags, item.flag)).map((item) => (
-              <NavLink key={item.to} to={item.to} end={item.end} className="nav__link">
-                {item.label}
-              </NavLink>
-            ))}
+            {items.filter((item) => !item.more).map(link)}
+            {more.length > 0 && (
+              <div className="nav__more" ref={moreRef}>
+                <button
+                  type="button"
+                  className="nav__link nav__more-button"
+                  aria-expanded={moreOpen}
+                  aria-controls="app-nav-more"
+                  data-current={more.some((item) => location.pathname.startsWith(item.to))}
+                  onClick={() => setMoreOpen((o) => !o)}
+                >
+                  Plus
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+                <div className="nav__menu" id="app-nav-more" data-open={moreOpen}>
+                  {more.map(link)}
+                </div>
+              </div>
+            )}
           </nav>
           <div className="bar__actions">
             <button
@@ -103,14 +154,14 @@ export function AppLayout() {
             >
               {navOpen ? 'Fermer' : 'Menu'}
             </button>
+            <LanguageToggle />
             <ThemeToggle />
-            <NotificationBell />
+            <NotificationBell accountId={account.id} />
             <div className="account" ref={menuRef}>
               <button
                 type="button"
                 className="account__button"
                 aria-expanded={menuOpen}
-                aria-haspopup="menu"
                 aria-label={`Mon compte, ${account.email}`}
                 onClick={() => setMenuOpen((o) => !o)}
               >
@@ -120,7 +171,7 @@ export function AppLayout() {
                 <span className="account__email">{account.email}</span>
               </button>
               {menuOpen && (
-                <div className="account__menu" role="menu">
+                <div className="account__menu">
                   <div className="account__meta">
                     <div className="cell-strong" style={{ color: 'var(--strong)', fontWeight: 500 }}>
                       {account.email}
@@ -128,14 +179,17 @@ export function AppLayout() {
                     <div className="muted">{ROLE_LABEL[account.role]}</div>
                   </div>
                   {account.role === 'CANDIDATE' && (
-                    <NavLink role="menuitem" className="account__item" to="/candidate/profile">
+                    <NavLink className="account__item" to="/candidate/profile">
                       Mon profil
                     </NavLink>
                   )}
-                  <NavLink role="menuitem" className="account__item" to="/">
+                  <NavLink className="account__item" to="/security">
+                    Sécurité
+                  </NavLink>
+                  <NavLink className="account__item" to="/">
                     Page d’accueil
                   </NavLink>
-                  <button role="menuitem" type="button" className="account__item" onClick={onLogout}>
+                  <button type="button" className="account__item" onClick={onLogout}>
                     Se déconnecter
                   </button>
                 </div>
@@ -144,10 +198,11 @@ export function AppLayout() {
           </div>
         </div>
       </header>
-      <main id="main" className="main">
+      <main id="main" className="main" tabIndex={-1}>
         <EmailVerificationBanner />
         <Outlet />
       </main>
+      {account.role === 'CANDIDATE' && <AssistantChat />}
     </>
   );
 }

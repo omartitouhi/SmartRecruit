@@ -3,7 +3,7 @@ import { coverIssue, COVER_MAX_BYTES } from '../../lib/coverRules';
 import { companyPageIssues, MAX_PHOTOS, MAX_SITES, siteIssues } from '../../lib/companyPage';
 import { nameKey } from '../../lib/skills';
 import type { Company, Invitation } from '../../types';
-import type { CompaniesApi, CompanyRequest, SiteRequest } from '../companies';
+import { isOwner, type CompaniesApi, type CompanyRequest, type SiteRequest } from '../companies';
 import { BENEFIT_MAX, cleanList, isImageUrl, listIssue, MAX_BENEFITS } from '../../lib/offerLists';
 import type { MockDb } from './seed';
 import { db, save, delay, now, uuid, clone, requireRole, recruiterCompany, toDataUrl, PERSISTED_IMAGE_MAX } from './store';
@@ -60,6 +60,15 @@ function memberCompany(accountId: string, companyId: string) {
   return company;
 }
 
+/** BE-COMP-04: the company of an owner, its owners named, for a change on one of its members. */
+function ownedCompany(accountId: string, companyId: string, memberId: string) {
+  const company = memberCompany(accountId, companyId);
+  if (!isOwner(company, accountId)) throw new HttpError(403, 'Réservé aux propriétaires de l’entreprise.');
+  if (!company.members.includes(memberId)) throw new HttpError(404, 'Membre introuvable.');
+  if (!company.owners?.length) company.owners = [...company.members];
+  return company;
+}
+
 const INVITATION_TTL_MS = 7 * 86400000;
 const publicInvitation = ({ companyId: _c, token: _t, ...invitation }: MockDb['invitations'][number]): Invitation => {
   void _c;
@@ -86,6 +95,8 @@ export const mockCompaniesApi: CompaniesApi = {
       sites: [],
       photos: [],
       members: [account.id],
+      owners: [account.id],
+      jobApprovalRequired: false,
     };
     db.companies.push(company);
     save();
@@ -104,8 +115,8 @@ export const mockCompaniesApi: CompaniesApi = {
     await delay(120);
     const company = db.companies.find((c) => c.id === companyId);
     if (!company) throw new HttpError(404, 'Entreprise introuvable.');
-    const { members: _members, ...publicView } = company;
-    void _members;
+    const { members: _members, owners: _owners, jobApprovalRequired: _approval, ...publicView } = company;
+    void [_members, _owners, _approval];
     return clone(publicView);
   },
 
@@ -113,22 +124,27 @@ export const mockCompaniesApi: CompaniesApi = {
     await delay();
     const account = requireRole('RECRUITER');
     const company = memberCompany(account.id, companyId);
+    if (patch.jobApprovalRequired !== undefined && !isOwner(company, account.id)) {
+      throw new HttpError(403, 'Réservé aux propriétaires de l’entreprise.');
+    }
     validateCompany(patch);
     for (const key of ['name', 'sector', 'description'] as const) if (patch[key] !== undefined) company[key] = patch[key];
     Object.assign(company, pageFields(patch));
+    if (patch.jobApprovalRequired !== undefined) company.jobApprovalRequired = patch.jobApprovalRequired;
     save();
     return clone(company);
   },
 
-  async invite(companyId, email) {
+  async invite(companyId, address) {
     await delay();
+    const email = address.trim().toLowerCase();
     const account = requireRole('RECRUITER');
     memberCompany(account.id, companyId);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       throw new HttpError(400, 'Requête invalide', { email: 'L’email n’est pas valide' });
     }
     const duplicate = db.invitations.some(
-      (i) => i.companyId === companyId && i.email.toLowerCase() === email.toLowerCase() && publicInvitation(i).status === 'PENDING',
+      (i) => i.companyId === companyId && i.email.toLowerCase() === email && publicInvitation(i).status === 'PENDING',
     );
     if (duplicate) throw new HttpError(409, 'Une invitation est déjà en attente pour cet email.');
     const stamp = now();
@@ -162,15 +178,37 @@ export const mockCompaniesApi: CompaniesApi = {
     await delay();
     const account = requireRole('RECRUITER');
     const invitation = db.invitations.find((i) => i.token === token);
-    if (!invitation || invitation.status === 'ACCEPTED') throw new HttpError(400, 'Invitation invalide.');
+    if (!invitation) throw new HttpError(400, 'Invitation invalide.');
+    if (invitation.status === 'ACCEPTED') throw new HttpError(410, 'Cette invitation a déjà été utilisée.');
     if (publicInvitation(invitation).status === 'EXPIRED') throw new HttpError(410, 'Cette invitation a expiré.');
     if (recruiterCompany(account.id)) throw new HttpError(409, 'Vous avez déjà une entreprise.');
     const company = db.companies.find((c) => c.id === invitation.companyId);
-    if (!company) throw new HttpError(404, 'Entreprise introuvable.');
+    if (!company) throw new HttpError(410, 'L’entreprise de cette invitation n’existe plus.');
+    if (!company.owners?.length) company.owners = [...company.members]; // the members so far keep their rights
     company.members.push(account.id);
     invitation.status = 'ACCEPTED';
     save();
     return clone(company);
+  },
+
+  async changeRole(companyId, memberId, role) {
+    await delay();
+    const company = ownedCompany(requireRole('RECRUITER').id, companyId, memberId);
+    const others = company.owners!.filter((id) => id !== memberId);
+    if (role === 'MEMBER' && !others.length) throw new HttpError(409, 'L’entreprise doit garder au moins un propriétaire.');
+    company.owners = role === 'OWNER' ? [...others, memberId] : others;
+    save();
+    return clone(company);
+  },
+
+  async removeMember(companyId, memberId) {
+    await delay();
+    const company = ownedCompany(requireRole('RECRUITER').id, companyId, memberId);
+    const others = company.owners!.filter((id) => id !== memberId);
+    if (!others.length) throw new HttpError(409, 'L’entreprise doit garder au moins un propriétaire.');
+    company.owners = others;
+    company.members = company.members.filter((id) => id !== memberId);
+    save();
   },
 
   async addSite(companyId, request) {

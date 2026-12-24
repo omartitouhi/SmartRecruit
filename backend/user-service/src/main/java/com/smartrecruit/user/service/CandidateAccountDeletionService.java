@@ -9,7 +9,10 @@ import com.smartrecruit.user.repository.CandidatePhotoRepository;
 import com.smartrecruit.user.repository.CandidateProfileRepository;
 import com.smartrecruit.user.repository.CompanyRepository;
 import com.smartrecruit.user.repository.DeletedCandidateRepository;
+import com.smartrecruit.user.repository.PortfolioRepository;
 import com.smartrecruit.user.repository.RecruiterProfileRepository;
+import com.smartrecruit.user.repository.RecruiterSettingsRepository;
+import com.smartrecruit.user.repository.TalentEntryRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -37,7 +40,10 @@ public class CandidateAccountDeletionService {
 
     private final CandidateProfileRepository profileRepository;
     private final CandidatePhotoRepository photoRepository;
+    private final PortfolioRepository portfolioRepository;
+    private final TalentEntryRepository talentEntryRepository;
     private final RecruiterProfileRepository recruiterProfileRepository;
+    private final RecruiterSettingsRepository recruiterSettingsRepository;
     private final CompanyRepository companyRepository;
     private final DeletedCandidateRepository deletedCandidateRepository;
     private final CandidateCvService cvService;
@@ -58,10 +64,16 @@ public class CandidateAccountDeletionService {
         profileRepository.findById(accountId).ifPresent(profile -> {
             cvService.deleteFileAfterCommit(profile.getCvStorageKey());
             photoRepository.deleteById(accountId);
+            portfolioRepository.deleteById(accountId);
+            talentEntryRepository.deleteByCandidateId(accountId);
             profileRepository.delete(profile);
         });
         recruiterProfileRepository.findById(accountId).ifPresent(recruiterProfileRepository::delete);
-        companyRepository.findByMember(accountId).ifPresent(company -> company.getMembers().remove(accountId));
+        companyRepository.findByMember(accountId).ifPresent(company -> {
+            company.getMembers().remove(accountId);
+            company.getOwners().remove(accountId);
+        });
+        recruiterSettingsRepository.deleteById(accountId);
         Instant now = clock.instant();
         deletedCandidateRepository.save(DeletedCandidate.builder()
                 .id(accountId)

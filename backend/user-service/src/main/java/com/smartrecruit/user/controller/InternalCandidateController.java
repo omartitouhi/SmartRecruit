@@ -4,11 +4,14 @@ import com.smartrecruit.user.audit.AuditAction;
 import com.smartrecruit.user.audit.AuditEmitter;
 import com.smartrecruit.user.dto.CandidatePreferences;
 import com.smartrecruit.user.dto.CandidateReadinessResponse;
+import com.smartrecruit.user.dto.CandidateSearchResult;
 import com.smartrecruit.user.exception.ApiException;
 import com.smartrecruit.user.repository.CandidateProfileRepository;
 import com.smartrecruit.user.repository.RecruiterProfileRepository;
+import com.smartrecruit.user.service.AnonymousHiringGuard;
 import com.smartrecruit.user.service.CandidateAccountDeletionService;
 import com.smartrecruit.user.service.CandidateProfileService;
+import com.smartrecruit.user.service.CandidateSearchService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -17,9 +20,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -32,6 +38,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class InternalCandidateController {
 
+    static final int MAX_IDS = 100;
+
+    private final CandidateSearchService searchService;
+    private final AnonymousHiringGuard anonymousHiring;
     private final CandidateProfileRepository profileRepository;
     private final CandidateProfileService profileService;
     private final RecruiterProfileRepository recruiterProfileRepository;
@@ -44,6 +54,32 @@ public class InternalCandidateController {
     public CandidateReadinessResponse readiness(@PathVariable UUID id) {
         return profileRepository.findById(id).map(CandidateReadinessResponse::from)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Profil candidat introuvable"));
+    }
+
+    /** Name written in the CSV export of the applications (BE-DASH-04); 404 once the account is deleted. */
+    @GetMapping("/{id}/name")
+    @Transactional(readOnly = true)
+    public CandidateName name(@PathVariable UUID id) {
+        return profileRepository.findById(id).map(profile -> new CandidateName(profile.getFirstName(), profile.getLastName()))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Profil candidat introuvable"));
+    }
+
+    public record CandidateName(String firstName, String lastName) {
+    }
+
+    /** Candidates a company may find in the talent search, to be ranked for one of its offers (BE-REC-02). */
+    @GetMapping("/searchable")
+    public List<UUID> searchable(@RequestParam UUID companyId) {
+        return searchService.findableIds(anonymousHiring.hiddenFrom(companyId));
+    }
+
+    /** Same candidates, those of {@code ids}, with what the talent search shows of them. */
+    @GetMapping("/searchable/profiles")
+    public List<CandidateSearchResult> searchableProfiles(@RequestParam UUID companyId, @RequestParam Set<UUID> ids) {
+        if (ids.size() > MAX_IDS) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, MAX_IDS + " candidats maximum par requête");
+        }
+        return searchService.findable(ids, anonymousHiring.hiddenFrom(companyId));
     }
 
     /**

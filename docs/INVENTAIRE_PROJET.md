@@ -42,7 +42,7 @@ Le tableau de projet GitHub regroupe **258 user stories** (`BE-*`, `FE-*`, `AI-*
 | 4 | `job-service` | Java 21, Spring Boot | 8083 | Offres, recherche, favoris, recommandations | `job_db` |
 | 5 | `application-service` | Java 21, Spring Boot | 8084 | Candidatures, scores, entretiens, notes, historique | `application_db` |
 | 6 | `dashboard-service` | Java 21, Spring Boot | 8085 | Statistiques, journal d'audit, modération | `dashboard_db` |
-| 7 | `ai-service` | Python 3.12, FastAPI | 8000 | Analyse de CV et d'offres, matching, recommandations | `ai_db` |
+| 7 | `ai-service` | Python 3.13, FastAPI | 8000 | Analyse de CV et d'offres, matching, recommandations | `ai_db` |
 | 8 | `frontend` | React 19, Vite, nginx | 80 | Interface web (pages candidat, recruteur, admin) | n/a |
 | 9 | `postgres` | PostgreSQL 16 | 5432 | 6 bases logiques, une par service | n/a |
 

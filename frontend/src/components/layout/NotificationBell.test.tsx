@@ -33,7 +33,7 @@ describe('NotificationBell', () => {
     );
     const button = await screen.findByRole('button', { name: 'Notifications, 1 non lues' });
     await userEvent.click(button);
-    await userEvent.click(await screen.findByRole('menuitem', { name: /statut INTERVIEW/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /statut INTERVIEW/ }));
     await waitFor(() => expect(notificationsApi.markRead).toHaveBeenCalledWith('n1'));
   });
 

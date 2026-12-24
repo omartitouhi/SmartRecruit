@@ -16,7 +16,7 @@ par un schéma JSON strict et rester explicables.
 > aux 3 composants pour `MatchScore`, `CVParsingResult`, `JobAnalysisResult`, etc.
 
 ## Stack
-- Python 3.12, FastAPI, Uvicorn
+- Python 3.13, FastAPI, Uvicorn
 - LLM via [OpenRouter](https://openrouter.ai) (API compatible OpenAI, modèle configurable)
 - PostgreSQL `ai_db` (CV parsés, offres analysées — tables créées au démarrage)
 - Port par défaut : `8000`

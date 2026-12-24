@@ -15,6 +15,8 @@ images:
 config:
   # Derrière l'Ingress, l'IP réelle du client est la première de X-Forwarded-For.
   RATE_LIMIT_TRUST_FORWARDED_FOR: "true"
+  # Une requête sur dix suffit à trouver une lenteur (BE-OPS-16).
+  TRACING_SAMPLING: "0.1"
 
 secrets:
   create: false
@@ -27,8 +29,7 @@ services:
       requests: { cpu: 250m, memory: 512Mi }
       limits: { memory: 1Gi }
   user-service:
-    # Reste à 1 : volume des CV en ReadWriteOnce.
-    replicas: 1
+    replicas: 2
     resources:
       requests: { cpu: 250m, memory: 512Mi }
       limits: { memory: 1Gi }
@@ -64,8 +65,8 @@ postgres:
   storage:
     size: 20Gi
 
-cvStorage:
-  size: 10Gi
+objectStorage:
+  size: 20Gi
 
 ingress:
   enabled: true
@@ -78,6 +79,9 @@ ingress:
     clusterIssuer: letsencrypt
 
 autoscaling:
+  enabled: true
+
+backup:
   enabled: true
 
 podDisruptionBudget:

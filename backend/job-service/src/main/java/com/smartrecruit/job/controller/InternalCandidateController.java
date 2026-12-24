@@ -3,10 +3,15 @@ package com.smartrecruit.job.controller;
 import com.smartrecruit.job.dto.CandidateJobDataExport;
 import com.smartrecruit.job.model.Job;
 import com.smartrecruit.job.model.SavedJob;
+import com.smartrecruit.job.repository.JobInvitationRepository;
+import com.smartrecruit.job.repository.JobReportRepository;
 import com.smartrecruit.job.repository.JobRepository;
 import com.smartrecruit.job.repository.SavedJobRepository;
+import com.smartrecruit.job.repository.TestAttemptRepository;
 import com.smartrecruit.job.service.SavedJobService;
+import com.smartrecruit.job.service.JobAlertService;
 import com.smartrecruit.job.service.SkillBadgeService;
+import com.smartrecruit.job.service.TechnicalTestService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -35,6 +40,11 @@ public class InternalCandidateController {
 
     private final SavedJobService savedJobService;
     private final SkillBadgeService badgeService;
+    private final JobAlertService alertService;
+    private final TechnicalTestService testService;
+    private final TestAttemptRepository attempts;
+    private final JobReportRepository reports;
+    private final JobInvitationRepository invitations;
     private final SavedJobRepository savedJobs;
     private final JobRepository jobs;
 
@@ -48,14 +58,28 @@ public class InternalCandidateController {
         List<CandidateJobDataExport.SavedJobEntry> entries = saved.stream()
                 .map(s -> new CandidateJobDataExport.SavedJobEntry(s.getJobId(), titles.get(s.getJobId()), s.getSavedAt()))
                 .toList();
-        return new CandidateJobDataExport(entries, badgeService.list(candidateId));
+        return new CandidateJobDataExport(entries, badgeService.list(candidateId), alertService.list(candidateId),
+                attempts.findByCandidateId(candidateId).stream()
+                        .map(a -> new CandidateJobDataExport.TestEntry(a.getJobId(), a.getStartedAt(), a.getSubmittedAt(), a.getScore()))
+                        .toList(),
+                reports.findByCandidateIdOrderByCreatedAtDesc(candidateId).stream()
+                        .map(r -> new CandidateJobDataExport.ReportEntry(r.getJobId(), r.getReason(), r.getComment(), r.getCreatedAt()))
+                        .toList(),
+                invitations.findByCandidateIdOrderByInvitedAtDesc(candidateId).stream()
+                        .map(i -> new CandidateJobDataExport.InvitationEntry(i.getJobId(), i.getInvitedAt()))
+                        .toList());
     }
 
-    /** Idempotent: 204 even when the candidate saved nothing. Also erases the skill badges (BE-JOB-12). */
+    /** Idempotent: 204 even when the candidate saved nothing. Also erases the skill badges (BE-JOB-12), alerts (BE-JOB-07) tests (BE-JOB-11) and reports (BE-ADMIN-04). */
     @DeleteMapping("/{candidateId}/saved-jobs")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
     public void eraseSavedJobs(@PathVariable UUID candidateId) {
         savedJobService.eraseCandidate(candidateId);
         badgeService.eraseCandidate(candidateId);
+        alertService.eraseCandidate(candidateId);
+        testService.eraseCandidate(candidateId);
+        reports.deleteByCandidateId(candidateId);
+        invitations.deleteByCandidateId(candidateId);
     }
 }

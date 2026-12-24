@@ -1,6 +1,7 @@
 package com.smartrecruit.user.gdpr;
 
 import com.smartrecruit.user.security.InternalIdentityVerifier;
+import com.smartrecruit.user.tracing.TraceFilter;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -22,6 +23,7 @@ public class PersonalDataExportClient {
     private final RestClient aiService;
     private final RestClient jobService;
     private final RestClient applicationService;
+    private final RestClient dashboardService;
     private final InternalIdentityVerifier signer;
 
     public PersonalDataExportClient(GdprErasureProperties properties, InternalIdentityVerifier signer) {
@@ -29,10 +31,12 @@ public class PersonalDataExportClient {
                 .connectTimeout(Duration.ofSeconds(3)).build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofSeconds(5));
-        this.authService = RestClient.builder().baseUrl(properties.authServiceUri()).requestFactory(requestFactory).build();
-        this.aiService = RestClient.builder().baseUrl(properties.aiServiceUri()).requestFactory(requestFactory).build();
-        this.jobService = RestClient.builder().baseUrl(properties.jobServiceUri()).requestFactory(requestFactory).build();
-        this.applicationService = RestClient.builder().baseUrl(properties.applicationServiceUri())
+        this.authService = TraceFilter.restClient().baseUrl(properties.authServiceUri()).requestFactory(requestFactory).build();
+        this.aiService = TraceFilter.restClient().baseUrl(properties.aiServiceUri()).requestFactory(requestFactory).build();
+        this.jobService = TraceFilter.restClient().baseUrl(properties.jobServiceUri()).requestFactory(requestFactory).build();
+        this.applicationService = TraceFilter.restClient().baseUrl(properties.applicationServiceUri())
+                .requestFactory(requestFactory).build();
+        this.dashboardService = TraceFilter.restClient().baseUrl(properties.dashboardServiceUri())
                 .requestFactory(requestFactory).build();
         this.signer = signer;
     }
@@ -47,7 +51,7 @@ public class PersonalDataExportClient {
         return get(aiService, "/api/v1/ai/candidates/{id}/data", candidateId);
     }
 
-    /** {@code {savedJobs, skillBadges}} of job-service. */
+    /** {@code {savedJobs, skillBadges, alerts, technicalTests}} of job-service. */
     public JsonNode jobData(UUID candidateId) {
         return get(jobService, "/internal/v1/candidates/{id}/export", candidateId);
     }
@@ -55,6 +59,11 @@ public class PersonalDataExportClient {
     /** {@code {applications, messages, interviews, notifications}} of application-service. */
     public JsonNode applicationData(UUID candidateId) {
         return get(applicationService, "/internal/v1/candidates/{id}/export", candidateId);
+    }
+
+    /** {@code {supportRequests}} of dashboard-service. */
+    public JsonNode supportData(UUID candidateId) {
+        return get(dashboardService, "/internal/v1/candidates/{id}/export", candidateId);
     }
 
     private JsonNode get(RestClient client, String path, UUID id) {

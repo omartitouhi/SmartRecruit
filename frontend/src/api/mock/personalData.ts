@@ -1,10 +1,11 @@
 import type { CVParsingResult } from '../../types';
+import { badgesOf } from './jobExtras';
 import { clone, db, findProfile, now } from './store';
 
 /**
  * Archive de l'export RGPD (BE-USER-05) construite depuis la base de démonstration, avec la même forme que
  * user-service : seulement ce que le candidat voit déjà (ni notes d'équipe, ni identifiants des recruteurs).
- * La démo n'a ni notifications ni badges : ces sections sont vides.
+ * La démo n'a pas de notifications : cette section est vide.
  */
 export function buildPersonalDataArchive(candidateId: string, extractedData: CVParsingResult | null) {
   const account = db.accounts.find((a) => a.id === candidateId);
@@ -52,6 +53,15 @@ export function buildPersonalDataArchive(candidateId: string, extractedData: CVP
       .filter((s) => s.candidateId === candidateId)
       .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
       .map((s) => ({ jobId: s.jobId, title: db.jobs.find((j) => j.id === s.jobId)?.title ?? null, savedAt: s.savedAt })),
+    portfolio: clone(db.portfolios[candidateId] ?? null),
+    talentPools: db.talentLists.flatMap((list) =>
+      list.entries
+        .filter((e) => e.candidateId === candidateId)
+        .map((e) => ({ company: db.companies.find((c) => c.id === list.companyId)?.name ?? null, addedAt: e.addedAt })),
+    ),
+    jobInvitations: db.jobInvitations.filter((i) => i.candidateId === candidateId).map(({ jobId, invitedAt }) => ({ jobId, invitedAt })),
+    jobReports: db.jobReports.filter((r) => r.candidateId === candidateId).map(({ jobId, reason, comment, createdAt }) => ({ jobId, reason, comment, createdAt })),
+    supportRequests: clone(db.supportRequests.filter((r) => r.authorId === candidateId)),
     reviews: db.reviews
       .filter((r) => r.candidateId === candidateId)
       .map(({ applicationId, companyId, ratings, comment, status, createdAt }) => ({
@@ -62,6 +72,17 @@ export function buildPersonalDataArchive(candidateId: string, extractedData: CVP
         status,
         createdAt,
       })),
-    skillBadges: [],
+    skillBadges: badgesOf(candidateId),
+    alerts: db.alerts.filter((a) => a.candidateId === candidateId).map(({ candidateId: _candidate, ...alert }) => clone(alert)),
+    // `startedAt` is not kept by the demo.
+    technicalTests: db.testAttempts
+      .filter((a) => a.candidateId === candidateId)
+      .map(({ jobId, submittedAt, score }) => ({ jobId, submittedAt, score })),
+    events: db.events.flatMap((e) =>
+      e.registrations.filter((r) => r.candidateId === candidateId).map((r) => ({ eventId: e.id, registeredAt: r.registeredAt })),
+    ),
+    conversations: db.messages
+      .filter((m) => applications.some((a) => a.id === m.applicationId))
+      .map(({ applicationId, fromCandidate, sentAt, content }) => ({ applicationId, fromCandidate, sentAt, content })),
   };
 }

@@ -27,6 +27,7 @@ import static com.smartrecruit.user.controller.CandidateProfileCreateIntegration
 import static com.smartrecruit.user.support.GatewayIdentity.as;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -161,12 +162,49 @@ class CandidateCvIntegrationTest {
         assertThatThrownBy(() -> cvStorage.load(firstKey)).isInstanceOf(CvNotFoundException.class);
     }
 
+    /** BE-CV-03. */
+    @Test
+    void aWordFileIsAcceptedAndDownloadedAsSuch() throws Exception {
+        String docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        byte[] word = "PK\u0003\u0004....word/document.xml....".getBytes(StandardCharsets.US_ASCII);
+        upload(candidateId, new MockMultipartFile("file", "cv.docx", docx, word)).andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/users/candidates/{id}/cv", candidateId).with(as(verifier, candidateId, "CANDIDATE")))
+                .andExpect(status().isOk()).andExpect(content().contentType(docx)).andExpect(content().bytes(word))
+                .andExpect(header().string("Content-Disposition", containsString("cv-" + candidateId + ".docx")));
+
+        // The declared type must match the content.
+        upload(candidateId, new MockMultipartFile("file", "cv.pdf", MediaType.APPLICATION_PDF_VALUE, word)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aPhotoIsAcceptedAndDownloadedAsSuch() throws Exception {
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1};
+        byte[] jpeg = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 1};
+        for (var photo : java.util.Map.of("image/png", png, "image/jpeg", jpeg).entrySet()) {
+            upload(candidateId, new MockMultipartFile("file", "cv", photo.getKey(), photo.getValue())).andExpect(status().isOk());
+            mockMvc.perform(get("/api/v1/users/candidates/{id}/cv", candidateId).with(as(verifier, candidateId, "CANDIDATE")))
+                    .andExpect(status().isOk()).andExpect(content().contentType(photo.getKey())).andExpect(content().bytes(photo.getValue()));
+        }
+        // A disguised type is refused.
+        upload(candidateId, new MockMultipartFile("file", "cv.png", "image/png", jpeg)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aCvWhoseFileDisappearedIsNotFound() throws Exception {
+        upload(candidateId, pdf(PDF)).andExpect(status().isOk());
+        cvStorage.delete(repository.findById(candidateId).orElseThrow().getCvStorageKey());
+
+        mockMvc.perform(get("/api/v1/users/candidates/{id}/cv", candidateId).with(as(verifier, candidateId, "CANDIDATE")))
+                .andExpect(status().isNotFound());
+    }
+
     @Test
     void nonPdfFileIsRejected() throws Exception {
         upload(candidateId, new MockMultipartFile("file", "cv.docx",
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "PK\u0003\u0004".getBytes()))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Format non supporté : le CV doit être un fichier PDF"));
+                .andExpect(jsonPath("$.message").value("Format non supporté : le CV doit être un fichier PDF, Word (.docx), PNG ou JPG"));
 
         assertThat(repository.findById(candidateId).orElseThrow().getCvUrl()).isNull();
     }

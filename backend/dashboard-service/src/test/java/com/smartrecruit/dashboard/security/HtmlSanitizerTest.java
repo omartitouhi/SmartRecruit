@@ -16,6 +16,9 @@ class HtmlSanitizerTest {
             "<iframe src=\"javascript:alert(1)\"></iframe>",
             "&lt;script&gt;alert(1)&lt;/script&gt;",
             "&amp;lt;script&amp;gt;alert(1)&amp;lt;/script&amp;gt;",
+            "&ltscript&gtalert(1)&lt/script&gt",
+            "&#60script&#62alert(1)&#60/script&#62",
+            "&amp;ltscript&amp;gtalert(1)",
             "<<script>script>alert(1)<</script>/script>",
             "<!-- <script>alert(1)</script> -->",
             "<a href=\"javascript:alert(1)\">clic</a>"
@@ -32,6 +35,9 @@ class HtmlSanitizerTest {
     void textContentIsKept() {
         assertThat(HtmlSanitizer.toPlainText("<p>Bonjour <b>Alice</b></p>")).isEqualTo("Bonjour Alice");
         assertThat(HtmlSanitizer.toPlainText("Tom & Jerry")).isEqualTo("Tom & Jerry");
+        String link = "https://meet.example.com/x?a=1&region=eu&copy=2&lt=3&amp=4";
+        assertThat(HtmlSanitizer.toPlainText(link)).isEqualTo(link);
+        assertThat(HtmlSanitizer.toPlainText("Salle A &amp; B <b>" + link + "</b>")).isEqualTo("Salle A & B " + link);
         assertThat(HtmlSanitizer.toPlainText("5 < 10")).isEqualTo("5 < 10");
         assertThat(HtmlSanitizer.toPlainText("ligne 1\nligne 2")).isEqualTo("ligne 1\nligne 2");
         assertThat(HtmlSanitizer.toPlainText("")).isEmpty();

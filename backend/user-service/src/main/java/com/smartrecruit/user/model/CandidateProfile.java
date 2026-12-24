@@ -129,6 +129,9 @@ public class CandidateProfile {
     @Enumerated(EnumType.STRING)
     private CvAnalysisStatus cvAnalysisStatus;
 
+    /** Why the file itself could not be read (AI-CV-05); null when the analysis failed for another reason. */
+    private String cvAnalysisError;
+
     // ───── Job preferences and availability (BE-USER-13): nullable / empty for older rows ─────
 
     /** Job titles the candidate is looking for. */

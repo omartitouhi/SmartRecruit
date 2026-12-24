@@ -1,18 +1,24 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { jobsApi } from '../../api/jobs';
+import { Link, useNavigate } from 'react-router-dom';
+import { jobsApi, type JobSummary } from '../../api/jobs';
+import { useAuth } from '../../auth/context';
+import { isOwner } from '../../api/companies';
+import { templatesApi } from '../../api/jobExtras';
+import { ActionError } from '../../components/domain/ActionError';
+import { JobAttractiveness } from '../../components/domain/JobAttractiveness';
 import { NoCompany } from '../../components/domain/NoCompany';
 import { ShareButton } from '../../components/domain/ShareButton';
 import { Button, ButtonLink } from '../../components/ui/Button';
 import { jobPath } from '../../lib/audience';
-import { Alert, EmptyState, ErrorState, PageSkeleton, SkeletonRows } from '../../components/ui/States';
+import { EmptyState, ErrorState, PageSkeleton, SkeletonRows } from '../../components/ui/States';
 import { JobStatusTag, Tag } from '../../components/ui/Tag';
 import { useToast } from '../../components/ui/toast';
-import { toUiError } from '../../lib/errors';
-import { CONTRACT_LABEL, deadlineLabel, formatDateShort, formatSalary, LEVEL_LABEL, pluralize, WORK_MODE_LABEL } from '../../lib/format';
+import { toUiError, type UiError } from '../../lib/errors';
+import { CONTRACT_LABEL, deadlineLabel, formatDateShort, formatDateTime, formatSalary, LEVEL_LABEL, pluralize, WORK_MODE_LABEL } from '../../lib/format';
+import { findOfferBias } from '../../lib/offerBias';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 import { useMyCompany } from '../../lib/useCompany';
-import type { JobStatus } from '../../types';
+import type { Company, JobStatus } from '../../types';
 
 /** Action proposée sur une offre selon son statut (les transitions du contrat, API_CONTRACTS.md §2). */
 const NEXT: Partial<Record<JobStatus, { status: JobStatus; label: string; done: string }>> = {
@@ -41,27 +47,41 @@ export function RecruiterJobsPage() {
       </div>
     );
   }
-  return <Jobs companyName={company.data.name} />;
+  return <Jobs company={company.data} />;
 }
 
-function Jobs({ companyName }: { companyName: string }) {
+function Jobs({ company }: { company: Company }) {
+  const { account } = useAuth();
   const notify = useToast();
+  const navigate = useNavigate();
   const jobs = useAsync(() => jobsApi.search({ companyId: 'me', size: 50 }), []);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | UiError | null>(null);
 
-  /** EXT-JOB-01: the copy is a draft at the top of the list, to adjust then publish. */
+  /** FE-JOB-14: the copy is a draft, opened in the form to adjust then publish. */
   async function duplicate(jobId: string) {
     setBusy(`copy:${jobId}`);
     setError(null);
     try {
       const copy = await jobsApi.duplicate(jobId);
-      jobs.setData((page) => ({
-        ...(page as NonNullable<typeof page>),
-        totalElements: (page?.totalElements ?? 0) + 1,
-        content: [{ ...copy, companyName: null, applicationsCount: 0, saved: null }, ...(page?.content ?? [])],
-      }));
       notify(`Brouillon « ${copy.title} » créé : modifiez-le, puis publiez-le.`);
+      navigate(`/recruiter/jobs/${copy.id}/edit`);
+    } catch (err) {
+      setError(toUiError(err).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /** FE-JOB-15: the template is shared with the company and offered on the publication page. */
+  async function saveTemplate(jobId: string, title: string) {
+    const name = window.prompt('Nom du modèle', title.slice(0, 150))?.trim();
+    if (!name) return;
+    setBusy(`template:${jobId}`);
+    setError(null);
+    try {
+      await templatesApi.create(jobId, name.slice(0, 150));
+      notify(`Modèle « ${name} » enregistré : choisissez-le en publiant une offre.`);
     } catch (err) {
       setError(toUiError(err).message);
     } finally {
@@ -88,10 +108,17 @@ function Jobs({ companyName }: { companyName: string }) {
     }
   }
 
-  async function changeStatus(jobId: string, status: JobStatus, done: string) {
+  async function changeStatus(job: JobSummary, status: JobStatus, done: string) {
+    const jobId = job.id;
     setBusy(jobId);
     setError(null);
     try {
+      // FE-JOB-10: a risky wording is shown, then the recruiter decides. No answer from the AI: go on.
+      const risky = job.status === 'DRAFT' ? await findOfferBias(job).catch(() => []) : [];
+      if (risky.length) {
+        const passages = risky.map(({ label, finding }) => `• ${label} : « ${finding.excerpt} ». ${finding.suggestion}`).join('\n');
+        if (!window.confirm(`Formulations à revoir :\n${passages}\n\nPublier quand même ?`)) return;
+      }
       const updated = await jobsApi.updateStatus(jobId, status);
       jobs.setData((page) => ({
         ...(page as NonNullable<typeof page>),
@@ -100,9 +127,9 @@ function Jobs({ companyName }: { companyName: string }) {
           j.id === jobId ? { ...j, ...updated, companyName: j.companyName, applicationsCount: j.applicationsCount } : j,
         ),
       }));
-      notify(done);
+      notify(updated.pendingApproval ? 'Offre envoyée pour validation à un propriétaire.' : done);
     } catch (err) {
-      setError(toUiError(err).message);
+      setError(toUiError(err));
     } finally {
       setBusy(null);
     }
@@ -116,16 +143,23 @@ function Jobs({ companyName }: { companyName: string }) {
         <div>
           <h1 className="page-head__title">Mes offres</h1>
           <p className="page-head__text">
-            {companyName}
+            {company.name}
             {jobs.data && ` · ${pluralize(jobs.data.totalElements, 'offre')}`}
           </p>
         </div>
-        <ButtonLink to="/recruiter/jobs/new">Publier une offre</ButtonLink>
+        <div className="detail-actions">
+          {company.jobApprovalRequired && isOwner(company, account?.id) && (
+            <ButtonLink to="/recruiter/approvals" variant="ghost">
+              Offres à valider
+            </ButtonLink>
+          )}
+          <ButtonLink to="/recruiter/jobs/new">Publier une offre</ButtonLink>
+        </div>
       </header>
 
       {error && (
         <div style={{ marginBottom: 'var(--space-4)' }}>
-          <Alert tone="error">{error}</Alert>
+          <ActionError error={error} />
         </div>
       )}
 
@@ -174,7 +208,19 @@ function Jobs({ companyName }: { companyName: string }) {
                         )}
                       </td>
                       <td>
-                        <JobStatusTag status={job.status} />
+                        {job.pendingApproval ? (
+                          <Tag tone="yellow">En attente de validation</Tag>
+                        ) : job.status === 'DRAFT' && job.publishAt ? (
+                          <Tag tone="blue">Programmée</Tag>
+                        ) : (
+                          <JobStatusTag status={job.status} />
+                        )}
+                        {job.publishAt && job.status === 'DRAFT' && <div className="muted">Le {formatDateTime(job.publishAt)}</div>}
+                        {job.publishAt && job.status === 'DRAFT' && job.applicationDeadline && (
+                          <div className="muted">Clôture le {formatDateShort(job.applicationDeadline)}</div>
+                        )}
+                        {job.approvalRefusal && <div className="muted">À revoir : {job.approvalRefusal}</div>}
+                        <JobAttractiveness job={job} />
                         {job.status === 'PUBLISHED' && deadlineLabel(job.applicationDeadline) && (
                           <div>
                             <Tag tone={deadlineLabel(job.applicationDeadline)!.tone}>{deadlineLabel(job.applicationDeadline)!.label}</Tag>
@@ -201,11 +247,16 @@ function Jobs({ companyName }: { companyName: string }) {
                             Modifier
                           </ButtonLink>
                         )}
-                        {next ? (
+                        {job.status !== 'MODERATED' && (
+                          <ButtonLink to={`/recruiter/jobs/${job.id}/test`} variant="quiet" aria-label={`Test technique de l’offre ${job.title}`}>
+                            Test
+                          </ButtonLink>
+                        )}
+                        {job.pendingApproval ? null : next ? (
                           <Button
                             variant="ghost"
                             loading={busy === job.id}
-                            onClick={() => changeStatus(job.id, next.status, next.done)}
+                            onClick={() => changeStatus(job, next.status, next.done)}
                           >
                             {next.label}
                           </Button>
@@ -221,6 +272,17 @@ function Jobs({ companyName }: { companyName: string }) {
                             onClick={() => duplicate(job.id)}
                           >
                             Dupliquer
+                          </Button>
+                        )}
+                        {job.status !== 'MODERATED' && (
+                          <Button
+                            variant="quiet"
+                            loading={busy === `template:${job.id}`}
+                            disabled={busy !== null && busy !== `template:${job.id}`}
+                            aria-label={`Enregistrer l’offre ${job.title} comme modèle`}
+                            onClick={() => saveTemplate(job.id, job.title)}
+                          >
+                            Modèle
                           </Button>
                         )}
                         {job.status === 'DRAFT' && (

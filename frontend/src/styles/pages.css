@@ -479,6 +479,12 @@ aside .alert {
   accent-color: var(--accent);
 }
 
+.upload__photo {
+  max-width: 100%;
+  max-height: 420px;
+  border-radius: var(--radius-sm);
+}
+
 .upload__preview {
   width: 100%;
   height: 220px;
@@ -640,7 +646,7 @@ aside .alert {
   width: min(24px, 70%);
   min-height: 0;
   border-radius: 4px 4px 0 0;
-  background: #1f6c9f;
+  background: var(--meter);
   transition: filter var(--dur-fast) var(--ease-out);
 }
 
@@ -734,7 +740,7 @@ aside .alert {
   height: 16px;
   min-width: 2px;
   border-radius: 0 4px 4px 0;
-  background: #1f6c9f;
+  background: var(--meter);
 }
 
 .hbars__value {
@@ -808,7 +814,7 @@ aside .alert {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #e3e2de;
+  background: var(--sunken);
 }
 
 .window__body {
@@ -1066,7 +1072,7 @@ aside .alert {
 /* ───── 404 ───── */
 .not-found__code {
   font-size: clamp(5rem, 14vw, 9rem);
-  color: var(--line-strong);
+  color: color-mix(in srgb, var(--muted) 80%, transparent);
   line-height: 1;
   margin-bottom: var(--space-4);
 }
@@ -1419,7 +1425,7 @@ aside .alert {
 }
 
 .stars__off {
-  color: var(--line-strong);
+  color: color-mix(in srgb, var(--muted) 80%, transparent);
 }
 
 .notes {
@@ -1730,4 +1736,31 @@ aside .alert {
 
 .slot-picker .choice {
   padding: var(--space-2) var(--space-3);
+}
+
+/* ───── Recruiter pipeline: AI summary and comparison (FE-APP-09, FE-APP-11) ───── */
+.ai-summary {
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+
+.ai-summary summary {
+  cursor: pointer;
+  font-weight: 500;
+  color: var(--strong);
+}
+
+.ai-summary ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+}
+
+.comparison th[scope='row'],
+.comparison td {
+  vertical-align: top;
+}
+
+.comparison td {
+  min-width: 220px;
 }

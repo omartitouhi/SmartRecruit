@@ -1,13 +1,17 @@
 package com.smartrecruit.application.dto;
 
 import com.smartrecruit.application.model.Application;
+import com.smartrecruit.application.model.ApplicationMessage;
 import com.smartrecruit.application.model.ApplicationStatus;
 import com.smartrecruit.application.model.CompanyReview;
+import com.smartrecruit.application.model.EventRegistration;
 import com.smartrecruit.application.model.Interview;
 import com.smartrecruit.application.model.InterviewMode;
 import com.smartrecruit.application.model.InterviewSlot;
 import com.smartrecruit.application.model.InterviewStatus;
 import com.smartrecruit.application.model.Notification;
+import com.smartrecruit.application.model.RejectionReason;
+import com.smartrecruit.application.model.ScreeningAnswer;
 import com.smartrecruit.application.model.StatusHistoryEntry;
 
 import java.time.Instant;
@@ -21,17 +25,28 @@ import java.util.UUID;
  */
 public record CandidateDataExport(List<ExportedApplication> applications, List<ExportedMessage> messages,
                                   List<ExportedInterview> interviews, List<NotificationResponse> notifications,
-                                  List<ReviewDtos.MyReview> reviews) {
+                                  List<ReviewDtos.MyReview> reviews, List<ExportedConversationMessage> conversations,
+                                  List<ExportedEvent> events) {
 
-    public record ExportedApplication(UUID id, UUID jobId, ApplicationStatus status, Instant appliedAt, String coverLetter,
-                                      MatchScoreDto matchScore, List<ExportedStatusChange> statusHistory) {
+    /** Recruiting event the candidate registered to (BE-EVT-01). */
+    public record ExportedEvent(UUID eventId, Instant registeredAt) {
     }
 
-    public record ExportedStatusChange(ApplicationStatus status, Instant changedAt, String message) {
+    public record ExportedApplication(UUID id, UUID jobId, ApplicationStatus status, Instant appliedAt, String coverLetter,
+                                      MatchScoreDto matchScore, List<ExportedStatusChange> statusHistory,
+                                      List<ScreeningAnswer> screeningAnswers) {
+    }
+
+    public record ExportedStatusChange(ApplicationStatus status, Instant changedAt, String message,
+                                       RejectionReason rejectionReason, List<String> missingSkills) {
     }
 
     /** An explanation a recruiter addressed to the candidate with a status change (EXT-APP-01). */
     public record ExportedMessage(UUID applicationId, ApplicationStatus status, Instant sentAt, String message) {
+    }
+
+    /** Message of the thread of an application (BE-MSG-01), written by the candidate or by the company. */
+    public record ExportedConversationMessage(UUID applicationId, boolean fromCandidate, Instant sentAt, String content) {
     }
 
     public record ExportedInterview(UUID applicationId, InterviewStatus status, Instant scheduledAt,
@@ -39,7 +54,8 @@ public record CandidateDataExport(List<ExportedApplication> applications, List<E
     }
 
     public static CandidateDataExport of(List<Application> applications, List<Notification> notifications,
-                                         List<CompanyReview> reviews) {
+                                         List<CompanyReview> reviews, List<ApplicationMessage> conversations,
+                                         List<EventRegistration> events) {
         List<ExportedApplication> exported = applications.stream().map(CandidateDataExport::application).toList();
         List<ExportedMessage> messages = applications.stream()
                 .flatMap(application -> application.getStatusHistory().stream()
@@ -53,7 +69,10 @@ public record CandidateDataExport(List<ExportedApplication> applications, List<E
                 .toList();
         return new CandidateDataExport(exported, messages, interviews,
                 notifications.stream().map(NotificationResponse::from).toList(),
-                reviews.stream().map(ReviewDtos.MyReview::from).toList());
+                reviews.stream().map(ReviewDtos.MyReview::from).toList(),
+                conversations.stream().map(message -> new ExportedConversationMessage(message.getApplicationId(),
+                        message.isFromCandidate(), message.getSentAt(), message.getContent())).toList(),
+                events.stream().map(event -> new ExportedEvent(event.getEventId(), event.getRegisteredAt())).toList());
     }
 
     private static ExportedApplication application(Application application) {
@@ -61,11 +80,14 @@ public record CandidateDataExport(List<ExportedApplication> applications, List<E
                 .map(CandidateDataExport::statusChange)
                 .toList();
         return new ExportedApplication(application.getId(), application.getJobId(), application.getStatus(),
-                application.getAppliedAt(), application.getCoverLetter(), application.getMatchScore(), history);
+                application.getAppliedAt(), application.getCoverLetter(), application.getMatchScore(), history,
+                application.getScreeningAnswers() == null ? List.of()
+                        : application.getScreeningAnswers().stream().map(ScreeningAnswer::withoutVerdict).toList());
     }
 
     private static ExportedStatusChange statusChange(StatusHistoryEntry entry) {
-        return new ExportedStatusChange(entry.getStatus(), entry.getChangedAt(), entry.getMessage());
+        return new ExportedStatusChange(entry.getStatus(), entry.getChangedAt(), entry.getMessage(),
+                entry.getRejectionReason(), entry.getMissingSkills());
     }
 
     private static ExportedInterview interview(UUID applicationId, Interview interview) {

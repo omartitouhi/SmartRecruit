@@ -54,6 +54,7 @@ class CvAnalysisIntegrationTest {
     /** Requests carrying h2c upgrade headers: uvicorn (the real ai-service) cannot handle them with a body. */
     private static final List<String> H2C_UPGRADES = new CopyOnWriteArrayList<>();
     private static volatile Behaviour behaviour = call -> 200;
+    private static volatile String refusal = "{}";
 
     static {
         try {
@@ -75,9 +76,10 @@ class CvAnalysisIntegrationTest {
             BODIES.add(exchange.getRequestMethod() + " " + exchange.getRequestHeaders().getFirst("Content-Type")
                     + " " + exchange.getRequestHeaders().getFirst(InternalIdentityVerifier.USER_ROLE) + "\n" + body);
             int code = behaviour.handle(BODIES.size());
-            byte[] json = "{}".getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(code, code == 200 ? json.length : -1);
-            if (code == 200) {
+            byte[] json = refusal.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(code, code < 500 ? json.length : -1);
+            if (code < 500) {
                 exchange.getResponseBody().write(json);
             }
         } catch (InterruptedException e) {
@@ -111,6 +113,7 @@ class CvAnalysisIntegrationTest {
         BODIES.clear();
         H2C_UPGRADES.clear();
         behaviour = call -> 200;
+        refusal = "{}";
         mockMvc.perform(put("/api/v1/users/candidates/me").with(as(verifier, candidateId, "CANDIDATE"))
                         .contentType(MediaType.APPLICATION_JSON).content(FULL_PROFILE))
                 .andExpect(status().isCreated());
@@ -179,6 +182,28 @@ class CvAnalysisIntegrationTest {
         assertThat(statusInApi()).isEqualTo("FAILED");
         assertThat(parsed()).isFalse();
         assertThat(repository.findById(candidateId).orElseThrow().getCvStorageKey()).isNotBlank();
+    }
+
+    @Test
+    void theReasonOfAnUnreadableFileIsToldToTheCandidateOnly() throws Exception {
+        behaviour = call -> 422;
+        refusal = "{\"message\": \"Image illisible\"}";
+        upload(PDF);
+        assertThat(await(() -> storedStatus() == CvAnalysisStatus.FAILED)).isTrue();
+        mockMvc.perform(get("/api/v1/users/candidates/me").with(as(verifier, candidateId, "CANDIDATE")))
+                .andExpect(jsonPath("$.cvAnalysisError").value("Image illisible"));
+        mockMvc.perform(get("/api/v1/users/candidates/" + candidateId).with(as(verifier, UUID.randomUUID(), "RECRUITER")))
+                .andExpect(jsonPath("$.cvAnalysisStatus").value("FAILED")).andExpect(jsonPath("$.cvAnalysisError").doesNotExist());
+
+        for (String unusable : List.of("pas du json", "{\"message\": \"" + "x".repeat(300) + "\"}")) {
+            refusal = unusable;
+            upload(PDF);
+            assertThat(await(() -> storedStatus() == CvAnalysisStatus.FAILED)).isTrue();
+            assertThat(repository.findById(candidateId).orElseThrow().getCvAnalysisError()).isNull();
+        }
+        behaviour = call -> 200;
+        upload(PDF);
+        assertThat(await(this::parsed)).isTrue();
     }
 
     @Test

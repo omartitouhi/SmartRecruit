@@ -5,9 +5,13 @@ import './index.css'
 import App from './App.tsx'
 import { AuthProvider } from './auth/AuthProvider'
 import { ToastProvider } from './components/ui/ToastProvider'
+import { currentLang } from './i18n/lang'
+import { startEnglish } from './i18n/translate'
 import { applyTheme } from './lib/theme'
 
 applyTheme()
+// FE-UI-01: the dictionary is only downloaded in English; without it the interface stays in French.
+if (currentLang() === 'en') await startEnglish().catch(() => undefined)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -20,3 +24,8 @@ createRoot(document.getElementById('root')!).render(
     </BrowserRouter>
   </StrictMode>,
 )
+
+// FE-UI-03: installable, with an offline page. Not in development, where it would get in the way of reloads.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => undefined))
+}

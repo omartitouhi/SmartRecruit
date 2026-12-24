@@ -72,6 +72,24 @@ spec:
           annotations:
             summary: {{`"{{ $labels.service }} est lent (p95)"`}}
             description: {{`"95 % des requêtes prennent moins de {{ $value | humanizeDuration }}, au-dessus du seuil."`}}
+    - name: smartrecruit.messaging
+      rules:
+        - alert: SmartRecruitMessagesFailed
+          expr: sum by (queue) (rabbitmq_queue_messages{namespace="{{ $ns }}", queue=~".+\\.dead"}) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: {{`"Messages en échec dans {{ $labels.queue }}"`}}
+            description: {{`"{{ $value }} message(s) refusés trois fois. Voir docs/DEVOPS.md, « Messages entre services »."`}}
+        - alert: SmartRecruitMessagesWaiting
+          expr: sum by (queue) (rabbitmq_queue_messages{namespace="{{ $ns }}", queue!~".+\\.dead"}) > 100
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: {{`"La file {{ $labels.queue }} ne se vide pas"`}}
+            description: {{`"{{ $value }} messages en attente : le service qui la lit est-il arrêté ?"`}}
     - name: smartrecruit.jvm
       rules:
         - alert: SmartRecruitJvmHeapHigh

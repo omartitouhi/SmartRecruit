@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { jobsApi } from '../../api/jobs';
+import { jobsApi, type Facet } from '../../api/jobs';
+import { CreateAlertButton } from '../../components/domain/JobAlerts';
 import { JobMeta } from '../../components/domain/JobMeta';
 import { JobTags } from '../../components/domain/JobTags';
 import { SaveJobButton } from '../../components/domain/SaveJobButton';
@@ -57,6 +58,13 @@ const salaryFilter = (text: string): number | '' => {
 };
 const splitSkills = (skills: string) => skills.split(',').map((s) => s.trim()).filter(Boolean);
 
+/** Options of a filter with the number of offers each one gives, once known. */
+const counted = (labels: Record<string, string>, facets?: Facet[]) =>
+  Object.entries(labels).map(([value, label]) => ({
+    value,
+    label: facets ? `${label} · ${facets.find((f) => f.value === value)?.count ?? 0}` : label,
+  }));
+
 const Suggestions = ({ id, items }: { id: string; items: string[] }) => (
   <datalist id={id}>
     {items.map((item) => (
@@ -95,17 +103,10 @@ export function JobSearchPage() {
     if (extras) setMoreOpen(true); // a filter set by a tag link must be visible
   }
 
-  const results = useAsync(
-    () =>
-      jobsApi.search({
-        ...filters,
-        skills: splitSkills(filters.skills),
-        minSalary: salaryFilter(filters.minSalary),
-        page,
-        size: PAGE_SIZE,
-      }),
-    [key],
-  );
+  const search = { ...filters, skills: splitSkills(filters.skills), minSalary: salaryFilter(filters.minSalary) };
+  const results = useAsync(() => jobsApi.search({ ...search, page, size: PAGE_SIZE }), [key]);
+  // The counts only help: without them the page works the same.
+  const facets = useAsync(() => jobsApi.facets(search).catch(() => null), [key]).data;
   const hasFilters = Object.values(filters).some(Boolean);
 
   function apply(next: Filters, nextPage = 0) {
@@ -138,9 +139,21 @@ export function JobSearchPage() {
             Parcourez les offres publiées. Ouvrez-en une pour lire le détail, voir votre score et postuler.
           </p>
         </div>
-        <Link className="text-link" to="/candidate/recommendations">
-          Voir mes recommandations
-        </Link>
+        <div className="detail-actions">
+          <CreateAlertButton
+            search={{
+              keyword: filters.keyword,
+              location: filters.location,
+              skills: splitSkills(filters.skills),
+              contractType: filters.contractType || null,
+              experienceLevel: filters.experienceLevel || null,
+            }}
+            ignored={Boolean(filters.workMode || filters.minSalary || extras)}
+          />
+          <Link className="text-link" to="/candidate/recommendations">
+            Voir mes recommandations
+          </Link>
+        </div>
       </header>
 
       <section className="stack" aria-labelledby="all-title">
@@ -150,7 +163,7 @@ export function JobSearchPage() {
         <form className="toolbar panel" onSubmit={onSubmit} role="search" aria-label="Filtrer les offres">
           <TextField
             label="Recherche"
-            placeholder="Intitulé ou description"
+            placeholder="Intitulé, compétence…"
             value={draft.keyword}
             onChange={(e) => setDraft({ ...draft, keyword: e.target.value })}
           />
@@ -172,14 +185,14 @@ export function JobSearchPage() {
             placeholder="Tous"
             value={draft.contractType}
             onChange={(e) => setDraft({ ...draft, contractType: e.target.value as ContractType | '' })}
-            options={Object.entries(CONTRACT_LABEL).map(([value, label]) => ({ value, label }))}
+            options={counted(CONTRACT_LABEL, facets?.contractTypes)}
           />
           <SelectField
             label="Niveau"
             placeholder="Tous"
             value={draft.experienceLevel}
             onChange={(e) => setDraft({ ...draft, experienceLevel: e.target.value as ExperienceLevel | '' })}
-            options={Object.entries(LEVEL_LABEL).map(([value, label]) => ({ value, label }))}
+            options={counted(LEVEL_LABEL, facets?.experienceLevels)}
           />
           <SelectField
             label="Mode de travail"
@@ -236,6 +249,25 @@ export function JobSearchPage() {
             </div>
           </details>
         </form>
+
+        {facets && facets.locations.length > 1 && (
+          <div className="city-facets" role="group" aria-label="Offres par ville">
+            {facets.locations.map(({ value, count }) => {
+              const selected = filters.location.trim().toLowerCase() === value.toLowerCase();
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  className="city-facets__item"
+                  aria-pressed={selected}
+                  onClick={() => apply({ ...filters, location: selected ? '' : value })}
+                >
+                  <span translate="no">{value}</span> <span className="city-facets__count">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {results.error ? (
           <ErrorState error={results.error} onRetry={results.reload} />

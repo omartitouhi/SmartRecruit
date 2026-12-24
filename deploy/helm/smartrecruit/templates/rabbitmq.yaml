@@ -1,0 +1,117 @@
+{{- if .Values.rabbitmq.enabled }}
+# BE-OPS-13 : messagerie entre services. Échanges, files et files des messages en échec sont créés au démarrage du serveur.
+# shortcut: une instance ; arrêtée, les services s'appellent en HTTP. Pour un cluster de trois, l'opérateur RabbitMQ.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rabbitmq-config
+  labels:
+    {{- include "smartrecruit.componentLabels" (dict "root" . "name" "rabbitmq") | nindent 4 }}
+data:
+  {{- (.Files.Glob "files/rabbitmq/*").AsConfig | nindent 2 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+  labels:
+    {{- include "smartrecruit.componentLabels" (dict "root" . "name" "rabbitmq") | nindent 4 }}
+    metrics: rabbitmq
+spec:
+  selector:
+    {{- include "smartrecruit.selectorLabels" (dict "root" . "name" "rabbitmq") | nindent 4 }}
+  ports:
+    - name: amqp
+      port: 5672
+      targetPort: amqp
+    - name: metrics
+      port: 15692
+      targetPort: metrics
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: rabbitmq
+  labels:
+    {{- include "smartrecruit.componentLabels" (dict "root" . "name" "rabbitmq") | nindent 4 }}
+spec:
+  serviceName: rabbitmq
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "smartrecruit.selectorLabels" (dict "root" . "name" "rabbitmq") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "smartrecruit.componentLabels" (dict "root" . "name" "rabbitmq") | nindent 8 }}
+        tier: messaging
+      annotations:
+        checksum/config: {{ (.Files.Glob "files/rabbitmq/*").AsConfig | sha256sum }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: rabbitmq
+          image: {{ .Values.rabbitmq.image }}
+          command: ["sh", "/config/start.sh"]
+          ports:
+            - name: amqp
+              containerPort: 5672
+            - name: metrics
+              containerPort: 15692
+          env:
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "smartrecruit.secretName" . }}
+                  key: RABBITMQ_PASSWORD
+          startupProbe:
+            tcpSocket: { port: amqp }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket: { port: amqp }
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "HOME=/tmp rabbitmq-diagnostics -q ping"]
+            periodSeconds: 60
+            timeoutSeconds: 20
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.rabbitmq.resources | nindent 12 }}
+          {{- with .Values.containerSecurityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/rabbitmq
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: rabbitmq-config
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with .Values.rabbitmq.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.rabbitmq.size }}
+{{- end }}

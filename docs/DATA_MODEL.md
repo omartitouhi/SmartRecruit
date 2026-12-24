@@ -45,6 +45,7 @@ JobCategory     = IT | DATA | DESIGN | MARKETING | SALES | FINANCE | HR | LEGAL 
                   | HEALTH | EDUCATION | CUSTOMER_SERVICE | ADMINISTRATION | OTHER   (BE-JOB-22, backend + frontend)
 WorkMode        = ON_SITE | HYBRID | REMOTE                (EXT-JOB-01, backend + frontend, pas l'IA)
 InterviewMode   = VIDEO | ON_SITE | PHONE                  (EXT-APP-02, backend + frontend, pas l'IA)
+InterviewType   = HR | TECHNICAL | MANAGER | OTHER         (BE-INT-05, backend + frontend)
 InterviewStatus = PROPOSED | CONFIRMED | CANCELLED         (BE-INT-01/02, backend + frontend)
 Availability    = ACTIVE | OPEN | NOT_AVAILABLE            (BE-USER-13, backend + frontend ; lue par l'IA via user-service)
 ```
@@ -80,6 +81,14 @@ Transitions autorisées pour `ApplicationStatus` (cf. `BE-APP-04`) :
 | expiresAt | datetime | création + 24 h |
 | usedAt | datetime? | renseigné à l'usage ou quand un nouveau lien le remplace |
 | createdAt | datetime | |
+
+**Account**, colonnes ajoutées (`BE-AUTH-09`, internes) : `totpSecret` (chiffré AES-256-GCM), `totpEnabledAt`, `totpLastStep`
+(un code ne sert qu'une fois), `backupCodeHashes` (SHA-256 des codes de secours restants).
+
+**RefreshToken**, colonnes ajoutées (`BE-AUTH-10`) : `sessionId` et `sessionStartedAt` (gardés à chaque renouvellement), `userAgent`,
+`ip` (partielle). Nulles pour les jetons antérieurs.
+
+**OAuthIdentity** (`BE-AUTH-07`) : `id, provider, subject, accountId, linkedAt` ; couple `provider + subject` unique.
 
 ### 3.2 `user-service` (Wael pour Candidate, Kadhem pour Company) — base `user_db`
 
@@ -152,6 +161,12 @@ Supprimé immédiatement avec le compte (`DELETE /api/v1/users/recruiters/me?con
 
 Contrats complets des entreprises, invitations, offres, candidatures, statistiques et administration : [API_CONTRACTS.md](API_CONTRACTS.md).
 
+**Ajouts V2** (colonnes nulles pour les lignes antérieures)
+- **Company** : `owners` (comptes propriétaires), `jobApprovalRequired`, `plan` (`FREE` si nul, ou `PREMIUM`), `planSince`.
+- **ApiKey** : `id, companyId, name, prefix, keyHash (unique), createdAt, lastUsedAt, revokedAt` ; la clé brute n'est jamais stockée.
+- **Portfolio** : `id` (candidat), `slug` (unique), `published`, `githubUrl, linkedinUrl, websiteUrl`, `projects[]`, `sections[]`, `updatedAt`.
+- **RecruiterSettings** : `id` (recruteur), `signature`, `availability[]`, `mutedInApp[]`, `mutedEmail[]`, `language`, `timeZone`.
+
 ### 3.3 `job-service` (Kadhem) — base `job_db`
 
 **Job**
@@ -193,7 +208,20 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 
 **SavedJob** (`EXT-SAVED-01`) : `{candidateId, jobId, savedAt}`, unique par couple, 200 au plus par candidat.
 
+**JobInvitation** (`BE-REC-02`) : `{jobId, candidateId, invitedAt}`, unique par couple ; exportée et effacée avec le candidat.
+
+**TalentList** (`BE-COMP-07`, user-service) : `{id, companyId, name, createdAt}` ; **TalentEntry** : `{listId, candidateId, tags[], addedAt}`, unique par liste et candidat, supprimée dès que le candidat n'est plus visible des recruteurs. L'export du candidat donne l'entreprise et la date, pas les tags.
+
+**Ajouts V2**
+- **Job** : `anonymous`, `screeningQuestions[]`, `contactRecruiterId`, `publishAt`, `expiryWarnedFor`, `approvalRequestedAt`, `approvalRequestedBy`, `approvalRefusal`.
+- **JobAlert** : `id, candidateId, name, keyword, location, skills[], contractType, experienceLevel, createdAt`.
+- **JobReport** : `id, jobId, candidateId, reason, comment, createdAt, closedAt`.
+- **JobTemplate** : `id, companyId, name, content (JSON de l'offre), createdBy, createdAt`.
+- **TechnicalTest** : `jobId, durationMinutes, passScore, skill, questions[]` ; **TestAttempt** : `id, jobId, candidateId, startedAt, expiresAt, submittedAt, score`.
+
 ### 3.4 `application-service` (Kadhem) — base `application_db`
+
+**PushSubscription** (`BE-NOTIF-03`) : `{endpoint, userId, p256dh, auth, createdAt}`, un navigateur abonné ; effacé avec le candidat.
 
 **Application**
 | Champ | Type | Notes |
@@ -207,7 +235,7 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 | appliedAt | datetime | |
 | statusHistory | `{ status, changedAt, changedBy, message\|null }[]` | pour l'audit (`BE-ADMIN-03`) ; `message` = explication au candidat (`EXT-APP-01`) |
 | coverLetter | string \| null | lettre de motivation, ≤ 5000 caractères (`EXT-APP-01`) |
-| interview | `{ scheduledAt\|null, durationMinutes, mode: InterviewMode, location\|null, status: InterviewStatus\|null, slots: { id, startsAt }[]\|null, proposedBy\|null }` \| null | entretien (`EXT-APP-02`) ; créneaux proposés par le recruteur (`BE-INT-01`), `scheduledAt` = créneau confirmé par le candidat (`BE-INT-02`) ; `status` null = entretien planifié avant les créneaux, traité comme confirmé |
+| interview | `{ scheduledAt\|null, durationMinutes, mode: InterviewMode, type: InterviewType\|null, location\|null, status: InterviewStatus\|null, slots: { id, startsAt }[]\|null, proposedBy\|null }` \| null | entretien (`EXT-APP-02`) ; créneaux proposés par le recruteur (`BE-INT-01`), `scheduledAt` = créneau confirmé par le candidat (`BE-INT-02`) ; `status` null = entretien planifié avant les créneaux, traité comme confirmé |
 | notesCount, averageRating | integer, number \| null | vue recruteur/admin seulement, `null` pour le candidat (`EXT-APP-03`) |
 
 **ApplicationNote** (`EXT-APP-03`) : `{id, applicationId, authorId, content, rating (1..5)|null, createdAt}`, jamais visible du candidat.
@@ -222,6 +250,10 @@ supprimée avec ses données (droit à l'oubli). Contrat : `API_CONTRACTS.md` §
 status: PENDING | PUBLISHED | HIDDEN, createdAt, reportedAt|null, reportReason|null, moderatedAt|null, moderationReason|null}` — `candidateId`
 n'est jamais exposé ; exportée et supprimée avec les données du candidat. Contrat : `API_CONTRACTS.md` §7.8.
 
+**Salle de visio** (`BE-INT-05`, stockage interne, effacé après 24 h et avec les données du candidat) : `interview_room_peers`
+(participants présents, état du micro et de la caméra) et `interview_room_messages` (mise en relation WebRTC et discussion). L'image et
+le son ne sont jamais stockés. Contrat : `API_CONTRACTS.md` §7.3.
+
 **Agendas connectés** (`BE-INT-04`, stockage interne, jamais exposé tel quel) :
 
 | Table | Champs | Notes |
@@ -231,6 +263,13 @@ n'est jamais exposé ; exportée et supprimée avec les données du candidat. Co
 | `calendar_event_links` | `id, applicationId, userId, provider, externalEventId, syncedAt` | événement créé dans l'agenda d'un recruteur pour l'entretien d'une candidature ; supprimé avec l'événement ou à la déconnexion |
 
 Vue API : `CalendarConnection` = `{provider: "google"|"outlook", label, configured, status: CONNECTED|NEEDS_RECONNECT|DISCONNECTED|UNAVAILABLE, accountEmail|null, connectedAt|null}`.
+
+**Ajouts V2**
+- **Application** : `anonymous`, `screeningAnswers[]`, `outOfCriteria`, `referredBy` ; **StatusHistoryEntry** : `rejectionReason`, `missingSkills[]`.
+- **ApplicationMessage** : `id, applicationId, senderId, fromCandidate, content, sentAt` ; **MessageTemplate** : `id, companyId, name, content, updatedAt`.
+- **Referral** : `id, jobId, companyId, email, message, referrerId, createdAt, applicationId`.
+- **RecruitmentEvent** : `id, companyId, companyName, title, description, startsAt, location, onlineUrl, capacity, jobIds[], createdAt, cancelledAt` ; **EventRegistration** : `id, eventId, candidateId, registeredAt` (au-delà de `capacity`, liste d'attente par ordre d'arrivée).
+- **Webhook** : `companyId, url, secret (chiffré), createdAt` ; **WebhookDelivery** : `id, companyId, event, payload, status, attempts, lastResult, createdAt, nextAttemptAt`.
 
 ### 3.5 `dashboard-service` (Omar pour Dashboard, Kadhem pour Administration) — base `dashboard_db`
 
@@ -242,6 +281,10 @@ Vue API : `CalendarConnection` = `{provider: "google"|"outlook", label, configur
 | action | string | ex. `CV_VIEWED`, `USER_DISABLED`, `PERSONAL_DATA_EXPORTED` (un candidat a téléchargé l'export de ses données, `BE-USER-05` : `actorId` = `resourceId` = le candidat) |
 | resourceType / resourceId | string / UUID | |
 | timestamp | datetime | |
+
+**Ajouts V2**
+- **FaqArticle** : `id, question, answer, updatedAt`.
+- **SupportRequest** : `id, authorId, authorRole, subject, message, status, reply, createdAt, repliedAt`.
 
 ### 3.6 `ai-service` (Omar) — base `ai_db`, LLM via OpenRouter
 

@@ -21,6 +21,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -29,7 +30,7 @@ import java.util.regex.Pattern;
  * Deny-by-default authorization for {@code /api/v1/ai/**}: the ai-service does no auth itself and
  * backend services reach it directly on the internal network, so only a few read endpoints are exposed.
  * RECRUITER and ADMIN may read any candidate's data; a CANDIDATE only their own. Interview questions
- * (AI-INT-01) are for recruiters only.
+ * (AI-INT-01) and application summaries (AI-APP-02) are for recruiters only.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
@@ -38,12 +39,24 @@ public class AiAccessFilter extends OncePerRequestFilter {
     private static final String UUID_RE = "([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})";
     /** GET endpoints where group 1 is the candidate id. */
     private static final Pattern[] CANDIDATE_READS = {
-            Pattern.compile("/api/v1/ai/skill-gap/candidates/" + UUID_RE + "/jobs/" + UUID_RE),
+            Pattern.compile("/api/v1/ai/skill-gap/candidates/" + UUID_RE + "/jobs/" + UUID_RE + "(?:/plan)?"),
             Pattern.compile("/api/v1/ai/recommendation/candidates/" + UUID_RE + "/jobs"),
             Pattern.compile("/api/v1/ai/cv-parsing/candidates/" + UUID_RE)
     };
     private static final String MATCHING_SCORE = "/api/v1/ai/matching/score";
-    private static final String INTERVIEW_QUESTIONS = "/api/v1/ai/interview/questions";
+    /** POST endpoints of the recruiters: AI-INT-01, AI-APP-02, offer assistant AI-JOB-02 to 04. */
+    private static final Set<String> RECRUITER_POSTS = Set.of("/api/v1/ai/interview/questions", "/api/v1/ai/applications/summary",
+            "/api/v1/ai/job-analysis/draft", "/api/v1/ai/job-analysis/bias", "/api/v1/ai/job-analysis/attractiveness");
+    /** AI-JOB-05: aggregated over the offers, no personal data: any signed-in user. */
+    private static final String SALARY_ESTIMATE = "/api/v1/ai/salary/estimate";
+    /** AI-INT-02, AI-CHAT-01: candidates only; the ai-service reads their id from the identity header, not from the body. */
+    private static final Set<String> CANDIDATE_POSTS = Set.of("/api/v1/ai/interview/practice",
+            "/api/v1/ai/interview/practice/feedback", "/api/v1/ai/assistant/chat",
+            "/api/v1/ai/interview/practice/video/transcribe", "/api/v1/ai/interview/practice/video/answer");
+    /** AI-INT-03: tells a candidate whether the video practice is installed. */
+    private static final String VIDEO_PRACTICE_STATUS = "/api/v1/ai/interview/practice/video/status";
+    /** AI-APP-01: a candidate, for themselves only. */
+    private static final String COVER_LETTER = "/api/v1/ai/cover-letter";
     private static final int MAX_BODY_BYTES = 4096;
 
     private final ObjectMapper mapper = new ObjectMapper();
@@ -66,6 +79,10 @@ public class AiAccessFilter extends OncePerRequestFilter {
         }
 
         if ("GET".equals(request.getMethod())) {
+            if (VIDEO_PRACTICE_STATUS.equals(uri) && "CANDIDATE".equals(role)) {
+                chain.doFilter(request, response);
+                return;
+            }
             for (Pattern pattern : CANDIDATE_READS) {
                 Matcher matcher = pattern.matcher(uri);
                 if (matcher.matches()) {
@@ -77,27 +94,42 @@ public class AiAccessFilter extends OncePerRequestFilter {
                     return;
                 }
             }
-        } else if ("POST".equals(request.getMethod()) && INTERVIEW_QUESTIONS.equals(uri)) {
+        } else if ("POST".equals(request.getMethod()) && SALARY_ESTIMATE.equals(uri)) {
+            chain.doFilter(request, response);
+            return;
+        } else if ("POST".equals(request.getMethod()) && CANDIDATE_POSTS.contains(uri)) {
+            if ("CANDIDATE".equals(role)) {
+                chain.doFilter(request, response);
+            } else {
+                deny(request, response, "Accès refusé : réservé aux candidats");
+            }
+            return;
+        } else if ("POST".equals(request.getMethod()) && RECRUITER_POSTS.contains(uri)) {
             if ("RECRUITER".equals(role)) {
                 chain.doFilter(request, response);
             } else {
                 deny(request, response, "Accès refusé : réservé aux recruteurs");
             }
             return;
-        } else if ("POST".equals(request.getMethod()) && MATCHING_SCORE.equals(uri)) {
+        } else if ("POST".equals(request.getMethod()) && (MATCHING_SCORE.equals(uri) || COVER_LETTER.equals(uri))) {
+            boolean letter = COVER_LETTER.equals(uri);
+            if (letter && privileged) {
+                deny(request, response, "Accès refusé : réservé aux candidats");
+                return;
+            }
             byte[] body = request.getInputStream().readNBytes(MAX_BODY_BYTES + 1);
             if (body.length > MAX_BODY_BYTES) {
                 GatewayErrorWriter.write(response, request, HttpStatus.BAD_REQUEST, "Corps de requête trop volumineux");
                 return;
             }
             if (!privileged) {
-                String cvId = cvId(body);
-                if (cvId == null) {
+                String owner = uuidField(body, letter ? "candidateId" : "cvId");
+                if (owner == null) {
                     GatewayErrorWriter.write(response, request, HttpStatus.BAD_REQUEST,
-                            "Corps de requête invalide : cvId manquant");
+                            "Corps de requête invalide : identifiant du candidat manquant");
                     return;
                 }
-                if (!cvId.equalsIgnoreCase(userId)) {
+                if (!owner.equalsIgnoreCase(userId)) {
                     deny(request, response, "Accès refusé : ces données appartiennent à un autre candidat");
                     return;
                 }
@@ -108,10 +140,10 @@ public class AiAccessFilter extends OncePerRequestFilter {
         deny(request, response, "Accès refusé : endpoint réservé aux services internes");
     }
 
-    /** Returns the cvId as a canonical UUID string, or null if the body has no valid one. */
-    private String cvId(byte[] body) {
+    /** Returns this field as a canonical UUID string, or null if the body has no valid one. */
+    private String uuidField(byte[] body, String field) {
         try {
-            Object value = mapper.readValue(body, Map.class).get("cvId");
+            Object value = mapper.readValue(body, Map.class).get(field);
             return value instanceof String s ? UUID.fromString(s).toString() : null;
         } catch (RuntimeException e) {
             return null;

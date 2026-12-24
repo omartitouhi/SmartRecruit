@@ -9,10 +9,11 @@ import { JobSearchPage, SEARCH_DEBOUNCE_MS } from './JobSearchPage';
 
 vi.mock('../../api/jobs', async (original) => ({
   ...(await original<typeof import('../../api/jobs')>()),
-  jobsApi: { search: vi.fn(), get: vi.fn(), recommendations: vi.fn(), create: vi.fn(), update: vi.fn(), updateStatus: vi.fn() },
+  jobsApi: { search: vi.fn(), facets: vi.fn(), get: vi.fn(), recommendations: vi.fn(), create: vi.fn(), update: vi.fn(), updateStatus: vi.fn() },
 }));
 
 const search = vi.mocked(jobsApi.search);
+const facets = vi.mocked(jobsApi.facets);
 const show = (route = '/candidate/jobs') =>
   renderAt(<JobSearchPage />, { route, path: '/candidate/jobs', account: makeAccount('CANDIDATE') });
 const lastParams = () => search.mock.calls.at(-1)?.[0];
@@ -21,6 +22,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.useFakeTimers({ shouldAdvanceTime: true });
   search.mockResolvedValue(page([makeJob(), makeJob({ id: 'job-2', title: 'Data engineer' })]));
+  facets.mockRejectedValue(new HttpError(503)); // the counts are a bonus: the page works without them
 });
 afterEach(() => vi.useRealTimers());
 
@@ -103,6 +105,25 @@ describe('job search', () => {
     expect(lastParams()).toMatchObject({ keyword: 'java', tag: 'temps réel', page: 0 });
     expect(await screen.findByLabelText('Mot-clé')).toHaveValue('temps réel');
     expect(screen.getByText('Plus de filtres (1)').closest('details')).toHaveAttribute('open');
+  });
+
+  it('counts the offers by contract, level and city, and filters on a city (BE-OPS-15)', async () => {
+    const user = typer();
+    facets.mockResolvedValue({
+      locations: [{ value: 'Tunis', count: 4 }, { value: 'Sfax', count: 1 }],
+      contractTypes: [{ value: 'CDI', count: 5 }],
+      experienceLevels: [{ value: 'SENIOR', count: 2 }],
+    });
+    show('/candidate/jobs?keyword=devlopeur&page=1');
+    expect(await screen.findByRole('option', { name: 'CDI · 5' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'CDD · 0' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Senior · 2' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Tunis 4' }));
+    expect(lastParams()).toMatchObject({ keyword: 'devlopeur', location: 'Tunis', page: 0 });
+    expect(facets.mock.calls.at(-1)?.[0]).toMatchObject({ keyword: 'devlopeur', location: 'Tunis' });
+    const tunis = await screen.findByRole('button', { name: 'Tunis 4', pressed: true });
+    await user.click(tunis);
+    expect(lastParams()).toMatchObject({ location: '' });
   });
 
   it('pages through more than 20 results', async () => {

@@ -4,7 +4,8 @@ import { Tag } from '../ui/Tag';
 
 /** « Carthage Fret · Tunis » suivi du contrat, du niveau, du mode de travail et du salaire quand ils sont connus. */
 export function JobMeta({ companyName, location, contractType, experienceLevel, workMode, salaryMin, salaryMax, category }: {
-  companyName: string | null;
+  /** Absent dans l'espace de l'entreprise elle-même. */
+  companyName?: string | null;
   location: string;
   contractType: ContractType;
   experienceLevel: ExperienceLevel;
@@ -17,7 +18,8 @@ export function JobMeta({ companyName, location, contractType, experienceLevel, 
   return (
     <div className="job-meta">
       <span>
-        {companyName ?? 'Entreprise'} · {location}
+        {companyName !== undefined && `${companyName ?? 'Entreprise'} · `}
+        {location}
       </span>
       <span className="job-meta__tags">
         <Tag tone="blue">{CONTRACT_LABEL[contractType]}</Tag>

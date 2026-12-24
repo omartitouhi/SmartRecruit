@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { jobsApi } from '../../api/jobs';
+import { JobAlertList } from '../../components/domain/JobAlerts';
 import { JobMeta } from '../../components/domain/JobMeta';
 import { JobTags } from '../../components/domain/JobTags';
 import { SaveJobButton } from '../../components/domain/SaveJobButton';
@@ -11,7 +12,7 @@ import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 
 /** EXT-SAVED-01 : les offres mises de côté, encore publiées ou clôturées depuis. */
 export function SavedJobsPage() {
-  useDocumentTitle('Mes favoris');
+  useDocumentTitle('Mes favoris et alertes');
   const saved = useAsync(() => jobsApi.saved(), []);
   const list = saved.data ?? [];
 
@@ -19,7 +20,7 @@ export function SavedJobsPage() {
     <div className="page">
       <header className="page-head">
         <div>
-          <h1 className="page-head__title">Mes favoris</h1>
+          <h1 className="page-head__title">Mes favoris et alertes</h1>
           <p className="page-head__text">
             Les offres que vous avez mises de côté. Une offre clôturée reste ici pour mémoire, sans pouvoir y postuler.
           </p>
@@ -93,6 +94,8 @@ export function SavedJobsPage() {
           })}
         </ul>
       )}
+
+      <JobAlertList />
     </div>
   );
 }

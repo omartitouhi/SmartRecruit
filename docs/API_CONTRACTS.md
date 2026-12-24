@@ -2,7 +2,7 @@
 
 Complète `DATA_MODEL.md` (§1 conventions : UUID, dates ISO 8601 UTC, JSON camelCase, pagination
 `{content,page,size,totalElements,totalPages}`, erreurs `{timestamp,status,error,message,path}` avec
-`fieldErrors` `{champ: message}` sur les 400 de validation). **Ce fichier fait foi** pour les tickets
+`fieldErrors` `{champ: message}` sur les 400 de validation ; ai-service répond 422 à une entrée invalide). **Ce fichier fait foi** pour les tickets
 BE-COMP, BE-JOB, BE-APP, BE-CV-02, BE-MATCH, BE-DASH, BE-ADMIN ; le frontend s'adapte à ces chemins.
 
 ## 0. Règles communes
@@ -18,7 +18,7 @@ BE-COMP, BE-JOB, BE-APP, BE-CV-02, BE-MATCH, BE-DASH, BE-ADMIN ; le frontend s'a
   `dashboard-service` 8085, `ai-service` 8000 (préfixe `/api/v1/ai`).
 - Les appels internes « best effort » (IA, audit, comptage) ne doivent jamais faire échouer la requête
   utilisateur : mode dégradé (valeur nulle / log warn sans donnée personnelle).
-- Pas de migration : `ddl-auto: update`. Chaque module garde sa propre base.
+- Schéma versionné par Flyway (BE-OPS-08, voir `DEVOPS.md`). Chaque module garde sa propre base.
 - Validation et assainissement des champs texte comme dans les contrôleurs existants (`@RawText`, sanitizer).
 
 ## 1. user-service (BE-COMP-01..03, BE-COMP-08, BE-COMP-11..16, BE-CV-02, BE-USER-05, BE-USER-09..15)
@@ -41,7 +41,11 @@ BE-COMP, BE-JOB, BE-APP, BE-CV-02, BE-MATCH, BE-DASH, BE-ADMIN ; le frontend s'a
 | `DELETE /api/v1/users/candidates/me/photo` | CANDIDATE | 204, idempotent |
 | `GET /api/v1/users/candidates/{id}/photo` | le candidat, RECRUITER, ADMIN | `image/jpeg` ; 403 pour un autre candidat, 404 sans photo |
 | `PUT /api/v1/users/candidates/me/visibility` | CANDIDATE | `{phone, location, expectedSalary, searchable}` (BE-USER-15, BE-USER-06), quatre booléens obligatoires, `true` = visible ; `searchable` = présent dans la CVthèque, `false` par défaut → 200 profil complet ; 400 si un réglage manque, 404 sans profil |
-| `GET /api/v1/users/candidates/search` | RECRUITER, ADMIN | CVthèque (BE-USER-06) : `?skills=Java,Docker&minLevel=ADVANCED&location=Tunis&page=0&size=20` → page de `CandidateSearchResult` (voir ci-dessous), derniers profils mis à jour d'abord ; `size` ramené à 50 au plus ; 400 si plus de 10 compétences ou niveau inconnu |
+| `GET /api/v1/users/candidates/search` | RECRUITER, ADMIN | CVthèque (BE-USER-06) : `?skills=Java,Docker&minLevel=ADVANCED&location=Tunis&page=0&size=20` → page de `CandidateSearchResult` (voir ci-dessous), derniers profils mis à jour d'abord ; `size` ramené à 50 au plus ; 400 si plus de 10 compétences ou niveau inconnu ; les candidats encore anonymes pour l'entreprise (BE-APP-09) n'y figurent pas, 503 si application-service ne répond pas |
+| `GET, POST /api/v1/users/talent-lists` | RECRUITER | Vivier (BE-COMP-07) : listes de l'entreprise, communes à ses membres. GET → `[{id, name, candidates, tags[]}]` ; POST `{name}` (80 caractères) → 201 ; 409 au-delà de 50 listes, 403 sans entreprise |
+| `PATCH, DELETE /api/v1/users/talent-lists/{id}` | RECRUITER | renomme `{name}` / supprime la liste et son contenu → 204 ; 404 pour la liste d'une autre entreprise |
+| `GET /api/v1/users/talent-lists/{id}/candidates` | RECRUITER | `[{candidate: CandidateSearchResult, tags[], addedAt}]`, derniers ajouts d'abord |
+| `PUT, DELETE /api/v1/users/talent-lists/{id}/candidates/{candidateId}` | RECRUITER | `{tags}` (10 au plus, 40 caractères) ajoute le candidat ou remplace ses tags / le retire → 204 ; 404 s'il n'est pas dans la CVthèque ou encore anonyme pour l'entreprise, 409 au-delà de 500 candidats, 503 si application-service ne répond pas. Un candidat qui quitte la CVthèque ou supprime son compte sort de toutes les listes |
 | `PUT /api/v1/users/recruiters/me` | RECRUITER | profil recruteur (BE-COMP-08) `{firstName(req ≤100), lastName(req ≤100), photoUrl?(http/https ≤500), jobTitle?(≤100), phone?, linkedinUrl?(linkedin.com ≤300), bio?(≤2000)}` → 201 création / 200 remplacement : `RecruiterProfile` `{id, firstName, lastName, photoUrl, jobTitle, phone, linkedinUrl, bio, createdAt, updatedAt}` ; champ facultatif vide = effacé ; 410 si le compte a été supprimé |
 | `GET /api/v1/users/recruiters/me` | RECRUITER | `RecruiterProfile` ou 404 |
 | `GET /api/v1/users/recruiters/{id}` | tout connecté | `RecruiterProfile` public ; **`phone` = null pour un CANDIDATE** ; 404 sans profil |
@@ -102,7 +106,7 @@ que le candidat voit déjà sont exportées : ni notes ni évaluations d'équipe
   "messages": [{"applicationId": "…", "status": "INTERVIEW", "sentAt": "…", "message": "Votre profil nous intéresse"}],
   "interviews": [{"applicationId": "…", "status": "PROPOSED|CONFIRMED|CANCELLED|null", "scheduledAt": "…|null", "durationMinutes": 60,
                   "mode": "VIDEO", "location": "…|null", "proposedSlots": ["…"]}],
-  "notifications": [{"id": "…", "type": "STATUS_CHANGED", "message": "…", "link": "/candidate/applications", "read": false, "createdAt": "…"}],
+  "notifications": [{"id": "…", "type": "STATUS_CHANGED", "message": "…", "link": "/candidate/applications?id=…", "read": false, "createdAt": "…"}],
   "savedJobs": [{"jobId": "…", "title": "Développeur Java|null si l'offre n'existe plus", "savedAt": "…"}],
   "skillBadges": [{"id": "…", "skill": "Java", "level": "EXPERT", "score": 95, "awardedAt": "…", "expired": false}]
 }
@@ -150,11 +154,14 @@ Internes :
 |---|---|---|
 | `POST /api/v1/jobs` | RECRUITER | `{title(req ≤255), missions(req 20..20000), profile?, offer?, requiredSkills(req, 1..50, au moins une obligatoire), experienceLevel, contractType, location(req ≤255)}` — pas de `companyId` (déduit de l'entreprise du recruteur via user-service ; **403** s'il n'en a pas) → 201 `JobResponse` `PUBLISHED`, `publishedAt` = maintenant ; 400 + `fieldErrors` ; après commit, analyse IA asynchrone best effort (`POST /api/v1/ai/job-analysis/analyze`, voir « Analyse et recommandations » ci-dessous) |
 | `GET /api/v1/jobs` | tout connecté | paramètres `keyword` (titre/description), `location`, `skills` (liste séparée par virgules, au moins une), `contractType`, `experienceLevel`, `companyId` (UUID ou `me`), `status` (admin / `me`), `page=0`, `size=20` (≤50). Candidats et défaut : **seulement `PUBLISHED`** ; `companyId=me` (RECRUITER) : toutes les offres de son entreprise + `applicationsCount` (appel interne, 0 si indisponible) ; ADMIN : tous statuts. Tri `publishedAt` décroissant → `Page<JobSummary>` |
+| `GET /api/v1/jobs/facets` | tous (connecté) | Mêmes filtres que la recherche → `{locations, contractTypes, experienceLevels}`, listes de `{value, count}` ; le filtre sur un champ est ignoré pour ses propres nombres ; 10 villes au plus (BE-OPS-15) |
 | `GET /api/v1/jobs/{id}` | **public** (`BE-JOB-08`) | `JobSummary` ; un visiteur ou un candidat ne voit que `PUBLISHED` (sinon 404), sans `applicationsCount` ni `moderationReason` ; propriétaire/admin tout |
 | `PATCH /api/v1/jobs/{id}` | RECRUITER propriétaire | merge patch (title, missions, profile, offer, requiredSkills, experienceLevel, contractType, location ; `description` seule = nouvelles missions) → `JobResponse`, `updatedAt` mis à jour, nouvelle analyse IA si titre/sections/compétences (poids compris) ou faits comparés aux préférences (contrat, mode de travail, ville, salaire) changent ; **403** autre entreprise ; **409** si `CLOSED`/`MODERATED` |
 | `PATCH /api/v1/jobs/{id}/status` | RECRUITER propriétaire | `{status}` transitions `DRAFT→PUBLISHED`, `PUBLISHED→CLOSED`, `CLOSED→PUBLISHED` ; autre transition → 400 ; offre `MODERATED` → 403 ; une offre clôturée disparaît de la recherche candidat |
 | `DELETE /api/v1/jobs/{id}` | RECRUITER propriétaire | 204 ; seulement une offre `DRAFT` (jamais publiée, donc sans candidature ni favori) ; autre statut → **409** (clôturer l'offre) ; **403** autre entreprise, 404 inconnue |
 | `GET /api/v1/jobs/recommendations?limit=10` | CANDIDATE | (BE-REC-01, AI-REC-05) `RecommendedJob[]` = `{jobId, title, companyId, companyName, location, contractType, experienceLevel, publishedAt, score, preferenceNotes?}`, meilleur score d'abord ; `limit` 1..50 ; le mapping reste prioritaire sur `/{id}`. Les préférences du candidat filtrent et pénalisent (voir ci-dessous) ; `preferenceNotes` est absent quand aucune préférence ne s'applique |
+| `GET /api/v1/jobs/{id}/recommended-candidates` | RECRUITER de l'entreprise | (BE-REC-02, AI-REC-04) 20 candidats de la CVthèque au plus, meilleur score d'abord : `[{candidate: CandidateSearchResult, score, matchedSkills[], explanation, invited}]` ; 403 autre entreprise, 404 offre inconnue, 503 si ai-service ou user-service ne répond pas, ou si l'offre n'est pas encore analysée |
+| `PUT /api/v1/jobs/{id}/invitations/{candidateId}` | RECRUITER de l'entreprise | invite un candidat de la CVthèque à postuler : notification `JOB_INVITATION` vers l'offre → 204 ; 409 si l'offre n'est pas publiée ou si le candidat est déjà invité, 404 s'il n'est pas dans la CVthèque |
 
 **Analyse et recommandations (AI-MATCH-05, AI-REC-05).**
 - Analyse : `POST /api/v1/ai/job-analysis/analyze` `{jobId, title, description, missions, profile, offer, requiredSkills:[{name, mandatory, weight, minLevel|null}], contractType, workMode, location, salaryMin|null, salaryMax|null, requiredLanguages?:[{language, minLevel}], minEducation?}` (`workMode` null envoyé `ON_SITE` ; les deux derniers, AI-MATCH-06, sont omis quand ils sont vides). L'IA garde les compétences déclarées et ces faits avec l'analyse ; ils remplacent les compétences extraites du texte pour le score. Une offre analysée avant AI-MATCH-05 n'a ni l'un ni l'autre : score et recommandations inchangés jusqu'à sa prochaine modification.
@@ -193,7 +200,8 @@ Internes :
 - `GET /internal/v1/applications/stats?companyId=` (optionnel) → `{total, byStatus{...}, averageMatchScore|null, accepted, decided, acceptanceRate|null}` (`decided` = `ACCEPTED`+`REJECTED`).
 - `GET /internal/v1/candidates/{candidateId}/export` (BE-USER-05) → `{applications, messages, interviews, notifications}` du candidat
   (forme ci-dessus, §1 ; listes vides sans donnée), candidatures et notifications les plus récentes d'abord.
-- Audit best effort : changement de statut → `POST {dashboard}/internal/v1/audit-events`.
+- Audit : changement de statut → événement `audit.recorded` sur RabbitMQ, ou `POST {dashboard}/internal/v1/audit-events` sans RabbitMQ
+  (BE-OPS-13, voir `docs/DEVOPS.md`) ; analyse d'offre et score de candidature passent de même par la file `ai-service.jobs`.
 Appels sortants : job-service (`/internal/v1/jobs/{id}`), user-service (`/internal/v1/candidates/{id}/readiness`), ai-service.
 
 ## 4. auth-service (internes pour BE-ADMIN-01)
@@ -255,7 +263,7 @@ suit §5. Mode démo : un réglage par module (`VITE_MOCK_MODULES=jobs,applicati
 ## 7. Enrichissements métier (hors Product Backlog)
 
 Ajouts transverses qui ne correspondent à aucun ticket du backlog : ils sont référencés `EXT-*` dans le code,
-les tests et les commits. Mêmes règles qu'au §0 (validation, assainissement, best effort, `ddl-auto: update`).
+les tests et les commits. Mêmes règles qu'au §0 (validation, assainissement, best effort).
 Les champs ajoutés aux entités existantes sont **nullables en base** : les lignes déjà présentes restent lisibles
 et prennent la valeur par défaut indiquée à la lecture.
 
@@ -367,6 +375,26 @@ favoris les plus récents d'abord (`title` null si l'offre n'existe plus).
 
 `Application` gagne `coverLetter|null`, `interview|null` (`{scheduledAt, durationMinutes, mode, location|null}`) ;
 chaque entrée de `statusHistory` gagne `message|null`. Le candidat voit sa lettre, ses messages et son entretien.
+
+**Salle de visio (`BE-INT-05`, `FE-INT-06`).** `Interview` gagne `type|null` (`HR | TECHNICAL | MANAGER | OTHER`), accepté par
+`POST` / `PUT …/interview` et renvoyé par `…/interviews/upcoming`. Un entretien `VIDEO` **sans lien http(s) dans `location`** a lieu
+dans SmartRecruit, à l'adresse `/interviews/{applicationId}` (agenda et `.ics` y renvoient) ; avec un lien externe, rien ne change.
+La salle ouvre 15 min avant l'heure et ferme 1 h après la fin prévue. Base `/api/v1/applications/{id}/interview/room`, réservée au
+candidat et aux recruteurs de l'entreprise (403 sinon ; 409 sans entretien confirmé tenu dans l'application) :
+
+| Endpoint | Réponse |
+|---|---|
+| `GET` | `{applicationId, jobId, candidateId, jobTitle\|null, candidateName\|null, type\|null, scheduledAt, durationMinutes, opensAt, closesAt, open}` |
+| `POST /peers` `{micOn, camOn, sharing}` | 201 `{peerId, iceServers: RTCIceServer[]}` ; salle fermée ou complète (6) → 409. Remplace la connexion précédente du même compte |
+| `POST /peers/{peerId}/sync` `{media, received: id[], chatCount}` | `{participants[], signals[], chat[]\|null, closesAt}`, appelé chaque seconde ; `received` acquitte les signaux ; 404 = remplacé par une autre fenêtre, 409 = salle fermée |
+| `POST /peers/{peerId}/signals` `{to, data}` | 204 ; `data` = description de session ou candidats ICE en JSON, transmis tels quels |
+| `POST /peers/{peerId}/chat` `{content ≤ 2000}` | 204 |
+| `DELETE /peers/{peerId}` | 204, idempotent |
+
+L'image et le son vont directement d'un navigateur à l'autre (WebRTC) : ils ne passent pas par le serveur et ne sont pas enregistrés.
+Entre deux participants, celui dont `peerId` est le plus grand propose la connexion. Les recruteurs apparaissent sous le nom de
+l'entreprise. L'autre partie reçoit une notification `INTERVIEW_ROOM_WAITING` à la première arrivée. Un participant silencieux depuis
+20 s est absent ; signaux et discussion sont effacés après 24 h, ou avec les données du candidat.
 
 ### 7.4 Notes et évaluation d'équipe — application-service (`EXT-APP-03`)
 
@@ -487,6 +515,41 @@ Les avis d'un candidat figurent dans son export et sont effacés avec son compte
 qu'un chemin interne. La couleur de marque est ajustée côté client pour garder un contraste de 4,5:1 (WCAG AA) dans les deux thèmes.
 La vidéo est intégrée par `youtube-nocookie.com` ou `player.vimeo.com` (seuls hôtes admis par `frame-src`), sans lecture automatique.
 
+### 7.9 Pipeline recruteur : motif de refus, recrutement anonyme, résumé IA (`BE-APP-08`, `BE-APP-09`, `AI-APP-02`)
+
+- `PATCH /api/v1/applications/{id}/status` accepte `rejectionReason` (`SKILLS|EXPERIENCE|POSITION_FILLED|OTHER`), seulement avec
+  `status = REJECTED` (sinon 400). L'entrée de `statusHistory` porte `rejectionReason|null` et, pour `SKILLS`, `missingSkills[]`
+  (skill gap de l'IA, à défaut les compétences obligatoires manquantes du score). Le motif figure dans l'e-mail au candidat.
+- `anonymous` (booléen, `false` par défaut) sur `POST`/`PATCH /api/v1/jobs` et dans les réponses. La valeur est copiée sur la
+  candidature au moment de postuler : elle ne change plus ensuite.
+- Tant qu'une candidature anonyme n'a pas atteint `INTERVIEW`, la vue équipe a `anonymous: true` et `coverLetter: null` ;
+  `GET /api/v1/users/candidates/{id}` renvoie `anonymous: true` avec seulement compétences, expériences (sans description) et langues ;
+  CV et photo répondent 403. Le passage à `INTERVIEW` ajoute l'action d'audit `IDENTITY_REVEALED`.
+- `GET /internal/v1/applications/identity?candidateId&companyId` → `{hidden}` (user-service ; sans réponse, l'identité reste masquée).
+- `GET /internal/v1/applications/hidden-candidates?companyId` → identifiants des candidats encore anonymes pour l'entreprise (user-service, CVthèque).
+- `GET /internal/v1/candidates/searchable?companyId` → identifiants des candidats que l'entreprise peut trouver dans la CVthèque (5000 au plus), et `/internal/v1/candidates/searchable/profiles?companyId&ids` → leurs `CandidateSearchResult`, 100 identifiants au plus (job-service, BE-REC-02).
+  Un candidat déjà connu de l'entreprise par une autre candidature n'est pas masqué par ce contrôle.
+- `POST /api/v1/ai/applications/summary` `{candidateId, jobId}` (RECRUITER) → `{profile, strengths, concerns, engine}` ; 422 sans CV
+  analysé, 404 offre non analysée.
+
+### 7.10 Alertes emploi et notifications internes (`BE-JOB-07`)
+
+- `GET /api/v1/jobs/alerts`, `POST /api/v1/jobs/alerts` `{name?, keyword?, location?, skills?, contractType?, experienceLevel?}` (201 ;
+  au moins un critère sinon 400 ; 409 au-delà de 5), `DELETE /api/v1/jobs/alerts/{id}` (204 ; 404 pour celle d'un autre) — CANDIDATE.
+- À la première publication d'une offre, chaque candidat ayant une alerte correspondante reçoit une notification `JOB_ALERT`
+  (une seule par offre), avec le lien `/candidate/jobs/{id}`.
+- `POST /internal/v1/notifications` `{userIds (1..500), type, message, link?}` → 204 (application-service, identité SERVICE).
+
+**Notifications push du navigateur** (`BE-NOTIF-03`, tout compte connecté). Chaque notification interne est aussi envoyée, chiffrée
+(RFC 8291), aux navigateurs abonnés du destinataire : `{message, link|null}`, affichée par `public/sw.js`.
+
+| Endpoint | Réponse |
+|---|---|
+| `GET /api/v1/notifications/push` | `{publicKey\|null}` : clé VAPID à donner à `pushManager.subscribe` ; null = non configuré |
+| `POST /api/v1/notifications/push` `{endpoint, p256dh, auth}` | 204, idempotent ; 400 abonnement invalide, 503 non configuré ; 10 navigateurs au plus par compte, le plus ancien sort |
+
+Pour arrêter, le navigateur annule son abonnement : au prochain envoi le serveur push répond 404 ou 410 et l'abonnement est supprimé.
+
 ### Badges de compétences vérifiées — job-service (`BE-JOB-12`)
 
 | Endpoint | Rôle | Réponse |
@@ -576,3 +639,110 @@ Frontend : section « Agenda » de `/recruiter/profile` (« Connecter Google Age
 « Déconnecter », état « À reconnecter », état « Non configuré » désactivé) et page de retour `/recruiter/calendar/callback/:provider`.
 Mode démo (`applications` simulé) : les deux fournisseurs sont configurés et l'autorisation revient directement sur la page
 de retour de la SPA, sans quitter l'application.
+
+### 7.11 Évolutions V2 : endpoints ajoutés
+
+Le détail des champs est dans les DTO de chaque service ; ce tableau dit qui appelle quoi. Les règles communes (§0) s'appliquent.
+
+**auth-service** (`BE-AUTH-07`, `BE-AUTH-09`, `BE-AUTH-10`)
+
+| Méthode et chemin | Accès | Réponse |
+|---|---|---|
+| `POST /api/v1/auth/login` | public | accepte `code` ; **428** si le compte a une double authentification et que `code` manque ; code faux → 401, compté dans le blocage du compte |
+| `GET /api/v1/auth/2fa` | tout connecté | `{enabled, backupCodesLeft}` |
+| `POST /api/v1/auth/2fa/setup` | tout connecté | `{secret, otpauthUrl}` ; sans effet à la connexion avant `enable` ; 409 si déjà active |
+| `POST /api/v1/auth/2fa/enable` `{code}` | tout connecté | `{backupCodes[10]}`, montrés cette seule fois ; 400 code faux |
+| `POST /api/v1/auth/2fa/disable` `{password}` | tout connecté | 204 ; 400 mot de passe faux |
+| `GET /api/v1/auth/sessions` | tout connecté | `[{id, userAgent, ip (partielle), startedAt, lastSeenAt, current}]` |
+| `DELETE /api/v1/auth/sessions/{id}` | tout connecté | 204 ; le jeton d'accès déjà émis vaut encore une heure au plus |
+| `DELETE /api/v1/auth/sessions` | tout connecté | 204 : toutes les autres sessions |
+| `GET /api/v1/auth/oauth/providers` | public | fournisseurs configurés parmi `google`, `linkedin` |
+| `GET /api/v1/auth/oauth/{provider}/authorization?role=` | public | `{url, state}` ; `role` à l'inscription seulement ; 503 non configuré |
+| `POST /api/v1/auth/oauth/{provider}/callback` `{code, state}` | public | `TokenResponse` ; 404 sans compte ni `role` ; 422 e-mail non vérifié chez le fournisseur |
+
+Le jeton d'accès porte la revendication `sid` (session).
+
+**user-service**
+
+| Méthode et chemin | Rôle | Réponse |
+|---|---|---|
+| `PATCH /users/companies/{id}/members/{memberId}` | RECRUITER propriétaire | change le rôle (propriétaire ou membre) |
+| `DELETE /users/companies/{id}/members/{memberId}` | RECRUITER propriétaire | retire le membre |
+| `GET` / `PUT /users/recruiters/me/settings` | RECRUITER | signature, disponibilités, notifications coupées (`APPLICATION_RECEIVED`, `INTERVIEW_CONFIRMED`, `JOB_EXPIRING`, `JOB_APPROVAL`, `MESSAGE_RECEIVED` ; une offre retirée par l'administration, `JOB_MODERATED`, est toujours signalée), fuseau |
+| `GET` / `PUT /users/candidates/me/portfolio` | CANDIDATE | portfolio ; adresse `slug` unique |
+| `GET /users/portfolios/{slug}` | **public** | portfolio publié ; 404 sinon ; jamais l'e-mail ni le téléphone |
+| `GET /users/portfolios/{slug}/preview` | **public** | page HTML avec le nom et le titre, pour l'aperçu d'un lien partagé : nginx y envoie les robots des réseaux sociaux qui demandent `/p/{slug}` |
+| `GET /users/candidates/me/resume.pdf` | CANDIDATE | CV mis en page (modèle en paramètre) |
+| `PUT /users/companies/{id}/plan` | RECRUITER propriétaire | offre `FREE` ou `PREMIUM`, paiement simulé |
+| `GET` / `POST /users/companies/{id}/api-keys` | RECRUITER propriétaire | clés ; la valeur n'est renvoyée qu'à la création |
+| `DELETE /users/companies/{id}/api-keys/{keyId}` | RECRUITER propriétaire | révoque |
+
+Le CV peut aussi être un `.docx`, ou une photo PNG ou JPEG ; une photo ou un PDF scanné est lu par Tesseract dans ai-service (AI-CV-05, français et anglais, 5 pages au plus). Fichier illisible : 422 avec un `message` écrit pour le candidat, repris dans `cvAnalysisError` de son profil (user-service, statut `FAILED`).
+
+**job-service**
+
+| Méthode et chemin | Rôle | Réponse |
+|---|---|---|
+| `GET` / `POST /jobs/alerts`, `DELETE /jobs/alerts/{id}` | CANDIDATE | alertes emploi |
+| `POST /jobs/{id}/reports` | CANDIDATE | signale une offre (`reason`, `comment?`) |
+| `GET /jobs/templates`, `POST /jobs/{id}/template`, `DELETE /jobs/templates/{templateId}` | RECRUITER | modèles d'offre de l'entreprise |
+| `GET /jobs/quota` | RECRUITER | offres actives et limite de l'offre souscrite |
+| `GET /jobs/pending-approval`, `POST /jobs/{id}/approval` | RECRUITER propriétaire | validation des offres des membres |
+| `PUT` / `GET` / `DELETE /jobs/{id}/test`, `GET /jobs/{id}/test/results` | RECRUITER | test technique et notes |
+| `GET /jobs/tests/me`, `POST /jobs/{id}/test/start`, `POST /jobs/{id}/test/submit` | CANDIDATE | passage du test, une seule fois |
+
+Publier au-delà de **3 offres actives** avec l'offre gratuite → **402**.
+
+**application-service**
+
+| Méthode et chemin | Rôle | Réponse |
+|---|---|---|
+| `GET /applications/export?jobId=` | RECRUITER | CSV des candidatures |
+| `GET /applications/{id}/interview/suggestions` | RECRUITER | créneaux suggérés d'après les disponibilités |
+| `GET` / `POST /applications/{id}/messages` | CANDIDATE, RECRUITER | conversation d'une candidature ; un message de recruteur se termine par sa signature (BE-COMP-09) ; les recruteurs sont prévenus dans l'application, jamais par e-mail, et peuvent couper `MESSAGE_RECEIVED` |
+| `GET` / `POST /applications/message-templates`, `PUT` / `DELETE …/{templateId}` | RECRUITER | modèles de messages |
+| `GET` / `POST /applications/referrals` | RECRUITER | cooptation |
+| `GET /events`, `PUT` / `DELETE /events/{id}/registration` | CANDIDATE | événements à venir, inscription (liste d'attente si complet) |
+| `GET /events/company`, `POST /events`, `PUT /events/{id}`, `POST /events/{id}/cancellation`, `GET /events/{id}/registrations` | RECRUITER | événements de l'entreprise ; un inscrit encore anonyme (BE-APP-09) n'a ni nom ni identifiant (`anonymous: true`) |
+| `GET` / `PUT` / `DELETE /webhooks/me`, `GET /webhooks/me/deliveries` | RECRUITER propriétaire | webhook et derniers envois |
+
+**dashboard-service**
+
+| Méthode et chemin | Rôle | Réponse |
+|---|---|---|
+| `GET /dashboard/stats/company/{id}/funnel` | RECRUITER membre, ADMIN | passage entre étapes, délai moyen d'embauche |
+| `GET /dashboard/stats/market?location=` | tout connecté autorisé par le service | tendances sur 90 jours |
+| `GET /dashboard/admin/jobs/reports`, `POST /dashboard/admin/jobs/{id}/reports/dismissal` | ADMIN | offres signalées |
+| `GET /support/faq?q=` ; `POST`, `PUT`, `DELETE /support/faq` | tout connecté ; ADMIN | questions fréquentes |
+| `POST /support/requests`, `GET /support/requests/me` | CANDIDATE, RECRUITER | demandes au support |
+| `GET /support/requests`, `PATCH /support/requests/{id}` | ADMIN | traitement |
+
+**ai-service** (préfixe `/api/v1/ai`) : `job-analysis/draft`, `job-analysis/bias`, `job-analysis/attractiveness`, `salary/estimate`,
+`interview/practice` et `interview/practice/feedback`, `skill-gap/candidates/{id}/jobs/{id}/plan`, `assistant/chat` (422 au-delà de 1000 caractères, 429 au-delà de 20 messages par minute, comptés par réplique),
+résumé de candidature et lettre de motivation (`routers/applications.py`).
+
+**Simulation d'entretien en vidéo** (`AI-INT-03`, `FE-INT-07`, préfixe `/api/v1/ai/interview/practice/video`, CANDIDATE, 20 appels par
+minute). Les questions viennent de `interview/practice`.
+
+| Endpoint | Réponse |
+|---|---|
+| `GET /status` | `{interviewer, speech}` : modèles installés. Sans eux, les réponses sont écrites et notées par règles |
+| `POST /transcribe`, corps WAV PCM 16 bits mono 16 kHz, 3 min au plus | `{text, durationSeconds}` ; 413 trop long, 422 illisible, 502 / 503 transcription injoignable / non installée |
+| `POST /answer` `{jobId, question, skills, answer ≤ 3000, frame\|null (JPEG base64), followUpAllowed}` | `{question, score, strengths[], improvements[], followUp\|null, presence\|null, engine: lfm3-vl \| rules}` |
+
+`presence` = `{faceVisible, centered, lookingAtCamera, lighting: GOOD \| DARK \| BACKLIT, tidyBackground}` : cadrage seulement, sans effet
+sur `score` (moyenne du modèle et des règles). Ni émotion, ni personnalité, ni apparence. Rien n'est conservé ni montré au recruteur.
+
+### 7.12 API publique et webhooks (toutes les offres)
+
+`GET /api/public/v1/jobs` et `GET /api/public/v1/applications`, avec une clé d'API d'entreprise, 100 requêtes par minute et par
+entreprise. En-tête, champs, événements et vérification de la signature HMAC : [public-api.yaml](../frontend/public/public-api.yaml).
+
+### 7.13 Interface transverse (`FE-UI-01`, `FE-UI-03`, `FE-UI-04`)
+
+- **Anglais** : `frontend/src/i18n`. Les écrans restent écrits en français ; `jsx-runtime.ts` (branché dans `vite.config.ts`)
+  remplace chaque texte affiché par celui de `en.ts`, et garde le français quand il manque. Un texte ajouté à un écran doit être
+  ajouté à `en.ts` : `i18n.test.ts` liste les oublis. Les messages venant du backend et les e-mails restent en français.
+  `translate="no"` sur un élément protège un texte saisi par un utilisateur qui serait pris pour un libellé.
+- **Application installable** : `public/manifest.json`, `public/sw.js`, `public/offline.html`. Aucune réponse d'API n'est mise en cache.
+- **Accessibilité** : [qa/AUDIT_ACCESSIBILITE.md](../qa/AUDIT_ACCESSIBILITE.md), qui dit aussi ce qui reste à vérifier.

@@ -51,21 +51,26 @@ public class AiJobAnalysisClient {
 
     /** @throws org.springframework.web.client.RestClientException if ai-service fails or is unreachable */
     public void analyze(JobAnalysisRequested job) {
+        client.post()
+                .uri("/api/v1/ai/job-analysis/analyze")
+                .body(body(job))
+                .retrieve()
+                .toBodilessEntity();
+    }
+
+    /** What ai-service needs about the offer, also sent through RabbitMQ (BE-OPS-13). */
+    public Object body(JobAnalysisRequested job) {
         var sections = job.sections();
         var facts = job.facts();
         List<Skill> skills = job.skills() == null || job.skills().isEmpty() ? null
                 : job.skills().stream().map(Skill::of).toList();
-        client.post()
-                .uri("/api/v1/ai/job-analysis/analyze")
-                .body(new AnalyzeRequest(job.jobId(), job.title(), sections.description(), sections.missions(),
-                        sections.profile(), sections.offer(), skills,
-                        facts == null || facts.contractType() == null ? null : facts.contractType().name(),
-                        facts == null || facts.workMode() == null ? null : facts.workMode().name(),
-                        facts == null ? null : facts.location(),
-                        facts == null ? null : facts.salaryMin(), facts == null ? null : facts.salaryMax(),
-                        job.languages().stream().map(Language::of).toList(),
-                        job.minEducation() == null ? null : job.minEducation().name()))
-                .retrieve()
-                .toBodilessEntity();
+        return new AnalyzeRequest(job.jobId(), job.title(), sections.description(), sections.missions(),
+                sections.profile(), sections.offer(), skills,
+                facts == null || facts.contractType() == null ? null : facts.contractType().name(),
+                facts == null || facts.workMode() == null ? null : facts.workMode().name(),
+                facts == null ? null : facts.location(),
+                facts == null ? null : facts.salaryMin(), facts == null ? null : facts.salaryMax(),
+                job.languages().stream().map(Language::of).toList(),
+                job.minEducation() == null ? null : job.minEducation().name());
     }
 }

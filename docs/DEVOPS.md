@@ -118,6 +118,18 @@ Les liens précis restent surchargeables (`PASSWORD_RESET_LINK_BASE_URL`, `EMAIL
 ConfigMap fixe `MAIL_ENABLED=false` et `EMAIL_VERIFICATION_REQUIRED=false` : pour activer les e-mails, renseigner
 `SMTP_HOST`, `SMTP_PORT`, `FRONTEND_BASE_URL` et repasser les deux à `true`.
 
+## Notifications push du navigateur (BE-NOTIF-03)
+
+Désactivées sans clés. Pour les activer, générer une paire VAPID **une fois par environnement** et la mettre dans `.env`
+(application-service ne démarre pas si les deux clés ne vont pas ensemble ; changer la paire oblige chacun à se réabonner) :
+
+```bash
+node -e "const k=require('crypto').createECDH('prime256v1');k.generateKeys();console.log('PUSH_PUBLIC_KEY='+k.getPublicKey('base64url'));console.log('PUSH_PRIVATE_KEY='+k.getPrivateKey('base64url'))"
+```
+
+`PUSH_SUBJECT` est le contact transmis aux serveurs push (`mailto:…` ou `https://…`). Il faut le frontend construit (pas `npm run dev`),
+servi en https ou sur localhost, et une sortie HTTPS depuis application-service. La case est dans la cloche des notifications.
+
 ## Agendas Google / Outlook (BE-INT-04)
 
 application-service synchronise les entretiens confirmés avec l'agenda Google ou Outlook des recruteurs qui l'ont
@@ -152,6 +164,123 @@ Enregistrer les applications OAuth (une fois par environnement) :
 Puis `docker compose up -d --build application-service`. Les appels aux fournisseurs sont faits par application-service
 (sortie HTTPS vers `oauth2.googleapis.com`, `www.googleapis.com`, `login.microsoftonline.com`, `graph.microsoft.com`).
 Un refus de rafraîchissement passe la connexion en « À reconnecter » et notifie le recruteur dans l'application.
+
+## Salle de visio : STUN et TURN (BE-INT-05)
+
+Les navigateurs s'envoient directement l'image et le son. La caméra et le micro ne s'ouvrent qu'en **HTTPS** (ou sur `localhost`).
+
+| Variable (application-service) | Défaut | Rôle |
+|---|---|---|
+| `INTERVIEW_STUN_URLS` | `stun:stun.l.google.com:19302` | Découverte de l'adresse publique. **Google voit l'adresse IP des participants** : mettre son propre serveur pour l'éviter, ou vide sur un réseau local |
+| `INTERVIEW_TURN_URLS`, `INTERVIEW_TURN_SECRET` | vides | Relais pour les réseaux d'entreprise et mobiles qui bloquent la connexion directe |
+| `INTERVIEW_ROOM_OPEN_BEFORE`, `INTERVIEW_ROOM_CLOSE_AFTER` | `15m`, `1h` | Ouverture avant l'heure, fermeture après la fin prévue |
+
+**Sans TURN, une partie des appels n'aboutira pas** entre réseaux différents : en installer un avant la mise en production, par exemple
+coturn sur une machine à adresse publique (ports 3478 et 49152-65535/udp ouverts) :
+
+```bash
+docker run -d --network host coturn/coturn -n --use-auth-secret --static-auth-secret=<secret> --realm=smartrecruit
+# application-service : INTERVIEW_TURN_URLS=turn:<adresse>:3478  INTERVIEW_TURN_SECRET=<secret>
+```
+
+## Simulation d'entretien en vidéo : LFM3-VL-2B (AI-INT-03)
+
+Deux serveurs locaux, facultatifs : **LFM3-VL-2B** (Liquid AI, llama.cpp) joue le recruteur et regarde le cadrage ; **Whisper**
+(whisper.cpp) transcrit les réponses, car LFM3-VL n'accepte pas le son. Sans eux, le candidat écrit ses réponses, notées par règles.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.interview-ai.yml up -d --build
+# Avec une carte NVIDIA (environ 3 Go de mémoire vidéo) :
+docker compose -f docker-compose.yml -f docker-compose.interview-ai.yml \
+  -f docker-compose.interview-ai.gpu.yml up -d --build
+```
+
+Le premier démarrage télécharge environ 1,5 Go de modèles dans le volume `ai_models` ; ensuite, rien ne sort de la plateforme. Sans ces
+fichiers Compose, renseigner `VLM_BASE_URL` (`http://…/v1`) et `STT_BASE_URL` d'ai-service. Vérifier la licence de LFM3-VL-2B sur sa
+page Hugging Face avant un usage commercial.
+
+## Stockage des CV : S3 (BE-OPS-17)
+
+user-service chiffre chaque CV (AES-256-GCM, comme avant) puis le met dans un bucket S3 privé, `cvs`, créé au premier dépôt. Tous ses
+exemplaires partagent ce bucket. Le ticket demandait MinIO, mais son dépôt est archivé et ses images ne sont plus distribuées : la
+plateforme utilise **SeaweedFS**, compatible S3. Le code ne parle que S3 : MinIO, AWS, Scaleway ou OVH conviennent aussi.
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `CV_S3_ENDPOINT` | vide (compose, k8s : `http://object-storage:8333`) | Adresse du serveur S3 ; vide = fichiers dans `CV_STORAGE_DIR` (développement hors Docker) |
+| `CV_S3_BUCKET`, `CV_S3_REGION` | `cvs`, `us-east-1` | Bucket et région |
+| `CV_S3_ACCESS_KEY` / `CV_S3_SECRET_KEY` | `cv-storage` / dans `.env` | Compte ; le secret est obligatoire sous docker compose |
+
+**Installation existante** : au premier `docker compose up`, le service `cv-migration` copie les CV du volume `cv_data`, les vérifie octet
+par octet et n'efface rien ; user-service démarre ensuite. Il ne recopie plus rien après. Une fois un ancien CV téléchargé avec succès,
+supprimer l'ancien volume, qui garderait sinon les CV des comptes effacés : `docker volume rm smartrecruit_cv_data` (stack arrêtée).
+Kubernetes : [deploy/k8s/README.md](../deploy/k8s/README.md).
+
+## Messages entre services : RabbitMQ (BE-OPS-13)
+
+Les appels « au mieux » entre services passent par RabbitMQ : si le service qui doit les traiter est arrêté, ils attendent.
+
+| Événement | Émis par | File | Lu par |
+|---|---|---|---|
+| `audit.recorded` | user-service, application-service | `dashboard-service.audit` | dashboard-service, qui garde la date réelle de l'action |
+| `job.analysis-requested` | job-service | `ai-service.jobs` | ai-service |
+| `match.score-requested` | application-service | `ai-service.jobs` | ai-service, qui répond par `match.scored` |
+| `match.scored` | ai-service | `application-service.scores` | application-service |
+
+Après trois échecs, un message va dans la file de même nom suivie de `.dead`. Une fois la cause corrigée, le relancer depuis l'interface
+http://localhost:15672 (compte `smartrecruit`, mot de passe `RABBITMQ_PASSWORD`) : ouvrir la file `.dead`, « Move messages », et indiquer
+la file d'origine. Sous Kubernetes, ouvrir d'abord un tunnel : `kubectl -n smartrecruit port-forward rabbitmq-0 15672`.
+
+- `RABBITMQ_HOST` vide, ou serveur arrêté : les services s'appellent directement en HTTP, comme avant. Une panne ne bloque personne.
+- Un message peut arriver deux fois (coupure au mauvais moment) : chaque traitement donne alors le même résultat.
+- Échanges, files et compte viennent de `deploy/k8s/base/rabbitmq/`, rechargés à chaque démarrage. Après une modification, recopier le
+  dossier dans `deploy/helm/smartrecruit/files/rabbitmq` (la CI vérifie qu'ils sont identiques).
+
+## Schéma des bases : Flyway (BE-OPS-08)
+
+Au démarrage, chaque service Spring applique les fichiers de `src/main/resources/db/migration` qui manquent à sa base, puis Hibernate vérifie
+que les tables correspondent aux entités : sinon le service refuse de démarrer et nomme la colonne en cause. Plusieurs exemplaires peuvent
+démarrer ensemble, Flyway les fait passer l'un après l'autre.
+
+**Changer une entité** : ajouter dans le même commit un fichier `V2__nom_court.sql` (puis `V3__`…) avec le SQL PostgreSQL. Ne jamais modifier
+un fichier déjà publié. Une colonne obligatoire sur une table remplie demande une valeur par défaut. Une nouvelle valeur d'un enum Java
+demande de remplacer la contrainte `…_check` de la colonne, ce que la vérification au démarrage ne signale pas. Les tests unitaires
+utilisent H2, sans ces fichiers : c'est le job e2e qui les essaie sur PostgreSQL.
+
+**Base créée avant Flyway** : elle est reconnue et garde ses données. Si elle date d'une version plus ancienne, le service s'arrête avec
+« missing column » ou « missing table » : lancer une seule fois avec `DDL_AUTO=update`, qui ajoute ce qui manque, puis l'enlever.
+
+```bash
+DDL_AUTO=update docker compose up -d
+```
+
+## Partage entre exemplaires : Redis (BE-OPS-14)
+
+| Usage | Dans Redis | Redis arrêté ou `REDIS_HOST` vide |
+|---|---|---|
+| Limite de requêtes (connexion, inscription…) | Comptée une seule fois pour toutes les passerelles | Chaque passerelle compte seule : avec 2 exemplaires, un client peut faire jusqu'à 2 fois plus d'essais |
+| Statistiques du tableau de bord | Gardées `STATS_CACHE_TTL` (60 s), marché de l'emploi 1 h | Chaque exemplaire garde les siennes, même durée |
+
+Personne n'est bloqué par une panne : après un échec, un service laisse Redis tranquille 10 s, puis réessaie seul. Les chiffres auxquels il
+manque une source ne sont pas gardés. Rien n'est écrit sur disque ; au-delà de 64 Mo, Redis retire d'abord ce qui expire le plus tôt.
+Vérification avec deux passerelles réelles : `python backend/e2e/e2e_redis.py`.
+
+## Recherche d'offres : OpenSearch (BE-OPS-15)
+
+job-service met chaque offre publiée dans OpenSearch juste après son enregistrement, l'en retire à sa clôture, et compare tout chaque
+minute pour rattraper une panne ou remplir un index neuf. La recherche accepte fautes, accents et synonymes (« devlopeur java »,
+« dev java », « rh »), du plus pertinent au moins pertinent. OpenSearch ne donne que l'ordre et les identifiants : la base décide toujours
+de ce qui est visible et applique les autres filtres.
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `SEARCH_URL` | vide (compose, k8s : `http://opensearch:9200`) | Vide ou injoignable : recherche exacte dans Postgres, nouvel essai après 30 s |
+| `SEARCH_USERNAME`, `SEARCH_PASSWORD` | vides | Compte d'un OpenSearch protégé |
+| `SEARCH_SYNC_INTERVAL` | `1m` | Délai entre deux comparaisons |
+
+Les synonymes et l'analyse du français sont dans `backend/job-service/src/main/resources/search/jobs-index.json` ; après une modification,
+le nouvel index se construit seul au démarrage. Les nombres par ville, contrat et niveau (`GET /api/v1/jobs/facets`) viennent de la base et
+restent donc justes sans OpenSearch.
 
 ## Déployer sur une VM cloud (Azure for Students)
 
@@ -227,8 +356,8 @@ kubectl -n $NS rollout undo deploy/job-service --to-revision=1
 
 - RollingUpdate (`maxSurge: 1`, `maxUnavailable: 0`) : un nouveau pod doit être *Ready* (readinessProbe) avant qu'un
   ancien soit arrêté, donc aucune interruption.
-- Recreate (`user-service`) : tous les anciens pods s'arrêtent avant le démarrage des nouveaux. C'est obligatoire ici,
-  car le volume des CV est en ReadWriteOnce.
+- Recreate : tous les anciens pods s'arrêtent avant le démarrage des nouveaux. Obligatoire avec un volume ReadWriteOnce partagé, ce qui
+  n'est plus le cas d'aucun service depuis que les CV sont dans le stockage objet.
 - Supprimer un ancien ReplicaSet efface sa révision de `rollout history` ; supprimer le ReplicaSet courant le fait
   recréer à l'identique (même hash de template).
 - Avec Helm, `helm rollback` revient à une révision de *release* (tous les objets du chart), là où
@@ -238,12 +367,11 @@ kubectl -n $NS rollout undo deploy/job-service --to-revision=1
 
 ```bash
 kubectl get storageclass                 # (default) : provisionnement dynamique
-kubectl -n smartrecruit get pvc          # smartrecruit-cv-data, data-postgres-0
+kubectl -n smartrecruit get pvc          # data-object-storage-0, data-postgres-0
 kubectl get pv                           # PV créés automatiquement, reclaimPolicy Delete
 ```
 
-- `smartrecruit-cv-data` (ReadWriteOnce, 1 Gi en dev) : CV chiffrés de `user-service`, monté sur `/data/cvs`.
-  L'annotation `helm.sh/resource-policy: keep` le conserve après un `helm uninstall`.
+- `data-object-storage-0` (ReadWriteOnce, 1 Gi en dev) : CV chiffrés, dans le stockage objet (voir « Stockage des CV »).
 - `volumeClaimTemplates` : un PVC par pod de StatefulSet (`data-postgres-0`, Elasticsearch, Prometheus).
 - Sans `storageClassName`, le PVC prend la StorageClass par défaut (dynamique) ; pour lier un PV statique il faut
   `storageClassName: ""` et éventuellement `claimRef`, comme dans le TP PV/PVC.
@@ -326,6 +454,27 @@ sum by (service) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
 - **Alertes** (PrometheusRule `smartrecruit-alerts`) : service injoignable, pods qui redémarrent en boucle, taux de 5xx
   au-dessus de 5 %, latence p95 au-dessus de 1 s, heap JVM au-dessus de 90 %.
 
+## Suivre une requête : logs et Jaeger (BE-OPS-16)
+
+La gateway donne à chaque requête un `traceId` (en-tête W3C `traceparent`), transmis aux services et aux tâches de fond, et présent
+sur chaque ligne : entre crochets en local, champ `traceId` dans les logs JSON (Kibana : `traceId : "4bf9…"`).
+
+```bash
+docker compose logs | grep 4bf92f3577b34da6a3ce929d0e0e4736
+```
+
+**Jaeger** montre la même requête étape par étape, avec les durées : http://localhost:16686, coller le `traceId` en haut à droite ou
+choisir `api-gateway` et « Find Traces ». Sous Kubernetes : `kubectl -n smartrecruit port-forward svc/jaeger 16686`. Une candidature envoyée
+passe par `api-gateway`, `application-service`, `job-service`, `user-service` et, pour son score, `ai-service`, y compris à travers RabbitMQ.
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `TRACING_OTLP_URL` | vide (compose, k8s : `http://jaeger:4318/v1/traces`) | Collecteur OTLP/HTTP ; vide = traceId dans les logs seulement |
+| `TRACING_SAMPLING` | `1.0` (prod : `0.1`) | Part des requêtes suivies, décidée par la gateway |
+
+Les étapes portent le modèle de la route (`GET /api/v1/jobs/{id}`), la méthode et le code de réponse : ni identifiant, ni jeton, ni contenu.
+Jaeger arrêté ne gêne personne : les services abandonnent leurs traces. Il garde les siennes en mémoire et les perd au redémarrage.
+
 ## Logs : ELK
 
 Détails : [deploy/helm/elk/README.md](../deploy/helm/elk/README.md).
@@ -381,5 +530,5 @@ Activer le déploiement (sinon les étapes 4 et 5 apparaissent « skipped ») :
   avec TLS et authentification.
 - Le déploiement en production n'est pas automatisé par la CI (images publiées, déploiement par Helm/Terraform à la main).
 - Alertmanager n'a pas de destinataire configuré (Slack, e-mail) : les alertes restent visibles dans son interface.
-- Les autres limites de la plateforme sur Kubernetes (Postgres unique, volume RWO des CV...) sont listées dans
+- Les autres limites de la plateforme sur Kubernetes (Postgres et stockage objet uniques...) sont listées dans
   [deploy/k8s/README.md](../deploy/k8s/README.md).

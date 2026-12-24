@@ -417,6 +417,8 @@ def seed_companies_and_jobs():
             assert mine.status_code == 201, mine.text
         elif not mine.json().get("tagline"):  # base créée avant BE-COMP-11 à 16
             call("PATCH", f"/users/companies/{mine.json()['id']}", headers=headers, json=company_extras(spec))
+        # BE-SUB-01 : les entreprises de démonstration publient plus de 3 offres.
+        call("PUT", f"/users/companies/{mine.json()['id']}/plan", headers=headers, json={"plan": "PREMIUM"})
         seed_company_sites(spec, mine.json(), headers)
         owners.append((headers, mine.json()))
 
@@ -611,10 +613,11 @@ def interview_slot():
     while day.weekday() >= 5:
         day += dt.timedelta(days=1)
     mode = rng.choice(["VIDEO", "ON_SITE", "PHONE"])
-    location = {"VIDEO": "https://meet.smartrecruit.test/" + format(rng.getrandbits(32), "x"),
-                "ON_SITE": "Siège, Les Berges du Lac, Tunis", "PHONE": None}[mode]
+    # BE-INT-05 : en visio, l'entretien a lieu dans SmartRecruit, sans lien.
+    location = {"VIDEO": None, "ON_SITE": "Siège, Les Berges du Lac, Tunis", "PHONE": None}[mode]
     return {"scheduledAt": f"{day.isoformat()}T{rng.randint(9, 16):02d}:00:00Z",
-            "durationMinutes": rng.choice([30, 45, 60, 90]), "mode": mode, "location": location}
+            "durationMinutes": rng.choice([30, 45, 60, 90]), "mode": mode, "type": rng.choice(["HR", "TECHNICAL", "MANAGER"]),
+            "location": location}
 
 
 def seed_applications(job_ids, candidates, owners):

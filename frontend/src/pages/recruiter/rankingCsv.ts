@@ -6,7 +6,12 @@ import type { Application, CandidateView } from '../../types';
 export interface RankingRow {
   application: Application;
   candidate: CandidateView | null;
+  /** « Candidat n°1 » tant que l'identité est masquée (BE-APP-09). */
+  alias?: string;
 }
+
+/** Nom affiché d'une ligne du classement. */
+export const rowName = ({ candidate, alias }: RankingRow) => alias ?? (candidate ? fullName(candidate) : 'Profil indisponible');
 
 export const RANKING_CSV_HEADER = ['Rang', 'Candidat·e', 'Email', 'Statut', 'Score / 100', 'Candidature reçue le', 'Note moyenne / 5'];
 
@@ -18,11 +23,12 @@ const day = (iso: string) => iso.slice(0, 10);
  */
 export function buildRankingCsv(rows: RankingRow[]) {
   const ranked = rows.filter((r) => r.application.status !== 'WITHDRAWN');
-  const lines = ranked.map(({ application, candidate }, i) => {
-    const live = candidate && !candidate.deleted ? candidate : null;
+  const lines = ranked.map((row, i) => {
+    const { application, candidate, alias } = row;
+    const live = candidate && !candidate.deleted && !alias ? candidate : null;
     return [
       i + 1,
-      candidate ? fullName(candidate) : 'Profil indisponible',
+      rowName(row),
       live?.email ?? '',
       APPLICATION_STATUS[application.status].label,
       application.matchScore ? formatScore(application.matchScore.score) : '',

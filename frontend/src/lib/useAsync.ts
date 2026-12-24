@@ -1,3 +1,4 @@
+import { translate } from '../i18n/translate';
 import { useCallback, useEffect, useRef, useState, type DependencyList } from 'react';
 import { toUiError, type UiError } from './errors';
 
@@ -46,6 +47,6 @@ export function useAsync<T>(load: () => Promise<T>, deps: DependencyList): Async
 
 export function useDocumentTitle(title: string) {
   useEffect(() => {
-    document.title = title ? `${title} · SmartRecruit` : 'SmartRecruit';
+    document.title = title ? `${translate(title)} · SmartRecruit` : 'SmartRecruit';
   }, [title]);
 }

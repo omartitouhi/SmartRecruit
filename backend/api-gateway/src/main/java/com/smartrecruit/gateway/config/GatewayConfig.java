@@ -73,7 +73,7 @@ public class GatewayConfig {
     @Bean
     public RouterFunction<ServerResponse> jobRoute() {
         return route("job_service")
-                .route(path("/api/v1/jobs/**"), http())
+                .route(path("/api/v1/jobs/**").or(path("/api/public/v1/jobs")), http())
                 .before(uri(jobServiceUri))
                 .build();
     }
@@ -82,7 +82,8 @@ public class GatewayConfig {
     public RouterFunction<ServerResponse> applicationRoute() {
         return route("application_service")
                 .route(path("/api/v1/applications/**").or(path("/api/v1/notifications/**"))
-                        .or(path("/api/v1/calendar/**")), http())
+                        .or(path("/api/v1/calendar/**")).or(path("/api/v1/events/**"))
+                        .or(path("/api/v1/webhooks/**")).or(path("/api/public/v1/applications")), http())
                 .before(uri(applicationServiceUri))
                 .build();
     }
@@ -90,7 +91,7 @@ public class GatewayConfig {
     @Bean
     public RouterFunction<ServerResponse> dashboardRoute() {
         return route("dashboard_service")
-                .route(path("/api/v1/dashboard/**"), http())
+                .route(path("/api/v1/dashboard/**").or(path("/api/v1/support/**")), http())
                 .before(uri(dashboardServiceUri))
                 .build();
     }

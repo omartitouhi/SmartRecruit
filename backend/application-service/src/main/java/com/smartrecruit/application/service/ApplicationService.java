@@ -1,6 +1,7 @@
 package com.smartrecruit.application.service;
 
 import com.smartrecruit.application.calendar.InterviewCalendarSync;
+import com.smartrecruit.application.client.AiMatchingClient;
 import com.smartrecruit.application.client.AuditClient;
 import com.smartrecruit.application.client.CandidateReadinessClient;
 import com.smartrecruit.application.client.CandidateReadinessClient.Readiness;
@@ -8,24 +9,32 @@ import com.smartrecruit.application.client.CompanyDirectoryClient;
 import com.smartrecruit.application.client.CompanyDirectoryClient.CompanySummary;
 import com.smartrecruit.application.client.JobDirectoryClient;
 import com.smartrecruit.application.client.JobDirectoryClient.JobSummary;
+import com.smartrecruit.application.client.RecruiterSettingsClient;
+import com.smartrecruit.application.client.RecruiterSettingsClient.RecruiterSettings;
+import com.smartrecruit.application.dto.ApplyRequest;
+import com.smartrecruit.application.model.ScreeningAnswer;
 import com.smartrecruit.application.dto.InterviewProposalRequest;
 import com.smartrecruit.application.dto.InterviewRequest;
 import com.smartrecruit.application.dto.MatchScoreDto;
 import com.smartrecruit.application.exception.ApiException;
+import com.smartrecruit.application.mail.MailDeliveryProperties;
 import com.smartrecruit.application.model.Application;
 import com.smartrecruit.application.model.ApplicationStatus;
 import com.smartrecruit.application.model.Interview;
 import com.smartrecruit.application.model.InterviewSlot;
 import com.smartrecruit.application.model.InterviewStatus;
+import com.smartrecruit.application.model.RejectionReason;
 import com.smartrecruit.application.model.StatusHistoryEntry;
 import com.smartrecruit.application.repository.ApplicationRepository;
 import com.smartrecruit.application.security.AuthenticatedUser;
+import com.smartrecruit.application.webhook.WebhookService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -44,6 +53,9 @@ public class ApplicationService {
 
     private static final int DEFAULT_INTERVIEW_MINUTES = 60;
 
+    /** Column size of the messages of the history. */
+    private static final int MESSAGE_MAX = 2000;
+
     private final ApplicationRepository applications;
     private final JobDirectoryClient jobs;
     private final CandidateReadinessClient readiness;
@@ -53,15 +65,22 @@ public class ApplicationService {
     private final ApplicationStatusMailer statusMailer;
     private final ApplicationScoring scoring;
     private final MatchScoreService matchScores;
+    private final AiMatchingClient ai;
     private final InterviewCalendarSync calendarSync;
+    private final RecruiterNotifier recruiterNotifier;
+    private final RecruiterSettingsClient recruiterSettings;
+    private final ReferralService referrals;
+    private final WebhookService webhooks;
+    private final MailDeliveryProperties mail;
     private final Clock clock;
 
     /**
      * BE-APP-01: checks, in the contract order: job exists (404), is published (409), deadline not passed (409,
-     * EXT-JOB-01), candidate ready (422), no duplicate (409). The optional cover letter is kept (EXT-APP-01). The
+     * EXT-JOB-01), candidate ready (422), no duplicate (409), questions answered (400, BE-JOB-09). The optional cover letter is kept (EXT-APP-01). The
      * score is computed afterwards in the background (BE-MATCH-01).
      */
-    public Application apply(UUID candidateId, UUID jobId, String coverLetter) {
+    public Application apply(UUID candidateId, ApplyRequest request) {
+        UUID jobId = request.jobId();
         JobSummary job = jobs.find(jobId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Offre introuvable"));
         if (!"PUBLISHED".equals(job.status())) {
             throw new ApiException(HttpStatus.CONFLICT, "L'offre n'accepte pas de candidatures");
@@ -77,12 +96,20 @@ public class ApplicationService {
         if (applications.existsByJobIdAndCandidateIdAndStatusNot(jobId, candidateId, ApplicationStatus.WITHDRAWN)) {
             throw new ApiException(HttpStatus.CONFLICT, "Vous avez déjà postulé à cette offre");
         }
+        List<ScreeningAnswer> answers = ScreeningAnswers.check(job.screeningQuestions(), request.answers());
         Instant now = clock.instant();
         Application application = Application.builder()
                 .id(UUID.randomUUID()).jobId(jobId).candidateId(candidateId).companyId(job.companyId())
-                .status(ApplicationStatus.RECEIVED).appliedAt(now).coverLetter(blankToNull(coverLetter)).build();
+                .status(ApplicationStatus.RECEIVED).appliedAt(now).coverLetter(blankToNull(request.coverLetter()))
+                .anonymous(Boolean.TRUE.equals(job.anonymous()))
+                .screeningAnswers(answers.isEmpty() ? null : answers)
+                .outOfCriteria(answers.stream().anyMatch(answer -> Boolean.FALSE.equals(answer.matches())))
+                .build();
         application.getStatusHistory().add(new StatusHistoryEntry(ApplicationStatus.RECEIVED, now, candidateId));
+        referrals.link(application);
         Application saved = applications.save(application);
+        recruiterNotifier.applicationReceived(job);
+        webhooks.emit(WebhookService.APPLICATION_RECEIVED, saved);
         // Without an analysed CV there is nothing to score; the application stays valid without a score.
         if (candidate.cvParsedAt() != null) {
             scoring.scoreInBackground(saved.getId(), candidateId, jobId, candidate.cvParsedAt(), job.updatedAt(),
@@ -126,10 +153,11 @@ public class ApplicationService {
      * BE-APP-04: a recruiter of the owning company moves the application along
      * {@link ApplicationStatus#ALLOWED_TRANSITIONS}; WITHDRAWN is reserved for the candidate. The optional
      * {@code message} is recorded in the new history entry for the candidate (EXT-APP-01); an {@code interview}
-     * may be planned in the same call, only when moving to INTERVIEW (EXT-APP-02).
+     * may be planned in the same call, only when moving to INTERVIEW (EXT-APP-02). A {@code reason} may come
+     * with REJECTED (BE-APP-08); SKILLS also records the missing skills, so the candidate knows what to work on.
      */
     public Application changeStatus(UUID recruiterId, UUID applicationId, ApplicationStatus target, String message,
-                                     InterviewRequest interview) {
+                                     InterviewRequest interview, RejectionReason reason) {
         Application application = findApplication(applicationId);
         requireMemberOf(recruiterId, application.getCompanyId());
         ApplicationStatus current = application.getStatus();
@@ -139,22 +167,72 @@ public class ApplicationService {
         if (interview != null && target != ApplicationStatus.INTERVIEW) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Un entretien ne peut être planifié qu'avec le statut INTERVIEW");
         }
+        if (reason != null && target != ApplicationStatus.REJECTED) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Un motif de refus ne peut être fourni qu'avec le statut REJECTED");
+        }
+        String signed = signed(recruiterId, blankToNull(message));
+        boolean identityHidden = application.identityHidden();
         Interview planned = interview == null ? null : toInterview(interview);
         application.setStatus(target);
-        application.getStatusHistory().add(new StatusHistoryEntry(target, clock.instant(), recruiterId, blankToNull(message)));
+        application.getStatusHistory().add(new StatusHistoryEntry(target, clock.instant(), recruiterId,
+                signed, reason, reason == RejectionReason.SKILLS ? missingSkills(application) : null));
         if (planned != null) {
             application.setInterview(planned);
         }
         Application saved = applications.save(application);
         audit.record(recruiterId, "APPLICATION_STATUS_CHANGED", "APPLICATION", saved.getId());
+        if (identityHidden && !saved.identityHidden()) {
+            audit.record(recruiterId, "IDENTITY_REVEALED", "APPLICATION", saved.getId());
+        }
         notificationService.notify(saved.getCandidateId(), "APPLICATION_STATUS_CHANGED",
-                "Votre candidature est passée au statut " + target, "/candidate/applications");
-        statusMailer.statusChanged(saved.getCandidateId(), saved.getJobId(), target, blankToNull(message));
+                "Votre candidature est passée au statut " + target, "/candidate/applications?id=" + saved.getId());
+        webhooks.emit(WebhookService.APPLICATION_STATUS_CHANGED, saved);
+        statusMailer.statusChanged(saved.getCandidateId(), saved.getJobId(), target, reason, signed);
         if (planned != null) {
             audit.record(recruiterId, "INTERVIEW_SCHEDULED", "APPLICATION", saved.getId());
             calendarSync.interviewChanged(saved.getId(), recruiterId);
         }
         return saved;
+    }
+
+    /** BE-COMP-09: the recruiter's signature ends their message, when there is one and it fits. */
+    private String signed(UUID recruiterId, String message) {
+        return message == null ? null : signed(recruiterId, message, MESSAGE_MAX);
+    }
+
+    String signed(UUID recruiterId, String message, int maxLength) {
+        String signature = recruiterSettings.of(recruiterId).signature();
+        String signed = signature == null || message.endsWith(signature) ? message : message + "\n\n" + signature;
+        return signed.length() > maxLength ? message : signed;
+    }
+
+    /**
+     * BE-COMP-09: slots to propose for an interview, from the weekly availability of the recruiter and clear of the
+     * confirmed interviews they planned (or that have no known organiser). Empty without availability.
+     */
+    public List<Instant> suggestSlots(UUID recruiterId, UUID applicationId, int durationMinutes) {
+        Application application = requireInterviewStage(recruiterId, applicationId);
+        RecruiterSettings settings = recruiterSettings.of(recruiterId);
+        if (settings.availability() == null || settings.availability().isEmpty()) {
+            return List.of();
+        }
+        Instant now = clock.instant();
+        List<InterviewSuggestions.Busy> busy = applications.upcomingInterviews(application.getCompanyId(),
+                        ApplicationStatus.INTERVIEW, now, Limit.unlimited()).stream()
+                .map(Application::getInterview)
+                .filter(interview -> interview.getProposedBy() == null || interview.getProposedBy().equals(recruiterId))
+                .map(interview -> new InterviewSuggestions.Busy(interview.getScheduledAt(), interview.getScheduledAt()
+                        .plus(Duration.ofMinutes(interview.getDurationMinutes() == null ? DEFAULT_INTERVIEW_MINUTES
+                                : interview.getDurationMinutes()))))
+                .toList();
+        return InterviewSuggestions.of(settings.availability(), busy, Duration.ofMinutes(durationMinutes), settings.zone(), now);
+    }
+
+    /** From ai-service, else the mandatory skills the stored score reports missing. */
+    private List<String> missingSkills(Application application) {
+        return ai.missingSkills(application.getCandidateId(), application.getJobId())
+                .orElseGet(() -> Optional.ofNullable(application.getMatchScore())
+                        .map(MatchScoreDto::getMissingMandatorySkills).orElse(List.of()));
     }
 
     /** EXT-APP-02: plans or reschedules the interview of an application in INTERVIEW (else 409). */
@@ -188,7 +266,7 @@ public class ApplicationService {
         }
         application.setStatus(ApplicationStatus.WITHDRAWN);
         application.getStatusHistory().add(new StatusHistoryEntry(ApplicationStatus.WITHDRAWN, clock.instant(), candidateId));
-        applications.save(application);
+        webhooks.emit(WebhookService.APPLICATION_STATUS_CHANGED, applications.save(application));
     }
 
     Application findApplication(UUID applicationId) {
@@ -213,6 +291,7 @@ public class ApplicationService {
                 .durationMinutes(request.durationMinutes() == null ? DEFAULT_INTERVIEW_MINUTES : request.durationMinutes())
                 .mode(request.mode())
                 .location(blankToNull(request.location()))
+                .type(request.type())
                 .status(InterviewStatus.CONFIRMED)
                 .build();
     }
@@ -231,6 +310,7 @@ public class ApplicationService {
                 .durationMinutes(request.durationMinutes() == null ? DEFAULT_INTERVIEW_MINUTES : request.durationMinutes())
                 .mode(request.mode())
                 .location(blankToNull(request.location()))
+                .type(request.type())
                 .status(InterviewStatus.PROPOSED)
                 .slots(request.slots().stream().sorted().map(at -> new InterviewSlot(UUID.randomUUID(), at)).toList())
                 .proposedBy(recruiterId)
@@ -238,7 +318,7 @@ public class ApplicationService {
         Application saved = applications.save(application);
         audit.record(recruiterId, "INTERVIEW_SCHEDULED", "APPLICATION", saved.getId());
         notificationService.notify(saved.getCandidateId(), "INTERVIEW_PROPOSED",
-                "Des créneaux d'entretien vous sont proposés", "/candidate/applications");
+                "Des créneaux d'entretien vous sont proposés", "/candidate/applications?id=" + saved.getId());
         calendarSync.interviewChanged(saved.getId(), recruiterId);
         return saved;
     }
@@ -255,7 +335,7 @@ public class ApplicationService {
         interview.setScheduledAt(null);
         Application saved = applications.save(application);
         notificationService.notify(saved.getCandidateId(), "INTERVIEW_CANCELLED",
-                "Votre entretien a été annulé", "/candidate/applications");
+                "Votre entretien a été annulé", "/candidate/applications?id=" + saved.getId());
         calendarSync.interviewChanged(saved.getId(), recruiterId);
         return saved;
     }
@@ -289,8 +369,9 @@ public class ApplicationService {
         Application saved = applications.save(application);
         audit.record(candidateId, "INTERVIEW_CONFIRMED", "APPLICATION", saved.getId());
         List<UUID> recruiters = recruitersOf(saved);
-        recruiters.forEach(recruiter -> notificationService.notify(recruiter, "INTERVIEW_CONFIRMED",
-                "Un candidat a confirmé son créneau d'entretien", "/recruiter/jobs/" + saved.getJobId() + "/candidates"));
+        recruiters.stream().filter(recruiter -> recruiterSettings.of(recruiter).inApp("INTERVIEW_CONFIRMED"))
+                .forEach(recruiter -> notificationService.notify(recruiter, "INTERVIEW_CONFIRMED",
+                        "Un candidat a confirmé son créneau d'entretien", "/recruiter/jobs/" + saved.getJobId() + "/candidates"));
         statusMailer.interviewConfirmed(recruiters, saved.getJobId(), slot.startsAt());
         calendarSync.interviewChanged(saved.getId(), null);
         return saved;
@@ -323,9 +404,7 @@ public class ApplicationService {
             requireMemberOf(user.id(), application.getCompanyId());
         }
         Interview interview = application.getInterview();
-        boolean confirmed = interview != null && interview.getScheduledAt() != null
-                && (interview.getStatus() == null || interview.getStatus() == InterviewStatus.CONFIRMED);
-        if (!confirmed) {
+        if (interview == null || !interview.confirmed()) {
             throw new ApiException(HttpStatus.CONFLICT, "Aucun entretien confirmé pour cette candidature");
         }
         String jobTitle;
@@ -334,9 +413,10 @@ public class ApplicationService {
         } catch (ApiException e) {
             jobTitle = null;
         }
-        int minutes = interview.getDurationMinutes() == null ? DEFAULT_INTERVIEW_MINUTES : interview.getDurationMinutes();
-        return InterviewCalendar.render(new InterviewCalendar.Event(application.getId(), interview.getScheduledAt(), minutes,
-                interview.getMode(), interview.getLocation(), jobTitle, clock.instant()));
+        // BE-INT-05: the link of the room, for an interview held in SmartRecruit.
+        String location = interview.heldInApp() ? mail.link("/interviews/" + application.getId()) : interview.getLocation();
+        return InterviewCalendar.render(new InterviewCalendar.Event(application.getId(), interview.getScheduledAt(),
+                interview.minutes(), interview.getMode(), location, jobTitle, clock.instant()));
     }
 
     private Application requireInterviewStage(UUID recruiterId, UUID applicationId) {

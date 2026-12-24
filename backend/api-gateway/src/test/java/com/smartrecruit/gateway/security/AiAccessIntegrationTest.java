@@ -126,6 +126,21 @@ class AiAccessIntegrationTest {
     }
 
     @Test
+    void videoPracticeIsForCandidatesOnly() throws Exception {
+        String base = "/api/v1/ai/interview/practice/video";
+        assertThat(call("GET", base + "/status", bearer(candidate, "CANDIDATE"), null).statusCode()).isEqualTo(200);
+        assertThat(call("POST", base + "/answer", bearer(candidate, "CANDIDATE"), "{}").statusCode()).isEqualTo(200);
+        assertThat(call("POST", base + "/transcribe", bearer(candidate, "CANDIDATE"), "RIFF").statusCode()).isEqualTo(200);
+        assertThat(LAST_HEADERS.get("x-auth-user-id")).isEqualTo(candidate.toString());
+        HITS.set(0);
+        for (String role : List.of("RECRUITER", "ADMIN")) {
+            assertThat(call("GET", base + "/status", bearer(otherCandidate, role), null).statusCode()).isEqualTo(403);
+            assertThat(call("POST", base + "/answer", bearer(otherCandidate, role), "{}").statusCode()).isEqualTo(403);
+        }
+        assertThat(HITS.get()).isZero();
+    }
+
+    @Test
     void candidateReadsOwnSkillGap() throws Exception {
         HttpResponse<String> response = call("GET", skillGap(candidate), bearer(candidate, "CANDIDATE"), null);
 
@@ -208,7 +223,7 @@ class AiAccessIntegrationTest {
         for (String body : bodies) {
             HttpResponse<String> response = call("POST", "/api/v1/ai/matching/score", token, body);
             assertThat(response.statusCode()).as(body).isEqualTo(400);
-            assertThat(response.body()).contains("cvId manquant");
+            assertThat(response.body()).contains("identifiant du candidat manquant");
         }
         assertThat(call("POST", "/api/v1/ai/matching/score", token, null).statusCode()).isEqualTo(400);
         assertThat(HITS.get()).isZero();
@@ -267,6 +282,81 @@ class AiAccessIntegrationTest {
     void requestWithoutTokenIsUnauthorized() throws Exception {
         assertThat(call("GET", skillGap(candidate), null, null).statusCode()).isEqualTo(401);
         assertThat(call("POST", "/api/v1/ai/matching/score", null, score(candidate)).statusCode()).isEqualTo(401);
+        assertThat(HITS.get()).isZero();
+    }
+
+    @Test
+    void candidateAsksForACoverLetterForThemselvesOnly() throws Exception {
+        String path = "/api/v1/ai/cover-letter";
+        String own = "{\"candidateId\": \"" + candidate + "\", \"jobId\": \"" + jobId + "\"}";
+
+        assertThat(call("POST", path, bearer(candidate, "CANDIDATE"), own).statusCode()).isEqualTo(200);
+        assertThat(LAST_BODY.get()).isEqualTo(own);
+
+        HttpResponse<String> other = call("POST", path, bearer(otherCandidate, "CANDIDATE"), own);
+        assertThat(other.statusCode()).isEqualTo(403);
+        assertThat(other.body()).contains("appartiennent à un autre candidat");
+        // cvId is the field of the matching score, not of the letter
+        assertThat(call("POST", path, bearer(candidate, "CANDIDATE"), score(candidate)).statusCode()).isEqualTo(400);
+        for (String role : List.of("RECRUITER", "ADMIN")) {
+            HttpResponse<String> refused = call("POST", path, bearer(candidate, role), own);
+            assertThat(refused.statusCode()).as(role).isEqualTo(403);
+            assertThat(refused.body()).contains("réservé aux candidats");
+        }
+        assertThat(HITS.get()).isEqualTo(1);
+    }
+
+    @Test
+    void practiceAndAssistantAreForCandidatesOnly() throws Exception {
+        List<String> paths = List.of("/api/v1/ai/interview/practice", "/api/v1/ai/interview/practice/feedback",
+                "/api/v1/ai/assistant/chat");
+        for (String path : paths) {
+            assertThat(call("POST", path, bearer(candidate, "CANDIDATE"), "{}").statusCode()).as(path).isEqualTo(200);
+            assertThat(LAST_HEADERS).containsEntry("x-auth-user-id", candidate.toString());
+            for (String role : List.of("RECRUITER", "ADMIN")) {
+                HttpResponse<String> refused = call("POST", path, bearer(UUID.randomUUID(), role), "{}");
+                assertThat(refused.statusCode()).as(role + " " + path).isEqualTo(403);
+                assertThat(refused.body()).contains("réservé aux candidats");
+            }
+        }
+        assertThat(HITS.get()).isEqualTo(paths.size());
+    }
+
+    @Test
+    void offerAssistantAndSummaryAreForRecruitersOnly() throws Exception {
+        List<String> paths = List.of("/api/v1/ai/applications/summary", "/api/v1/ai/job-analysis/draft",
+                "/api/v1/ai/job-analysis/bias", "/api/v1/ai/job-analysis/attractiveness");
+        for (String path : paths) {
+            assertThat(call("POST", path, bearer(UUID.randomUUID(), "RECRUITER"), "{}").statusCode()).as(path).isEqualTo(200);
+            for (String role : List.of("CANDIDATE", "ADMIN")) {
+                assertThat(call("POST", path, bearer(candidate, role), "{}").statusCode()).as(role + " " + path).isEqualTo(403);
+            }
+        }
+        assertThat(HITS.get()).isEqualTo(paths.size());
+    }
+
+    @Test
+    void everySignedInUserMayAskForASalaryEstimate() throws Exception {
+        String path = "/api/v1/ai/salary/estimate";
+        for (String role : List.of("CANDIDATE", "RECRUITER", "ADMIN")) {
+            assertThat(call("POST", path, bearer(candidate, role), "{}").statusCode()).as(role).isEqualTo(200);
+        }
+        assertThat(call("POST", path, null, "{}").statusCode()).isEqualTo(401);
+        assertThat(call("GET", path, bearer(candidate, "CANDIDATE"), null).statusCode()).isEqualTo(403);
+        assertThat(HITS.get()).isEqualTo(3);
+    }
+
+    /** The router matches decoded segments: an encoded prefix must not slip past the filters, which compare the raw URI. */
+    @Test
+    void anEncodedPathCannotBypassTheAccessRules() throws Exception {
+        String target = skillGap(otherCandidate).substring("/api/v1/ai".length());
+        for (String prefix : List.of("/%61pi/v1/ai", "/api;x/v1/ai", "/api/%761/ai", "/api/v1/%61i", "/api/v1/ai;x", "/api/v1;x/ai",
+                "//api/v1/ai", "/api//v1/ai", "/x/../api/v1/ai")) {
+            for (String token : new String[]{null, bearer(candidate, "CANDIDATE")}) {
+                HttpResponse<String> response = call("GET", prefix + target, token, null);
+                assertThat(response.statusCode()).as(prefix).isBetween(400, 499);
+            }
+        }
         assertThat(HITS.get()).isZero();
     }
 }

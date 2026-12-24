@@ -1,0 +1,55 @@
+# Simulation d'entretien en vidéo (AI-INT-03), en plus de la stack :
+#   docker compose -f docker-compose.yml -f docker-compose.interview-ai.yml up -d --build
+# Avec une carte NVIDIA (réponses en 1 à 3 s au lieu de 10 à 30 s), ajouter -f docker-compose.interview-ai.gpu.yml
+# Premier démarrage : environ 1,5 Go de modèles téléchargés dans le volume ai_models. Ensuite, aucune connexion externe.
+services:
+  ai-service:
+    environment:
+      VLM_BASE_URL: http://vlm:8080/v1
+      STT_BASE_URL: http://stt:8080
+
+  models:
+    image: curlimages/curl:latest
+    user: "0"
+    volumes:
+      - ai_models:/models
+    environment:
+      WHISPER_MODEL: ${WHISPER_MODEL:-ggml-small-q5_1.bin}
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -e
+        cd /models
+        get() { [ -f "$$2" ] || { curl -fL --retry 10 --retry-all-errors -C - -o "$$2.part" "$$1/$$2"; mv "$$2.part" "$$2"; }; }
+        get https://huggingface.co/LiquidAI/LFM3-VL-2B-GGUF/resolve/main LFM3-VL-2B-QAD-Q4_0.gguf
+        get https://huggingface.co/LiquidAI/LFM3-VL-2B-GGUF/resolve/main mmproj-LFM3-VL-2B-Q8_0.gguf
+        get https://huggingface.co/ggerganov/whisper.cpp/resolve/main "$$WHISPER_MODEL"
+
+  # LFM3-VL-2B (Liquid AI), servi par llama.cpp avec une API compatible OpenAI. Deux requêtes en parallèle :
+  # la réponse du candidat et l'image de sa webcam.
+  vlm:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    restart: unless-stopped
+    volumes:
+      - ai_models:/models:ro
+    command: >-
+      -m /models/LFM3-VL-2B-QAD-Q4_0.gguf --mmproj /models/mmproj-LFM3-VL-2B-Q8_0.gguf --jinja
+      --host 0.0.0.0 --port 8080 --parallel 2 --ctx-size 8192
+    depends_on:
+      models:
+        condition: service_completed_successfully
+
+  # Transcription des réponses orales : LFM3-VL n'accepte pas le son.
+  stt:
+    image: ghcr.io/ggml-org/whisper.cpp:main
+    restart: unless-stopped
+    volumes:
+      - ai_models:/models:ro
+    entrypoint: ["sh", "-c"]
+    command: ["exec whisper-server -m /models/${WHISPER_MODEL:-ggml-small-q5_1.bin} --host 0.0.0.0 --port 8080 -l fr"]
+    depends_on:
+      models:
+        condition: service_completed_successfully
+
+volumes:
+  ai_models:

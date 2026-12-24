@@ -97,6 +97,15 @@ public class PersonalDataErasureProcessor {
             }
         }
 
+        if (deletion.getSupportErasedAt() == null) {
+            try {
+                client.eraseSupportRequests(deletion.getId());
+                deletion.setSupportErasedAt(clock.instant());
+            } catch (RestClientException e) {
+                errors.append("dashboard-service: ").append(e.getMessage()).append("; ");
+            }
+        }
+
         deletion.setErasureAttempts(deletion.getErasureAttempts() + 1);
         deletion.setLastErasureAttemptAt(now);
         deletion.setLastErasureError(errors.isEmpty() ? null : truncate(errors.toString()));

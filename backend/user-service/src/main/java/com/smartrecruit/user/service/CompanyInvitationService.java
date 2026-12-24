@@ -86,6 +86,7 @@ public class CompanyInvitationService {
         if (invitationRepository.markAccepted(invitation.getId()) == 0) {
             throw new ApiException(HttpStatus.GONE, "Cette invitation a déjà été utilisée");
         }
+        company.nameOwners(); // BE-COMP-05: the newcomer is a MEMBER
         company.getMembers().add(accountId);
         try {
             return CompanyResponse.from(companyRepository.saveAndFlush(company));

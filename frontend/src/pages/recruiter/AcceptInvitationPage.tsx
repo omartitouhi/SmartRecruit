@@ -37,9 +37,9 @@ export function AcceptInvitationPage() {
       const ui = toUiError(err);
       setError(
         ui.status === 410
-          ? 'Cette invitation a expiré. Demandez à votre collègue de vous en envoyer une nouvelle.'
+          ? 'Cette invitation a expiré ou a déjà été utilisée. Demandez à votre collègue de vous en envoyer une nouvelle.'
           : ui.status === 400
-            ? 'Cette invitation n’est pas valide ou a déjà été utilisée.'
+            ? 'Cette invitation n’est pas valide.'
             : ui.status === 409
               ? 'Votre compte est déjà rattaché à une entreprise.'
               : ui.message,

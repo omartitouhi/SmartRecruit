@@ -212,7 +212,7 @@ describe('CV upload', () => {
     const input = await screen.findByLabelText(/Déposer mon CV/);
 
     await user.upload(input, new File(['x'], 'cv.docx', { type: 'application/msword' }));
-    expect(await screen.findByText('Le CV doit être un fichier PDF.')).toBeInTheDocument();
+    expect(await screen.findByText('Formats acceptés : PDF, Word (.docx), PNG et JPG.')).toBeInTheDocument();
 
     await user.upload(input, new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'big.pdf', { type: 'application/pdf' }));
     expect(await screen.findByText('Le CV ne doit pas dépasser 5 Mo.')).toBeInTheDocument();
@@ -340,8 +340,8 @@ describe('validation of the data extracted from the CV', () => {
     const user = userEvent.setup();
     api.cvSuggestions.mockRejectedValueOnce(new HttpError(503));
     show();
-    expect(await screen.findByText('Service indisponible')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Réessayer' }));
+    const alert = (await screen.findByText('Service indisponible')).closest<HTMLElement>('.alert')!;
+    await user.click(within(alert).getByRole('button', { name: 'Réessayer' }));
     expect(await screen.findByRole('region', { name: 'Données extraites de votre CV' })).toBeInTheDocument();
   });
 });
@@ -524,7 +524,7 @@ describe('rich profile (FE-USER-08, 11, 13, 15)', () => {
     show();
     const input = await screen.findByLabelText('Photo');
     await user.upload(input, new File(['x'], 'a.gif', { type: 'image/gif' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Choisissez une photo JPG ou PNG.');
+    expect(screen.getByText('Choisissez une photo JPG ou PNG.').closest('[role=alert]')).toBeInTheDocument();
     await user.upload(input, new File(['x'], 'a.png', { type: 'image/png' }));
     expect(await screen.findByText(/Cette image est illisible/)).toBeInTheDocument();
     vi.unstubAllGlobals();
@@ -591,7 +591,7 @@ describe('rich profile (FE-USER-08, 11, 13, 15)', () => {
     expect(preview.queryByText('+216 22 418 730')).not.toBeInTheDocument();
     expect(preview.getByText('amira@demo.tn')).toBeInTheDocument();
     await user.click(save);
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(await screen.findByText('Ce service est momentanément indisponible.')).toBeInTheDocument();
     await user.click(save);
     expect(api.saveVisibility).toHaveBeenLastCalledWith({ phone: false, location: true, expectedSalary: true, searchable: false });
     expect(await screen.findByText('Visibilité enregistrée.')).toBeInTheDocument();
@@ -621,5 +621,75 @@ describe('rich profile (FE-USER-08, 11, 13, 15)', () => {
     api.getMyProfile.mockResolvedValue(makeProfile());
     show();
     expect(await screen.findByLabelText('Soft skills')).toBeInTheDocument();
+  });
+});
+
+describe('loading, links and optional fields', () => {
+  const at = (route: string) => renderAt(<CandidateProfilePage />, { route, path: '/candidate/profile', account });
+  const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  it('offers a retry when the profile cannot be read, instead of an empty form', async () => {
+    api.getMyProfile.mockRejectedValueOnce(new HttpError(503));
+    api.getMyProfile.mockResolvedValue(makeProfile());
+    show();
+    const retry = await screen.findByRole('button', { name: 'Réessayer' });
+    expect(screen.queryByText('Profil à créer')).not.toBeInTheDocument();
+    fireEvent.click(retry);
+    expect(await screen.findByLabelText(/Prénom/)).toHaveValue('Amira');
+  });
+
+  it('creates the profile with every field, blank ones sent as null', async () => {
+    api.getMyProfile.mockRejectedValue(new HttpError(404));
+    api.saveMyProfile.mockImplementation(async (request) => makeProfile({ ...request }));
+    at('/candidate/profile?welcome=1');
+    expect(await screen.findByText('Bienvenue sur SmartRecruit')).toBeInTheDocument();
+    type(/Prénom/, 'Nour');
+    type(/Nom$/, 'Ben Amor');
+    type('Email de contact', 'nour@demo.tn');
+    type('Téléphone', '   ');
+    type('Titre professionnel', ' Développeuse Java ');
+    type('Présentation', 'Bonjour');
+    expect(screen.getByText(/en quelques phrases\. 7 \/ /)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Expérience/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter une formation' }));
+    type('Diplôme', 'Master');
+    type('Établissement', 'ESPRIT');
+    type('Année', '2021');
+    fireEvent.click(screen.getByRole('button', { name: /Compétences/ }));
+    type('Centres d’intérêt', 'Échecs');
+    fireEvent.keyDown(screen.getByLabelText('Centres d’intérêt'), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: 'Créer mon profil' }));
+
+    expect(await screen.findByText('Profil créé. Vous pouvez maintenant déposer votre CV.')).toBeInTheDocument();
+    expect(api.saveMyProfile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        firstName: 'Nour', lastName: 'Ben Amor', email: 'nour@demo.tn', phone: null, location: null, headline: 'Développeuse Java', about: 'Bonjour',
+        education: [{ degree: 'Master', institution: 'ESPRIT', year: 2021 }], interests: ['Échecs'],
+      }),
+    );
+  });
+
+  it('opens the step and the panel named in the link (FE-USER-14)', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = function () {
+      scroll(this.id);
+    };
+    api.getMyProfile.mockResolvedValue(makeProfile());
+    const first = at('/candidate/profile?step=3#cv');
+    expect(await screen.findByRole('heading', { name: 'Compétences et langues' })).toBeInTheDocument();
+    await waitFor(() => expect(scroll).toHaveBeenCalledWith('cv'));
+    first.unmount();
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    at('/candidate/profile?step=9');
+    expect(await screen.findByLabelText(/Prénom/)).toBeInTheDocument();
+  });
+
+  it('ignores a draft that cannot be read', async () => {
+    localStorage.setItem('smartrecruit_profile_draft:candidate-id', '{broken');
+    api.getMyProfile.mockResolvedValue(makeProfile());
+    show();
+    expect(await screen.findByLabelText(/Prénom/)).toHaveValue('Amira');
+    expect(screen.queryByText('Brouillon restauré')).not.toBeInTheDocument();
   });
 });

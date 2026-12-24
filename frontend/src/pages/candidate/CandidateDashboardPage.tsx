@@ -3,13 +3,14 @@ import { applicationsApi } from '../../api/applications';
 import { candidatesApi } from '../../api/candidates';
 import { jobsApi } from '../../api/jobs';
 import { CompletenessCard } from '../../components/domain/CompletenessCard';
+import { SalaryEstimateCard } from '../../components/domain/SalaryEstimateCard';
 import { JobMeta } from '../../components/domain/JobMeta';
 import { ButtonLink } from '../../components/ui/Button';
 import { ScoreChip } from '../../components/ui/ScoreBreakdown';
 import { Alert, EmptyState, ErrorState, Skeleton, SkeletonRows } from '../../components/ui/States';
 import { toUiError } from '../../lib/errors';
 import { formatDateTimeLong, formatDuration, formatInt, formatScore, INTERVIEW_MODE_LABEL } from '../../lib/format';
-import { interviewState, isLink } from '../../lib/interview';
+import { canJoinRoom, interviewState, isLink, roomPath } from '../../lib/interview';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 import type { Application, Interview } from '../../types';
 
@@ -151,6 +152,13 @@ export function CandidateDashboardPage() {
                     {' '}
                     · {INTERVIEW_MODE_LABEL[interview.mode]}, {formatDuration(interview.durationMinutes)}
                   </span>
+                  {canJoinRoom(interview) && (
+                    <span className="agenda__where">
+                      <Link className="text-link" to={roomPath(application.id)}>
+                        Rejoindre l’entretien
+                      </Link>
+                    </span>
+                  )}
                   {interview.location && (
                     <span className="agenda__where">
                       {isLink(interview.location) ? (
@@ -171,6 +179,8 @@ export function CandidateDashboardPage() {
           </ul>
         </section>
       )}
+
+      {profile.data && <SalaryEstimateCard profile={profile.data} />}
 
       <section className="stack" aria-labelledby="reco-title" style={{ marginTop: 'var(--space-7, var(--space-6))' }}>
         <h2 className="section-title" id="reco-title">

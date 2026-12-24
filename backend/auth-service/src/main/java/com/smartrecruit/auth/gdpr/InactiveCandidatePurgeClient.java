@@ -1,6 +1,7 @@
 package com.smartrecruit.auth.gdpr;
 
 import com.smartrecruit.auth.security.InternalIdentityVerifier;
+import com.smartrecruit.auth.tracing.TraceFilter;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -24,7 +25,7 @@ public class InactiveCandidatePurgeClient {
                 .connectTimeout(Duration.ofSeconds(5)).build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofSeconds(10));
-        this.userService = RestClient.builder().baseUrl(properties.userServiceUri()).requestFactory(requestFactory).build();
+        this.userService = TraceFilter.restClient().baseUrl(properties.userServiceUri()).requestFactory(requestFactory).build();
         this.signer = signer;
     }
 

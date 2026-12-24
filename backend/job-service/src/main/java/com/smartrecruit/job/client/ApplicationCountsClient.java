@@ -24,6 +24,20 @@ public class ApplicationCountsClient {
         this.client = ServiceRestClients.create(endpoints.applicationServiceUri(), signer, clock);
     }
 
+    private record Applied(boolean applied) {
+    }
+
+    /**
+     * BE-JOB-11: does the candidate have an active application to the offer?
+     *
+     * @throws org.springframework.web.client.RestClientException if application-service fails or is unreachable
+     */
+    public boolean hasApplied(UUID candidateId, UUID jobId) {
+        Applied answer = client.get().uri("/internal/v1/applications/applied?candidateId={c}&jobId={j}", candidateId, jobId)
+                .retrieve().body(Applied.class);
+        return answer != null && answer.applied();
+    }
+
     /**
      * @return count by job id; offers without applications may be absent
      * @throws org.springframework.web.client.RestClientException if application-service fails or is unreachable

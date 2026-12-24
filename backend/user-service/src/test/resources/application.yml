@@ -4,6 +4,9 @@ spring:
     username: sa
     password:
     driver-class-name: org.h2.Driver
+  # H2 gets its schema from the entities; the migrations are PostgreSQL ones, checked by the e2e job.
+  flyway:
+    enabled: false
   jpa:
     hibernate:
       ddl-auto: create-drop
@@ -25,8 +28,13 @@ gdpr:
     ai-service-uri: http://localhost:1
     job-service-uri: http://localhost:1
     application-service-uri: http://localhost:1
+    dashboard-service-uri: http://localhost:1
 
 cv-analysis:
+  enabled: false
+
+# No application-service in tests: the guard would hide every candidate.
+anonymous-hiring:
   enabled: false
 
 company-invitation:
@@ -41,3 +49,9 @@ mail-delivery:
   enabled: true
   from: SmartRecruit <no-reply@smartrecruit.test>
   frontend-base-url: http://frontend.test
+
+management:
+  health:
+    # BE-OPS-13: no broker in the tests.
+    rabbit:
+      enabled: false

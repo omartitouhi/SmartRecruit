@@ -1,14 +1,18 @@
-fastapi==0.165.0
-starlette==1.10.0               # pinned above the fixed CVEs (pip-audit)
-opentelemetry-api==1.45.3     # 1.46 a changé la signature de _logs.get_logger, incompatible avec fastapi 0.162 (500 sur toutes les routes)
-uvicorn[standard]==0.55.0
+fastapi==0.168.3
+starlette==1.11.2               # pinned above the fixed CVEs (pip-audit)
+opentelemetry-api==1.46.2     # 1.46 a changé la signature de _logs.get_logger, incompatible avec fastapi 0.162 (500 sur toutes les routes)
+opentelemetry-sdk==1.46.2       # traces envoyées à Jaeger (BE-OPS-16), même version que l'API
+opentelemetry-exporter-otlp-proto-http==1.46.2
+uvicorn[standard]==0.58.0
 pydantic==2.14.4
-pydantic-settings==2.16.3
-sqlalchemy==2.1.9
+pydantic-settings==2.16.4
+sqlalchemy==2.1.10
 psycopg2-binary==2.9.13
-python-multipart==0.0.34
+python-multipart==0.0.37
 python-dotenv==1.2.4
+pika==1.5.2                     # messages RabbitMQ entre services (BE-OPS-13)
 httpx==0.29.0                   # appels OpenRouter (LLM)
-prometheus-fastapi-instrumentator==8.1.0  # métriques Prometheus sur /metrics
+prometheus-fastapi-instrumentator==8.1.1  # métriques Prometheus sur /metrics
 
-pypdf==7.2.0                    # extraction de texte des CV PDF (AI-CV-01)
+pypdf==7.4.2                    # extraction de texte des CV PDF (AI-CV-01)
+pypdfium2==5.16.0               # photos et pages scannées en images pour Tesseract (AI-CV-05)

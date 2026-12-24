@@ -34,10 +34,11 @@ spec:
               until pg_isready -h postgres -p 5432 -U "$DB_USER"; do echo "waiting for postgres"; sleep 2; done
           env:
             - name: DB_USER
-              valueFrom:
-                secretKeyRef:
-                  name: app-secrets
-                  key: DB_USER
+              value: auth_db
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
       containers:
         - name: auth-service
           image: ghcr.io/omartitouhi/smartrecruit/auth-service:latest
@@ -51,15 +52,12 @@ spec:
             - name: DB_NAME
               value: auth_db
             - name: DB_USER
-              valueFrom:
-                secretKeyRef:
-                  name: app-secrets
-                  key: DB_USER
+              value: auth_db
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: app-secrets
-                  key: DB_PASSWORD
+                  key: AUTH_DB_PASSWORD
             - name: JWT_SECRET
               valueFrom:
                 secretKeyRef:
@@ -80,6 +78,36 @@ spec:
                 secretKeyRef:
                   name: app-secrets
                   key: ADMIN_PASSWORD
+            - name: TWO_FACTOR_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: TWO_FACTOR_ENCRYPTION_KEY
+                  optional: true
+            - name: GOOGLE_OAUTH_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: GOOGLE_OAUTH_CLIENT_ID
+                  optional: true
+            - name: GOOGLE_OAUTH_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: GOOGLE_OAUTH_CLIENT_SECRET
+                  optional: true
+            - name: LINKEDIN_OAUTH_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: LINKEDIN_OAUTH_CLIENT_ID
+                  optional: true
+            - name: LINKEDIN_OAUTH_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: LINKEDIN_OAUTH_CLIENT_SECRET
+                  optional: true
           startupProbe:
             httpGet:
               path: /actuator/health/liveness

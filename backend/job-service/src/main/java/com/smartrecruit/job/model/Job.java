@@ -1,9 +1,11 @@
 package com.smartrecruit.job.model;
 
+import com.smartrecruit.job.search.JobChangeListener;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
@@ -15,6 +17,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import org.hibernate.annotations.BatchSize;
 
@@ -31,6 +35,7 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "jobs")
+@EntityListeners(JobChangeListener.class)
 @Getter
 @Setter
 @NoArgsConstructor
@@ -169,6 +174,38 @@ public class Job {
 
     /** Null without a cover image (BE-JOB-23); otherwise changes with each upload, see {@link JobCover}. */
     private Long coverVersion;
+
+    /** Anonymous hiring (BE-APP-09); null on offers created before the mode, read as false. */
+    private Boolean anonymous;
+
+    /** BE-JOB-09: at most 5; null or empty when the offer asks none. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    private List<ScreeningQuestion> screeningQuestions;
+
+    /** BE-JOB-16: member of the company the candidates can turn to; null on offers created before the field. */
+    private UUID contactRecruiterId;
+
+    /** BE-JOB-14: when a DRAFT goes online by itself; null once published or when not scheduled. */
+    private Instant publishAt;
+
+    /** BE-JOB-14: the deadline the recruiter was warned about, so that a new deadline gives a new warning. */
+    private LocalDate expiryWarnedFor;
+
+    /**
+     * BE-JOB-15: set on a DRAFT waiting for the approval of an owner. A column rather than a new {@link JobStatus}:
+     * ddl-auto=update would not extend the CHECK constraint of the status.
+     */
+    private Instant approvalRequestedAt;
+
+    private UUID approvalRequestedBy;
+
+    /** BE-JOB-15: why an owner sent the offer back to DRAFT; cleared by the next request. */
+    @Column(length = 500)
+    private String approvalRefusal;
+
+    public List<ScreeningQuestion> questions() {
+        return screeningQuestions == null ? List.of() : screeningQuestions;
+    }
 
     /** @return true when the deadline exists and {@code today} is after it */
     public boolean isPastDeadline(LocalDate today) {

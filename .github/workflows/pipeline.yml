@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
@@ -84,6 +84,13 @@ jobs:
         run: npm run lint
       - name: Tests (Vitest) + couverture
         run: npm run test:coverage
+      - name: Rapport de couverture
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-frontend
+          path: frontend/coverage/
+          if-no-files-found: ignore
       - name: Dépendances vulnérables (npm audit, SCA)
         run: npm audit --omit=dev --audit-level=high
       - name: Build
@@ -99,14 +106,23 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.13'
           cache: pip
           cache-dependency-path: ai-service/requirements*.txt
       - run: pip install -r requirements-dev.txt
+      - name: Tesseract (lecture des CV en photo)
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng
       - name: Lint (ruff)
         run: ruff check .
       - name: Tests (pytest) + couverture
-        run: pytest --cov=app --cov-branch --cov-fail-under=90
+        run: pytest --cov=app --cov-branch --cov-fail-under=90 --cov-report=term --cov-report=html
+      - name: Rapport de couverture
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-ai-service
+          path: ai-service/htmlcov/
+          if-no-files-found: ignore
       - name: Sécurité (Bandit SAST, pip-audit SCA)
         run: |
           pip install bandit==1.8.6 pip-audit==2.9.0
@@ -124,7 +140,7 @@ jobs:
         if: env.SONAR_TOKEN != ''
         with:
           fetch-depth: 0
-      - uses: SonarSource/sonarqube-scan-action@v6
+      - uses: SonarSource/sonarqube-scan-action@v9
         if: env.SONAR_TOKEN != ''
 
   # -------------------------------------------------- 2. Tests de bout en bout
@@ -143,7 +159,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.13'
           cache: pip
           cache-dependency-path: backend/e2e/requirements.txt
       - name: Démarrage de la plateforme
@@ -167,6 +183,15 @@ jobs:
           wait_http http://localhost:5173/ 200
           # BE-NOTIF-02 / BE-AUTH-08 : les scripts lisent les liens des e-mails dans MailHog (comptes à vérifier).
           wait_http http://localhost:8025/api/v2/messages 200
+      # BE-OPS-08 : un compte n'ouvre que sa base, et une table d'avant les comptes dédiés lui est rendue.
+      - name: Comptes Postgres dédiés
+        run: |
+          sql() { docker compose exec -T postgres psql -qXAt -v ON_ERROR_STOP=1 -U "$1" -d "$2" -c "$3"; }
+          sql job_db job_db 'SELECT count(*) FROM jobs'
+          if sql job_db auth_db 'SELECT 1'; then echo "::error::job_db ouvre auth_db"; exit 1; fi
+          sql smartrecruit job_db 'CREATE TABLE ancienne (id serial PRIMARY KEY)'
+          docker compose exec -T postgres bash /scripts/accounts.sh
+          sql job_db job_db 'DROP TABLE ancienne'
       - run: pip install -r backend/e2e/requirements.txt
       - name: Scénario de bout en bout (e2e_full.py)
         run: |
@@ -175,10 +200,54 @@ jobs:
           exit "${PIPESTATUS[0]}"
       - name: Données de démonstration (comptes de la collection Postman)
         run: python backend/seed/seed_demo.py
+      # BE-OPS-13 : services et RabbitMQ arrêtés tour à tour, aucun événement perdu.
+      - name: Messages entre services (e2e_messaging.py)
+        run: python backend/e2e/e2e_messaging.py
+      # BE-OPS-14 : limite de requêtes commune à deux passerelles, et panne de Redis.
+      - name: Partage entre exemplaires (e2e_redis.py)
+        run: python backend/e2e/e2e_redis.py
+      # BE-OPS-16 : la trace d'une candidature traverse tous les services.
+      - name: Traces (e2e_tracing.py)
+        run: python backend/e2e/e2e_tracing.py
+      # FE-UI-04 : axe-core et contrastes sur tous les écrans, puis inscription et candidature au clavier seul.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: quality/e2e-ui/package-lock.json
+      - name: Accessibilité (axe-core, contrastes, clavier)
+        working-directory: quality/e2e-ui
+        env:
+          PW_OUTPUT: ${{ github.workspace }}/e2e-reports/accessibilite
+          # Le Chrome déjà installé sur la machine : Playwright n'en télécharge pas pour chaque version d'Ubuntu.
+          PW_CHANNEL: chrome
+        run: |
+          npm ci
+          npx playwright test --project=chromium a11y keyboard --reporter=list
+      # Après l'accessibilité : la collection désactive un compte de la liste, celui du candidat de démonstration.
       - name: Collection Postman (newman)
         run: |
           npx --yes newman@6.2.1 run quality/postman/SmartRecruit.postman_collection.json \
             --working-dir quality/postman --reporters cli,junit --reporter-junit-export e2e-reports/newman-junit.xml
+      # BE-OPS-08 : les commandes de deploy/k8s/README.md (sauvegarde puis restauration), sur les données de démonstration.
+      - name: Sauvegarde et restauration d'une base
+        run: |
+          pg() { docker compose exec -T postgres "$@"; }
+          jobs() { pg psql -qXAt -v ON_ERROR_STOP=1 -U job_db -d job_db -c 'SELECT count(*) FROM jobs'; }
+          before=$(jobs); [ "$before" -gt 0 ]
+          docker compose stop job-service
+          pg pg_dump -U smartrecruit -Fc -f /tmp/job_db.dump job_db
+          pg psql -qX -v ON_ERROR_STOP=1 -U smartrecruit -d job_db -c 'TRUNCATE jobs CASCADE'
+          [ "$(jobs)" = 0 ]
+          pg pg_restore -U smartrecruit --exit-on-error --clean --if-exists --no-owner --role=job_db -d job_db /tmp/job_db.dump
+          [ "$(jobs)" = "$before" ]
+          # Le service redémarre et met à jour son schéma avec son propre compte.
+          docker compose start job-service
+          for _ in $(seq 60); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8083/actuator/health)" = 200 ] && exit 0
+            sleep 5
+          done
+          echo "::error::job-service ne redémarre pas après la restauration"; exit 1
       - name: Logs des services
         if: always()
         run: |
@@ -234,6 +303,7 @@ jobs:
           done
       - name: helm template + kubeconform (CRDs comprises)
         run: |
+          diff -r deploy/k8s/base/rabbitmq deploy/helm/smartrecruit/files/rabbitmq  # copie, Helm ne lit que son dossier
           helm template smartrecruit deploy/helm/smartrecruit -n smartrecruit -f deploy/helm/smartrecruit/values-dev.yaml > app-dev.yaml
           helm template smartrecruit deploy/helm/smartrecruit -n smartrecruit -f deploy/helm/smartrecruit/values-prod.yaml > app-prod.yaml
           helm template elk deploy/helm/elk -n logging -f deploy/helm/elk/values-dev.yaml > elk-dev.yaml
@@ -278,7 +348,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.13'
       - run: pip install "ansible>=10,<12" ansible-lint yamllint
       - name: yamllint
         run: |

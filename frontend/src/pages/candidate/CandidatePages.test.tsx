@@ -356,7 +356,7 @@ describe('my applications page', () => {
     const detail = await screen.findByRole('complementary', { name: 'Détail de la candidature' });
     await user.click(within(detail).getByRole('button', { name: 'Retirer ma candidature' }));
     await user.click(within(detail).getByRole('button', { name: 'Oui, retirer' }));
-    expect(await within(detail).findByRole('alert')).toHaveTextContent('ne peut plus être retirée');
+    expect((await within(detail).findByText(/ne peut plus être retirée/)).closest('[role=alert]')).toBeInTheDocument();
   });
 
   it('says the score is being computed when it has not arrived yet', async () => {

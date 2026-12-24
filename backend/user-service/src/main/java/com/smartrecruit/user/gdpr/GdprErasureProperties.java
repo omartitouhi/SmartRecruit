@@ -15,9 +15,10 @@ import java.time.Duration;
  * @param aiServiceUri     base URI of ai-service
  * @param jobServiceUri    base URI of job-service (saved offers, EXT-SAVED-01; offers of a site, BE-COMP-13)
  * @param applicationServiceUri base URI of application-service (cover letters and notes, EXT-APP-01/03)
+ * @param dashboardServiceUri base URI of dashboard-service (support requests, BE-SUP-01)
  */
 @ConfigurationProperties(prefix = "gdpr.erasure")
 public record GdprErasureProperties(Duration deadline, Duration retryInterval, boolean schedulerEnabled,
                                     boolean immediate, String authServiceUri, String aiServiceUri,
-                                    String jobServiceUri, String applicationServiceUri) {
+                                    String jobServiceUri, String applicationServiceUri, String dashboardServiceUri) {
 }

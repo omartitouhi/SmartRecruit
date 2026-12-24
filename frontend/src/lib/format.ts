@@ -8,11 +8,15 @@ import type {
   ExperienceLevel,
   InterviewMode,
   InterviewStatus,
+  InterviewType,
   InvitationStatus,
   JobStatus,
+  ReportReason,
+  SupportStatus,
   Role,
   WorkMode,
 } from '../types';
+import { LOCALE } from '../i18n/lang';
 
 export type Tone = 'grey' | 'blue' | 'green' | 'yellow' | 'red';
 
@@ -76,6 +80,13 @@ export const INTERVIEW_MODE_LABEL: Record<InterviewMode, string> = {
   PHONE: 'Téléphone',
 };
 
+export const INTERVIEW_TYPE_LABEL: Record<InterviewType, string> = {
+  HR: 'Entretien RH',
+  TECHNICAL: 'Entretien technique',
+  MANAGER: 'Entretien avec le manager',
+  OTHER: 'Autre entretien',
+};
+
 /** État d'un entretien (BE-INT-01/02). */
 export const INTERVIEW_STATUS: Record<InterviewStatus, { label: string; tone: Tone }> = {
   PROPOSED: { label: 'Proposé', tone: 'yellow' },
@@ -126,10 +137,19 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   USER_STATUS_CHANGED: 'Statut de compte modifié',
   JOB_MODERATED: 'Offre modérée',
   INTERVIEW_SCHEDULED: 'Entretien planifié',
+  IDENTITY_REVEALED: 'Identité révélée (recrutement anonyme)',
   PERSONAL_DATA_EXPORTED: 'Données personnelles exportées',
   ACCOUNT_PURGED_INACTIVE: 'Compte supprimé pour inactivité',
   COMPANY_REVIEW_PUBLISHED: 'Avis publié',
   COMPANY_REVIEW_HIDDEN: 'Avis masqué',
+  JOB_REPORTS_DISMISSED: 'Signalements d’offre rejetés',
+  SUPPORT_REQUEST_HANDLED: 'Demande au support traitée',
+  APPLICATIONS_EXPORTED: 'Candidatures exportées',
+  COMPANY_MEMBER_ROLE_CHANGED: 'Rôle d’un membre changé',
+  COMPANY_MEMBER_REMOVED: 'Membre retiré de l’entreprise',
+  COMPANY_PLAN_CHANGED: 'Abonnement modifié',
+  API_KEY_CREATED: 'Clé d’API créée',
+  API_KEY_REVOKED: 'Clé d’API révoquée',
 };
 
 /** Tranche de score pour le badge de classement (FE-MATCH-02). */
@@ -149,17 +169,17 @@ export const STATUS_ACTION: Partial<Record<ApplicationStatus, string>> = {
   WITHDRAWN: 'Retirer ma candidature',
 };
 
-const decimal = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const integer = new Intl.NumberFormat('fr-FR');
-const dateLong = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
-const dateShort = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
-const dateTime = new Intl.DateTimeFormat('fr-FR', {
+const decimal = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const integer = new Intl.NumberFormat(LOCALE);
+const dateLong = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
+const dateShort = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' });
+const dateTime = new Intl.DateTimeFormat(LOCALE, {
   day: 'numeric',
   month: 'short',
   hour: '2-digit',
   minute: '2-digit',
 });
-const monthYear = new Intl.DateTimeFormat('fr-FR', { month: 'short', year: 'numeric' });
+const monthYear = new Intl.DateTimeFormat(LOCALE, { month: 'short', year: 'numeric' });
 
 /** Taux d'acceptation : 0.5 ou 50 → « 50 % » (le contrat ne dit pas si c'est une fraction ou un pourcentage). */
 export const formatRate = (rate: number) => `${integer.format(Math.round(rate <= 1 ? rate * 100 : rate))} %`;
@@ -233,6 +253,16 @@ export function deadlineLabel(day: string | null | undefined, from: Date = new D
 export const formatDays = (days: number) => `${decimal.format(days)} ${days > 1 ? 'jours' : 'jour'}`;
 
 /** 75 → « 1 h 15 », 30 → « 30 min » */
+/** « 14:05 », heure locale. */
+export const formatTime = (iso: string) => new Date(iso).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+
+/** Chronomètre : « 4:07 », « 1:02:33 ». */
+export function formatClock(seconds: number) {
+  const s = Math.max(0, Math.floor(seconds));
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${s >= 3600 ? `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}` : Math.floor(s / 60)}:${pad(s % 60)}`;
+}
+
 export function formatDuration(minutes: number) {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
@@ -240,7 +270,7 @@ export function formatDuration(minutes: number) {
   return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`;
 }
 
-const dateTimeLong = new Intl.DateTimeFormat('fr-FR', {
+const dateTimeLong = new Intl.DateTimeFormat(LOCALE, {
   weekday: 'long',
   day: 'numeric',
   month: 'long',
@@ -249,3 +279,17 @@ const dateTimeLong = new Intl.DateTimeFormat('fr-FR', {
 });
 /** « mardi 18 novembre, 10:00 » */
 export const formatDateTimeLong = (iso: string | null | undefined) => (iso ? dateTimeLong.format(new Date(iso)) : '—');
+
+export const REPORT_REASON_LABEL: Record<ReportReason, string> = {
+  SCAM: 'Arnaque ou demande d’argent',
+  DISCRIMINATION: 'Contenu discriminatoire',
+  MISLEADING: 'Informations trompeuses',
+  INAPPROPRIATE: 'Contenu inapproprié',
+  OTHER: 'Autre motif',
+};
+
+export const SUPPORT_STATUS: Record<SupportStatus, { label: string; tone: Tone }> = {
+  OPEN: { label: 'Ouverte', tone: 'yellow' },
+  IN_PROGRESS: { label: 'En cours', tone: 'blue' },
+  RESOLVED: { label: 'Résolue', tone: 'green' },
+};

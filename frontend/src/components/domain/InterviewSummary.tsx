@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { formatDateTimeLong, formatDuration, INTERVIEW_MODE_LABEL } from '../../lib/format';
-import { interviewState, isLink } from '../../lib/interview';
+import { formatDateTimeLong, formatDuration, INTERVIEW_MODE_LABEL, INTERVIEW_TYPE_LABEL } from '../../lib/format';
+import { heldInApp, interviewState, isLink } from '../../lib/interview';
 import type { Interview } from '../../types';
 import { InterviewStatusTag } from '../ui/Tag';
 
@@ -47,11 +47,23 @@ export function InterviewSummary({ interview, hideSlots = false }: { interview: 
       )}
       {state !== 'CANCELLED' && (
         <>
+          {interview.type && (
+            <>
+              <dt>Type</dt>
+              <dd>{INTERVIEW_TYPE_LABEL[interview.type]}</dd>
+            </>
+          )}
           <dt>Durée</dt>
           <dd>{formatDuration(interview.durationMinutes)}</dd>
           <dt>Format</dt>
           <dd>{INTERVIEW_MODE_LABEL[interview.mode]}</dd>
-          {interview.location && (
+          {heldInApp(interview) && (
+            <>
+              <dt>Lieu</dt>
+              <dd>Dans SmartRecruit, sans rien installer</dd>
+            </>
+          )}
+          {interview.location && !heldInApp(interview) && (
             <>
               <dt>{interview.mode === 'VIDEO' ? 'Lien' : 'Lieu'}</dt>
               <dd className="interview-summary__location">

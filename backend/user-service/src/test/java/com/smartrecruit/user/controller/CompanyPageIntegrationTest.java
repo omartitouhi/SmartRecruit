@@ -321,6 +321,30 @@ class CompanyPageIntegrationTest {
     }
 
     @Test
+    void webpIsRecognisedButOtherRiffFilesAreRefused() throws Exception {
+        String body = addPhoto(recruiter, "RIFF1234WEBPVP8 ".getBytes(StandardCharsets.US_ASCII)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        mockMvc.perform(get(JsonPath.<String>read(body, "$[0].url"))).andExpect(content().contentType("image/webp"));
+        addPhoto(recruiter, "RIFF1234WAVEfmt ".getBytes(StandardCharsets.US_ASCII)).andExpect(status().isBadRequest());
+        addPhoto(recruiter, "RIFF".getBytes(StandardCharsets.US_ASCII)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aPhotoCannotBeDeletedThroughAnotherCompany() throws Exception {
+        String photo = JsonPath.read(addPhoto(recruiter, PNG).andReturn().getResponse().getContentAsString(), "$[0].id");
+        String other = create(outsider, "{\"name\": \"Globex\", \"sector\": \"IT\"}");
+        mockMvc.perform(delete("/api/v1/users/companies/" + other + "/photos/" + photo).with(as(verifier, outsider, "RECRUITER")))
+                .andExpect(status().isNotFound());
+        assertThat(photos.count()).isEqualTo(1);
+    }
+
+    @Test
+    void aPhotoRequestWithoutFileIsRefused() throws Exception {
+        mockMvc.perform(multipart("/api/v1/users/companies/" + id + "/photos").with(as(verifier, recruiter, "RECRUITER")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void photosAreLimitedInTypeSizeAndNumber() throws Exception {
         addPhoto(recruiter, "<svg/>".getBytes(StandardCharsets.UTF_8)).andExpect(status().isBadRequest());
         addPhoto(recruiter, new byte[0]).andExpect(status().isBadRequest());
