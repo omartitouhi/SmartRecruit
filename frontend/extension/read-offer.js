@@ -1,6 +1,6 @@
 // Runs in the page of the offer when the candidate clicks the extension, never before (activeTab).
-// Returns only the offer: the selected text if any, else what the page says about the job, else its main content.
-function readOffer() {
+// Returns only the offer: the selected text if any, else what the page declares about the job and its main content.
+export function readOffer() {
   const MAX = 28_000;
   const clean = (text) => (text ?? '').replace(/[ \t\u00a0]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   // innerText follows what is displayed; a text nobody can see is not the offer.
@@ -30,8 +30,6 @@ function readOffer() {
 
   const selected = clean(String(getSelection() ?? ''));
   const job = posting();
-  const html = typeof job?.description === 'string' ? new DOMParser().parseFromString(job.description.replace(/<(br|\/p|\/li|\/div|\/h\d)[^>]*>/gi, '$&\n'), 'text/html') : null;
-  const described = clean(html?.body.textContent);
   const panel = document.querySelector(
     '.jobs-search__job-details, .jobs-details, .job-view-layout, #jobsearch-ViewjobPaneWrapper, [itemtype*="JobPosting"], main, [role="main"], article');
   const place = [job?.jobLocation].flat()[0]?.address;
@@ -41,7 +39,7 @@ function readOffer() {
     ['Lieu', typeof place === 'string' ? place : place?.addressLocality],
   ].filter(([, value]) => typeof value === 'string' && value.trim());
 
-  let text = selected.length >= 30 ? selected : described || textOf(panel) || textOf(document.body);
+  let text = selected.length >= 30 ? selected : textOf(panel) || textOf(document.body);
   if (selected.length < 30) text = [...labels.map(([name, value]) => `${name} : ${clean(value)}`), text].join('\n');
   return { url: address(), text: text.slice(0, MAX) };
 }

@@ -1,3 +1,5 @@
+import { readOffer } from './read-offer.js';
+
 const DEFAULT_ADDRESS = 'http://localhost:5173';
 const send = document.getElementById('send');
 const error = document.getElementById('error');

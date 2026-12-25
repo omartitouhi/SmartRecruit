@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import source from '../../extension/read-offer.js?raw';
 
 /** The function the extension runs in the page of the offer. */
-const readOffer = new Function(`${source}; return readOffer();`) as () => { url: string; text: string };
+const readOffer = new Function(`${source.replace('export ', '')}; return readOffer();`) as () => { url: string; text: string };
 
 const page = (body: string) => {
   document.head.innerHTML = '';
@@ -12,11 +12,11 @@ const page = (body: string) => {
 beforeEach(() => history.replaceState(null, '', '/offres/1'));
 
 describe('browser extension (FE-TRACK-09)', () => {
-  it('prefers what the page declares about the job', () => {
-    const job = { '@type': 'JobPosting', title: 'Dev Java', hiringOrganization: { name: 'Vermeg' }, jobLocation: { address: { addressLocality: 'Tunis' } }, description: '<p>Des services Java.</p><p>En équipe.</p>' };
-    page(`<script type="application/ld+json">{oops</script><script type="application/ld+json">${JSON.stringify({ '@graph': [{ '@type': 'WebPage' }, job] })}</script><main>Menu et publicité</main>`);
+  it('starts with what the page declares about the job', () => {
+    const job = { '@type': 'JobPosting', title: 'Dev Java', hiringOrganization: { name: 'Vermeg' }, jobLocation: { address: { addressLocality: 'Tunis' } } };
+    page(`<script type="application/ld+json">{oops</script><script type="application/ld+json">${JSON.stringify({ '@graph': [{ '@type': 'WebPage' }, job] })}</script><main>Des services Java.</main>`);
     const { url, text } = readOffer();
-    expect(text).toBe('Poste : Dev Java\nEntreprise : Vermeg\nLieu : Tunis\nDes services Java.\nEn équipe.');
+    expect(text).toBe('Poste : Dev Java\nEntreprise : Vermeg\nLieu : Tunis\nDes services Java.');
     expect(url).toMatch(/\/offres\/1$/);
   });
 
