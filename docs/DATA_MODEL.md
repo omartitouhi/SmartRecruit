@@ -217,7 +217,7 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 - **JobAlert** : `id, candidateId, name, keyword, location, skills[], contractType, experienceLevel, createdAt`.
 - **JobReport** : `id, jobId, candidateId, reason, comment, createdAt, closedAt`.
 - **JobTemplate** : `id, companyId, name, content (JSON de l'offre), createdBy, createdAt`.
-- **TechnicalTest** : `jobId, durationMinutes, passScore, skill, questions[]` ; **TestAttempt** : `id, jobId, candidateId, startedAt, expiresAt, submittedAt, score`.
+- **TechnicalTest** : `jobId, durationMinutes, passScore, skill, questions[], exercises[] {id, title, statement, points, languages[], starters, cases[] {input, expected, hidden}}` ; **TestAttempt** : `id, jobId, candidateId, startedAt, expiresAt, submittedAt, score, rightAnswers, grading, submissions[] {exerciseId, language, code, results[]}` ; le code rendu fait partie de l'export RGPD du candidat.
 
 ### 3.4 `application-service` (Kadhem) — base `application_db`
 

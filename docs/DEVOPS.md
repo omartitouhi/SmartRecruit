@@ -25,7 +25,7 @@ Terraform, Ansible, Prometheus/Grafana, ELK) à son implémentation dans le proj
 
 | Dossier | Contenu |
 |---|---|
-| `*/Dockerfile`, `docker-compose.yml` | Images des 8 composants, développement local |
+| `*/Dockerfile`, `docker-compose.yml` | Images des 9 composants, développement local |
 | `deploy/k8s/` | Manifestes Kustomize (base + overlays dev/prod), cluster kind, `scripts/dev.sh` |
 | `deploy/helm/smartrecruit/` | Chart Helm de la plateforme (mêmes ressources que `deploy/k8s/`, plus monitoring) |
 | `deploy/helm/elk/` | Chart Helm de la stack de logs (Elasticsearch, Logstash, Kibana, Filebeat) — [README](../deploy/helm/elk/README.md) |
@@ -202,6 +202,20 @@ Pour l'inclure dans un simple `docker compose up -d`, mettre dans `.env`
 Le premier démarrage télécharge environ 1,5 Go de modèles dans le volume `ai_models` ; ensuite, rien ne sort de la plateforme. Sans ces
 fichiers Compose, renseigner `VLM_BASE_URL` (`http://…/v1`) et `STT_BASE_URL` d'ai-service. Vérifier la licence de LFM3-VL-2B sur sa
 page Hugging Face avant un usage commercial.
+
+## Code des candidats : code-runner (BE-CODE-01)
+
+`code-runner` exécute du code écrit par des inconnus. Chaque programme tourne dans un interpréteur WebAssembly, dans un processus à part, sans
+réseau, sans fichier de la machine et sans variable d'environnement (détails : [code-runner/README.md](../code-runner/README.md)). Le déploiement ajoute une
+seconde barrière :
+
+- le service ne reçoit aucun secret, ni la configuration partagée, ni de jeton du cluster ;
+- docker compose : réseau `sandbox` sans accès à Internet, partagé avec job-service et application-service seulement ; aucun port sur la machine ;
+- Kubernetes : `tier: sandbox`, joignable par ces deux services, sans sortie hors du DNS (NetworkPolicy, en production) ;
+- système de fichiers en lecture seule, aucune capacité Linux, mémoire et nombre de processus plafonnés.
+
+`RUN_WORKERS` fixe le nombre de programmes en même temps (2) ; chacun peut prendre 256 Mo, à accorder avec la limite de mémoire. Arrêté, les essais
+répondent 503 et les corrections attendent son retour.
 
 ## Stockage des CV : S3 (BE-OPS-17)
 

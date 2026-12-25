@@ -32,6 +32,16 @@ spec:
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
+  name: code-runner
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: code-runner
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
   name: auth-service
 spec:
   minAvailable: 1

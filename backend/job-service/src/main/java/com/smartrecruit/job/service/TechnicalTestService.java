@@ -37,6 +37,7 @@ import org.springframework.web.client.RestClientException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -124,7 +125,8 @@ public class TechnicalTestService {
         TechnicalTest test = test(jobId);
         requireApplied(candidateId, jobId);
         TestAttempt attempt = attempts.findByJobIdAndCandidateId(jobId, candidateId).orElseGet(() -> {
-            Instant now = clock.instant();
+            // As the database keeps it: resuming gives back the very same time, which names the draft in the browser.
+            Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
             try {
                 return attempts.saveAndFlush(TestAttempt.builder().id(UUID.randomUUID()).jobId(jobId).candidateId(candidateId)
                         .startedAt(now).expiresAt(now.plus(Duration.ofMinutes(test.getDurationMinutes()))).build());

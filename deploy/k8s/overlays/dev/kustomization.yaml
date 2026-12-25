@@ -37,6 +37,9 @@ images:
   - name: ghcr.io/omartitouhi/smartrecruit/ai-service
     newName: smartrecruit-ai-service
     newTag: latest
+  - name: ghcr.io/omartitouhi/smartrecruit/code-runner
+    newName: smartrecruit-code-runner
+    newTag: latest
   - name: ghcr.io/omartitouhi/smartrecruit/frontend
     newName: smartrecruit-frontend
     newTag: latest

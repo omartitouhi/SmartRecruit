@@ -165,6 +165,13 @@ class CodingExerciseIntegrationTest extends JobApiTest {
     }
 
     @Test
+    void resumingGivesBackTheVerySameEnd() throws Exception {
+        String first = candidate("start", "").andReturn().getResponse().getContentAsString();
+        candidate("start", "").andExpect(status().isOk())
+                .andExpect(jsonPath("$.expiresAt").value(JsonPath.<String>read(first, "$.expiresAt")));
+    }
+
+    @Test
     void codeRunsOnTheExamplesOrOnTheCandidatesOwnInput() throws Exception {
         candidate("run", "{\"answer\": %s}".formatted(answer("PYTHON", "x"))).andExpect(status().isConflict());
         candidate("start", "").andExpect(status().isOk());

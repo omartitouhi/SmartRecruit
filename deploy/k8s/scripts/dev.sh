@@ -12,7 +12,7 @@ K8S_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT_DIR="$(cd "$K8S_DIR/../.." && pwd)"  # racine du monorepo (docker-compose.yml, .env)
 CLUSTER=smartrecruit
 NS=smartrecruit
-SERVICES=(auth-service user-service job-service application-service dashboard-service api-gateway ai-service frontend)
+SERVICES=(auth-service user-service job-service application-service dashboard-service api-gateway ai-service code-runner frontend)
 
 ensure_secrets() {
   local file="$K8S_DIR/overlays/dev/secrets.env" key

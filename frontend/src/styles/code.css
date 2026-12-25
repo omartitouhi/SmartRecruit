@@ -23,7 +23,8 @@
   gap: var(--space-4);
 }
 
-.form > .exercise {
+.form > .exercise,
+.fieldset > .exercise {
   padding-top: var(--space-5);
   border-top: 1px solid var(--line);
 }
@@ -160,7 +161,26 @@ summary.run-outcome__head {
   cursor: pointer;
 }
 
+/* A flex summary loses its own marker. */
+summary.run-outcome__head::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+details[open] > summary.run-outcome__head::before {
+  transform: rotate(45deg);
+}
+
+.exercise__title-row {
+  align-items: start;
+}
+
 .case {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   padding-bottom: var(--space-4);
   border-bottom: 1px solid var(--line);
 }
@@ -185,7 +205,8 @@ summary.run-outcome__head {
 }
 
 @media (max-width: 640px) {
-  .exercise__bar {
+  .exercise__bar,
+  .case {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -203,6 +224,10 @@ summary.run-outcome__head {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
+}
+
+.pair .code-editor {
+  height: 230px;
 }
 
 .pair__bar {

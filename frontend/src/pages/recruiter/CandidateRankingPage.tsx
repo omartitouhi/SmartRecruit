@@ -92,7 +92,13 @@ function ApplicationBadges({ application, test }: { application: Application; te
         </Tag>
       )}
       {test?.hasCode && (
-        <Link className="text-link" to={`/recruiter/jobs/${application.jobId}/test/${application.candidateId}`}>
+        <Link
+          className="text-link"
+          to={`/recruiter/jobs/${application.jobId}/test/${application.candidateId}`}
+          // Inside a clickable row, which would select the candidate instead.
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
           Voir le code
         </Link>
       )}

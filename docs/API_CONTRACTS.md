@@ -389,6 +389,7 @@ candidat et aux recruteurs de l'entreprise (403 sinon ; 409 sans entretien confi
 | `POST /peers/{peerId}/sync` `{media, received: id[], chatCount}` | `{participants[], signals[], chat[]\|null, closesAt}`, appelé chaque seconde ; `received` acquitte les signaux ; 404 = remplacé par une autre fenêtre, 409 = salle fermée |
 | `POST /peers/{peerId}/signals` `{to, data}` | 204 ; `data` = description de session ou candidats ICE en JSON, transmis tels quels |
 | `POST /peers/{peerId}/chat` `{content ≤ 2000}` | 204 |
+| `POST /peers/{peerId}/run` `{language, code ≤ 50 000, input? ≤ 20 000}` | `BE-CODE-04` : lance le code de l'éditeur partagé → `{status, stdout, stderr, durationMs}` ; 409 si un lancement est en cours dans la salle, 503 si code-runner ne répond pas |
 | `DELETE /peers/{peerId}` | 204, idempotent |
 
 L'image et le son vont directement d'un navigateur à l'autre (WebRTC) : ils ne passent pas par le serveur et ne sont pas enregistrés.
@@ -689,7 +690,21 @@ Le CV peut aussi être un `.docx`, ou une photo PNG ou JPEG ; une photo ou un PD
 | `GET /jobs/quota` | RECRUITER | offres actives et limite de l'offre souscrite |
 | `GET /jobs/pending-approval`, `POST /jobs/{id}/approval` | RECRUITER propriétaire | validation des offres des membres |
 | `PUT` / `GET` / `DELETE /jobs/{id}/test`, `GET /jobs/{id}/test/results` | RECRUITER | test technique et notes |
+| `POST /jobs/tests/try` `{language, code, inputs[1..20]}` | RECRUITER | essai d'une solution, un résultat par entrée |
+| `GET /jobs/{id}/test/results/{candidateId}` | RECRUITER | code rendu et verdict de chaque cas caché |
 | `GET /jobs/tests/me`, `POST /jobs/{id}/test/start`, `POST /jobs/{id}/test/submit` | CANDIDATE | passage du test, une seule fois |
+| `POST /jobs/{id}/test/run` `{answer: {exerciseId, language, code}, input?}` | CANDIDATE | essai sur les exemples visibles, ou sur `input` ; un à la fois (429) |
+
+**Exercices de code** (`BE-CODE-02`, `BE-CODE-03`), dans le champ facultatif `exercises[]` du test (10 au plus) :
+`{title, statement, points 1..20, languages[] (PYTHON|JAVASCRIPT|PHP|SQL), starters {langage: code}, cases[1..20] {input, expected, hidden}}`.
+Au plus 5 cas visibles et au moins un caché. Le programme lit `input` sur l'entrée standard, et sa sortie est comparée à `expected` sans tenir
+compte des espaces en fin de ligne ; en SQL, `input` crée les tables et le code les interroge.
+- `start` ne donne que les exemples visibles (`examples[]`) et `hiddenCount` ; les cas cachés ne partent jamais vers le candidat, et les résultats
+  attendus ne partent jamais vers `code-runner`.
+- `submit` accepte `code[] {exerciseId, language, code}`. L'état passe à `GRADING`, puis à `SUBMITTED` avec la note, en général en quelques secondes. Si
+  `code-runner` est arrêté, la correction est reprise chaque minute : une panne ne coûte pas de points.
+- Note : 1 point par question juste, `points × cas cachés réussis / cas cachés` par exercice, ramenés à 100.
+- Un lancement renvoie `{status: OK|ERROR|TIMEOUT|MEMORY_LIMIT|OUTPUT_LIMIT, stdout, stderr, durationMs, passed}` (`passed` null sans résultat attendu).
 
 Publier au-delà de **3 offres actives** avec l'offre gratuite → **402**.
 
