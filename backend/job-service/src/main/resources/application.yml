@@ -69,6 +69,8 @@ services:
   user-service-uri: ${USER_SERVICE_URI:http://localhost:8082}
   # BE-JOB-05: number of applications per offer, for the recruiter's own listing.
   application-service-uri: ${APPLICATION_SERVICE_URI:http://localhost:8084}
+  # BE-CODE-01: runs the code of the candidates, isolated; it knows nothing of the platform and receives no identity.
+  code-runner-uri: ${CODE_RUNNER_URI:http://localhost:8090}
 
 jobs:
   expiry:

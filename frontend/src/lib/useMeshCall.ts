@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { interviewRoomApi } from '../api/interviewRoom';
+import { DataHub } from './dataHub';
 import { INITIAL_CALL, MeshCall, type CallState } from './meshCall';
 import type { LocalMedia } from './useLocalMedia';
 
 /** L'appel, du montage au démontage : pistes locales, partage d'écran et état des autres participants. */
 export function useMeshCall(applicationId: string, media: LocalMedia) {
   const [state, setState] = useState<CallState>(INITIAL_CALL);
+  const [data] = useState(() => new DataHub());
   const [screen, setScreen] = useState<MediaStreamTrack | null>(null);
   const call = useRef<MeshCall | null>(null);
   const screenRef = useRef<MediaStreamTrack | null>(null);
@@ -21,7 +23,7 @@ export function useMeshCall(applicationId: string, media: LocalMedia) {
 
   useEffect(() => {
     const now = latest.current;
-    const mesh = new MeshCall(interviewRoomApi, applicationId, { micOn: now.micOn, camOn: now.camOn, sharing: false }, setState);
+    const mesh = new MeshCall(interviewRoomApi, applicationId, { micOn: now.micOn, camOn: now.camOn, sharing: false }, setState, data);
     mesh.setTrack('audio', now.audio);
     mesh.setTrack('video', now.video);
     call.current = mesh;
@@ -36,7 +38,7 @@ export function useMeshCall(applicationId: string, media: LocalMedia) {
       mesh.leave();
       stopSharing();
     };
-  }, [applicationId, stopSharing]);
+  }, [applicationId, data, stopSharing]);
 
   useEffect(() => {
     call.current?.setTrack('audio', audio);
@@ -62,5 +64,5 @@ export function useMeshCall(applicationId: string, media: LocalMedia) {
 
   const say = useCallback((content: string) => call.current?.say(content) ?? Promise.resolve(), []);
   const leave = useCallback(() => call.current?.leave(), []);
-  return { state, screen, toggleSharing, say, leave };
+  return { state, data, screen, toggleSharing, say, leave };
 }

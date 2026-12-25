@@ -40,6 +40,7 @@ import { AcceptInvitationPage } from "./pages/recruiter/AcceptInvitationPage";
 import { CompanyProfilePage } from "./pages/recruiter/CompanyProfilePage";
 import { MessageTemplatesPage } from "./pages/recruiter/MessageTemplatesPage";
 import { ApprovalsPage } from "./pages/recruiter/ApprovalsPage";
+import { CodeReviewPage } from "./pages/recruiter/CodeReviewPage";
 import { JobTestPage } from "./pages/recruiter/JobTestPage";
 import { EditJobPage } from "./pages/recruiter/EditJobPage";
 import { NewJobPage } from "./pages/recruiter/NewJobPage";
@@ -138,6 +139,7 @@ function App() {
           <Route path="recruiter/jobs/:jobId/test" element={<JobTestPage />} />
           <Route path="recruiter/pipeline" element={<PipelinePage />} />
           <Route path="recruiter/jobs/:jobId/pipeline" element={<PipelinePage />} />
+          <Route path="recruiter/jobs/:jobId/test/:candidateId" element={<CodeReviewPage />} />
           <Route path="recruiter/jobs/:jobId/edit" element={<EditJobPage />} />
         </Route>
 

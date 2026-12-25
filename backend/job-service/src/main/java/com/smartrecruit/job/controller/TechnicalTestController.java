@@ -1,5 +1,9 @@
 package com.smartrecruit.job.controller;
 
+import com.smartrecruit.job.dto.CodeDtos.ReviewedExercise;
+import com.smartrecruit.job.dto.CodeDtos.RunOutcome;
+import com.smartrecruit.job.dto.CodeDtos.RunRequest;
+import com.smartrecruit.job.dto.CodeDtos.TryRequest;
 import com.smartrecruit.job.dto.TechnicalTestDtos.MyTest;
 import com.smartrecruit.job.dto.TechnicalTestDtos.RunningTest;
 import com.smartrecruit.job.dto.TechnicalTestDtos.TestAnswers;
@@ -61,6 +65,28 @@ public class TechnicalTestController {
         return tests.results(user.id(), id);
     }
 
+    /** Code handed in by a candidate and the outcome of each hidden case (BE-CODE-03). */
+    @GetMapping("/{id}/test/results/{candidateId}")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public List<ReviewedExercise> submissions(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
+                                              @PathVariable UUID candidateId) {
+        return tests.submissions(user.id(), id, candidateId);
+    }
+
+    /** The team runs its own solution, to check an exercise before publishing it (BE-CODE-02). */
+    @PostMapping("/tests/try")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public List<RunOutcome> tryOut(@AuthenticationPrincipal AuthenticatedUser user, @Valid @RequestBody TryRequest request) {
+        return tests.tryOut(user.id(), request);
+    }
+
+    @PostMapping("/{id}/test/run")
+    @PreAuthorize("hasRole('CANDIDATE')")
+    public List<RunOutcome> run(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
+                                @Valid @RequestBody RunRequest request) {
+        return tests.run(user.id(), id, request);
+    }
+
     @GetMapping("/tests/me")
     @PreAuthorize("hasRole('CANDIDATE')")
     public List<MyTest> mine(@AuthenticationPrincipal AuthenticatedUser user, @RequestParam @Size(max = 100) List<UUID> jobIds) {
@@ -77,6 +103,6 @@ public class TechnicalTestController {
     @PreAuthorize("hasRole('CANDIDATE')")
     public MyTest submit(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
                          @Valid @RequestBody TestAnswers request) {
-        return tests.submit(user.id(), id, request.answers());
+        return tests.submit(user.id(), id, request.answers(), request.code());
     }
 }

@@ -17,8 +17,13 @@ class FakePc {
   ontrack: ((e: { track: FakeTrack }) => void) | null = null;
   onicecandidate: ((e: { candidate: { toJSON(): unknown } | null }) => void) | null = null;
   onconnectionstatechange: (() => void) | null = null;
+  channels: unknown[] = [];
   constructor() {
     connections.push(this);
+  }
+  createDataChannel(label: string, options: unknown) {
+    this.channels.push({ label, options });
+    return { readyState: 'connecting' };
   }
   addTransceiver(kind: string, { direction }: { direction: string }) {
     const sender = {
@@ -81,7 +86,7 @@ describe('MeshCall (BE-INT-05)', () => {
         // Acknowledged by the next call, as the server does.
         reply = { ...reply, signals: [] };
         return now;
-      }), signal: vi.fn(async () => {}), chat: vi.fn(async () => {}),
+      }), signal: vi.fn(async () => {}), chat: vi.fn(async () => {}), run: vi.fn(),
       leave: vi.fn(async () => {}),
     };
   });
@@ -98,6 +103,8 @@ describe('MeshCall (BE-INT-05)', () => {
     await mesh.start();
     await tick(0);
     const [pc] = connections;
+    // Agreed on both sides beforehand, so that it is part of this only offer.
+    expect(pc.channels).toEqual([{ label: 'code', options: { negotiated: true, id: 0 } }]);
     expect(sent()).toEqual([{ to: 'a', description: { type: 'offer', sdp: 'v=0' } }]);
     expect(pc.transceivers.map((t) => t.sender.track)).toEqual([null, camera]);
 

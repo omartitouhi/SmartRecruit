@@ -1,6 +1,7 @@
 // Demo data — fictitious companies and people. Shapes follow DATA_MODEL.md exactly.
 
 import type {
+  CodeAnswer,
   Account,
   Application,
   ApplicationNote,
@@ -136,6 +137,7 @@ export interface MockAttempt {
   expiresAt: string;
   submittedAt: string | null;
   score: number | null;
+  code?: CodeAnswer[];
 }
 
 export const DB_VERSION = 22;

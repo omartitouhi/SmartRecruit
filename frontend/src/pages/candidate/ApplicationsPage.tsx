@@ -313,6 +313,8 @@ export function ApplicationsPage() {
                     <p>
                       Votre note : <strong>{selectedTest.score} %</strong>
                     </p>
+                  ) : selectedTest.state === 'GRADING' ? (
+                    <p className="muted">Votre code est en cours de correction.</p>
                   ) : selectedTest.state === 'EXPIRED' ? (
                     <p className="muted">Temps écoulé, sans réponse envoyée.</p>
                   ) : (

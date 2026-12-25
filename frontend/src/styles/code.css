@@ -1,0 +1,244 @@
+/* Live coding (FE-CODE-01 to FE-CODE-04): exercises, results, editor shared in the interview call. */
+:root {
+  --code-keyword: #8a1f7a;
+  --code-string: #1c6b32;
+  --code-number: #8f4300;
+  --code-comment: #646975;
+  --code-name: #004e9f;
+  --code-selection: rgba(0, 78, 159, 0.2);
+}
+
+[data-theme='dark'] {
+  --code-keyword: #f0a6e4;
+  --code-string: #9ed9ab;
+  --code-number: #f3bd8b;
+  --code-comment: #a0a6b2;
+  --code-name: #aac7ff;
+  --code-selection: rgba(170, 199, 255, 0.28);
+}
+
+.exercise {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.form > .exercise,
+.fieldset > .exercise {
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--line);
+}
+
+.exercise__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.exercise__head > .muted {
+  flex: none;
+}
+
+.exercise__statement {
+  max-width: 75ch;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.exercise__subtitle {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--strong);
+}
+
+.exercise__bar {
+  display: grid;
+  grid-template-columns: minmax(140px, 200px) minmax(0, 1fr);
+  align-items: end;
+  gap: var(--space-4);
+}
+
+.exercise__bar > p {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.example-pair,
+.run-outcome__body,
+.case {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--space-3);
+}
+
+.code-block {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.code-block pre {
+  max-height: 220px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  overflow: auto;
+  border-radius: var(--radius-sm);
+  background: var(--sunken);
+  color: var(--strong);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.code-field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.code-editor {
+  height: 320px;
+  overflow: hidden;
+  resize: vertical;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+}
+
+.code-editor:focus-within {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 1px;
+}
+
+.own-input .code-editor {
+  height: 200px;
+}
+
+.own-input > summary {
+  width: fit-content;
+  padding-block: 6px;
+  color: var(--accent-ink);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.own-input > .stack {
+  padding-top: var(--space-2);
+}
+
+.textarea--code {
+  min-height: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.run-outcomes,
+.case-list {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.run-outcome {
+  min-width: 0;
+}
+
+.run-outcome__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-2);
+}
+
+summary.run-outcome__head {
+  cursor: pointer;
+}
+
+/* A flex summary loses its own marker. */
+summary.run-outcome__head::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+details[open] > summary.run-outcome__head::before {
+  transform: rotate(45deg);
+}
+
+.exercise__title-row {
+  align-items: start;
+}
+
+.case {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.case__foot,
+.case > .code-block {
+  grid-column: 1 / -1;
+}
+
+.case__foot,
+.check-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+}
+
+@media (min-width: 761px) {
+  .exercise__title-row {
+    grid-template-columns: minmax(0, 1fr) 140px;
+  }
+}
+
+@media (max-width: 640px) {
+  .exercise__bar,
+  .case {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Editor shared in the interview call: code needs more room than the chat. */
+.call__body[data-side='code'] {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+.call__body[data-side='code'] .call__stage {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.pair .code-editor {
+  height: 230px;
+}
+
+.pair__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+@media (max-width: 900px) {
+  .call__body[data-side='code'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

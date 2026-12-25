@@ -10,6 +10,7 @@ locals {
     "dashboard-service",
     "api-gateway",
     "ai-service",
+    "code-runner",
     "frontend",
   ]
 

@@ -90,6 +90,8 @@ services:
   dashboard-service-uri: ${DASHBOARD_SERVICE_URI:http://localhost:8085}
   # BE-NOTIF-02: email of the candidate to notify of a status change.
   auth-service-uri: ${AUTH_SERVICE_URI:http://localhost:8081}
+  # BE-CODE-01: runs the code typed during a call, isolated; it knows nothing of the platform and receives no identity.
+  code-runner-uri: ${CODE_RUNNER_URI:http://localhost:8090}
 
 mail-delivery:
   # BE-NOTIF-02: false = emails are written to the logs instead of being sent.

@@ -18,6 +18,7 @@ resources:
   - dashboard-service.yaml
   - api-gateway.yaml
   - ai-service.yaml
+  - code-runner.yaml
   - frontend.yaml
 configMapGenerator:
   - name: rabbitmq-config

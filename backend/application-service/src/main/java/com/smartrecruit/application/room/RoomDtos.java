@@ -1,6 +1,7 @@
 package com.smartrecruit.application.room;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.smartrecruit.application.client.CodeRunnerClient;
 import com.smartrecruit.application.model.InterviewType;
 import com.smartrecruit.application.security.RawText;
 import jakarta.validation.constraints.NotBlank;
@@ -54,6 +55,13 @@ public final class RoomDtos {
 
     /** {@code data}: session description or ICE candidate as JSON, only ever read by the other browser's WebRTC API. */
     public record SignalRequest(@NotNull UUID to, @RawText @NotBlank @Size(max = RoomMessage.CONTENT_MAX) String data) {
+    }
+
+    /** Code of the shared editor (BE-CODE-04), run as is and stored nowhere. */
+    public record RunRequest(@NotNull(message = "Choisissez un langage") CodeRunnerClient.Language language,
+                             @RawText @NotNull(message = "Le code est obligatoire")
+                             @Size(max = 50_000, message = "Le code ne doit pas dépasser 50 000 caractères") String code,
+                             @RawText @Size(max = 20_000, message = "Une entrée ne doit pas dépasser 20 000 caractères") String input) {
     }
 
     public record ChatRequest(@NotBlank(message = "Écrivez un message")

@@ -1,4 +1,5 @@
 import type { InterviewRoomApi, MediaState, RoomChatMessage, RoomParticipant } from '../api/interviewRoom';
+import { DataHub } from './dataHub';
 import { toUiError } from './errors';
 
 /**
@@ -67,12 +68,14 @@ export class MeshCall {
   private applicationId: string;
   private media: MediaState;
   private onChange: (state: CallState) => void;
+  private data: DataHub;
 
-  constructor(api: InterviewRoomApi, applicationId: string, media: MediaState, onChange: (state: CallState) => void) {
+  constructor(api: InterviewRoomApi, applicationId: string, media: MediaState, onChange: (state: CallState) => void, data = new DataHub()) {
     this.api = api;
     this.applicationId = applicationId;
     this.media = media;
     this.onChange = onChange;
+    this.data = data;
   }
 
   async start() {
@@ -194,6 +197,7 @@ export class MeshCall {
       inbox: Promise.resolve(), outbox: Promise.resolve(), candidates: [],
     };
     this.links.set(id, link);
+    this.data.open(id, pc);
     pc.ontrack = ({ track }) => {
       link.stream.addTrack(track);
       this.emit();
@@ -222,6 +226,7 @@ export class MeshCall {
     const link = this.links.get(id);
     if (!link) return;
     this.links.delete(id);
+    this.data.close(id);
     link.pc.ontrack = link.pc.onicecandidate = link.pc.onconnectionstatechange = null;
     link.pc.close();
   }

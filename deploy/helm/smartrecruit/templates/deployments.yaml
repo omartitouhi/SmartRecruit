@@ -1,6 +1,6 @@
 {{- /*
 Un Deployment par service déclaré dans .Values.services (boucle range).
-Sondes selon le type : spring (actuator), python (service IA), web (nginx).
+Sondes selon le type : spring (actuator), python (service IA), sandbox (code des candidats), web (nginx).
 */}}
 {{- $root := . }}
 {{- range $name, $svc := .Values.services }}
@@ -40,6 +40,10 @@ spec:
         smartrecruit/image-id: {{ . | quote }}
         {{- end }}
     spec:
+      {{- if eq $svc.type "sandbox" }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- end }}
       terminationGracePeriodSeconds: 30
       {{- with $root.Values.images.pullSecrets }}
       imagePullSecrets:
@@ -81,9 +85,11 @@ spec:
             - name: http
               containerPort: {{ $svc.containerPort | default $svc.port }}
           {{- if ne $svc.type "web" }}
+          {{- if ne $svc.type "sandbox" }}
           envFrom:
             - configMapRef:
                 name: {{ include "smartrecruit.configName" $root }}
+          {{- end }}
           env:
             {{- if $svc.database }}
             - name: DB_NAME
@@ -134,6 +140,21 @@ spec:
           readinessProbe:
             httpGet: { path: /api/v1/ai/ready, port: http }
             periodSeconds: 5
+            failureThreshold: 3
+          {{- else if eq $svc.type "sandbox" }}
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            failureThreshold: {{ $root.Values.probes.startupFailureThreshold }}
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 5
             failureThreshold: 3
           {{- else }}
           startupProbe:

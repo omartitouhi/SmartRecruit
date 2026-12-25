@@ -91,8 +91,19 @@ function ApplicationBadges({ application, test }: { application: Application; te
       {application.referredBy && <Tag tone="blue">Cooptée par {referrer ?? '…'}</Tag>}
       {test && (
         <Tag tone={test.passed ? 'green' : 'grey'}>
-          Test : {test.score !== null ? `${test.score} %` : test.state === 'EXPIRED' ? 'non rendu' : 'en cours'}
+          Test : {test.score !== null ? `${test.score} %` : test.state === 'EXPIRED' ? 'non rendu' : test.state === 'GRADING' ? 'en correction' : 'en cours'}
         </Tag>
+      )}
+      {test?.hasCode && (
+        <Link
+          className="text-link"
+          to={`/recruiter/jobs/${application.jobId}/test/${application.candidateId}`}
+          // Inside a clickable row, which would select the candidate instead.
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          Voir le code
+        </Link>
       )}
     </span>
   );

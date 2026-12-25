@@ -1,0 +1,94 @@
+# BE-CODE-01 : exécute le code des candidats dans un bac à sable WebAssembly. Ni secret, ni configuration partagée, ni jeton du
+# cluster ; joignable par job-service et application-service seulement, et sans aucune sortie (NetworkPolicy).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: code-runner
+  labels:
+    app.kubernetes.io/name: code-runner
+    app.kubernetes.io/part-of: smartrecruit
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: code-runner
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: code-runner
+        app.kubernetes.io/part-of: smartrecruit
+        tier: sandbox
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: code-runner
+          image: ghcr.io/omartitouhi/smartrecruit/code-runner:latest
+          ports:
+            - name: http
+              containerPort: 8090
+          env:
+            # Programmes en même temps ; chacun peut prendre 256 Mo, à accorder avec la limite de mémoire.
+            - name: RUN_WORKERS
+              value: "2"
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: code-runner
+  labels:
+    app.kubernetes.io/name: code-runner
+    app.kubernetes.io/part-of: smartrecruit
+spec:
+  selector:
+    app.kubernetes.io/name: code-runner
+  ports:
+    - name: http
+      port: 8090
+      targetPort: http

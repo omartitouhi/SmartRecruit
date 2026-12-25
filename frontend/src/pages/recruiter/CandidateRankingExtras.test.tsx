@@ -50,7 +50,7 @@ describe('badges of an application', () => {
     const result = { passed: false, score: null, submittedAt: null };
     routes['get /jobs/job-1/test/results'] = {
       data: [
-        { ...result, candidateId: 'c-a', state: 'SUBMITTED', score: 85, passed: true },
+        { ...result, candidateId: 'c-a', state: 'SUBMITTED', score: 85, passed: true, hasCode: true },
         { ...result, candidateId: 'c-b', state: 'EXPIRED' },
         { ...result, candidateId: 'c-c', state: 'IN_PROGRESS' },
       ],
@@ -60,6 +60,7 @@ describe('badges of an application', () => {
     expect(first.getByText('Hors critères')).toBeInTheDocument();
     expect(await first.findByText('Cooptée par Sami Haddad')).toBeInTheDocument();
     expect(await first.findByText('Test : 85 %')).toBeInTheDocument();
+    expect(first.getByRole('link', { name: 'Voir le code' })).toHaveAttribute('href', '/recruiter/jobs/job-1/test/c-a');
     const second = await rowOf('Bilel Ben Ali');
     expect(await second.findByText('Cooptée par un collègue')).toBeInTheDocument();
     expect(second.getByText('Test : non rendu')).toBeInTheDocument();

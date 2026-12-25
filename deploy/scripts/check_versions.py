@@ -1,6 +1,6 @@
 """Vérifie que toutes les briques portent la même version (BE-OPS-05).
 
-Sources : pom.xml des 6 services, package.json, service IA, appVersion du chart Helm,
+Sources : pom.xml des 6 services, package.json, service IA, exécution du code, appVersion du chart Helm,
 tags d'images de l'overlay prod et de envs/prod.tfvars. Sur un tag git vX.Y.Z, la version doit valoir X.Y.Z.
 Usage : python deploy/scripts/check_versions.py [vX.Y.Z]
 """
@@ -31,6 +31,7 @@ for s in SERVICES:
     versions[f"backend/{s}/pom.xml"] = re.findall(r"<version>([^<]+)</version>", pom)[:1]
 versions["frontend/package.json"] = [json.loads(read("frontend/package.json"))["version"]]
 versions["ai-service/app/main.py"] = found("ai-service/app/main.py", r'^\s*version="([^"]+)"')
+versions["code-runner/app/main.py"] = found("code-runner/app/main.py", r'version="([^"]+)"')
 versions["deploy/helm/smartrecruit/Chart.yaml"] = found("deploy/helm/smartrecruit/Chart.yaml", r'^appVersion:\s*"?([^"\s]+)')
 versions["deploy/k8s/overlays/prod/kustomization.yaml"] = found(
     "deploy/k8s/overlays/prod/kustomization.yaml", r'^\s*newTag:\s*"?([^"\s]+)')

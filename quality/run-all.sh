@@ -36,6 +36,8 @@ unit)  # Aptitude fonctionnelle + maintenabilité : tests unitaires/intégration
   (cd ai-service && $PY -m pip install -q -r requirements-dev.txt && $PY -m pytest -q -p no:cacheprovider --cov=app --cov-branch \
     --cov-report=term --cov-report=html:../$R/coverage/ai-service --junitxml=../$R/unit/ai-service-junit.xml) || status=1
   rm -f $R/coverage/ai-service/.gitignore   # pytest-cov y écrit "*" : le rapport doit rester versionné
+  (cd code-runner && $PY -m pip install -q -r requirements-dev.txt && npm ci --prefix runtimes --ignore-scripts --no-audit --no-fund \
+    && $PY -m pytest -q -p no:cacheprovider --junitxml=../$R/unit/code-runner-junit.xml) || status=1
   (cd frontend && npm ci --no-audit --no-fund && npm run test:coverage -- --reporter=default --reporter=junit \
     --outputFile.junit=../$R/unit/frontend-junit.xml) || status=1 ;;
 api)  # Aptitude fonctionnelle + compatibilité : contrat d'API de bout en bout
@@ -64,18 +66,18 @@ sast)  # Sécurité : analyse statique
   step "SAST (Bandit, Semgrep)"
   mkdir -p $R/security
   $PY -m pip install -q bandit==1.8.6
-  run $PY -m bandit -r ai-service/app -f txt -o $R/security/bandit.txt
+  run $PY -m bandit -r ai-service/app code-runner/app -f txt -o $R/security/bandit.txt
   run docker_run --rm -v "$ROOT_HOST:/src" -w /src semgrep/semgrep:1.140.0 semgrep scan --metrics=off --error \
     --config p/owasp-top-ten --config p/java --config p/typescript --config p/python --config p/secrets \
     --exclude '**/test/**' --exclude '**/tests/**' --exclude '*.test.ts' --exclude '*.test.tsx' \
-    --json-output $R/security/semgrep.json backend ai-service frontend/src ;;
+    --json-output $R/security/semgrep.json backend ai-service code-runner/app frontend/src ;;
 sca)  # Sécurité : dépendances vulnérables (CVE)
   step "SCA (pip-audit, npm audit, Trivy sur les images)"
   mkdir -p $R/security/trivy
   $PY -m pip install -q pip-audit==2.9.0
-  run $PY -m pip_audit -r ai-service/requirements.txt -f columns -o $R/security/pip-audit.txt
+  run $PY -m pip_audit -r ai-service/requirements.txt -r code-runner/requirements.txt -f columns -o $R/security/pip-audit.txt
   (cd frontend && npm audit --omit=dev > ../$R/security/npm-audit.txt) || status=1
-  for img in api-gateway auth-service user-service job-service application-service dashboard-service ai-service frontend; do
+  for img in api-gateway auth-service user-service job-service application-service dashboard-service ai-service code-runner frontend; do
     run docker_run --rm -v //var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache -v "$ROOT_HOST/$R/security/trivy:/out" \
       aquasec/trivy:0.58.1 image --quiet --scanners vuln --pkg-types library --exit-code 1 --severity HIGH,CRITICAL \
       --format table --output /out/$img.txt smartrecruit-$img:latest
@@ -89,9 +91,9 @@ maintainability)  # Maintenabilité : complexité et lint
   step "Maintenabilité (lizard, ruff, oxlint)"
   mkdir -p $R/maintainability
   $PY -m pip install -q lizard==1.17.31 ruff==0.6.9
-  $PY -m lizard backend/*/src/main ai-service/app frontend/src -x "*.test.*" -x "*/test/*" -l java -l python -l typescript \
+  $PY -m lizard backend/*/src/main ai-service/app code-runner/app frontend/src -x "*.test.*" -x "*/test/*" -l java -l python -l typescript \
     --CCN 15 > $R/maintainability/lizard-complexite.txt; tail -4 $R/maintainability/lizard-complexite.txt
-  (cd ai-service && $PY -m ruff check .) > $R/maintainability/ruff.txt 2>&1 || status=1
+  { (cd ai-service && $PY -m ruff check .) && (cd code-runner && $PY -m ruff check .); } > $R/maintainability/ruff.txt 2>&1 || status=1
   (cd frontend && npx oxlint && echo "oxlint : aucun avertissement ni erreur") > $R/maintainability/oxlint.txt 2>&1 || status=1 ;;
 *) echo "étape inconnue : $s"; status=1 ;;
 esac; done
