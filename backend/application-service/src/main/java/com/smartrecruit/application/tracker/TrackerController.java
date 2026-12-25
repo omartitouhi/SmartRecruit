@@ -1,16 +1,26 @@
 package com.smartrecruit.application.tracker;
 
 import com.smartrecruit.application.security.AuthenticatedUser;
+import com.smartrecruit.application.tracker.TrackedApplication.DocumentType;
+import com.smartrecruit.application.tracker.TrackerDtos.ContactRequest;
+import com.smartrecruit.application.tracker.TrackerDtos.CvRequest;
 import com.smartrecruit.application.tracker.TrackerDtos.EventRequest;
 import com.smartrecruit.application.tracker.TrackerDtos.LetterRequest;
 import com.smartrecruit.application.tracker.TrackerDtos.NoteRequest;
+import com.smartrecruit.application.tracker.TrackerDtos.OfferRequest;
 import com.smartrecruit.application.tracker.TrackerDtos.StatusRequest;
 import com.smartrecruit.application.tracker.TrackerDtos.TrackedRequest;
 import com.smartrecruit.application.tracker.TrackerDtos.TrackedResponse;
 import com.smartrecruit.application.tracker.TrackerDtos.TrackedSummary;
+import com.smartrecruit.application.tracker.TrackerService.Download;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -21,13 +31,17 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
-/** Applications the candidate made on other sites (BE-TRACK-01), their notes (02) and their dates (03). */
+/** Applications the candidate made on other sites (BE-TRACK-01), their notes (02), dates (03), contacts (08) and documents (09). */
 @RestController
 @RequestMapping("/api/v1/applications/tracked")
 @PreAuthorize("hasRole('CANDIDATE')")
@@ -111,5 +125,63 @@ public class TrackerController {
     @DeleteMapping("/{id}/events/{eventId}")
     public TrackedResponse deleteEvent(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id, @PathVariable UUID eventId) {
         return tracker.deleteEvent(user.id(), id, eventId);
+    }
+
+    /** BE-TRACK-06: the PDF itself is written by user-service, from the profile. */
+    @PutMapping("/{id}/cv")
+    public TrackedResponse keepCv(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id, @Valid @RequestBody CvRequest request) {
+        return tracker.keepCv(user.id(), id, request);
+    }
+
+    /** BE-TRACK-07. */
+    @PutMapping("/{id}/offer")
+    public TrackedResponse keepOffer(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
+                                     @Valid @RequestBody OfferRequest request) {
+        return tracker.keepOffer(user.id(), id, request);
+    }
+
+    @PostMapping("/{id}/contacts")
+    @ResponseStatus(HttpStatus.CREATED)
+    public TrackedResponse addContact(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
+                                      @Valid @RequestBody ContactRequest request) {
+        return tracker.addContact(user.id(), id, request);
+    }
+
+    @PutMapping("/{id}/contacts/{contactId}")
+    public TrackedResponse editContact(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id, @PathVariable UUID contactId,
+                                       @Valid @RequestBody ContactRequest request) {
+        return tracker.editContact(user.id(), id, contactId, request);
+    }
+
+    @DeleteMapping("/{id}/contacts/{contactId}")
+    public TrackedResponse deleteContact(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id, @PathVariable UUID contactId) {
+        return tracker.deleteContact(user.id(), id, contactId);
+    }
+
+    @PostMapping("/{id}/documents")
+    @ResponseStatus(HttpStatus.CREATED)
+    public TrackedResponse addFile(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id, @RequestParam DocumentType type,
+                                   @RequestParam MultipartFile file) throws IOException {
+        return tracker.addFile(user.id(), id, type, file.getOriginalFilename(), file.getBytes());
+    }
+
+    @PostMapping("/{id}/documents/letter")
+    @ResponseStatus(HttpStatus.CREATED)
+    public TrackedResponse copyLetter(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) {
+        return tracker.copyLetter(user.id(), id);
+    }
+
+    @GetMapping("/{id}/documents/{documentId}")
+    public ResponseEntity<byte[]> download(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id, @PathVariable UUID documentId) {
+        Download found = tracker.download(user.id(), id, documentId);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(found.file().contentType())).cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(found.name(), StandardCharsets.UTF_8).build().toString())
+                .header("X-Content-Type-Options", "nosniff").body(found.file().content());
+    }
+
+    @DeleteMapping("/{id}/documents/{documentId}")
+    public TrackedResponse deleteDocument(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id, @PathVariable UUID documentId) {
+        return tracker.deleteDocument(user.id(), id, documentId);
     }
 }

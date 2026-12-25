@@ -23,6 +23,7 @@ function tracked(more: Partial<Tracked> = {}): Tracked {
     id: 't1', title: 'Développeur Java', company: 'Médina Soft', location: 'Tunis', contractType: 'CDI', workMode: null, salary: null, source: 'LinkedIn',
     url: 'https://www.linkedin.com/jobs/view/1', description: 'Des services Java.', skills: ['Java'], deadline: null, appliedOn: '2026-12-01', status: 'APPLIED',
     statusHistory: [{ status: 'APPLIED', changedAt: '2026-12-01T09:00:00Z' }], notes: [], events: [], coverLetter: null,
+    adaptedCv: null, receivedOffer: null, contacts: [], documents: [],
     createdAt: '2026-12-01T09:00:00Z', updatedAt: '2026-12-01T09:00:00Z', ...more,
   };
 }

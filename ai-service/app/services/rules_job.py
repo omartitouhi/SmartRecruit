@@ -6,7 +6,7 @@ from app.schemas.common import JobAnalysisResult
 from app.schemas.enums import ExperienceLevel
 from app.services.skills_catalog import extract_skills
 
-_YEARS = re.compile(r"(\d{1,2})\s*(?:\+|à\s*\d{1,2})?\s*(?:ans?|years?|yrs?)\b", re.IGNORECASE)
+_YEARS = re.compile(r"(\d{1,2})\s*(?:(?:\+|à\s*\d{1,2})\s*)?(?:ans?|years?|yrs?)\b", re.IGNORECASE)
 _LEVEL_WORDS = [
     (ExperienceLevel.LEAD, r"\blead\b|tech\s*lead|principal|architecte|head\s+of|responsable\s+(?:d.[ée]quipe|technique)"
                            r"|encadr(?:er|ez|ement)|manager\s+(?:une|des|d.une)\s+[ée]quipe|r[ée]f[ée]rent"),

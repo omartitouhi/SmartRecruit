@@ -371,3 +371,42 @@
     padding-inline: var(--space-1);
   }
 }
+
+.offer-warnings,
+.tracked-args {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding-left: 1.25em;
+}
+
+.tracked-args {
+  margin-bottom: var(--space-4);
+}
+
+.tracked-cv__skills {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tracked-cv__skills legend {
+  margin-bottom: var(--space-2);
+}
+
+.tracker-compare th .muted {
+  display: block;
+  font-weight: 400;
+}
+
+.tracker-compare td {
+  min-width: 150px;
+}
+
+.tracker-compare tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+.offer-warnings li > * {
+  display: block;
+}

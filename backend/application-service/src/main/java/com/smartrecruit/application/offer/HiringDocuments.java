@@ -13,13 +13,13 @@ import java.time.Clock;
 import java.util.HexFormat;
 import java.util.UUID;
 
-/** Encrypted storage of the signed letters and of the documents of the new hires (BE-OFFER-03). */
+/** Encrypted storage of the signed letters and of the documents of the new hires (BE-OFFER-03), and of what a candidate sent to other sites (BE-TRACK-09). */
 @Component
-class HiringDocuments {
+public class HiringDocuments {
 
-    record File(String contentType, byte[] content) {
+    public record File(String contentType, byte[] content) {
 
-        String extension() {
+        public String extension() {
             return switch (contentType) {
                 case "image/png" -> ".png";
                 case "image/jpeg" -> ".jpg";
@@ -39,21 +39,25 @@ class HiringDocuments {
     }
 
     /** Replaces the previous one. */
-    void store(UUID ownerId, UUID candidateId, File file) {
+    public void store(UUID ownerId, UUID candidateId, File file) {
         documents.save(new HiringDocument(ownerId, candidateId, file.contentType(), cipher.encryptBytes(file.content()), clock.instant()));
     }
 
-    File read(UUID ownerId) {
+    public File read(UUID ownerId) {
         return documents.findById(ownerId).map(found -> new File(found.getContentType(), cipher.decryptBytes(found.getContent())))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document introuvable"));
     }
 
-    void delete(UUID ownerId) {
+    public long count(UUID candidateId) {
+        return documents.countByCandidateId(candidateId);
+    }
+
+    public void delete(UUID ownerId) {
         documents.deleteById(ownerId);
     }
 
     /** PDF, JPEG or PNG, found from the content itself and never from the announced type; 400 otherwise. */
-    static File accept(byte[] content) {
+    public static File accept(byte[] content) {
         String head = new String(content, 0, Math.min(content.length, 8), StandardCharsets.ISO_8859_1);
         String type = head.startsWith("%PDF-") ? "application/pdf" : head.startsWith("\u0089PNG\r\n\u001a\n") ? "image/png"
                 : head.startsWith("\u00ff\u00d8\u00ff") ? "image/jpeg" : null;

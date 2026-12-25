@@ -16,6 +16,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -82,8 +83,19 @@ public class PortfolioController {
     @PreAuthorize("hasRole('CANDIDATE')")
     public ResponseEntity<byte[]> resume(@AuthenticationPrincipal AuthenticatedUser user,
                                          @RequestParam(defaultValue = "classique") String template) {
+        return pdf(resumes.generate(user.id(), template));
+    }
+
+    /** BE-USER-16: the same CV, presented for one offer. Nothing is saved. */
+    @PostMapping("/candidates/me/resume.pdf")
+    @PreAuthorize("hasRole('CANDIDATE')")
+    public ResponseEntity<byte[]> adaptedResume(@AuthenticationPrincipal AuthenticatedUser user,
+                                                @Valid @RequestBody ResumePdfService.Adaptation adaptation) {
+        return pdf(resumes.generate(user.id(), adaptation));
+    }
+
+    private static ResponseEntity<byte[]> pdf(byte[] content) {
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).cacheControl(CacheControl.noStore())
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"cv-smartrecruit.pdf\"")
-                .body(resumes.generate(user.id(), template));
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"cv-smartrecruit.pdf\"").body(content);
     }
 }

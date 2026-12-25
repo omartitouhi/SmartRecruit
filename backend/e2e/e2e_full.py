@@ -398,7 +398,7 @@ check("copilote interdit aux candidats (403)", ask_copilot(HC1, "Bonjour").statu
 check("copilote interdit sans token (401)", ask_copilot({}, "Bonjour").status_code == 401)
 
 # ---------------------------------------------------------------- candidatures faites sur d'autres sites
-section("Suivi des candidatures externes (BE-TRACK-01..05, AI-TRACK-01..04)")
+section("Suivi des candidatures externes (BE-TRACK-01..09, AI-TRACK-01..08)")
 TRACKED = f"{GW}/applications/tracked"
 r = c.post(f"{GW}/ai/external-jobs/read", headers=HC1, json={"url": "http://application-service:8084/actuator/health"})
 check("suivi : l'IA ne lit pas une adresse interne (422)", r.status_code == 422, r.text[:200])
@@ -423,6 +423,25 @@ r = c.post(f"{GW}/ai/external-jobs/{tracked_id}/cover-letter", headers=HC1)
 check("suivi : lettre redigee pour cette offre", r.status_code == 200 and "Développeur Java" in r.json()["letter"], r.text[:300])
 r = c.put(f"{TRACKED}/{tracked_id}/cover-letter", headers=HC1, json={"text": "Madame, Monsieur,"})
 check("suivi : lettre gardee", r.status_code == 200 and r.json()["coverLetter"] == "Madame, Monsieur,", r.text[:300])
+r = c.post(f"{GW}/ai/external-jobs/{tracked_id}/cv", headers=HC1)
+check("suivi : CV adapte a cette offre", r.status_code == 200 and "skills" in r.json(), r.text[:300])
+r = c.post(f"{GW}/users/candidates/me/resume.pdf", headers=HC1,
+           json={"template": "moderne", "headline": "Profil Java", "about": None, "skills": r.json().get("skills", []) if r.status_code == 200 else []})
+check("suivi : PDF du CV adapte", r.status_code == 200 and r.content[:5] == b"%PDF-", r.text[:200] if r.status_code != 200 else "")
+r = c.post(f"{TRACKED}/{tracked_id}/documents", headers=HC1, data={"type": "CV"}, files={"file": ("cv.pdf", r.content, "application/pdf")})
+documents = r.json().get("documents", []) if r.status_code == 201 else []
+check("suivi : CV envoye garde", len(documents) == 1, r.text[:300])
+r = c.get(f"{TRACKED}/{tracked_id}/documents/{documents[0]['id'] if documents else tracked_id}", headers=HC1)
+check("suivi : CV envoye relu", r.status_code == 200 and r.content[:5] == b"%PDF-")
+r = c.post(f"{TRACKED}/{tracked_id}/contacts", headers=HC1, json={"name": "Sonia", "email": "sonia@example.com"})
+contact = r.json()["contacts"][0]["id"] if r.status_code == 201 else None
+r = c.post(f"{GW}/ai/external-jobs/{tracked_id}/message", headers=HC1, json={"kind": "FOLLOW_UP", "contactId": contact})
+check("suivi : message au contact", r.status_code == 200 and r.json()["body"].startswith("Bonjour Sonia,"), r.text[:300])
+r = c.post(f"{GW}/ai/external-jobs/{tracked_id}/warnings", headers=HC1)
+check("suivi : offre ordinaire sans alerte", r.status_code == 200 and r.json() == [], r.text[:300])
+c.put(f"{TRACKED}/{tracked_id}/offer", headers=HC1, json={"monthlySalary": 3000, "commuteMinutes": 60})
+r = c.post(f"{GW}/ai/external-jobs/{tracked_id}/negotiation", headers=HC1)
+check("suivi : arguments pour negocier", r.status_code == 200 and len(r.json()["arguments"]) >= 2, r.text[:300])
 check("suivi : lettre d'un autre candidat refusee (404)", c.post(f"{GW}/ai/external-jobs/{tracked_id}/cover-letter", headers=HC2).status_code == 404)
 check("suivi : invisible pour un autre candidat (404)", c.get(f"{TRACKED}/{tracked_id}", headers=HC2).status_code == 404)
 check("suivi : interdit aux recruteurs (403)", c.get(TRACKED, headers=H1).status_code == 403)

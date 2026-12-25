@@ -5,6 +5,8 @@ import com.smartrecruit.user.model.CandidateLanguage;
 import com.smartrecruit.user.model.CandidateProfile;
 import com.smartrecruit.user.model.CandidateSkill;
 import com.smartrecruit.user.repository.CandidateProfileRepository;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -33,7 +35,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/** BE-USER-08: CV in PDF written from the profile, in one of three layouts. */
+/** BE-USER-08: CV in PDF written from the profile, in one of three layouts, or adapted to an offer (BE-USER-16). */
 @Service
 @RequiredArgsConstructor
 public class ResumePdfService {
@@ -50,9 +52,28 @@ public class ResumePdfService {
 
     private final CandidateProfileRepository profiles;
 
+    /**
+     * How the profile is presented for one offer.
+     *
+     * @param skills those to show, in this order; one that is not in the profile is left out
+     */
+    public record Adaptation(@NotNull String template, @Size(max = 200) String headline, @Size(max = 2000) String about,
+                             @NotNull @Size(max = 100) List<@NotNull @Size(max = 100) String> skills) {
+    }
+
     /** 400 for an unknown template, 404 without a profile. */
     @Transactional(readOnly = true)
     public byte[] generate(UUID candidateId, String template) {
+        return generate(candidateId, template, null);
+    }
+
+    /** The experience, the education and the languages stay those of the profile: nothing can be added for an offer. */
+    @Transactional(readOnly = true)
+    public byte[] generate(UUID candidateId, Adaptation adaptation) {
+        return generate(candidateId, adaptation.template(), adaptation);
+    }
+
+    private byte[] generate(UUID candidateId, String template, Adaptation adaptation) {
         Style style = STYLES.get(template);
         if (style == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Modèle inconnu : choisissez classique, moderne ou compact");
@@ -62,7 +83,7 @@ public class ResumePdfService {
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             document.getDocumentInformation().setTitle("CV " + profile.getFirstName() + " " + profile.getLastName());
             try (Writer writer = new Writer(document, style)) {
-                write(writer, profile);
+                write(writer, profile, adaptation == null ? asIs(profile) : adaptation);
             }
             document.save(out);
             return out.toByteArray();
@@ -71,11 +92,15 @@ public class ResumePdfService {
         }
     }
 
-    private static void write(Writer pdf, CandidateProfile p) throws IOException {
-        pdf.header(p.getFirstName() + " " + p.getLastName(), p.getHeadline(), join(" | ", p.getEmail(), p.getPhone(), p.getLocation()));
-        if (p.getAbout() != null && !p.getAbout().isBlank()) {
+    private static Adaptation asIs(CandidateProfile p) {
+        return new Adaptation(null, p.getHeadline(), p.getAbout(), p.getSkills().stream().map(CandidateSkill::getName).toList());
+    }
+
+    private static void write(Writer pdf, CandidateProfile p, Adaptation shown) throws IOException {
+        pdf.header(p.getFirstName() + " " + p.getLastName(), shown.headline(), join(" | ", p.getEmail(), p.getPhone(), p.getLocation()));
+        if (shown.about() != null && !shown.about().isBlank()) {
             pdf.section("Profil");
-            pdf.text(p.getAbout());
+            pdf.text(shown.about());
         }
         if (!p.getExperiences().isEmpty()) {
             pdf.section("Expérience");
@@ -90,7 +115,8 @@ public class ResumePdfService {
                 pdf.entry(join(", ", e.getDegree(), e.getInstitution()), e.getYear() == null ? "" : e.getYear().toString());
             }
         }
-        list(pdf, "Compétences", p.getSkills().stream().map(CandidateSkill::getName).toList());
+        list(pdf, "Compétences", shown.skills().stream().filter(name -> p.getSkills().stream().anyMatch(s -> s.getName().equalsIgnoreCase(name)))
+                .toList());
         list(pdf, "Langues", p.getLanguages().stream().map(ResumePdfService::language).toList());
         if (!p.getCertifications().isEmpty()) {
             pdf.section("Certifications");

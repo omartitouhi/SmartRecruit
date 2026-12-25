@@ -23,6 +23,7 @@ from app.schemas.enums import ContractType, WorkMode
 from app.services.grounding import appears_in, dedupe, fold
 from app.services.job_analysis_service import AnalyzedJob
 from app.services.llm_client import LLMError, OpenRouterClient
+from app.services.offer_warnings import OfferWarning
 from app.services.platform_client import PlatformClient
 from app.services.rules_job import analyze_job_rules
 from app.services.skills_catalog import extract_skills
@@ -52,6 +53,8 @@ class ExternalJob(CamelModel):
     skills: list[str] = []
     deadline: date | None = None
     engine: str = "rules"
+    # AI-TRACK-07
+    warnings: list[OfferWarning] = []
 
 
 # ───── Site d'origine ─────
@@ -329,7 +332,10 @@ async def read_page(page: WebPage, llm: OpenRouterClient) -> ExternalJob:
 
 async def tracked_job(platform: PlatformClient, tracked_id: uuid.UUID) -> AnalyzedJob:
     """Offre suivie par le candidat, lue avec son identité : application-service refuse celle d'un autre."""
-    stored = await platform.applications(f"/tracked/{tracked_id}")
+    return as_job(tracked_id, await platform.applications(f"/tracked/{tracked_id}"))
+
+
+def as_job(tracked_id: uuid.UUID, stored: dict) -> AnalyzedJob:
     title, description = stored["title"], stored.get("description") or ""
     analysis = analyze_job_rules(description, title)
     if stored.get("skills"):

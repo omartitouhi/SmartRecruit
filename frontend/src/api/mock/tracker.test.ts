@@ -17,7 +17,7 @@ beforeEach(() => {
   loginAs(EMAIL.candidate);
 });
 
-describe('mock tracker (BE-TRACK-01 to 03)', () => {
+describe('mock tracker (BE-TRACK-01 to 09)', () => {
   it('reads a pasted offer, and asks for the text when there is only a link', async () => {
     const offer = await tracker.read({ url: 'https://www.linkedin.com/jobs/view/1', text: PASTED });
     expect(offer).toMatchObject({
@@ -76,6 +76,40 @@ describe('mock tracker (BE-TRACK-01 to 03)', () => {
     expect((await tracker.saveLetter(id, ' ')).coverLetter).toBeNull();
     loginAsNew('CANDIDATE');
     expect(await statusOf(tracker.match(id))).toBe(422);
+  });
+
+  it('adapts the CV, warns, writes and negotiates (AI-TRACK-05 to 08)', async () => {
+    const list = await tracker.list();
+    const { id } = list.find((t) => t.title === 'Développeur Java Spring')!;
+    const { skills, missingSkills } = await tracker.adaptCv(id);
+    expect(skills.filter((s) => missingSkills.includes(s))).toEqual([]);
+    expect((await tracker.saveCv(id, { template: 'moderne', headline: null, about: 'Java', skills })).adaptedCv?.template).toBe('moderne');
+    expect(await tracker.warnings(id)).toEqual([]);
+    expect((await tracker.read({ text: 'Développeur\nFrais de dossier : 30 DT, contact sur WhatsApp' })).warnings.map((w) => w.code)).toEqual(['PAYMENT', 'CONTACT']);
+    const contact = (await tracker.get(id)).contacts[0];
+    expect((await tracker.draftMessage(id, 'FOLLOW_UP', contact.id)).body).toContain(`Bonjour ${contact.name},`);
+    expect(await statusOf(tracker.negotiation(id))).toBe(422);
+    const lower = list.find((t) => t.company === 'Carthage Assurances')!;
+    expect((await tracker.negotiation(lower.id))[0]).toContain('Hannibal Télécom');
+    const none = { monthlySalary: null, yearlyBonus: null, remoteDays: null, commuteMinutes: null, leaveDays: null, startOn: null, answerBy: null, benefits: null };
+    expect((await tracker.saveOffer(lower.id, none)).receivedOffer).toBeNull();
+  });
+
+  it('keeps contacts and what was sent (BE-TRACK-08, BE-TRACK-09)', async () => {
+    const { id } = await tracker.create(INPUT);
+    const karim = { name: 'Karim', role: null, email: null, phone: null };
+    const [contact] = (await tracker.addContact(id, karim)).contacts;
+    expect((await tracker.editContact(id, contact.id, { ...karim, role: 'CTO' })).contacts[0].role).toBe('CTO');
+    expect(await statusOf(tracker.editContact(id, 'x', karim))).toBe(404);
+    expect((await tracker.deleteContact(id, contact.id)).contacts).toEqual([]);
+    expect(await statusOf(tracker.addDocument(id, 'CV', new File(['x'], 'cv.txt', { type: 'text/plain' })))).toBe(400);
+    const [cv] = (await tracker.addDocument(id, 'CV', new File(['%PDF'], 'cv.pdf', { type: 'application/pdf' }))).documents;
+    expect((await tracker.downloadDocument(id, cv.id)).size).toBe(4);
+    expect(await statusOf(tracker.addLetterCopy(id))).toBe(409);
+    await tracker.saveLetter(id, 'Madame');
+    expect((await tracker.addLetterCopy(id)).documents[1].text).toBe('Madame');
+    expect((await tracker.deleteDocument(id, cv.id)).documents).toHaveLength(1);
+    expect(await statusOf(tracker.downloadDocument(id, cv.id))).toBe(404);
   });
 
   it('practises an interview on a tracked offer (AI-TRACK-02)', async () => {

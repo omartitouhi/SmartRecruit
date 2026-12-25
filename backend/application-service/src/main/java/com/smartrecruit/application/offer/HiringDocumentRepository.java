@@ -8,6 +8,8 @@ import java.util.UUID;
 
 public interface HiringDocumentRepository extends JpaRepository<HiringDocument, UUID> {
 
+    long countByCandidateId(UUID candidateId);
+
     @Modifying
     @Query("delete from HiringDocument d where d.candidateId = :candidateId")
     int deleteByCandidateId(UUID candidateId);

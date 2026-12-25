@@ -61,8 +61,8 @@ public class AiAccessFilter extends OncePerRequestFilter {
             "/api/v1/ai/external-jobs/read");
     /** AI-INT-04: saved practice reports, private to the candidate, whom the ai-service reads from the identity header. */
     private static final Pattern PRACTICE_REPORTS = Pattern.compile("/api/v1/ai/interview/practice/reports(/" + UUID_RE + ")?");
-    /** AI-TRACK-03, AI-TRACK-04: the candidate's CV against an offer they track; its owner is checked by application-service. */
-    private static final Pattern TRACKED_OFFER = Pattern.compile("/api/v1/ai/external-jobs/" + UUID_RE + "/(?:match|cover-letter)");
+    /** AI-TRACK-03 to 08: help with an offer the candidate tracks; its owner is checked by application-service. */
+    private static final Pattern TRACKED_OFFER = Pattern.compile("/api/v1/ai/external-jobs/" + UUID_RE + "/(?:match|cover-letter|cv|message|warnings|negotiation)");
     /** AI-INT-03: tells a candidate whether the video practice is installed. */
     private static final String VIDEO_PRACTICE_STATUS = "/api/v1/ai/interview/practice/video/status";
     /** AI-APP-01: a candidate, for themselves only. */

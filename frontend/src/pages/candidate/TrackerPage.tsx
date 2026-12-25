@@ -78,7 +78,14 @@ export function TrackerPage() {
           <h1 className="page-head__title">Mon suivi</h1>
           <p className="page-head__text">Les offres où vous postulez ailleurs, sur LinkedIn ou d’autres sites. Vous seul pouvez les voir.</p>
         </div>
-        {items.length > 0 && <ButtonLink to="/candidate/tracker/new">Ajouter une offre</ButtonLink>}
+        {items.length > 0 && (
+          <div className="detail-actions">
+            {items.filter((t) => t.receivedOffer && !isOver(t.status)).length > 1 && (
+              <ButtonLink variant="ghost" to="/candidate/tracker/compare">Comparer mes offres</ButtonLink>
+            )}
+            <ButtonLink to="/candidate/tracker/new">Ajouter une offre</ButtonLink>
+          </div>
+        )}
       </header>
       {error && <Alert tone="error">{error}</Alert>}
       {tracked.error ? (

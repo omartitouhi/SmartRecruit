@@ -1,11 +1,20 @@
 package com.smartrecruit.application.tracker;
 
 import com.smartrecruit.application.exception.ApiException;
+import com.smartrecruit.application.offer.HiringDocuments;
+import com.smartrecruit.application.tracker.TrackedApplication.AdaptedCv;
+import com.smartrecruit.application.tracker.TrackedApplication.Contact;
+import com.smartrecruit.application.tracker.TrackedApplication.DocumentType;
 import com.smartrecruit.application.tracker.TrackedApplication.Event;
 import com.smartrecruit.application.tracker.TrackedApplication.Note;
+import com.smartrecruit.application.tracker.TrackedApplication.ReceivedOffer;
+import com.smartrecruit.application.tracker.TrackedApplication.SentDocument;
 import com.smartrecruit.application.tracker.TrackedApplication.Status;
 import com.smartrecruit.application.tracker.TrackedApplication.StatusChange;
+import com.smartrecruit.application.tracker.TrackerDtos.ContactRequest;
+import com.smartrecruit.application.tracker.TrackerDtos.CvRequest;
 import com.smartrecruit.application.tracker.TrackerDtos.EventRequest;
+import com.smartrecruit.application.tracker.TrackerDtos.OfferRequest;
 import com.smartrecruit.application.tracker.TrackerDtos.TrackedRequest;
 import com.smartrecruit.application.tracker.TrackerDtos.TrackedResponse;
 import com.smartrecruit.application.tracker.TrackerDtos.TrackedSummary;
@@ -20,11 +29,12 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
-/** Applications made on other sites, kept by the candidate for themselves (BE-TRACK-01 to 03). */
+/** Applications made on other sites, kept by the candidate for themselves (BE-TRACK-01 to 03, 05 to 09). */
 @Service
 @RequiredArgsConstructor
 public class TrackerService {
@@ -32,8 +42,18 @@ public class TrackerService {
     static final int MAX_TRACKED = 500;
     static final int MAX_NOTES = 100;
     static final int MAX_EVENTS = 50;
+    static final int MAX_CONTACTS = 20;
+    static final int MAX_DOCUMENTS = 20;
+    /** Files of one candidate, all offers together. */
+    static final int MAX_FILES = 100;
+    private static final int MAX_NAME = 120;
+
+    /** @param name with its extension */
+    public record Download(String name, HiringDocuments.File file) {
+    }
 
     private final TrackedApplicationRepository tracked;
+    private final HiringDocuments files;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -90,7 +110,96 @@ public class TrackerService {
 
     @Transactional
     public void delete(UUID candidateId, UUID id) {
-        tracked.delete(find(candidateId, id));
+        TrackedApplication application = find(candidateId, id);
+        application.getDocuments().forEach(this::erase);
+        tracked.delete(application);
+    }
+
+    /** BE-TRACK-06. */
+    @Transactional
+    public TrackedResponse keepCv(UUID candidateId, UUID id, CvRequest request) {
+        return change(candidateId, id, application -> application.setAdaptedCv(new AdaptedCv(request.template(), text(request.headline()),
+                text(request.about()), request.skills().stream().map(String::strip).distinct().toList())));
+    }
+
+    /** BE-TRACK-07. */
+    @Transactional
+    public TrackedResponse keepOffer(UUID candidateId, UUID id, OfferRequest request) {
+        ReceivedOffer offer = new ReceivedOffer(request.monthlySalary(), request.yearlyBonus(), request.remoteDays(), request.commuteMinutes(),
+                request.leaveDays(), request.startOn(), request.answerBy(), text(request.benefits()));
+        boolean empty = offer.equals(new ReceivedOffer(null, null, null, null, null, null, null, null));
+        return change(candidateId, id, application -> application.setReceivedOffer(empty ? null : offer));
+    }
+
+    @Transactional
+    public TrackedResponse addContact(UUID candidateId, UUID id, ContactRequest request) {
+        return change(candidateId, id, application -> {
+            requireRoom(application.getContacts(), MAX_CONTACTS, "contacts");
+            application.setContacts(with(application.getContacts(), contact(UUID.randomUUID(), request)));
+        });
+    }
+
+    @Transactional
+    public TrackedResponse editContact(UUID candidateId, UUID id, UUID contactId, ContactRequest request) {
+        return change(candidateId, id, application -> {
+            requireOne(application.getContacts(), contact -> contact.id().equals(contactId), "Contact introuvable");
+            application.setContacts(application.getContacts().stream()
+                    .map(contact -> contact.id().equals(contactId) ? contact(contactId, request) : contact).toList());
+        });
+    }
+
+    @Transactional
+    public TrackedResponse deleteContact(UUID candidateId, UUID id, UUID contactId) {
+        return change(candidateId, id, application ->
+                application.setContacts(application.getContacts().stream().filter(contact -> !contact.id().equals(contactId)).toList()));
+    }
+
+    /** File sent to the employer: PDF, JPEG or PNG. */
+    @Transactional
+    public TrackedResponse addFile(UUID candidateId, UUID id, DocumentType type, String name, byte[] content) {
+        HiringDocuments.File file = HiringDocuments.accept(content);
+        return change(candidateId, id, application -> {
+            requireRoom(application.getDocuments(), MAX_DOCUMENTS, "documents");
+            if (files.count(candidateId) >= MAX_FILES) {
+                throw new ApiException(HttpStatus.CONFLICT, "Vous gardez déjà " + MAX_FILES + " fichiers : supprimez-en un pour en ajouter.");
+            }
+            UUID documentId = UUID.randomUUID();
+            files.store(documentId, candidateId, file);
+            String label = text(name) == null ? "Document" : name.strip();
+            application.setDocuments(with(application.getDocuments(), new SentDocument(documentId, type,
+                    label.substring(0, Math.min(label.length(), MAX_NAME)), file.contentType(), null, clock.instant())));
+        });
+    }
+
+    /** The letter as it is now: later changes do not touch this copy. */
+    @Transactional
+    public TrackedResponse copyLetter(UUID candidateId, UUID id) {
+        return change(candidateId, id, application -> {
+            requireRoom(application.getDocuments(), MAX_DOCUMENTS, "documents");
+            if (application.getCoverLetter() == null) {
+                throw new ApiException(HttpStatus.CONFLICT, "Enregistrez d'abord votre lettre.");
+            }
+            application.setDocuments(with(application.getDocuments(), new SentDocument(UUID.randomUUID(), DocumentType.COVER_LETTER,
+                    "Lettre de motivation", "text/plain", application.getCoverLetter(), clock.instant())));
+        });
+    }
+
+    @Transactional(readOnly = true)
+    public Download download(UUID candidateId, UUID id, UUID documentId) {
+        SentDocument document = find(candidateId, id).getDocuments().stream()
+                .filter(d -> d.id().equals(documentId) && d.text() == null).findFirst()
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document introuvable"));
+        HiringDocuments.File file = files.read(documentId);
+        String name = document.name();
+        return new Download(name.toLowerCase(Locale.ROOT).endsWith(file.extension()) ? name : name + file.extension(), file);
+    }
+
+    @Transactional
+    public TrackedResponse deleteDocument(UUID candidateId, UUID id, UUID documentId) {
+        return change(candidateId, id, application -> {
+            application.getDocuments().stream().filter(document -> document.id().equals(documentId)).forEach(this::erase);
+            application.setDocuments(application.getDocuments().stream().filter(document -> !document.id().equals(documentId)).toList());
+        });
     }
 
     @Transactional
@@ -184,6 +293,16 @@ public class TrackerService {
     private static Event event(UUID id, EventRequest request) {
         return new Event(id, request.type(), request.title().strip(), request.startsAt(), request.durationMinutes(), text(request.location()),
                 request.remindBefore());
+    }
+
+    private static Contact contact(UUID id, ContactRequest request) {
+        return new Contact(id, request.name().strip(), text(request.role()), text(request.email()), text(request.phone()));
+    }
+
+    private void erase(SentDocument document) {
+        if (document.text() == null) {
+            files.delete(document.id());
+        }
     }
 
     private static List<Event> sorted(List<Event> events) {

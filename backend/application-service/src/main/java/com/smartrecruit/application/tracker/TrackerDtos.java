@@ -1,13 +1,18 @@
 package com.smartrecruit.application.tracker;
 
 import com.smartrecruit.application.security.RawText;
+import com.smartrecruit.application.tracker.TrackedApplication.AdaptedCv;
+import com.smartrecruit.application.tracker.TrackedApplication.Contact;
 import com.smartrecruit.application.tracker.TrackedApplication.ContractType;
 import com.smartrecruit.application.tracker.TrackedApplication.Event;
 import com.smartrecruit.application.tracker.TrackedApplication.EventType;
 import com.smartrecruit.application.tracker.TrackedApplication.Note;
+import com.smartrecruit.application.tracker.TrackedApplication.ReceivedOffer;
+import com.smartrecruit.application.tracker.TrackedApplication.SentDocument;
 import com.smartrecruit.application.tracker.TrackedApplication.Status;
 import com.smartrecruit.application.tracker.TrackedApplication.StatusChange;
 import com.smartrecruit.application.tracker.TrackedApplication.WorkMode;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -20,7 +25,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-/** Bodies of the application tracker of candidates (BE-TRACK-01 to 03). */
+/** Bodies of the application tracker of candidates (BE-TRACK-01 to 09). */
 public final class TrackerDtos {
 
     private TrackerDtos() {
@@ -64,28 +69,58 @@ public final class TrackerDtos {
     public record LetterRequest(@Size(max = 5000) String text) {
     }
 
+    public record CvRequest(
+            @NotNull @Pattern(regexp = "classique|moderne|compact") String template,
+            @Size(max = 200) String headline,
+            @Size(max = 2000) String about,
+            @NotNull @Size(max = 100) List<@NotBlank @Size(max = 100) String> skills) {
+    }
+
+    /** Nothing filled in: the offer is erased. */
+    public record OfferRequest(
+            @Min(0) @Max(1_000_000) Integer monthlySalary,
+            @Min(0) @Max(10_000_000) Integer yearlyBonus,
+            @Min(0) @Max(7) Integer remoteDays,
+            @Min(0) @Max(600) Integer commuteMinutes,
+            @Min(0) @Max(365) Integer leaveDays,
+            LocalDate startOn,
+            LocalDate answerBy,
+            @Size(max = 1000) String benefits) {
+    }
+
+    public record ContactRequest(
+            @NotBlank @Size(max = 120) String name,
+            @Size(max = 120) String role,
+            @Email @Size(max = 254) String email,
+            @Pattern(regexp = "[+0-9 ().-]{4,30}", message = "doit être un numéro de téléphone") String phone) {
+    }
+
     /** Line of the list, the board and the calendar: without the text of the offer nor of the notes. */
     public record TrackedSummary(UUID id, String title, String company, String location, ContractType contractType, WorkMode workMode,
                                  String salary, String source, String url, LocalDate deadline, Status status, LocalDate appliedOn,
-                                 int notesCount, List<Event> events, List<StatusChange> statusHistory, Instant createdAt, Instant updatedAt) {
+                                 int notesCount, List<Event> events, List<StatusChange> statusHistory, ReceivedOffer receivedOffer,
+                                 Instant createdAt, Instant updatedAt) {
 
         static TrackedSummary of(TrackedApplication t) {
             return new TrackedSummary(t.getId(), t.getTitle(), t.getCompany(), t.getLocation(), t.getContractType(), t.getWorkMode(),
                     t.getSalary(), t.getSource(), t.getUrl(), t.getDeadline(), t.getStatus(), t.getAppliedOn(),
-                    t.getNotes().size(), t.getEvents(), t.getStatusHistory(), t.getCreatedAt(), t.getUpdatedAt());
+                    t.getNotes().size(), t.getEvents(), t.getStatusHistory(), t.getReceivedOffer(),
+                    t.getCreatedAt(), t.getUpdatedAt());
         }
     }
 
     public record TrackedResponse(UUID id, String title, String company, String location, ContractType contractType, WorkMode workMode,
                                   String salary, String source, String url, String description, List<String> skills, LocalDate deadline,
                                   Status status, LocalDate appliedOn, List<StatusChange> statusHistory, List<Note> notes,
-                                  List<Event> events, String coverLetter, Instant createdAt, Instant updatedAt) {
+                                  List<Event> events, String coverLetter, AdaptedCv adaptedCv, ReceivedOffer receivedOffer,
+                                  List<Contact> contacts, List<SentDocument> documents, Instant createdAt, Instant updatedAt) {
 
         static TrackedResponse of(TrackedApplication t) {
             return new TrackedResponse(t.getId(), t.getTitle(), t.getCompany(), t.getLocation(), t.getContractType(), t.getWorkMode(),
                     t.getSalary(), t.getSource(), t.getUrl(), t.getDescription(), t.getSkills(), t.getDeadline(),
                     t.getStatus(), t.getAppliedOn(), t.getStatusHistory(), t.getNotes(), t.getEvents(),
-                    t.getCoverLetter(), t.getCreatedAt(), t.getUpdatedAt());
+                    t.getCoverLetter(), t.getAdaptedCv(), t.getReceivedOffer(), t.getContacts(), t.getDocuments(),
+                    t.getCreatedAt(), t.getUpdatedAt());
         }
     }
 }
