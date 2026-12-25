@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "SmartRecruit : suivre une offre",
+  "short_name": "SmartRecruit",
+  "description": "Enregistre l'offre d'emploi affichée dans votre suivi SmartRecruit, en un clic.",
+  "version": "1.0.0",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "action": { "default_title": "Suivre cette offre", "default_popup": "popup.html" },
+  "options_ui": { "page": "options.html" },
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" }
+}
