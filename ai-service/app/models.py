@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, String, Text, Uuid
+from sqlalchemy import JSON, DateTime, LargeBinary, String, Text, Uuid
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -50,3 +50,18 @@ class PracticeReportRow(Base):
     candidate_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     report: Mapped[dict] = mapped_column(_JSON)
+
+
+class CvEmbedding(Base):
+    """Sens d'un CV sous forme de vecteur (AI-SEARCH-01), recalculé quand le CV ou le modèle change.
+
+    Supprimé avec toutes les données du candidat sur demande RGPD.
+    """
+
+    __tablename__ = "cv_embeddings"
+
+    candidate_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    model: Mapped[str] = mapped_column(String(200))
+    text_sha256: Mapped[str] = mapped_column(String(64))
+    # Nombres de 4 octets, vecteur de longueur 1.
+    vector: Mapped[bytes] = mapped_column(LargeBinary)

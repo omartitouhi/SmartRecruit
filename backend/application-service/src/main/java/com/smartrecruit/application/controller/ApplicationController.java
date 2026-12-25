@@ -101,6 +101,16 @@ public class ApplicationController {
                 .toList();
     }
 
+    /** AI-COPILOT-01: candidates interviewed for another offer of the company, then rejected; latest first, 500 at most. */
+    @GetMapping("/past-finalists")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public List<ApplicationResponse> pastFinalists(@AuthenticationPrincipal AuthenticatedUser user, @RequestParam UUID jobId) {
+        List<Application> finalists = applicationService.pastFinalists(user.id(), jobId);
+        Map<UUID, NoteSummary> notes = noteService.summaries(finalists.stream().map(Application::getId).toList());
+        return finalists.stream().map(application -> ApplicationResponse.forTeam(application,
+                notes.getOrDefault(application.getId(), NoteSummary.NONE))).toList();
+    }
+
     /** BE-DASH-04. */
     @GetMapping(value = "/export", produces = "text/csv;charset=UTF-8")
     @PreAuthorize("hasAnyRole('RECRUITER', 'ADMIN')")

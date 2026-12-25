@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { applicationsApi, type StatusChangeOptions } from '../../api/applications';
 import { candidatesApi } from '../../api/candidates';
@@ -54,6 +54,7 @@ import { icsFilename } from '../../lib/ics';
 import { canJoinRoom, draftErrors, draftToRequest, interviewDraft, interviewState, roomPath, STATUS_MESSAGE_MAX, type InterviewDraft } from '../../lib/interview';
 import { destinations, mainMoves, placeOf, placesOf, standardPipeline, type Place } from '../../lib/pipeline';
 import { REJECTION_OPTIONS } from '../../lib/rejection';
+import { APPLICATIONS_CHANGED_EVENT } from '../../lib/copilot';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 import { type Application, type ApplicationStatus, type CandidateView, type FirstInterviewSummary, type RejectionReason, type TeamHumanReview, type TestResult } from '../../types';
 import { buildRankingCsv, rowName, type RankingRow } from './rankingCsv';
@@ -149,6 +150,11 @@ export function CandidateRankingPage() {
   const [params, setParams] = useSearchParams();
   const job = useAsync(() => jobsApi.get(jobId), [jobId]);
   const rows = useAsync(() => loadRows(jobId), [jobId]);
+  const reloadRows = rows.reload;
+  useEffect(() => {
+    window.addEventListener(APPLICATIONS_CHANGED_EVENT, reloadRows);
+    return () => window.removeEventListener(APPLICATIONS_CHANGED_EVENT, reloadRows);
+  }, [reloadRows]);
   // A move asked from the Kanban board: the detail panel confirms it like any other status change.
   const [requested, setRequested] = useState<{ id: string; place: Place; nonce: number } | null>(null);
   // Without its pipeline the offer still shows its applications, by status.

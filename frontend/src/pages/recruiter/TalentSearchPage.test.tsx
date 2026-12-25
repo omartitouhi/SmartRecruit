@@ -45,11 +45,14 @@ describe('talent search (FE-COMP-03)', () => {
     api.search.mockResolvedValue(pageOf([row]));
     show();
     expect(await screen.findByText('Java · Expert · 6 ans')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Profil recherché'), 'une personne qui a géré la paie');
     await user.type(screen.getByLabelText('Compétences'), 'Java{Enter}Docker');
     await user.selectOptions(screen.getByLabelText('Niveau minimum'), 'ADVANCED');
     await user.type(screen.getByLabelText('Ville'), 'Tunis');
     await user.click(screen.getByRole('button', { name: 'Rechercher' }));
-    expect(api.search).toHaveBeenLastCalledWith({ skills: ['Java', 'Docker'], minLevel: 'ADVANCED', location: 'Tunis', page: 0, size: 20 });
+    expect(api.search).toHaveBeenLastCalledWith({
+      q: 'une personne qui a géré la paie', skills: ['Java', 'Docker'], minLevel: 'ADVANCED', location: 'Tunis', page: 0, size: 20,
+    });
   });
 
   it('reads a profile only once the recruiter opens it', async () => {
@@ -75,7 +78,14 @@ describe('talent search (FE-COMP-03)', () => {
     show('?skills=Cobol&page=1');
     await user.click(await screen.findByRole('button', { name: 'Effacer les filtres' }));
     expect(await screen.findByText('Amira Trabelsi')).toBeInTheDocument();
-    expect(api.search).toHaveBeenLastCalledWith({ skills: [], minLevel: '', location: '', page: 0, size: 20 });
+    expect(api.search).toHaveBeenLastCalledWith({ q: '', skills: [], minLevel: '', location: '', page: 0, size: 20 });
+  });
+
+  it('says why a profile matches a free description (AI-SEARCH-01)', async () => {
+    api.search.mockResolvedValue(pageOf([{ ...row, match: { score: 82, reason: 'Compétences : Java · Expérience : Ingénieure' } }]));
+    show('?q=back-end');
+    expect(await screen.findByText('Compétences : Java · Expérience : Ingénieure')).toBeInTheDocument();
+    expect(screen.getByLabelText('Profil recherché')).toHaveValue('back-end');
   });
 
   it('turns the pages and reports an error', async () => {

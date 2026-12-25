@@ -31,6 +31,19 @@ class Settings(BaseSettings):
     # Le scoring (AI-MATCH-04) doit répondre sous 15 s, latence du LLM comprise.
     matching_timeout_seconds: float = 14.0
 
+    # Recherche par le sens dans les CV (AI-SEARCH-01), même clé ; modèle multilingue, vecteurs gardés dans ai_db.
+    openrouter_embedding_model: str = "baai/bge-m3"
+
+    # Copilote des recruteurs (AI-COPILOT-01) : il lit les données par les API de la plateforme, avec l'identité du recruteur.
+    user_service_uri: str = "http://localhost:8082"
+    job_service_uri: str = "http://localhost:8083"
+    application_service_uri: str = "http://localhost:8084"
+    copilot_timeout_seconds: float = 25.0
+
+    @property
+    def llm_ready(self) -> bool:
+        return self.ai_engine == "llm" and bool(self.openrouter_api_key)
+
     # Simulation d'entretien en vidéo (AI-INT-03) : deux serveurs locaux, aucune donnée ne sort de la plateforme.
     # Vides = simulation écrite seulement. VLM : LFM3-VL-2B derrière l'API d'OpenAI (llama.cpp, vLLM…).
     vlm_base_url: str | None = None

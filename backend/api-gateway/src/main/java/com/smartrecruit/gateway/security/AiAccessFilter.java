@@ -44,9 +44,12 @@ public class AiAccessFilter extends OncePerRequestFilter {
             Pattern.compile("/api/v1/ai/cv-parsing/candidates/" + UUID_RE)
     };
     private static final String MATCHING_SCORE = "/api/v1/ai/matching/score";
-    /** POST endpoints of the recruiters: AI-INT-01, AI-APP-02, offer assistant AI-JOB-02 to 04. */
+    /** POST endpoints of the recruiters: AI-INT-01, AI-APP-02, offer assistant AI-JOB-02 to 04, copilot AI-COPILOT-01. */
     private static final Set<String> RECRUITER_POSTS = Set.of("/api/v1/ai/interview/questions", "/api/v1/ai/applications/summary",
-            "/api/v1/ai/job-analysis/draft", "/api/v1/ai/job-analysis/bias", "/api/v1/ai/job-analysis/attractiveness");
+            "/api/v1/ai/job-analysis/draft", "/api/v1/ai/job-analysis/bias", "/api/v1/ai/job-analysis/attractiveness",
+            "/api/v1/ai/copilot/chat");
+    /** AI-COPILOT-01: tells a recruiter whether an LLM is configured. */
+    private static final String COPILOT_STATUS = "/api/v1/ai/copilot/status";
     /** AI-JOB-05: aggregated over the offers, no personal data: any signed-in user. */
     private static final String SALARY_ESTIMATE = "/api/v1/ai/salary/estimate";
     /** AI-INT-02, AI-CHAT-01: candidates only; the ai-service reads their id from the identity header, not from the body. */
@@ -92,7 +95,8 @@ public class AiAccessFilter extends OncePerRequestFilter {
         }
 
         if ("GET".equals(request.getMethod())) {
-            if (VIDEO_PRACTICE_STATUS.equals(uri) && "CANDIDATE".equals(role)) {
+            if (VIDEO_PRACTICE_STATUS.equals(uri) && "CANDIDATE".equals(role)
+                    || COPILOT_STATUS.equals(uri) && "RECRUITER".equals(role)) {
                 chain.doFilter(request, response);
                 return;
             }

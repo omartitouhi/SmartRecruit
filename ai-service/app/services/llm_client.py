@@ -1,5 +1,6 @@
 import json
 import re
+from collections.abc import Callable
 from typing import TypeVar
 
 import httpx
@@ -9,6 +10,7 @@ from app.core.config import settings
 from app.core.metrics import LLM_CALLS_IN_PROGRESS
 
 T = TypeVar("T", bound=BaseModel)
+R = TypeVar("R")
 
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$")
 
@@ -48,11 +50,6 @@ class OpenRouterClient:
     async def complete_json(
         self, system: str, user: str, schema: type[T], timeout_seconds: float | None = None
     ) -> T:
-        if not self.api_key:
-            raise LLMNotConfiguredError(
-                "Service LLM non configuré : définir OPENROUTER_API_KEY."
-            )
-
         payload = {
             "model": self.model,
             "temperature": 0,
@@ -62,29 +59,53 @@ class OpenRouterClient:
                 {"role": "user", "content": user},
             ],
         }
+        return parse_llm_json((await self._chat(payload, timeout_seconds)).get("content"), schema)
+
+    async def chat_with_tools(self, messages: list[dict], tools: list[dict], timeout_seconds: float) -> dict:
+        """Un tour de conversation avec outils (AI-COPILOT-01) : message du modèle, texte ou `tool_calls`.
+
+        Les données de candidats ne passent que par des fournisseurs qui ne les gardent pas pour s'entraîner.
+        """
+        payload = {"model": self.model, "temperature": 0, "messages": messages, "tools": tools,
+                   "provider": {"data_collection": "deny"}}
+        return await self._chat(payload, timeout_seconds)
+
+    async def embed(self, texts: list[str], model: str, timeout_seconds: float) -> list[list[float]]:
+        """Un vecteur par texte, dans le même ordre (AI-SEARCH-01)."""
+        def read(body: dict) -> list[list[float]]:
+            vectors = [item["embedding"] for item in sorted(body["data"], key=lambda item: item["index"])]
+            if len(vectors) != len(texts):
+                raise ValueError("vecteurs manquants")
+            return vectors
+
+        payload = {"model": model, "input": texts, "provider": {"data_collection": "deny"}}
+        return await self._call("embeddings", payload, timeout_seconds, read)
+
+    async def _chat(self, payload: dict, timeout_seconds: float | None) -> dict:
+        def read(body: dict) -> dict:
+            message = body["choices"][0]["message"]
+            if not isinstance(message, dict):
+                raise ValueError("message absent")
+            return message
+
+        return await self._call("chat/completions", payload, timeout_seconds, read)
+
+    async def _call(self, path: str, payload: dict, timeout_seconds: float | None, read: Callable[[dict], R]) -> R:
+        if not self.api_key:
+            raise LLMNotConfiguredError("Service LLM non configuré : définir OPENROUTER_API_KEY.")
         headers = {"Authorization": f"Bearer {self.api_key}", "X-Title": "SmartRecruit AI Service"}
         try:
             with LLM_CALLS_IN_PROGRESS.track_inprogress():
-                content = await self._post(payload, headers, timeout_seconds)
+                async with httpx.AsyncClient(transport=self.transport, timeout=timeout_seconds or self.timeout_seconds) as client:
+                    response = await client.post(f"{self.base_url}/{path}", json=payload, headers=headers)
+                    response.raise_for_status()
+                    return read(response.json())
         except httpx.TimeoutException as exc:
             raise LLMError("Le LLM n'a pas répondu dans le délai imparti.") from exc
         except httpx.HTTPStatusError as exc:
             raise LLMError(f"OpenRouter a répondu {exc.response.status_code}.") from exc
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
             raise LLMError("Réponse OpenRouter inexploitable.") from exc
-
-        return parse_llm_json(content, schema)
-
-    async def _post(self, payload: dict, headers: dict, timeout_seconds: float | None) -> str | None:
-        """Appel HTTP à OpenRouter ; renvoie le contenu texte du premier choix."""
-        async with httpx.AsyncClient(
-            transport=self.transport, timeout=timeout_seconds or self.timeout_seconds
-        ) as client:
-            response = await client.post(
-                f"{self.base_url}/chat/completions", json=payload, headers=headers
-            )
-            response.raise_for_status()
-            return response.json()["choices"][0]["message"]["content"]
 
 
 def parse_llm_json(content: str | None, schema: type[T]) -> T:

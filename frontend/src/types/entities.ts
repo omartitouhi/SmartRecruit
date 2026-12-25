@@ -161,6 +161,8 @@ export interface CandidateSearchResult {
   skills: CandidateSkill[];
   targetTitles: string[];
   availability: Availability | null;
+  /** Recherche libre (AI-SEARCH-01) : pourquoi ce profil ressemble à la description ; absent sinon. */
+  match?: { score: number; reason: string } | null;
 }
 
 /** Corps de création ou de modification d'un événement (BE-EVT-01) ; un lieu ou un lien est requis. */

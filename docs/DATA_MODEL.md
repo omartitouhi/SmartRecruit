@@ -317,7 +317,9 @@ Vue API : `CalendarConnection` = `{provider: "google"|"outlook", label, configur
 
 Tables `parsed_cvs` (dernier CV analysé par candidat), `job_analyses` (offre analysée) et `practice_reports`
 (bilans de simulation que le candidat a choisi de garder, lisibles par lui seul), voir §4 pour les contrats d'API.
-Aucun embedding ni `pgvector` : le matching est évalué par un LLM, le score global est calculé par le code.
+`cv_embeddings` garde le vecteur de chaque CV pour la recherche par le sens (`candidate_id`, `model`, `text_sha256`, `vector`), recalculé quand le CV
+change et effacé avec lui ; la comparaison se fait en mémoire, sans `pgvector`. Le matching n'utilise pas ces vecteurs : il est évalué par un LLM ou des
+règles, et le score global est calculé par le code.
 
 ---
 

@@ -52,6 +52,7 @@ describe('AppLayout', () => {
     expect(nav().queryByRole('link', { name: absent })).not.toBeInTheDocument();
     expect(nav().getByRole('link', { name: 'Tableau de bord' })).toHaveAttribute('aria-current', 'page');
     expect(Boolean(screen.queryByRole('button', { name: 'Assistant' }))).toBe(assistant);
+    expect(Boolean(screen.queryByRole('button', { name: 'Copilote' }))).toBe(role === 'RECRUITER');
     fireEvent.click(account());
     expect(Boolean(document.querySelector('.account__menu a[href="/candidate/profile"]'))).toBe(role === 'CANDIDATE');
   });

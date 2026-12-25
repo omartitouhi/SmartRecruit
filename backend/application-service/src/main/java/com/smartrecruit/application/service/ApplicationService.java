@@ -66,6 +66,8 @@ public class ApplicationService {
     /** At most this many upcoming interviews are listed (EXT-APP-02). */
     static final int UPCOMING_INTERVIEWS_LIMIT = 50;
 
+    private static final int MAX_FINALISTS = 500;
+
     private static final int DEFAULT_INTERVIEW_MINUTES = 60;
 
     /** Column size of the messages of the history. */
@@ -185,6 +187,14 @@ public class ApplicationService {
                 .sorted(Comparator.comparing((Application a) -> a.getMatchScore() == null ? null : a.getMatchScore().getScore(),
                         Comparator.nullsLast(Comparator.reverseOrder())).thenComparing(Application::getAppliedAt))
                 .toList();
+    }
+
+    /** AI-COPILOT-01: past finalists of the company who could fit this offer, which has to be one of its own. */
+    public List<Application> pastFinalists(UUID recruiterId, UUID jobId) {
+        JobSummary job = jobs.find(jobId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Offre introuvable"));
+        requireMemberOf(recruiterId, job.companyId());
+        return applications.pastFinalists(job.companyId(), jobId, ApplicationStatus.REJECTED, ApplicationStatus.INTERVIEW,
+                ApplicationStatus.ACCEPTED, ApplicationStatus.WITHDRAWN, Limit.of(MAX_FINALISTS));
     }
 
     /**

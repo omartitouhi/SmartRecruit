@@ -234,6 +234,10 @@ MY_SKILLS = c.get(ME, headers=HC1).json()["skills"]
 c.patch(ME, headers=HC1, json={"skills": [*MY_SKILLS, {"name": SKILL, "level": "ADVANCED"}]})
 check("candidat absent de la CVtheque sans accord", talents(skills=SKILL) == [])
 c.put(f"{ME}/visibility", headers=HC1, json={"phone": True, "location": True, "expectedSalary": True, "searchable": True})
+r = c.get(TALENTS, headers=H1, params={"skills": SKILL, "q": "une personne qui a fait du back-end"})
+match = next(iter(r.json().get("content", [])), {}) if r.status_code == 200 else {}
+check("CVtheque : recherche libre, avec ce qui rapproche le profil (AI-SEARCH-01)", match.get("id") == c1_id and bool((match.get("match") or {}).get("reason")), r.text[:200])
+check("CVtheque : classement interne non expose (403)", c.post(f"{GW}/ai/talent-search/rank", headers=H1, json={"query": "java", "candidateIds": [c1_id]}).status_code == 403)
 check("candidat trouve par competence et niveau", talents(skills=SKILL.lower(), minLevel="INTERMEDIATE") == [c1_id])
 check("niveau trop bas ecarte", talents(skills=SKILL, minLevel="EXPERT") == [])
 check("resultats sans coordonnees", "email" not in c.get(TALENTS, headers=H1, params={"skills": SKILL}).json()["content"][0])
@@ -377,6 +381,21 @@ check("candidats recommandes interdits a une autre entreprise (403)", c.get(f"{S
 check("invitation a postuler (204) puis doublon (409)", [c.put(f"{SOURCING}/invitations/{c1_id}", headers=H1).status_code for _ in range(2)] == [204, 409])
 check("invitation notifiee au candidat", any(n["type"] == "JOB_INVITATION" for n in c.get(f"{GW}/notifications", headers=HC1).json()["content"]))
 c.put(f"{ME}/visibility", headers=HC1, json={"phone": True, "location": True, "expectedSalary": True, "searchable": False})
+
+# ---------------------------------------------------------------- copilote des recruteurs
+section("Copilote des recruteurs (AI-COPILOT-01)")
+COPILOT = f"{GW}/ai/copilot"
+r = c.get(f"{COPILOT}/status", headers=H1)
+check("copilote : moteur et reglage manquant annonces", r.status_code == 200 and r.json()["engine"] in ("llm", "rules"), r.text[:150])
+def ask_copilot(headers, message, **more):
+    return c.post(f"{COPILOT}/chat", headers=headers, json={"message": message, **more}, timeout=70)
+r = ask_copilot(H1, "Quels sont les trois meilleurs candidats de cette offre, et pourquoi ?", jobId=job_id)
+sources = r.json().get("sources", []) if r.status_code == 200 else []
+check("copilote : reponse avec l'offre en source", any(s["jobId"] == job_id for s in sources), r.text[:300])
+r = ask_copilot(H2, "Quels sont les trois meilleurs candidats de cette offre ?", jobId=job_id)
+check("copilote : rien sur l'offre d'une autre entreprise", r.status_code in (200, 403) and job_id not in r.text, r.text[:300])
+check("copilote interdit aux candidats (403)", ask_copilot(HC1, "Bonjour").status_code == 403)
+check("copilote interdit sans token (401)", ask_copilot({}, "Bonjour").status_code == 401)
 
 # ---------------------------------------------------------------- niveaux, score pondere, preferences
 section("Niveaux, score pondere et preferences (BE-USER-10/11, AI-MATCH-05, AI-REC-05)")

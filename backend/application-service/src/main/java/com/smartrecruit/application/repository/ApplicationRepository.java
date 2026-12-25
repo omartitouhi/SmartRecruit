@@ -43,6 +43,17 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID> 
             + "and a.appliedAt >= :from and a.appliedAt < :to")
     List<Object[]> statusAndScoreOfCompany(UUID companyId, ApplicationStatus excluded, Instant from, Instant to);
 
+    /**
+     * AI-COPILOT-01: those who reached the interviews of another offer of the company and were not hired, latest application
+     * first. Left out: whoever already applied to {@code jobId}, or was hired by the company since.
+     */
+    @Query("select a from Application a where a.companyId = :companyId and a.jobId <> :jobId and a.status = :rejected "
+            + "and exists (select 1 from Application c join c.statusHistory h where c.id = a.id and h.status = :interview) "
+            + "and not exists (select b.id from Application b where b.companyId = :companyId and b.candidateId = a.candidateId "
+            + "and (b.status = :accepted or (b.jobId = :jobId and b.status <> :withdrawn))) order by a.appliedAt desc, a.id asc")
+    List<Application> pastFinalists(UUID companyId, UUID jobId, ApplicationStatus rejected, ApplicationStatus interview,
+                                    ApplicationStatus accepted, ApplicationStatus withdrawn, Limit limit);
+
     /** Applications in one of {@code statuses} made in {@code [from, to)}, with their history (EXT-DASH-01 decision delay). */
     @Query("select a from Application a where a.status in :statuses and a.appliedAt >= :from and a.appliedAt < :to")
     List<Application> decidedBetween(Collection<ApplicationStatus> statuses, Instant from, Instant to);

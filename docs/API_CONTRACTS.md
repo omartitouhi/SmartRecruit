@@ -41,7 +41,7 @@ BE-COMP, BE-JOB, BE-APP, BE-CV-02, BE-MATCH, BE-DASH, BE-ADMIN ; le frontend s'a
 | `DELETE /api/v1/users/candidates/me/photo` | CANDIDATE | 204, idempotent |
 | `GET /api/v1/users/candidates/{id}/photo` | le candidat, RECRUITER, ADMIN | `image/jpeg` ; 403 pour un autre candidat, 404 sans photo |
 | `PUT /api/v1/users/candidates/me/visibility` | CANDIDATE | `{phone, location, expectedSalary, searchable}` (BE-USER-15, BE-USER-06), quatre booléens obligatoires, `true` = visible ; `searchable` = présent dans la CVthèque, `false` par défaut → 200 profil complet ; 400 si un réglage manque, 404 sans profil |
-| `GET /api/v1/users/candidates/search` | RECRUITER, ADMIN | CVthèque (BE-USER-06) : `?skills=Java,Docker&minLevel=ADVANCED&location=Tunis&page=0&size=20` → page de `CandidateSearchResult` (voir ci-dessous), derniers profils mis à jour d'abord ; `size` ramené à 50 au plus ; 400 si plus de 10 compétences ou niveau inconnu ; les candidats encore anonymes pour l'entreprise (BE-APP-09) n'y figurent pas, 503 si application-service ne répond pas |
+| `GET /api/v1/users/candidates/search` | RECRUITER, ADMIN | CVthèque (BE-USER-06) : `?skills=Java,Docker&minLevel=ADVANCED&location=Tunis&page=0&size=20` → page de `CandidateSearchResult` (voir ci-dessous), derniers profils mis à jour d'abord ; `size` ramené à 50 au plus ; `q` (2..300 caractères) : description libre, §7.19 ; 400 si plus de 10 compétences ou niveau inconnu ; les candidats encore anonymes pour l'entreprise (BE-APP-09) n'y figurent pas, 503 si application-service ne répond pas |
 | `GET, POST /api/v1/users/talent-lists` | RECRUITER | Vivier (BE-COMP-07) : listes de l'entreprise, communes à ses membres. GET → `[{id, name, candidates, tags[]}]` ; POST `{name}` (80 caractères) → 201 ; 409 au-delà de 50 listes, 403 sans entreprise |
 | `PATCH, DELETE /api/v1/users/talent-lists/{id}` | RECRUITER | renomme `{name}` / supprime la liste et son contenu → 204 ; 404 pour la liste d'une autre entreprise |
 | `GET /api/v1/users/talent-lists/{id}/candidates` | RECRUITER | `[{candidate: CandidateSearchResult, tags[], addedAt}]`, derniers ajouts d'abord |
@@ -955,3 +955,30 @@ RECRUITER : membre de l'entreprise de l'offre, sinon 403.
   Les enregistrements sont chiffrés en base (AES-256-GCM, `CV_ENCRYPTION_KEY`).
 - Tout est effacé `retentionDays` jours après la fin (ou après la date limite), et avec les données du candidat ; ses réponses et les notes figurent dans son export.
 - ai-service : `POST /api/v1/ai/interview/first/follow-up` et `/notes`, appelés par application-service. Le gateway ne les expose pas.
+
+### 7.19 Copilote des recruteurs et recherche par le sens — ai-service, user-service, application-service (`AI-COPILOT-01`, `AI-SEARCH-01`, `FE-COPILOT-01`)
+
+| Méthode et chemin | Rôle | Corps / réponse |
+|---|---|---|
+| `GET /api/v1/ai/copilot/status` | RECRUITER | `{engine: "llm"\|"rules", limitation: RULES_ENGINE\|NO_KEY\|null}` |
+| `POST /api/v1/ai/copilot/chat` | RECRUITER | `{message(≤1000), jobId?, history: [{role: user\|assistant, text}] (10 au plus), known: [Source] (200 au plus)}` → `CopilotAnswer` ; 429 au-delà de 20 messages par minute, 403 sans entreprise, 503 si les offres ne se lisent pas |
+| `GET /api/v1/applications/past-finalists?jobId=` | RECRUITER de l'entreprise de l'offre | candidatures refusées après un entretien sur une autre offre de l'entreprise, plus récentes d'abord (500 au plus) ; sans les personnes recrutées depuis ni celles qui ont déjà postulé à l'offre |
+| `GET /api/v1/users/candidates/search?q=` | RECRUITER, ADMIN | profils les plus proches de la description d'abord, avec les autres filtres ; `match: {score, reason}` dit pourquoi ; 503 si ai-service ne répond pas |
+| `POST /api/v1/ai/talent-search/rank` | interne (user-service) | `{query, candidateIds (≤5000), limit (≤100)}` → `{engine: "semantic"\|"words", results: [{candidateId, score, reason}]}` |
+
+`CopilotAnswer` = `{reply, sources: [Source], actions: [Action], engine, limitation: RULES_ENGINE|NO_KEY|LLM_FAILED|null, unverifiedNumbers: [string]}`.
+`Source` = `{ref, kind: OFFER|APPLICATION|TALENT, label, detail, evidence[], jobId, applicationId, candidateId, firstName, anonymous}`. `reply` cite une source par sa
+référence, `[C-1a2b3c4d]`, que l'interface remplace par `label`.
+`Action` = `{type: REJECT|MESSAGE|MOVE|INVITE, jobId, jobTitle, recipients: [Source], message, rejectionReason, status, stageId, stageName}`.
+
+- **Le copilote ne modifie rien.** ai-service lit les données avec l'identité signée du recruteur (`X-Auth-*`) : chaque service applique ses droits et son audit.
+  Une action est une proposition ; après confirmation, l'interface appelle les endpoints habituels (`/applications/bulk/moves`, messages, invitations).
+- **Recrutement anonyme** : une identité masquée s'appelle « Candidat n°X », comme sur la page de classement. Elle n'est pas trouvée par son nom, et ses employeurs et écoles ne sont pas lus.
+- **Ce que reçoit le LLM** : références, scores, résultats de tests, étapes et CV analysés (sans nom, photo ni coordonnées), et ce que le recruteur écrit. Les fournisseurs
+  qui conservent les données sont exclus (`data_collection: deny`). Les réponses au premier entretien ne sont jamais lues.
+- `unverifiedNumbers` : nombres de la réponse absents des données lues. Une référence inconnue est retirée de la réponse.
+- Un tri selon l'âge, le genre, l'origine, la santé ou un autre critère protégé est refusé. Un score écarté par une revue humaine (§7.16) ne sert pas au classement.
+- **Sans LLM** (`AI_ENGINE=rules`, ou pas de clé), des règles reconnaissent : classer une offre, anciens finalistes, recherche dans la CVthèque, refus après un test échoué,
+  invitation, point sur les offres. Si le LLM échoue, les mêmes règles répondent (`LLM_FAILED`).
+- **Recherche par le sens** : vecteurs calculés par `OPENROUTER_EMBEDDING_MODEL`, gardés dans `ai_db.cv_embeddings` et effacés avec les données du candidat. Sans clé : mots,
+  synonymes du catalogue de compétences et métiers voisins. `score` compare les profils d'une même recherche ; ce n'est pas un score de compatibilité.
