@@ -6,7 +6,7 @@ import { Tag } from '../ui/Tag';
 
 /** FE-APP-07 — motif du refus lu par le candidat, avec les compétences manquantes ; rien sans motif enregistré. */
 export function RejectionNotice({ application }: { application: Application }) {
-  const entry = application.statusHistory.find((h) => h.status === 'REJECTED');
+  const entry = application.statusHistory.findLast((h) => h.status === 'REJECTED');
   if (application.status !== 'REJECTED' || !entry?.rejectionReason) return null;
   const missing = entry.missingSkills ?? [];
   return (

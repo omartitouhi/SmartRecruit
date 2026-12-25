@@ -3,16 +3,22 @@ import { toCsv } from '../../lib/csv';
 import { APPLICATION_STATUS, formatScore } from '../../lib/format';
 import { buildInterviewIcs } from '../../lib/ics';
 import { EVALUATION_CRITERIA, isEvaluable, OPINION_MAX, summarizeEvaluations } from '../../lib/evaluation';
+import { fillTemplate } from '../../lib/messageTemplate';
+import { BULK_MAX } from '../../lib/pipeline';
 import { interviewState, STATUS_MESSAGE_MAX, validateInterview, validateProposal } from '../../lib/interview';
 import {
   APPLICATION_STATUS_TRANSITIONS,
+  type Account,
   type Application,
   type ApplicationNote,
+  type ApplicationStatus,
   type Interview,
   type InterviewRequest,
+  type PipelineTrigger,
   type UpcomingInterview,
 } from '../../types';
-import type { ApplicationsApi, NoteRequest } from '../applications';
+import type { ApplicationsApi, BulkMoveResult, NoteRequest, ScreeningReply, StatusChangeOptions } from '../applications';
+import { pipelineOf, stageOf } from './pipelines';
 import { generateInterviewQuestions } from './interviewQuestions';
 import { computeMatch, missingSkills } from './scoring';
 import {
@@ -70,6 +76,12 @@ const forCandidate = (application: Application): Application => ({
   screeningAnswers: application.screeningAnswers?.map((a) => ({ ...a, matches: null })),
   outOfCriteria: null,
   referredBy: null,
+  // The stages are internal: neither their names nor the silent moves between them reach the candidate.
+  stageId: null,
+  pastInterviews: application.pastInterviews?.map((p) => ({ ...p, stageName: null })),
+  statusHistory: application.statusHistory
+    .filter((h, i, all) => h.message || h.status !== all[i - 1]?.status)
+    .map((h) => ({ ...clone(h), stageName: null })),
 });
 
 function toInterview(request: InterviewRequest): Interview {
@@ -112,63 +124,201 @@ function canReadNotes(applicationId: string) {
   return { account, application };
 }
 
+interface Move extends Omit<StatusChangeOptions, 'message'> {
+  /** null for a rule of the pipeline. */
+  actorId: string | null;
+  status: ApplicationStatus;
+  message: string | null;
+}
+
+/** BE-APP-04, BE-PIPE-02 — same rules as ApplicationService.move. */
+function move(application: Application, { actorId, status, stageId, message, interview: request, rejectionReason }: Move) {
+  const pipeline = pipelineOf(application.jobId);
+  const from = stageOf(pipeline, application);
+  const stage = stageId ? pipeline.stages.find((s) => s.id === stageId) : pipeline.stages.find((s) => s.phase === status);
+  if (stageId && !stage) throw new HttpError(400, 'Cette étape ne fait pas partie du pipeline de l’offre');
+  if (stageId && stage!.phase !== status) throw new HttpError(400, `L’étape « ${stage!.name} » ne correspond pas au statut ${status}`);
+  const betweenStages = Boolean(stageId) && status === application.status;
+  if (betweenStages && stage!.id === from?.id) throw new HttpError(409, `La candidature est déjà à l’étape « ${stage!.name} »`);
+  // Withdrawing is reserved to the candidate; every other move follows ALLOWED_TRANSITIONS.
+  if (status === 'WITHDRAWN' || (!betweenStages && !APPLICATION_STATUS_TRANSITIONS[application.status].includes(status))) {
+    throw new HttpError(400, `Transition impossible : ${application.status} → ${status}.`);
+  }
+  if (request && status !== 'INTERVIEW') throw new HttpError(400, 'Un entretien ne peut être fourni qu’avec le statut INTERVIEW.');
+  if (rejectionReason && status !== 'REJECTED') throw new HttpError(400, 'Un motif de refus ne peut être fourni qu’avec le statut REJECTED.');
+  if (message && message.length > STATUS_MESSAGE_MAX) {
+    throw new HttpError(400, 'Requête invalide', { message: `${STATUS_MESSAGE_MAX} caractères maximum` });
+  }
+  const interview = request ? toInterview(request) : null;
+  if (betweenStages && status === 'INTERVIEW') closeRound(application, from?.name ?? null);
+  const wasHidden = identityHidden(application);
+  const profile = findProfile(application.candidateId);
+  application.status = status;
+  application.stageId = stage?.id ?? null;
+  application.statusHistory.push({
+    status,
+    changedAt: now(),
+    changedBy: actorId,
+    message,
+    stageName: stage?.name ?? null,
+    ...(rejectionReason ? { rejectionReason } : {}),
+    ...(rejectionReason === 'SKILLS' && profile ? { missingSkills: missingSkills(profile, findJob(application.jobId)) } : {}),
+  });
+  const actor = actorId ?? application.candidateId;
+  if (wasHidden && !identityHidden(application)) audit('IDENTITY_REVEALED', 'Application', application.id, actor);
+  if (interview) application.interview = interview;
+  const action = actorId === null ? 'APPLICATION_MOVED_BY_RULE' : betweenStages ? 'APPLICATION_STAGE_CHANGED' : 'APPLICATION_STATUS_CHANGED';
+  audit(action, 'Application', application.id, actor);
+  if (interview) audit('INTERVIEW_SCHEDULED', 'Application', application.id, actor);
+}
+
+/** BE-PIPE-03 — an interview that took place goes to the past ones; one still ahead must be cancelled first. */
+function closeRound(application: Application, stageName: string | null) {
+  const { interview } = application;
+  if (!interview) return;
+  if (interviewState(interview) !== 'CANCELLED') {
+    if (interviewState(interview) !== 'CONFIRMED' || !interview.scheduledAt || Date.parse(interview.scheduledAt) > Date.now()) {
+      throw new HttpError(409, 'Un entretien est encore prévu à cette étape : annulez-le ou attendez qu’il ait lieu');
+    }
+    const { scheduledAt, durationMinutes, mode, type } = interview;
+    const round = application.interviewRound ?? 1;
+    application.pastInterviews = [
+      ...(application.pastInterviews ?? []),
+      { round, stageName, scheduledAt, durationMinutes, mode, type: type ?? null },
+    ];
+    application.interviewRound = round + 1;
+  }
+  application.interview = null;
+}
+
+function personalized(message: string | null, application: Application) {
+  if (!message) return null;
+  const prenom = identityHidden(application) ? null : findProfile(application.candidateId)?.firstName;
+  return fillTemplate(message, { prenom, offre: findJob(application.jobId).title });
+}
+
+/** BE-PIPE-04 — only ever forward, and never out of a decision; a rule that cannot apply changes nothing. */
+export function applyRule(application: Application, trigger: PipelineTrigger) {
+  const pipeline = pipelineOf(application.jobId);
+  const rule = pipeline.rules.find((r) => r.trigger === trigger);
+  const target = pipeline.stages.find((s) => s.id === rule?.targetStageId);
+  const from = stageOf(pipeline, application);
+  if (!rule || !target || (application.status !== 'RECEIVED' && !from)) return;
+  if (from && pipeline.stages.indexOf(target) <= pipeline.stages.indexOf(from)) return;
+  try {
+    move(application, { actorId: null, status: target.phase, stageId: target.id, message: personalized(rule.message, application) });
+  } catch {
+    // As in application-service: the recruiter moves the application by hand.
+  }
+}
+
+/** Criteria of the stage the application is in, else the default ones (BE-PIPE-03). */
+function gridOf(application: Application) {
+  const own = stageOf(pipelineOf(application.jobId), application)?.criteria ?? [];
+  return own.length ? own.map((label) => ({ key: label, label })) : EVALUATION_CRITERIA;
+}
+
+/** BE-APP-01: the checks of an application, in the contract order. */
+function checkApplication(account: Account, jobId: string, coverLetter: string | undefined, answers: ScreeningReply[]) {
+  closeExpiredJobs();
+  const job = findJob(jobId);
+  if (job.status !== 'PUBLISHED') throw new HttpError(409, 'Cette offre n’accepte plus de candidatures.');
+  if (deadlinePassed(job.applicationDeadline)) throw new HttpError(409, 'La date limite de candidature est dépassée.');
+  const profile = findProfile(account.id);
+  if (!profile || !profile.cvUrl) {
+    throw new HttpError(422, 'Complétez votre profil et déposez votre CV avant de postuler.');
+  }
+  if (db.applications.some((a) => a.jobId === jobId && a.candidateId === account.id && a.status !== 'WITHDRAWN')) {
+    throw new HttpError(409, 'Vous avez déjà postulé à cette offre.');
+  }
+  const letter = coverLetter?.trim() || null;
+  if (letter && letter.length > COVER_LETTER_MAX) {
+    throw new HttpError(400, 'Requête invalide', { coverLetter: `${COVER_LETTER_MAX} caractères maximum` });
+  }
+  // BE-JOB-09: same checks as application-service.
+  const screeningAnswers = (job.screeningQuestions ?? []).map((q) => {
+    const answer = answers.find((a) => a.questionId === q.id)?.answer.trim() || null;
+    if (!answer && q.required) throw new HttpError(400, `Réponse obligatoire : ${q.text}`);
+    const choices = q.type === 'YES_NO' ? ['YES', 'NO'] : q.options;
+    if (answer && q.type !== 'TEXT' && !choices.includes(answer)) throw new HttpError(400, `Réponse non proposée : ${q.text}`);
+    return { questionId: q.id, question: q.text, answer, matches: q.expectedAnswer ? q.expectedAnswer === answer : null };
+  });
+  return { job, profile, letter, screeningAnswers };
+}
+
+function send(account: Account, jobId: string, coverLetter?: string, answers: ScreeningReply[] = []) {
+  const { job, profile, letter, screeningAnswers } = checkApplication(account, jobId, coverLetter, answers);
+  const referral = db.referrals.find((r) => r.jobId === jobId && r.email === account.email.toLowerCase());
+  const stamp = now();
+  const application: Application = {
+    id: uuid(),
+    jobId,
+    candidateId: account.id,
+    status: 'RECEIVED',
+    matchScore: null,
+    appliedAt: stamp,
+    statusHistory: [{ status: 'RECEIVED', changedAt: stamp, changedBy: account.id, message: null }],
+    coverLetter: letter,
+    interview: null,
+    notesCount: null,
+    averageRating: null,
+    anonymous: Boolean(job.anonymous),
+    screeningAnswers,
+    outOfCriteria: screeningAnswers.some((a) => a.matches === false),
+    referredBy: referral?.referrerId ?? null,
+  };
+  db.applications.push(application);
+  if (screeningAnswers.some((a) => a.matches !== null) && !application.outOfCriteria) applyRule(application, 'SCREENING_PASSED');
+  save();
+  setTimeout(() => {
+    const stored = db.applications.find((a) => a.id === application.id);
+    if (stored && !stored.matchScore) {
+      stored.matchScore = computeMatch(profile, job);
+      save();
+    }
+  }, SCORE_DELAY_MS);
+  return forCandidate(application);
+}
+
+/** BE-APP-11: what waited for the email to be verified; an application refused in the meantime is dropped. */
+function sendPending(account: Account) {
+  const waiting = db.pendingApplications.filter((p) => p.candidateId === account.id);
+  if (!waiting.length) return;
+  db.pendingApplications = db.pendingApplications.filter((p) => p.candidateId !== account.id);
+  for (const { jobId, coverLetter, answers } of waiting) {
+    try {
+      send(account, jobId, coverLetter, answers);
+    } catch {
+      // The real service tells the candidate with a notification.
+    }
+  }
+  save();
+}
+
 export const mockApplicationsApi: ApplicationsApi = {
-  async apply(jobId, coverLetter, answers = []) {
+  async apply(jobId, coverLetter, answers) {
     await delay(500);
     const account = requireRole('CANDIDATE');
     requireVerifiedEmail(account);
-    closeExpiredJobs();
-    const job = findJob(jobId);
-    if (job.status !== 'PUBLISHED') throw new HttpError(409, 'Cette offre n’accepte plus de candidatures.');
-    if (deadlinePassed(job.applicationDeadline)) throw new HttpError(409, 'La date limite de candidature est dépassée.');
-    const profile = findProfile(account.id);
-    if (!profile || !profile.cvUrl) {
-      throw new HttpError(422, 'Complétez votre profil et déposez votre CV avant de postuler.');
-    }
-    if (db.applications.some((a) => a.jobId === jobId && a.candidateId === account.id && a.status !== 'WITHDRAWN')) {
-      throw new HttpError(409, 'Vous avez déjà postulé à cette offre.');
-    }
-    const letter = coverLetter?.trim() || null;
-    if (letter && letter.length > COVER_LETTER_MAX) {
-      throw new HttpError(400, 'Requête invalide', { coverLetter: `${COVER_LETTER_MAX} caractères maximum` });
-    }
-    // BE-JOB-09: same checks as application-service.
-    const screeningAnswers = (job.screeningQuestions ?? []).map((q) => {
-      const answer = answers.find((a) => a.questionId === q.id)?.answer.trim() || null;
-      if (!answer && q.required) throw new HttpError(400, `Réponse obligatoire : ${q.text}`);
-      const choices = q.type === 'YES_NO' ? ['YES', 'NO'] : q.options;
-      if (answer && q.type !== 'TEXT' && !choices.includes(answer)) throw new HttpError(400, `Réponse non proposée : ${q.text}`);
-      return { questionId: q.id, question: q.text, answer, matches: q.expectedAnswer ? q.expectedAnswer === answer : null };
-    });
-    const referral = db.referrals.find((r) => r.jobId === jobId && r.email === account.email.toLowerCase());
-    const stamp = now();
-    const application: Application = {
-      id: uuid(),
-      jobId,
-      candidateId: account.id,
-      status: 'RECEIVED',
-      matchScore: null,
-      appliedAt: stamp,
-      statusHistory: [{ status: 'RECEIVED', changedAt: stamp, changedBy: account.id, message: null }],
-      coverLetter: letter,
-      interview: null,
-      notesCount: null,
-      averageRating: null,
-      anonymous: Boolean(job.anonymous),
-      screeningAnswers,
-      outOfCriteria: screeningAnswers.some((a) => a.matches === false),
-      referredBy: referral?.referrerId ?? null,
-    };
-    db.applications.push(application);
+    return send(account, jobId, coverLetter, answers);
+  },
+
+  async applyPending(jobId, coverLetter, answers) {
+    await delay();
+    const account = requireRole('CANDIDATE');
+    if (account.emailVerified !== false) throw new HttpError(409, 'Votre adresse e-mail est vérifiée : postulez directement.');
+    checkApplication(account, jobId, coverLetter, answers ?? []);
+    const createdAt = now();
+    db.pendingApplications = db.pendingApplications.filter((p) => p.candidateId !== account.id || p.jobId !== jobId);
+    db.pendingApplications.push({ jobId, candidateId: account.id, coverLetter, answers, createdAt });
     save();
-    setTimeout(() => {
-      const stored = db.applications.find((a) => a.id === application.id);
-      if (stored && !stored.matchScore) {
-        stored.matchScore = computeMatch(profile, job);
-        save();
-      }
-    }, SCORE_DELAY_MS);
-    return forCandidate(application);
+    return { jobId, createdAt };
+  },
+
+  async pending() {
+    await delay();
+    const account = requireRole('CANDIDATE');
+    return db.pendingApplications.filter((p) => p.candidateId === account.id).map(({ jobId, createdAt }) => ({ jobId, createdAt }));
   },
 
   async exportCsv(jobId) {
@@ -178,9 +328,9 @@ export const mockApplicationsApi: ApplicationsApi = {
     const rows = applications.map((a, i) => {
       const profile = findProfile(a.candidateId);
       const name = a.anonymous ? `Candidat n°${i + 1}` : profile ? `${profile.firstName} ${profile.lastName}` : 'Compte supprimé';
-      return [name, APPLICATION_STATUS[a.status].label, a.matchScore ? formatScore(a.matchScore.score) : '', a.appliedAt.slice(0, 10)];
+      return [name, APPLICATION_STATUS[a.status].label, a.matchScore ? formatScore(a.matchScore.score) : '', a.appliedAt.slice(0, 10), stageOf(pipelineOf(jobId), a)?.name ?? ''];
     });
-    return new Blob([toCsv([['Nom', 'Statut', 'Score', 'Date de candidature'], ...rows])], { type: 'text/csv;charset=utf-8' });
+    return new Blob([toCsv([['Nom', 'Statut', 'Score', 'Date de candidature', 'Étape'], ...rows])], { type: 'text/csv;charset=utf-8' });
   },
 
   async coverLetter(candidateId, jobId) {
@@ -256,6 +406,7 @@ export const mockApplicationsApi: ApplicationsApi = {
   async mine() {
     await delay();
     const account = requireRole('CANDIDATE');
+    if (account.emailVerified !== false) sendPending(account);
     return db.applications
       .filter((a) => a.candidateId === account.id)
       .sort((a, b) => b.appliedAt.localeCompare(a.appliedAt))
@@ -278,38 +429,29 @@ export const mockApplicationsApi: ApplicationsApi = {
     const account = requireRole('RECRUITER');
     const application = findApplication(applicationId);
     assertOwnsJob(account.id, application.jobId);
-    // Withdrawing is reserved to the candidate; every other move follows ALLOWED_TRANSITIONS.
-    if (status === 'WITHDRAWN' || !APPLICATION_STATUS_TRANSITIONS[application.status].includes(status)) {
-      throw new HttpError(400, `Transition impossible : ${application.status} → ${status}.`);
-    }
-    if (options.interview && status !== 'INTERVIEW') {
-      throw new HttpError(400, 'Un entretien ne peut être fourni qu’avec le statut INTERVIEW.');
-    }
-    if (options.rejectionReason && status !== 'REJECTED') {
-      throw new HttpError(400, 'Un motif de refus ne peut être fourni qu’avec le statut REJECTED.');
-    }
-    const wasHidden = identityHidden(application);
-    const message = options.message?.trim() || null;
-    if (message && message.length > STATUS_MESSAGE_MAX) {
-      throw new HttpError(400, 'Requête invalide', { message: `${STATUS_MESSAGE_MAX} caractères maximum` });
-    }
-    const interview = options.interview ? toInterview(options.interview) : null;
-    application.status = status;
-    const profile = findProfile(application.candidateId);
-    application.statusHistory.push({
-      status,
-      changedAt: now(),
-      changedBy: account.id,
-      message: signed(account.id, message),
-      ...(options.rejectionReason ? { rejectionReason: options.rejectionReason } : {}),
-      ...(options.rejectionReason === 'SKILLS' && profile ? { missingSkills: missingSkills(profile, findJob(application.jobId)) } : {}),
-    });
-    if (wasHidden && !identityHidden(application)) audit('IDENTITY_REVEALED', 'Application', application.id, account.id);
-    if (interview) application.interview = interview;
-    audit('APPLICATION_STATUS_CHANGED', 'Application', application.id, account.id);
-    if (interview) audit('INTERVIEW_SCHEDULED', 'Application', application.id, account.id);
+    move(application, { ...options, actorId: account.id, status, message: signed(account.id, options.message?.trim() || null) });
     save();
     return forRecruiter(application);
+  },
+
+  async bulkMove({ applicationIds, message, ...target }) {
+    await delay();
+    const account = requireRole('RECRUITER');
+    if (!applicationIds.length || applicationIds.length > BULK_MAX) throw new HttpError(400, `De 1 à ${BULK_MAX} candidatures à la fois`);
+    const result: BulkMoveResult = { updated: [], failed: [] };
+    for (const id of new Set(applicationIds)) {
+      try {
+        const application = findApplication(id);
+        assertOwnsJob(account.id, application.jobId);
+        const text = signed(account.id, message?.trim() || null);
+        move(application, { ...target, actorId: account.id, message: personalized(text, application) });
+        result.updated.push(forRecruiter(application));
+      } catch (err) {
+        result.failed.push({ applicationId: id, error: (err as Error).message });
+      }
+    }
+    save();
+    return result;
   },
 
   async scheduleInterview(applicationId, request) {
@@ -538,10 +680,13 @@ export const mockApplicationsApi: ApplicationsApi = {
     };
   },
 
-  async evaluations(applicationId) {
+  async evaluations(applicationId, asked) {
     await delay();
-    canReadNotes(applicationId);
-    return clone(summarizeEvaluations(applicationId, db.evaluations.filter((e) => e.applicationId === applicationId)));
+    const { application } = canReadNotes(applicationId);
+    const current = application.interviewRound ?? 1;
+    const round = asked ?? current;
+    const evaluations = db.evaluations.filter((e) => e.applicationId === applicationId && (e.round ?? 1) === round);
+    return { ...clone(summarizeEvaluations(applicationId, evaluations, round === current ? gridOf(application) : [])), round };
   },
 
   async saveEvaluation(applicationId, { scores, opinion, recommendation }) {
@@ -552,11 +697,12 @@ export const mockApplicationsApi: ApplicationsApi = {
     if (!isEvaluable(application.interview)) {
       throw new HttpError(409, 'L’entretien doit être confirmé (ou passé) pour être évalué.');
     }
+    const grid = gridOf(application);
     const keys = Object.keys(scores ?? {});
-    if (keys.length !== EVALUATION_CRITERIA.length || EVALUATION_CRITERIA.some((c) => !keys.includes(c.key))) {
+    if (keys.length !== grid.length || grid.some((c) => !keys.includes(c.key))) {
       throw new HttpError(400, 'Notez chaque critère de la grille.');
     }
-    if (EVALUATION_CRITERIA.some((c) => !Number.isInteger(scores[c.key]) || scores[c.key] < 1 || scores[c.key] > 5)) {
+    if (grid.some((c) => !Number.isInteger(scores[c.key]) || scores[c.key] < 1 || scores[c.key] > 5)) {
       throw new HttpError(400, 'Chaque critère se note de 1 à 5.');
     }
     const fieldErrors: Record<string, string> = {};
@@ -565,9 +711,12 @@ export const mockApplicationsApi: ApplicationsApi = {
     if (!recommendation) fieldErrors.recommendation = 'Choisissez une recommandation.';
     if (Object.keys(fieldErrors).length) throw new HttpError(400, 'La requête contient des champs invalides', fieldErrors);
     const at = now();
-    let evaluation = db.evaluations.find((e) => e.applicationId === applicationId && e.authorId === account.id);
+    const round = application.interviewRound ?? 1;
+    let evaluation = db.evaluations.find(
+      (e) => e.applicationId === applicationId && e.authorId === account.id && (e.round ?? 1) === round,
+    );
     if (!evaluation) {
-      evaluation = { id: uuid(), applicationId, authorId: account.id, scores, opinion: '', recommendation, createdAt: at, updatedAt: at };
+      evaluation = { id: uuid(), applicationId, authorId: account.id, round, scores, opinion: '', recommendation, createdAt: at, updatedAt: at };
       db.evaluations.push(evaluation);
     }
     Object.assign(evaluation, { scores: { ...scores }, opinion: opinion.trim(), recommendation, updatedAt: at });

@@ -118,4 +118,4 @@ def test_rgpd_export_without_parsed_cv_is_empty():
     response = client.get(f"/api/v1/ai/candidates/{uuid.uuid4()}/data")
 
     assert response.status_code == 200
-    assert response.json() == {"parsedCv": None, "parsedAt": None}
+    assert response.json() == {"parsedCv": None, "parsedAt": None, "practiceReports": []}

@@ -101,6 +101,7 @@ que le candidat voit déjà sont exportées : ni notes ni évaluations d'équipe
   "profile": {"…": "CandidateProfileResponse complet : skills et languages avec niveaux, experiences, education, preferences"},
   "cv": {"uploaded": true, "analysisStatus": "DONE", "analysedAt": "2026-09-03T08:00:00Z",
          "extractedData": {"skills": ["Java"], "experiences": [], "education": [], "languages": ["Anglais"]}},
+  "practiceReports": [{"id": "…", "jobTitle": "Développeur Java", "score": 74, "exchanges": ["…"]}],
   "applications": [{"id": "…", "jobId": "…", "status": "INTERVIEW", "appliedAt": "…", "coverLetter": "…|null",
                     "matchScore": {"score": 72.5, "criteria": []}, "statusHistory": [{"status": "RECEIVED", "changedAt": "…", "message": null}]}],
   "messages": [{"applicationId": "…", "status": "INTERVIEW", "sentAt": "…", "message": "Votre profil nous intéresse"}],
@@ -113,7 +114,7 @@ que le candidat voit déjà sont exportées : ni notes ni évaluations d'équipe
 ```
 
 `cv.extractedData` vaut `null` sans CV analysé, `{"unavailable": true}` si ai-service ne répond pas. Un service indisponible
-marque toutes ses sections (`applications`, `messages`, `interviews`, `notifications` pour application-service ; `savedJobs`,
+marque toutes ses sections (`practiceReports` pour ai-service ; `applications`, `messages`, `interviews`, `notifications` pour application-service ; `savedJobs`,
 `skillBadges` pour job-service ; `account` pour auth-service).
 
 Internes :
@@ -124,6 +125,8 @@ Internes :
 - `GET /internal/v1/candidates/{id}/readiness` → `{profileComplete, hasCv, cvAnalysisStatus, cvParsedAt|null, skills[CandidateSkill], languages[{language, level|null}]}` ;
   `profileComplete` = prénom, nom, email renseignés ; `skills` = compétences du profil avec niveau (AI-MATCH-05) et `languages` = langues
   avec niveau CECRL (AI-MATCH-06), lues par application-service pour le score ; 404 si pas de profil.
+- `POST /internal/v1/candidates/groups` `[candidateId]` (1000 au plus, 400 au-delà) → `{"<id>": {education|null, location|null, experience|null}}`
+  (BE-FAIR-02) : tranches seulement (`BAC`…`BAC_8`, ville, `UNDER_2|FROM_2_TO_5|FROM_5_TO_8|OVER_8`) ; un compte supprimé est absent.
 - `GET /internal/v1/candidates/{id}/preferences` → `CandidatePreferences` (BE-USER-13), lu par job-service pour les recommandations
   (AI-REC-05) ; 404 si pas de profil.
 - `POST /internal/v1/candidates/{id}/inactivity-purge` → 204 (BE-SEC-06) : appelé par le job de purge RGPD d'auth-service pour
@@ -153,8 +156,8 @@ Internes :
 | Méthode et chemin | Rôle | Corps / réponse |
 |---|---|---|
 | `POST /api/v1/jobs` | RECRUITER | `{title(req ≤255), missions(req 20..20000), profile?, offer?, requiredSkills(req, 1..50, au moins une obligatoire), experienceLevel, contractType, location(req ≤255)}` — pas de `companyId` (déduit de l'entreprise du recruteur via user-service ; **403** s'il n'en a pas) → 201 `JobResponse` `PUBLISHED`, `publishedAt` = maintenant ; 400 + `fieldErrors` ; après commit, analyse IA asynchrone best effort (`POST /api/v1/ai/job-analysis/analyze`, voir « Analyse et recommandations » ci-dessous) |
-| `GET /api/v1/jobs` | tout connecté | paramètres `keyword` (titre/description), `location`, `skills` (liste séparée par virgules, au moins une), `contractType`, `experienceLevel`, `companyId` (UUID ou `me`), `status` (admin / `me`), `page=0`, `size=20` (≤50). Candidats et défaut : **seulement `PUBLISHED`** ; `companyId=me` (RECRUITER) : toutes les offres de son entreprise + `applicationsCount` (appel interne, 0 si indisponible) ; ADMIN : tous statuts. Tri `publishedAt` décroissant → `Page<JobSummary>` |
-| `GET /api/v1/jobs/facets` | tous (connecté) | Mêmes filtres que la recherche → `{locations, contractTypes, experienceLevels}`, listes de `{value, count}` ; le filtre sur un champ est ignoré pour ses propres nombres ; 10 villes au plus (BE-OPS-15) |
+| `GET /api/v1/jobs` | **public** (`BE-JOB-25`) | paramètres `keyword` (titre/description), `location`, `skills` (liste séparée par virgules, au moins une), `contractType`, `experienceLevel`, `companyId` (UUID ou `me`), `status` (admin / `me`), `page=0`, `size=20` (≤50). Candidats et défaut : **seulement `PUBLISHED`** ; `companyId=me` (RECRUITER) : toutes les offres de son entreprise + `applicationsCount` (appel interne, 0 si indisponible) ; ADMIN : tous statuts. Tri `publishedAt` décroissant → `Page<JobSummary>` |
+| `GET /api/v1/jobs/facets` | **public** (`BE-JOB-25`) | Mêmes filtres que la recherche → `{locations, contractTypes, experienceLevels}`, listes de `{value, count}` ; le filtre sur un champ est ignoré pour ses propres nombres ; 10 villes au plus (BE-OPS-15) |
 | `GET /api/v1/jobs/{id}` | **public** (`BE-JOB-08`) | `JobSummary` ; un visiteur ou un candidat ne voit que `PUBLISHED` (sinon 404), sans `applicationsCount` ni `moderationReason` ; propriétaire/admin tout |
 | `PATCH /api/v1/jobs/{id}` | RECRUITER propriétaire | merge patch (title, missions, profile, offer, requiredSkills, experienceLevel, contractType, location ; `description` seule = nouvelles missions) → `JobResponse`, `updatedAt` mis à jour, nouvelle analyse IA si titre/sections/compétences (poids compris) ou faits comparés aux préférences (contrat, mode de travail, ville, salaire) changent ; **403** autre entreprise ; **409** si `CLOSED`/`MODERATED` |
 | `PATCH /api/v1/jobs/{id}/status` | RECRUITER propriétaire | `{status}` transitions `DRAFT→PUBLISHED`, `PUBLISHED→CLOSED`, `CLOSED→PUBLISHED` ; autre transition → 400 ; offre `MODERATED` → 403 ; une offre clôturée disparaît de la recherche candidat |
@@ -198,7 +201,7 @@ requises, sinon 3 (50/30/20, résultat inchangé). `minEducation` fixe le diplô
 Internes :
 - `GET /internal/v1/applications/counts?jobIds=a,b` → `{ "<jobId>": n }` (hors `WITHDRAWN`).
 - `GET /internal/v1/applications/stats?companyId=` (optionnel) → `{total, byStatus{...}, averageMatchScore|null, accepted, decided, acceptanceRate|null}` (`decided` = `ACCEPTED`+`REJECTED`).
-- `GET /internal/v1/candidates/{candidateId}/export` (BE-USER-05) → `{applications, messages, interviews, notifications}` du candidat
+- `GET /internal/v1/candidates/{candidateId}/export` (BE-USER-05) → `{applications, messages, interviews, notifications, …, humanReviews}` du candidat
   (forme ci-dessus, §1 ; listes vides sans donnée), candidatures et notifications les plus récentes d'abord.
 - Audit : changement de statut → événement `audit.recorded` sur RabbitMQ, ou `POST {dashboard}/internal/v1/audit-events` sans RabbitMQ
   (BE-OPS-13, voir `docs/DEVOPS.md`) ; analyse d'offre et score de candidature passent de même par la file `ai-service.jobs`.
@@ -249,7 +252,7 @@ Interne : `POST /internal/v1/audit-events` `{actorId, action, resourceType, reso
 Actions : `CV_VIEWED`, `PROFILE_VIEWED`, `APPLICATION_STATUS_CHANGED`, `USER_STATUS_CHANGED`, `JOB_MODERATED`,
 `PERSONAL_DATA_EXPORTED` (BE-USER-05, `resourceType` `CANDIDATE`), `ACCOUNT_PURGED_INACTIVE` (BE-SEC-06, acteur SYSTEM =
 UUID nul, `resourceType` `CANDIDATE`), `COMPANY_REVIEW_PUBLISHED` et `COMPANY_REVIEW_HIDDEN` (`BE-COMP-06`, `resourceType`
-`COMPANY_REVIEW`).
+`COMPANY_REVIEW`), `HUMAN_REVIEW_REQUESTED` et `HUMAN_REVIEW_ANSWERED` (`BE-FAIR-03`, `resourceType` `APPLICATION`).
 Un module source d'une statistique indisponible ne casse pas la réponse : la valeur concernée est `null` (compteurs : 0 documenté).
 
 ## 6. Frontend
@@ -389,6 +392,7 @@ candidat et aux recruteurs de l'entreprise (403 sinon ; 409 sans entretien confi
 | `POST /peers/{peerId}/sync` `{media, received: id[], chatCount}` | `{participants[], signals[], chat[]\|null, closesAt}`, appelé chaque seconde ; `received` acquitte les signaux ; 404 = remplacé par une autre fenêtre, 409 = salle fermée |
 | `POST /peers/{peerId}/signals` `{to, data}` | 204 ; `data` = description de session ou candidats ICE en JSON, transmis tels quels |
 | `POST /peers/{peerId}/chat` `{content ≤ 2000}` | 204 |
+| `POST /peers/{peerId}/run` `{language, code ≤ 50 000, input? ≤ 20 000}` | `BE-CODE-04` : lance le code de l'éditeur partagé → `{status, stdout, stderr, durationMs}` ; 409 si un lancement est en cours dans la salle, 503 si code-runner ne répond pas |
 | `DELETE /peers/{peerId}` | 204, idempotent |
 
 L'image et le son vont directement d'un navigateur à l'autre (WebRTC) : ils ne passent pas par le serveur et ne sont pas enregistrés.
@@ -450,7 +454,7 @@ candidat** (ni dans ses vues, ni dans l'export de ses données `GET /internal/v1
 - Évaluable : entretien `CONFIRMED` (ou planifié directement, sans statut), ou dont `scheduledAt` est passé, et jamais `CANCELLED`.
 - `EvaluationRequest` = `{scores: {TECHNICAL_SKILLS, COMMUNICATION, MOTIVATION, CULTURE_FIT} (chacun 1..5, tous obligatoires, aucune autre clé),
   opinion (1..2000), recommendation: FAVORABLE | RESERVE | DEFAVORABLE}` ; 400 + `fieldErrors` pour `opinion`/`recommendation`/`scores` absents.
-- Critères par défaut : `TECHNICAL_SKILLS` « Compétences techniques », `COMMUNICATION` « Communication », `MOTIVATION` « Motivation »,
+- Critères par défaut, remplacés par ceux de l'étape si elle en a (§7.14) : `TECHNICAL_SKILLS` « Compétences techniques », `COMMUNICATION` « Communication », `MOTIVATION` « Motivation »,
   `CULTURE_FIT` « Adéquation culturelle ».
 - `InterviewEvaluation` = `{id, applicationId, authorId, scores, opinion, recommendation, createdAt, updatedAt}`.
 - `EvaluationSummary` = `{applicationId, count, criteria: [{key, label, average|null}] (les 4, ordre de la grille), overallAverage|null,
@@ -495,7 +499,7 @@ nom inconnu rendu tel quel). Best effort : IA indisponible → noms gardés comm
 entreprise → 400 `fieldErrors.siteId`. Changer `location` seul, ou envoyer `siteId: null`, détache l'offre du site.
 
 **Lecture sans compte (`BE-JOB-08`).** Le gateway laisse passer sans jeton les seuls `GET` de `security.public-reads` : une offre et sa couverture,
-une entreprise et ses photos. Tout le reste répond 401, y compris la recherche `GET /jobs` et les avis. Une offre `DRAFT`, `CLOSED` ou `MODERATED` → 404.
+une entreprise et ses photos, la recherche d'offres et les adresses de §7.15. Tout le reste répond 401, y compris les avis. Une offre `DRAFT`, `CLOSED` ou `MODERATED` → 404.
 
 **Avis sur les entreprises (`BE-COMP-06`)** — application-service. Critères notés de 1 à 5, tous obligatoires : `PROCESS`, `COMMUNICATION`,
 `TRANSPARENCY`, `WELCOME`. Statuts : `PENDING` → `PUBLISHED` ou `HIDDEN`. Aucune réponse ne contient l'auteur, pas même son identifiant.
@@ -511,8 +515,8 @@ une entreprise et ses photos. Tout le reste répond 401, y compris la recherche 
 
 Les avis d'un candidat figurent dans son export et sont effacés avec son compte.
 
-**Frontend.** `/jobs/:jobId` et `/companies/:companyId` s'ouvrent sans compte ; « Postuler » mène à `/login?next=/jobs/{id}`, `next` n'accepte
-qu'un chemin interne. La couleur de marque est ajustée côté client pour garder un contraste de 4,5:1 (WCAG AA) dans les deux thèmes.
+**Frontend.** `/jobs/:jobId` et `/companies/:companyId` s'ouvrent sans compte ; « Postuler » mène au formulaire court (§7.15), « J'ai déjà un
+compte » à `/login?next=/jobs/{id}` ; `next` n'accepte qu'un chemin interne. La couleur de marque est ajustée côté client pour garder un contraste de 4,5:1 (WCAG AA) dans les deux thèmes.
 La vidéo est intégrée par `youtube-nocookie.com` ou `player.vimeo.com` (seuls hôtes admis par `frame-src`), sans lecture automatique.
 
 ### 7.9 Pipeline recruteur : motif de refus, recrutement anonyme, résumé IA (`BE-APP-08`, `BE-APP-09`, `AI-APP-02`)
@@ -689,7 +693,21 @@ Le CV peut aussi être un `.docx`, ou une photo PNG ou JPEG ; une photo ou un PD
 | `GET /jobs/quota` | RECRUITER | offres actives et limite de l'offre souscrite |
 | `GET /jobs/pending-approval`, `POST /jobs/{id}/approval` | RECRUITER propriétaire | validation des offres des membres |
 | `PUT` / `GET` / `DELETE /jobs/{id}/test`, `GET /jobs/{id}/test/results` | RECRUITER | test technique et notes |
+| `POST /jobs/tests/try` `{language, code, inputs[1..20]}` | RECRUITER | essai d'une solution, un résultat par entrée |
+| `GET /jobs/{id}/test/results/{candidateId}` | RECRUITER | code rendu et verdict de chaque cas caché |
 | `GET /jobs/tests/me`, `POST /jobs/{id}/test/start`, `POST /jobs/{id}/test/submit` | CANDIDATE | passage du test, une seule fois |
+| `POST /jobs/{id}/test/run` `{answer: {exerciseId, language, code}, input?}` | CANDIDATE | essai sur les exemples visibles, ou sur `input` ; un à la fois (429) |
+
+**Exercices de code** (`BE-CODE-02`, `BE-CODE-03`), dans le champ facultatif `exercises[]` du test (10 au plus) :
+`{title, statement, points 1..20, languages[] (PYTHON|JAVASCRIPT|PHP|SQL), starters {langage: code}, cases[1..20] {input, expected, hidden}}`.
+Au plus 5 cas visibles et au moins un caché. Le programme lit `input` sur l'entrée standard, et sa sortie est comparée à `expected` sans tenir
+compte des espaces en fin de ligne ; en SQL, `input` crée les tables et le code les interroge.
+- `start` ne donne que les exemples visibles (`examples[]`) et `hiddenCount` ; les cas cachés ne partent jamais vers le candidat, et les résultats
+  attendus ne partent jamais vers `code-runner`.
+- `submit` accepte `code[] {exerciseId, language, code}`. L'état passe à `GRADING`, puis à `SUBMITTED` avec la note, en général en quelques secondes. Si
+  `code-runner` est arrêté, la correction est reprise chaque minute : une panne ne coûte pas de points.
+- Note : 1 point par question juste, `points × cas cachés réussis / cas cachés` par exercice, ramenés à 100.
+- Un lancement renvoie `{status: OK|ERROR|TIMEOUT|MEMORY_LIMIT|OUTPUT_LIMIT, stdout, stderr, durationMs, passed}` (`passed` null sans résultat attendu).
 
 Publier au-delà de **3 offres actives** avec l'offre gratuite → **402**.
 
@@ -722,16 +740,37 @@ Publier au-delà de **3 offres actives** avec l'offre gratuite → **402**.
 résumé de candidature et lettre de motivation (`routers/applications.py`).
 
 **Simulation d'entretien en vidéo** (`AI-INT-03`, `FE-INT-07`, préfixe `/api/v1/ai/interview/practice/video`, CANDIDATE, 20 appels par
-minute). Les questions viennent de `interview/practice`.
+minute). Les questions viennent de `interview/practice` et `interview/practice/next` (ci-dessous).
 
 | Endpoint | Réponse |
 |---|---|
 | `GET /status` | `{interviewer, speech}` : modèles installés. Sans eux, les réponses sont écrites et notées par règles |
 | `POST /transcribe`, corps WAV PCM 16 bits mono 16 kHz, 3 min au plus | `{text, durationSeconds}` ; 413 trop long, 422 illisible, 502 / 503 transcription injoignable / non installée |
-| `POST /answer` `{jobId, question, skills, answer ≤ 3000, frame\|null (JPEG base64), followUpAllowed}` | `{question, score, strengths[], improvements[], followUp\|null, presence\|null, engine: lfm3-vl \| rules}` |
+| `POST /answer` `{jobId, question, skills, followUp, answer ≤ 3000, frame\|null (JPEG base64)}` | `{question, score, strengths[], improvements[], presence\|null, engine: lfm3-vl \| rules}` |
 
 `presence` = `{faceVisible, centered, lookingAtCamera, lighting: GOOD \| DARK \| BACKLIT, tidyBackground}` : cadrage seulement, sans effet
-sur `score` (moyenne du modèle et des règles). Ni émotion, ni personnalité, ni apparence. Rien n'est conservé ni montré au recruteur.
+sur `score` (moyenne du modèle et des règles). Ni émotion, ni personnalité, ni apparence. Le son et l'image ne sont jamais conservés, et rien n'est montré au recruteur.
+
+**Simulation adaptative et bilans** (`AI-INT-04`, `FE-INT-08`, préfixe `/api/v1/ai/interview/practice`, CANDIDATE ; l'identité vient de
+la passerelle, jamais du corps).
+
+| Endpoint | Réponse |
+|---|---|
+| `POST /` `{jobId, type?: MIXED \| HR \| TECHNICAL, difficulty?: EASY \| STANDARD \| HARD}` (défaut `MIXED`, `STANDARD`) | `{questions[5]: {category, question, skills[]}}` : le programme. Le client pose la première question ; 422 sans CV analysé |
+| `POST /next` `{jobId, type, difficulty, exchanges[≤ 10]: {category, question, skills[], followUp, answer}}` | `{question: {category, question, skills[], followUp}\|null}` ; `null` : entretien fini. 429 au-delà de 20 par minute |
+| `POST /reports` `{jobId, type, difficulty, mode: VIDEO \| WRITTEN, save, exchanges[1..10]: … + {score, strengths[], improvements[], seconds\|null, presence\|null}}` | `PracticeReport` ; `id: null` si `save` est faux |
+| `GET /reports`, `GET /reports/{id}`, `DELETE /reports/{id}` | résumés du plus récent au plus ancien ; bilan (404 s'il est à un autre candidat) ; 204, idempotent |
+
+- **Question suivante** : 1, 3 ou 5 relances au plus selon la difficulté, et deux d'affilée seulement en `HARD`. Les règles décident s'il
+  faut relancer et sur quoi. Un modèle (le local, sinon OpenRouter si `AI_ENGINE=llm`) formule la relance ou choisit, mot pour mot, un passage
+  à rappeler avant la question suivante. Une relance déjà posée, sans lien avec la réponse, sur la vie privée, ou citant une technologie ou un
+  chiffre dont le candidat n'a pas parlé est remplacée par celle des règles.
+- **`PracticeReport`** : l'envoi, plus `{id, jobTitle, createdAt, score, previousScore\|null, criteria[]: {criterion, met, total, previousMet\|null,
+  previousTotal\|null}, priorities[≤ 3]: {criterion, exchange (rang de la question à refaire), recurring}, skillsToReview[]}`. `criterion` :
+  `RELEVANCE`, `EXAMPLE`, `RESULT`, `OWNERSHIP`, `SKILLS`, `DEVELOPMENT`, comptés par règles et par question (relances comprises) pour rester
+  comparables. `previous*` : dernier bilan enregistré de même type et de même difficulté.
+- **Confidentialité** : un bilan n'est enregistré que si le candidat le demande (`save`), avec le texte de ses réponses. Lui seul le lit et le
+  supprime ; il figure dans son export et part avec son compte. Les 50 derniers sont gardés.
 
 ### 7.12 API publique et webhooks (toutes les offres)
 
@@ -746,3 +785,94 @@ entreprise. En-tête, champs, événements et vérification de la signature HMAC
   `translate="no"` sur un élément protège un texte saisi par un utilisateur qui serait pris pour un libellé.
 - **Application installable** : `public/manifest.json`, `public/sw.js`, `public/offline.html`. Aucune réponse d'API n'est mise en cache.
 - **Accessibilité** : [qa/AUDIT_ACCESSIBILITE.md](../qa/AUDIT_ACCESSIBILITE.md), qui dit aussi ce qui reste à vérifier.
+
+### 7.14 Pipeline de recrutement flexible (`BE-PIPE-01` à `BE-PIPE-05`)
+
+Un pipeline se compose de 1 à 10 étapes, examen (`IN_REVIEW`) puis entretiens (`INTERVIEW`), au moins une de chaque. `RECEIVED`, `ACCEPTED`
+et `REJECTED` restent fixes. Une offre suit son propre pipeline, sinon celui de l'entreprise, sinon les deux étapes standard.
+
+| Méthode et chemin | Rôle | Comportement |
+|---|---|---|
+| `GET /api/v1/applications/pipelines/default` | RECRUITER | pipeline de son entreprise |
+| `PUT /api/v1/applications/pipelines/default` | RECRUITER propriétaire de l'entreprise | remplace le pipeline par défaut ; autre membre → 403 |
+| `GET /api/v1/applications/pipelines/jobs/{jobId}` | RECRUITER membre / ADMIN | pipeline suivi par l'offre |
+| `PUT /api/v1/applications/pipelines/jobs/{jobId}` | RECRUITER membre | donne à l'offre son propre pipeline |
+| `DELETE /api/v1/applications/pipelines/jobs/{jobId}` | RECRUITER membre | l'offre suit de nouveau celui de l'entreprise, renvoyé |
+| `POST /api/v1/applications/bulk/moves` | RECRUITER membre | `{applicationIds (1..100), status \| stageId, message?, rejectionReason?}` → `{updated: Application[], failed: [{applicationId, error}]}` |
+| `POST /internal/v1/applications/test-passed` | SERVICE | `{candidateId, jobId}` → 204, envoyé par job-service quand un test technique est réussi |
+
+- Réponse : `{companyId, jobId|null, source: JOB|COMPANY|STANDARD, stages: [{id, name, phase, criteria[], interviewers[]}], rules: [{trigger, targetStageId, message|null}]}`.
+- Corps de `PUT` : `{stages: [{id?, name (≤ 60), phase, criteria? (≤ 8), interviewers? (≤ 10 membres)}], rules: [{trigger, targetStage, message?}]}` ;
+  `targetStage` est la position de l'étape dans `stages`, à partir de 0. Renvoyer l'`id` d'une étape la garde avec ses candidats.
+- Supprimer une étape où se trouvent des candidats, ou en changer le type → **409**.
+- `PATCH /api/v1/applications/{id}/status` accepte `stageId`, seul ou avec le `status` de l'étape. Le déplacement est libre au sein d'un même statut.
+- **Tours d'entretiens (`BE-PIPE-03`)** : passer d'une étape d'entretien à une autre archive l'entretien passé dans `pastInterviews` et ouvre
+  le tour suivant ; un entretien encore à venir → 409, il faut d'abord l'annuler. Chaque tour a ses évaluations :
+  `GET /applications/{id}/evaluations?round=N` (tour en cours par défaut) ; un critère dont `current` est faux ne se note plus.
+- **Règles (`BE-PIPE-04`)** : `SCREENING_PASSED` (réponses de présélection attendues) et `TEST_PASSED`. Une règle ne fait qu'avancer vers
+  une étape ; elle ne refuse ni n'accepte jamais. Aucune règle ne dépend du score de l'IA. `changedBy` est alors null dans l'historique.
+- Dans les messages des règles et des actions groupées, `{prenom}` et `{offre}` sont remplacés ; le prénom est omis tant que la candidature est anonyme.
+- Le nom des étapes ne quitte pas l'entreprise : le candidat ne voit ni `stageId`, ni `stageName`, ni un déplacement sans message au sein d'un statut.
+- Une candidature anonyme refusée avant tout entretien reste anonyme.
+- Notification `STAGE_ENTERED` aux intervenants de l'étape ; audit `PIPELINE_UPDATED`, `APPLICATION_STAGE_CHANGED`, `APPLICATION_MOVED_BY_RULE`.
+
+### 7.15 Sites carrières et diffusion des offres (`BE-JOB-25`, `BE-COMP-17`, `BE-APP-11`, `FE-JOB-25`, `FE-COMP-17`)
+
+**Lectures publiques**, sans jeton (`security.public-reads` du gateway) :
+
+| Méthode et chemin | Réponse |
+|---|---|
+| `GET /api/v1/jobs`, `GET /api/v1/jobs/facets` | recherche de §2 : offres `PUBLISHED` seulement ; `companyId=me` → 401 |
+| `GET /api/v1/jobs/{id}/page-head` | fragment HTML : titre, description, aperçu de partage et balisage `JobPosting` lu par Google ; 200 avec `noindex` et sans balisage si l'offre n'est pas en ligne |
+| `GET /api/v1/jobs/{id}/page-content` | fragment HTML : texte de l'offre |
+| `GET /api/v1/jobs/feed.xml?companyId=` | flux XML des offres, format Indeed ; toutes les entreprises sans `companyId` |
+| `GET /api/v1/jobs/sitemap.xml`, `GET /api/v1/jobs/robots.txt` | plan du site et règles des moteurs de recherche |
+| `GET /api/v1/users/companies/by-slug/{slug}` | `CompanyPublic` ou 404 |
+| `GET /api/v1/users/companies/by-slug/{slug}/head` | fragment HTML du site carrières |
+
+`slug` (`CompanyPublic`) : adresse du site carrières, 3 à 40 lettres minuscules sans accent, chiffres ou tirets. Tirée du nom à la création,
+modifiable par `PATCH /users/companies/{id}` : 400 si elle est invalide, **409** si elle est prise. L'ancienne adresse n'est pas redirigée.
+
+**Candidature avant vérification de l'e-mail** :
+
+| Méthode et chemin | Rôle | Comportement |
+|---|---|---|
+| `POST /api/v1/applications/pending` | CANDIDATE non vérifié | corps et contrôles de `POST /applications` → 202 `{jobId, createdAt}` ; remplace la demande en attente pour la même offre ; **409** si l'e-mail est vérifié |
+| `GET /api/v1/applications/pending` | CANDIDATE | `[{jobId, createdAt}]` |
+| `POST /internal/v1/candidates/{id}/pending-applications/submission` | SERVICE | 204 ; appelé par auth-service à la vérification de l'e-mail |
+
+Le recruteur ne voit rien avant la vérification. À la vérification, chaque demande devient une candidature. Une demande refusée entre-temps (offre
+clôturée, par exemple) est retirée et le candidat est notifié. En cas de panne, la demande reste et repart quand le candidat ouvre ses candidatures.
+Les demandes en attente figurent dans l'export du candidat et sont effacées avec son compte.
+
+**Pages.** `/jobs` (portail d'offres), `/careers/:slug` (site carrières), `/jobs/:jobId/apply` (candidature courte), `/embed/:slug` (liste intégrée
+par `public/widget.js`, seule page que d'autres sites peuvent afficher dans un cadre). nginx insère les fragments HTML dans `index.html` (SSI) et sert
+`/sitemap.xml`, `/robots.txt`, `/feeds/jobs.xml` et `/feeds/{companyId}.xml`. Avec `npm run dev`, sans nginx, ces adresses n'existent pas.
+
+```html
+<script src="https://<domaine>/widget.js" data-company="<slug>" async></script>
+```
+
+### 7.16 Centre d'équité de l'IA — application-service (`BE-FAIR-01` à `03`, `FE-FAIR-01` à `03`)
+
+| Méthode et chemin | Rôle | Corps / réponse |
+|---|---|---|
+| `GET /api/v1/applications/fairness?jobId=&from=&to=` | RECRUITER (son entreprise), ADMIN (toutes) | rapport ci-dessous ; `from`/`to` : jours inclus de dépôt ; 403 sans entreprise, 503 si user-service ne répond pas |
+| `POST /api/v1/applications/{id}/human-review` | CANDIDATE propriétaire | `{reason?(≤1000)}` → 201 `{id, applicationId, reason, requestedAt, answeredAt, outcome, message}` ; **409** sans score ni refus, candidature acceptée ou retirée, demande en attente, ou déjà traitée (sauf nouveau refus depuis) |
+| `GET /api/v1/applications/human-reviews/me` | CANDIDATE | ses demandes, la plus récente d'abord, sans l'identité du recruteur |
+| `GET /api/v1/applications/human-reviews?jobId=` | RECRUITER | demandes de son entreprise, en attente d'abord ; ajoute `jobId, candidateId, anonymous, applicationStatus, score, decidedBy, answeredBy` |
+| `PATCH /api/v1/applications/human-reviews/{id}` | RECRUITER de l'entreprise | `{outcome: CONFIRMED\|SCORE_SET_ASIDE\|REOPENED, message(req ≤2000)}` ; 409 si déjà traitée ou retirée |
+
+Rapport : `{applications, scored, averageScore|null, minGroupSize, dimensions: [{key: EDUCATION|LOCATION|EXPERIENCE, usedByScore,
+groups: [{key, applications, candidates, averageScore|null, interviewRate|null, acceptanceRate|null}], hiddenApplications, unknownApplications,
+gaps: [{measure: SCORE|INTERVIEW|ACCEPTANCE, group, value, reference, referenceValue, level: ALERT|WATCH}]}], engines: [{engine|null, model|null,
+scores, averageScore, firstAt|null, lastAt|null}], humanReviews: {pending, answered, changed, averageAnswerDays|null}}`.
+
+- Candidatures retirées exclues. Un groupe de moins de 5 candidats n'est pas montré (compté dans `hiddenApplications`), une mesure qui repose
+  sur moins de 5 candidats vaut `null`.
+- Écart signalé : taux inférieur à 80 % de celui du meilleur groupe (règle des quatre cinquièmes), ou score moyen inférieur d'au moins 10 points.
+  `ALERT` si les deux groupes ont au moins 20 candidats et que la différence est significative à 5 %, sinon `WATCH`.
+- Le genre et l'origine ne sont ni collectés ni déduits. Un écart n'est pas une preuve de discrimination.
+- `REOPENED` : seulement sur une candidature `REJECTED`, qui repasse `IN_REVIEW` (seule sortie de `REJECTED`), avec le webhook et l'audit d'un
+  changement de statut. `SCORE_SET_ASIDE` signale le score comme écarté dans le classement, sans le modifier.
+- Les recruteurs sont notifiés de la demande, le candidat de la réponse (application et e-mail). Audit : `HUMAN_REVIEW_REQUESTED`, `HUMAN_REVIEW_ANSWERED`.

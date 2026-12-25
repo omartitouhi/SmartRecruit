@@ -195,7 +195,7 @@ public class InterviewRoomService {
     }
 
     /** The caller's own live connection: 404 once replaced by another window, or after a long absence. */
-    private RoomPeer requirePeer(AuthenticatedUser user, UUID applicationId, UUID peerId) {
+    RoomPeer requirePeer(AuthenticatedUser user, UUID applicationId, UUID peerId) {
         return peers.findById(peerId)
                 .filter(peer -> peer.getApplicationId().equals(applicationId) && peer.getUserId().equals(user.id()))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Vous n'êtes plus dans la salle d'entretien"));

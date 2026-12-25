@@ -686,10 +686,40 @@ check("mise en relation (204)", c.post(f"{room}/peers/{peer_c}/signals", headers
 r = c.post(f"{room}/peers/{peer_r}/sync", headers=H1, json={"media": media, "received": [], "chatCount": 0})
 check("le recruteur recoit le signal et voit deux participants", r.status_code == 200 and len(r.json()["signals"]) == 1
       and len(r.json()["participants"]) == 2, r.text[:300])
+r = c.post(f"{room}/peers/{peer_c}/run", headers=HC1, json={"language": "PYTHON", "code": "print(int(input()) * 2)", "input": "21"})
+check("BE-CODE-04 : code de l'editeur partage lance pendant l'entretien", r.status_code == 200 and r.json()["stdout"] == "42\n", r.text[:200])
 for peer, headers in ((peer_c, HC1), (peer_r, H1)):
     c.delete(f"{room}/peers/{peer}", headers=headers)
 c.put(f"{GW}/applications/{app_x.get('id')}/interview", headers=H1, json={**interview, "mode": "ON_SITE", "location": "Siege, Tunis"})
 check("le candidat voit son entretien et le message", (mine_x.get("interview") or {}).get("mode") == "ON_SITE" and any(h.get("message") for h in mine_x.get("statusHistory", [])), mine_x)
+
+section("Tests de code (BE-CODE-01..03)")
+quiz = f"{GW}/jobs/{job3_id}/test"
+cases = [{"input": "1 2", "expected": "3", "hidden": False}, {"input": "20 22", "expected": "42", "hidden": True}, {"input": "-5 1", "expected": "-4", "hidden": True}]
+r = c.post(f"{GW}/jobs/tests/try", headers=H1, json={"language": "SQL", "code": "SELECT sum(a) FROM t;", "inputs": ["CREATE TABLE t(a); INSERT INTO t VALUES (40), (2);"]})
+check("la solution de l'entreprise s'execute (SQL)", r.status_code == 200 and r.json()[0]["stdout"].strip() == "42", r.text[:200])
+r = c.put(quiz, headers=H1, json={"durationMinutes": 30, "passScore": 40, "questions": [], "exercises": [
+    {"title": "Somme", "statement": "Affichez la somme des deux nombres.", "points": 5, "languages": ["PYTHON", "JAVASCRIPT"], "cases": cases}]})
+check("test avec un exercice de code (200)", r.status_code == 200, r.text[:200])
+r = c.post(f"{quiz}/start", headers=HC1)
+exercise = r.json()["exercises"][0] if r.status_code == 200 else {}
+check("le candidat ne recoit pas les cas caches", exercise.get("hiddenCount") == 2 and exercise.get("examples") == [{"input": "1 2", "expected": "3"}] and "20 22" not in r.text, r.text[:300])
+answer = {"exerciseId": exercise.get("id"), "language": "PYTHON", "code": "a, b = map(int, input().split())\nprint(abs(a + b))"}
+r = c.post(f"{quiz}/run", headers=HC1, json={"answer": answer})
+check("essai sur les exemples", r.status_code == 200 and [o["passed"] for o in r.json()] == [True], r.text[:200])
+r = c.post(f"{quiz}/run", headers=HC1, json={"answer": {**answer, "code": "import socket\nsocket.create_connection(('postgres', 5432))"}, "input": ""})
+check("le code d'un candidat n'atteint pas le reseau", r.status_code == 200 and r.json()[0]["status"] == "ERROR", r.text[:300])
+check("rendu du code (200)", c.post(f"{quiz}/submit", headers=HC1, json={"answers": {}, "code": [answer]}).status_code == 200)
+for _ in range(30):
+    graded = c.get(f"{GW}/jobs/tests/me", headers=HC1, params={"jobIds": job3_id}).json()[0]
+    if graded["state"] != "GRADING":
+        break
+    time.sleep(1)
+check("note sur les cas caches : 1 sur 2", graded["state"] == "SUBMITTED" and graded["score"] == 50, graded)
+r = c.get(f"{quiz}/results/{c1_id}", headers=H1)
+check("l'entreprise lit le code et chaque resultat", r.status_code == 200 and [x["verdict"] for x in r.json()[0]["cases"]] == ["PASSED", "WRONG"], r.text[:300])
+check("code refuse a une autre entreprise (403)", c.get(f"{quiz}/results/{c1_id}", headers=H2).status_code == 403)
+
 r = c.post(f"{GW}/applications/{app_x.get('id')}/notes", headers=H1, json={"content": "Bon niveau SQL", "rating": 4})
 note = r.json() if r.status_code == 201 else {}
 check("note d'equipe (201)", r.status_code == 201 and note.get("rating") == 4, r.text[:200])
@@ -871,8 +901,15 @@ check("offre publiee lisible sans jeton (BE-JOB-08)", r.status_code == 200 and r
 r = c.get(CO)
 check("entreprise lisible sans jeton, sans ses membres", r.status_code == 200 and "members" not in r.json() and len(r.json().get("photos", [])) == 2, r.text[:200])
 check("photo lisible sans jeton", c.get(f"{CO}/photos/{order[0] if order else ''}").status_code == 200)
+r = c.get(f"{GW}/jobs", params={"companyId": co1.get("id")})
+check("recherche sans jeton : offres publiees seulement (BE-JOB-25)", r.status_code == 200 and r.json()["content"] and all(j["status"] == "PUBLISHED" for j in r.json()["content"]), r.text[:200])
+r = c.get(f"{GW}/jobs/{pub.get('id')}/page-head")
+check("balisage JobPosting de l'offre", r.status_code == 200 and '"JobPosting"' in r.text, r.text[:200])
+check("flux XML et plan du site", all(pub.get("id", "?") in c.get(f"{GW}/jobs/{path}").text for path in ("feed.xml", "sitemap.xml")))
+r = c.get(f"{GW}/users/companies/by-slug/{c.get(CO).json().get('slug')}")
+check("site carrieres lisible par son adresse (BE-COMP-17)", r.status_code == 200 and r.json().get("id") == co1.get("id"), r.text[:200])
 check("autres routes sans jeton (401)", all(c.get(f"{GW}{path}").status_code == 401 for path in
-      ("/jobs", "/users/companies/me", f"/applications/reviews?companyId={co1.get('id')}", f"/jobs/{pub.get('id')}/candidates")))
+      ("/jobs?companyId=me", "/jobs/saved", "/users/companies/me", f"/applications/reviews?companyId={co1.get('id')}", f"/jobs/{pub.get('id')}/candidates")))
 c.patch(f"{GW}/jobs/{pub.get('id')}/status", headers=H1, json={"status": "CLOSED"})
 check("offre cloturee sans jeton (404)", c.get(f"{GW}/jobs/{pub.get('id')}").status_code == 404)
 check("site supprime une fois l'offre cloturee (204)", c.delete(f"{CO}/sites/{site.get('id')}", headers=H1).status_code == 204)
@@ -929,7 +966,7 @@ check("duree de conservation refusee a un candidat (403)", c.get(f"{GW}/auth/adm
 # ---------------------------------------------------------------- securite
 section("Securite et acces")
 check("endpoints internes non exposes par le gateway", c.get(f"{GW.replace('/api/v1','')}/internal/v1/accounts/stats", headers=HA).status_code in (401, 403, 404))
-check("sans token (401)", c.get(f"{GW}/jobs").status_code == 401)
+check("sans token (401)", c.get(f"{GW}/applications/me").status_code == 401)
 check("via nginx du frontend : recherche d'offres (200)", c.get(f"{WEB}/jobs", headers=HC1).status_code == 200)
 check("IA : lecture du CV d'un autre candidat (403)", c.get(f"{GW}/ai/cv-parsing/candidates/{c3_id}", headers=HC1).status_code == 403)
 

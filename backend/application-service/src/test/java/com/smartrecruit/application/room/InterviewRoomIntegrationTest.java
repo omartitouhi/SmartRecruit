@@ -252,4 +252,27 @@ class InterviewRoomIntegrationTest extends ApiTestSupport {
                 "{\"slots\":[\"%s\"],\"mode\":\"VIDEO\",\"type\":\"HR\"}".formatted(Instant.now().plus(1, ChronoUnit.DAYS)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.interview.type").value("HR"));
     }
+
+    /** BE-CODE-04: only someone in the room runs the shared editor, and their code arrives untouched. */
+    @Test
+    void someoneInTheRoomRunsTheSharedCode() throws Exception {
+        Application application = now();
+        String peer = join(application, candidateId, "CANDIDATE");
+        String run = room(application) + "/peers/" + peer + "/run";
+        String body = "{\"language\":\"PYTHON\",\"code\":\"print(1 <b> 2)\",\"input\":\"a<b\"}";
+        FakeServices.on("POST /run", 200, "[{\"status\":\"OK\",\"stdout\":\"3\\n\",\"stderr\":\"\",\"durationMs\":40}]");
+
+        send(candidateId, "CANDIDATE", run, body).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("OK")).andExpect(jsonPath("$.stdout").value("3\n"));
+        String sent = FakeServices.calls("POST /run").getFirst().body();
+        assertThat(JsonPath.<String>read(sent, "$.code")).isEqualTo("print(1 <b> 2)");
+        assertThat(JsonPath.<String>read(sent, "$.inputs[0]")).isEqualTo("a<b");
+
+        send(candidateId, "CANDIDATE", run, body.replace("PYTHON", "BASH")).andExpect(status().isBadRequest());
+        send(recruiterId, "RECRUITER", run, body).andExpect(status().isNotFound());
+        FakeServices.on("POST /run", 503, "");
+        send(candidateId, "CANDIDATE", run, body).andExpect(status().isServiceUnavailable());
+        mockMvc.perform(as(delete(room(application) + "/peers/" + peer), candidateId, "CANDIDATE")).andExpect(status().isNoContent());
+        send(candidateId, "CANDIDATE", run, body).andExpect(status().isNotFound());
+    }
 }

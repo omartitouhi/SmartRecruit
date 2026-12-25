@@ -6,6 +6,7 @@ import { AppLayout } from "./components/layout/AppLayout";
 import { PublicLayout } from "./components/layout/PublicLayout";
 import { AdminAuditPage } from "./pages/admin/AdminAuditPage";
 import { AdminDashboardPage } from "./pages/admin/AdminDashboardPage";
+import { AdminFairnessPage } from "./pages/admin/AdminFairnessPage";
 import { AdminJobsPage } from "./pages/admin/AdminJobsPage";
 import { AdminReviewsPage } from "./pages/admin/AdminReviewsPage";
 import { AdminSupportPage } from "./pages/admin/AdminSupportPage";
@@ -26,6 +27,7 @@ import { RecommendationsPage } from "./pages/candidate/RecommendationsPage";
 import { EventsPage } from "./pages/candidate/EventsPage";
 import { MarketPage } from "./pages/candidate/MarketPage";
 import { PracticePage } from "./pages/candidate/PracticePage";
+import { PracticeReportPage, PracticeReportsPage } from "./pages/candidate/PracticeReportsPage";
 import { TakeTestPage } from "./pages/candidate/TakeTestPage";
 import { SavedJobsPage } from "./pages/candidate/SavedJobsPage";
 import { HelpPage } from "./pages/HelpPage";
@@ -39,14 +41,20 @@ import { AcceptInvitationPage } from "./pages/recruiter/AcceptInvitationPage";
 import { CompanyProfilePage } from "./pages/recruiter/CompanyProfilePage";
 import { MessageTemplatesPage } from "./pages/recruiter/MessageTemplatesPage";
 import { ApprovalsPage } from "./pages/recruiter/ApprovalsPage";
+import { CodeReviewPage } from "./pages/recruiter/CodeReviewPage";
 import { JobTestPage } from "./pages/recruiter/JobTestPage";
+import { FairnessPage } from "./pages/recruiter/FairnessPage";
 import { EditJobPage } from "./pages/recruiter/EditJobPage";
 import { NewJobPage } from "./pages/recruiter/NewJobPage";
 import { RecruiterDashboardPage } from "./pages/recruiter/RecruiterDashboardPage";
 import { RecruiterEventsPage } from "./pages/recruiter/RecruiterEventsPage";
 import { RecruiterJobsPage } from "./pages/recruiter/RecruiterJobsPage";
+import { PipelinePage } from "./pages/recruiter/PipelinePage";
 import { PortfolioPage } from "./pages/public/PortfolioPage";
-import { SharedCompanyPage, SharedJobPage } from "./pages/public/SharedPages";
+import { QuickApplyPage } from "./pages/public/QuickApplyPage";
+import { CareerSitePage } from "./pages/public/CareerSitePage";
+import { EmbeddedJobsPage } from "./pages/public/EmbeddedJobsPage";
+import { JobBoardPage, SharedCompanyPage, SharedJobPage } from "./pages/public/SharedPages";
 import { RecruiterProfilePage } from "./pages/recruiter/RecruiterProfilePage";
 import { CalendarCallbackPage } from "./pages/recruiter/CalendarCallbackPage";
 import { SubscriptionPage } from "./pages/recruiter/SubscriptionPage";
@@ -85,11 +93,16 @@ function App() {
           <Route path="verify-email" element={<VerifyEmailPage />} />
           <Route path="oauth/callback/:provider" element={<OAuthCallbackPage />} />
           <Route path="forbidden" element={<ForbiddenPage />} />
+          <Route path="jobs" element={<JobBoardPage />} />
           <Route path="jobs/:jobId" element={<SharedJobPage />} />
+          <Route path="jobs/:jobId/apply" element={<QuickApplyPage />} />
           <Route path="p/:slug" element={<PortfolioPage />} />
           <Route path="companies/:companyId" element={<SharedCompanyPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
+
+        <Route path="careers/:slug" element={<CareerSitePage />} />
+        <Route path="embed/:slug" element={<EmbeddedJobsPage />} />
 
         <Route element={<RequireRole roles={["CANDIDATE"]}><AppLayout /></RequireRole>}>
           <Route path="candidate" element={<CandidateDashboardPage />} />
@@ -101,6 +114,8 @@ function App() {
           <Route path="candidate/match/:jobId" element={<MatchScorePage />} />
           <Route path="candidate/events" element={<EventsPage />} />
           <Route path="candidate/market" element={<MarketPage />} />
+          <Route path="candidate/practice" element={<PracticeReportsPage />} />
+          <Route path="candidate/practice/reports/:reportId" element={<PracticeReportPage />} />
           <Route path="candidate/practice/:jobId" element={<PracticePage />} />
           <Route path="candidate/tests/:jobId" element={<TakeTestPage />} />
           <Route path="candidate/saved" element={<SavedJobsPage />} />
@@ -120,10 +135,14 @@ function App() {
           <Route path="recruiter/jobs/new" element={<NewJobPage />} />
           <Route path="recruiter/jobs/:jobId/candidates" element={<CandidateRankingPage />} />
           <Route path="recruiter/events" element={<RecruiterEventsPage />} />
+          <Route path="recruiter/fairness" element={<FairnessPage />} />
           <Route path="recruiter/subscription" element={<SubscriptionPage />} />
           <Route path="recruiter/templates" element={<MessageTemplatesPage />} />
           <Route path="recruiter/approvals" element={<ApprovalsPage />} />
           <Route path="recruiter/jobs/:jobId/test" element={<JobTestPage />} />
+          <Route path="recruiter/pipeline" element={<PipelinePage />} />
+          <Route path="recruiter/jobs/:jobId/pipeline" element={<PipelinePage />} />
+          <Route path="recruiter/jobs/:jobId/test/:candidateId" element={<CodeReviewPage />} />
           <Route path="recruiter/jobs/:jobId/edit" element={<EditJobPage />} />
         </Route>
 
@@ -141,6 +160,7 @@ function App() {
           <Route path="admin/users" element={<AdminUsersPage />} />
           <Route path="admin/jobs" element={<AdminJobsPage />} />
           <Route path="admin/reviews" element={<AdminReviewsPage />} />
+          <Route path="admin/fairness" element={<AdminFairnessPage />} />
           <Route path="admin/support" element={<AdminSupportPage />} />
           <Route path="admin/audit-log" element={<AdminAuditPage />} />
         </Route>

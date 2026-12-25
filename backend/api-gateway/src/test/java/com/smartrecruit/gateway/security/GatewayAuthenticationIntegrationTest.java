@@ -222,7 +222,9 @@ class GatewayAuthenticationIntegrationTest {
     @Test
     void visitorsReadAnOfferAndACompanyOnly() throws Exception {
         String id = UUID.randomUUID().toString();
-        List<String> open = List.of("/api/v1/jobs/" + id, "/api/v1/jobs/" + id + "/cover",
+        List<String> open = List.of("/api/v1/jobs", "/api/v1/jobs?keyword=java", "/api/v1/jobs/facets", "/api/v1/jobs/feed.xml",
+                "/api/v1/jobs/sitemap.xml", "/api/v1/jobs/robots.txt", "/api/v1/jobs/" + id + "/page-head",
+                "/api/v1/users/companies/by-slug/acme-tunisie", "/api/v1/users/companies/by-slug/acme/head", "/api/v1/jobs/" + id, "/api/v1/jobs/" + id + "/cover",
                 "/api/v1/users/companies/" + id, "/api/v1/users/companies/" + id + "/photos/" + id);
         for (String path : open) {
             assertThat(get(path, Map.of("X-Auth-User-Id", id, "X-Auth-User-Role", "ADMIN")).statusCode()).as(path).isEqualTo(200);
@@ -230,7 +232,7 @@ class GatewayAuthenticationIntegrationTest {
         }
         assertThat(HITS.get()).isEqualTo(open.size());
 
-        for (String path : List.of("/api/v1/jobs", "/api/v1/jobs/saved", "/api/v1/jobs/recommendations",
+        for (String path : List.of("/api/v1/jobs/quota", "/api/v1/jobs/saved", "/api/v1/jobs/recommendations",
                 "/api/v1/jobs/" + id + "/saved", "/api/v1/users/companies/me", "/api/v1/users/companies/" + id + "/invitations",
                 "/api/v1/users/candidates/" + id, "/api/v1/applications/" + id, "/api/v1/applications/reviews?companyId=" + id)) {
             assertThat(get(path, Map.of()).statusCode()).as(path).isEqualTo(401);

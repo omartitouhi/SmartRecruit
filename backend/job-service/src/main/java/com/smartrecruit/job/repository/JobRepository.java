@@ -2,6 +2,7 @@ package com.smartrecruit.job.repository;
 
 import com.smartrecruit.job.model.Job;
 import com.smartrecruit.job.model.JobStatus;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -28,6 +29,15 @@ public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificatio
     /** BE-OPS-15: what the search index should contain. */
     @Query("select j.id as id, j.updatedAt as updatedAt from Job j where j.status = :status")
     List<JobVersion> findVersions(@Param("status") JobStatus status);
+
+    interface PublishedPage extends JobVersion {
+        UUID getCompanyId();
+    }
+
+    /** BE-JOB-25: pages of the sitemap. */
+    @Query("select j.id as id, j.updatedAt as updatedAt, j.companyId as companyId from Job j where j.status = :status"
+            + " order by j.publishedAt desc, j.id")
+    List<PublishedPage> findPublishedPages(@Param("status") JobStatus status, Limit limit);
 
     interface StatusCount {
         JobStatus getStatus();

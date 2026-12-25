@@ -52,7 +52,10 @@ public class AiAccessFilter extends OncePerRequestFilter {
     /** AI-INT-02, AI-CHAT-01: candidates only; the ai-service reads their id from the identity header, not from the body. */
     private static final Set<String> CANDIDATE_POSTS = Set.of("/api/v1/ai/interview/practice",
             "/api/v1/ai/interview/practice/feedback", "/api/v1/ai/assistant/chat",
-            "/api/v1/ai/interview/practice/video/transcribe", "/api/v1/ai/interview/practice/video/answer");
+            "/api/v1/ai/interview/practice/video/transcribe", "/api/v1/ai/interview/practice/video/answer",
+            "/api/v1/ai/interview/practice/next", "/api/v1/ai/interview/practice/reports");
+    /** AI-INT-04: saved practice reports, private to the candidate, whom the ai-service reads from the identity header. */
+    private static final Pattern PRACTICE_REPORTS = Pattern.compile("/api/v1/ai/interview/practice/reports(/" + UUID_RE + ")?");
     /** AI-INT-03: tells a candidate whether the video practice is installed. */
     private static final String VIDEO_PRACTICE_STATUS = "/api/v1/ai/interview/practice/video/status";
     /** AI-APP-01: a candidate, for themselves only. */
@@ -75,6 +78,16 @@ public class AiAccessFilter extends OncePerRequestFilter {
         boolean privileged = "RECRUITER".equals(role) || "ADMIN".equals(role);
         if (!privileged && !"CANDIDATE".equals(role)) {
             deny(request, response, "Accès refusé : endpoint réservé aux services internes");
+            return;
+        }
+
+        Matcher report = PRACTICE_REPORTS.matcher(uri);
+        if (report.matches() && ("GET".equals(request.getMethod()) || "DELETE".equals(request.getMethod()) && report.group(1) != null)) {
+            if ("CANDIDATE".equals(role)) {
+                chain.doFilter(request, response);
+            } else {
+                deny(request, response, "Accès refusé : réservé aux candidats");
+            }
             return;
         }
 

@@ -3216,7 +3216,7 @@
           ]
         },
         {
-          "name": "Recherche sans jeton : refusée (401)",
+          "name": "Recherche sans jeton : offres publiées (200)",
           "request": {
             "method": "GET",
             "header": [],
@@ -3229,7 +3229,7 @@
                 "jobs"
               ]
             },
-            "description": "BE-JOB-08.",
+            "description": "BE-JOB-25.",
             "auth": {
               "type": "noauth"
             }
@@ -3240,7 +3240,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('statut [401]', () => pm.expect([401]).to.include(pm.response.code));"
+                  "pm.test('statut [200]', () => pm.expect([200]).to.include(pm.response.code));"
                 ]
               }
             }

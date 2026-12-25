@@ -25,7 +25,7 @@ Terraform, Ansible, Prometheus/Grafana, ELK) à son implémentation dans le proj
 
 | Dossier | Contenu |
 |---|---|
-| `*/Dockerfile`, `docker-compose.yml` | Images des 8 composants, développement local |
+| `*/Dockerfile`, `docker-compose.yml` | Images des 9 composants, développement local |
 | `deploy/k8s/` | Manifestes Kustomize (base + overlays dev/prod), cluster kind, `scripts/dev.sh` |
 | `deploy/helm/smartrecruit/` | Chart Helm de la plateforme (mêmes ressources que `deploy/k8s/`, plus monitoring) |
 | `deploy/helm/elk/` | Chart Helm de la stack de logs (Elasticsearch, Logstash, Kibana, Filebeat) — [README](../deploy/helm/elk/README.md) |
@@ -104,7 +104,7 @@ pour ouvrir les liens de vérification ; le job CI « e2e » attend aussi cette 
 | `SMTP_AUTH` / `SMTP_STARTTLS` | idem | `false` / `false` | Authentification et STARTTLS |
 | `MAIL_ENABLED` | idem | `true` | `false` : l'e-mail est écrit dans les logs au lieu d'être envoyé |
 | `MAIL_FROM` | idem | `SmartRecruit <no-reply@smartrecruit.local>` | Expéditeur |
-| `FRONTEND_BASE_URL` | idem | `http://localhost:5173` | Adresse publique du frontend, base des liens des e-mails |
+| `FRONTEND_BASE_URL` | idem, job | `http://localhost:5173` | Adresse publique du frontend, base des liens des e-mails et des offres publiées |
 | `EMAIL_VERIFICATION_REQUIRED` | auth | `true` | `false` : comptes créés déjà vérifiés (pas de SMTP) |
 | `AUTH_SERVICE_URI` | application | `http://localhost:8081` | Lecture de l'e-mail du candidat à prévenir |
 | `GDPR_RETENTION_MONTHS` | auth | `24` | BE-SEC-06 : mois sans connexion avant l'effacement d'un candidat (avertissement un mois avant ; minimum 2) |
@@ -187,6 +187,7 @@ docker run -d --network host coturn/coturn -n --use-auth-secret --static-auth-se
 
 Deux serveurs locaux, facultatifs : **LFM3-VL-2B** (Liquid AI, llama.cpp) joue le recruteur et regarde le cadrage ; **Whisper**
 (whisper.cpp) transcrit les réponses, car LFM3-VL n'accepte pas le son. Sans eux, le candidat écrit ses réponses, notées par règles.
+Le modèle formule aussi les relances d'après toutes les réponses (AI-INT-04) ; sans lui, elles viennent des règles.
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.interview-ai.yml up -d --build
@@ -195,13 +196,28 @@ docker compose -f docker-compose.yml -f docker-compose.interview-ai.yml \
   -f docker-compose.interview-ai.gpu.yml up -d --build
 ```
 
-Sans carte graphique, compter 20 à 50 s par réponse sur un portable ; au-delà de `VLM_TIMEOUT_SECONDS` (90 s), le retour vient des règles.
+Sans carte graphique, compter 20 à 50 s par réponse sur un portable, mesurés avant AI-INT-04 : le choix de la question suivante ajoute un
+appel au modèle, en même temps que le retour ; au-delà de `VLM_TIMEOUT_SECONDS` (90 s), le retour vient des règles.
 Pour l'inclure dans un simple `docker compose up -d`, mettre dans `.env`
 `COMPOSE_FILE=docker-compose.yml;docker-compose.interview-ai.yml` (séparateur `:` sous Linux et macOS).
 
 Le premier démarrage télécharge environ 1,5 Go de modèles dans le volume `ai_models` ; ensuite, rien ne sort de la plateforme. Sans ces
 fichiers Compose, renseigner `VLM_BASE_URL` (`http://…/v1`) et `STT_BASE_URL` d'ai-service. Vérifier la licence de LFM3-VL-2B sur sa
 page Hugging Face avant un usage commercial.
+
+## Code des candidats : code-runner (BE-CODE-01)
+
+`code-runner` exécute du code écrit par des inconnus. Chaque programme tourne dans un interpréteur WebAssembly, dans un processus à part, sans
+réseau, sans fichier de la machine et sans variable d'environnement (détails : [code-runner/README.md](../code-runner/README.md)). Le déploiement ajoute une
+seconde barrière :
+
+- le service ne reçoit aucun secret, ni la configuration partagée, ni de jeton du cluster ;
+- docker compose : réseau `sandbox` sans accès à Internet, partagé avec job-service et application-service seulement ; aucun port sur la machine ;
+- Kubernetes : `tier: sandbox`, joignable par ces deux services, sans sortie hors du DNS (NetworkPolicy, en production) ;
+- système de fichiers en lecture seule, aucune capacité Linux, mémoire et nombre de processus plafonnés.
+
+`RUN_WORKERS` fixe le nombre de programmes en même temps (2) ; chacun peut prendre 256 Mo, à accorder avec la limite de mémoire. Arrêté, les essais
+répondent 503 et les corrections attendent son retour.
 
 ## Stockage des CV : S3 (BE-OPS-17)
 
@@ -285,6 +301,23 @@ de ce qui est visible et applique les autres filtres.
 Les synonymes et l'analyse du français sont dans `backend/job-service/src/main/resources/search/jobs-index.json` ; après une modification,
 le nouvel index se construit seul au démarrage. Les nombres par ville, contrat et niveau (`GET /api/v1/jobs/facets`) viennent de la base et
 restent donc justes sans OpenSearch.
+
+## Référencement et diffusion des offres (BE-JOB-25)
+
+Google n'indexe que des pages accessibles depuis Internet : il faut un domaine public en HTTPS et `FRONTEND_BASE_URL` réglé sur ce domaine.
+
+| Variable | Service | Défaut | Rôle |
+|---|---|---|---|
+| `FRONTEND_BASE_URL` | job, user | `http://localhost:5173` | Base des liens du plan du site, du flux XML et du balisage des offres |
+| `JOBS_DEFAULT_COUNTRY` | job | `TN` | Code pays des lieux qui n'en nomment pas |
+
+Une fois en ligne :
+1. Vérifier une offre avec https://search.google.com/test/rich-results.
+2. Déclarer le domaine dans la Google Search Console et lui donner `https://<domaine>/sitemap.xml`.
+3. Donner `https://<domaine>/feeds/jobs.xml` aux sites d'emploi. Indeed demande un compte partenaire, et peut demander un e-mail et une région par
+   offre, absents du flux.
+
+Dans Kubernetes, ajouter ces variables à la ConfigMap : elles n'y sont pas par défaut.
 
 ## Déployer sur une VM cloud (Azure for Students)
 

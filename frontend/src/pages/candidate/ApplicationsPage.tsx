@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { applicationsApi } from '../../api/applications';
+import { fairnessApi } from '../../api/fairness';
 import { reviewsApi } from '../../api/reviews';
 import { jobsApi, type JobSummary } from '../../api/jobs';
+import { HumanReviewPanel } from '../../components/domain/HumanReviewPanel';
 import { InterviewSummary } from '../../components/domain/InterviewSummary';
+import { PastInterviews } from '../../components/domain/PastInterviews';
+import { PendingApplications } from '../../components/domain/PendingApplications';
 import { RecruitmentTimeline } from '../../components/domain/RecruitmentTimeline';
 import { RejectionNotice } from '../../components/domain/RejectionNotice';
 import { ReviewPanel } from '../../components/domain/ReviewPanel';
@@ -48,6 +52,7 @@ export function ApplicationsPage() {
   const rows = useAsync(loadRows, []);
   // The reviews already given are a bonus: null when they cannot be read, and the form is not offered.
   const reviews = useAsync(() => reviewsApi.mine().catch(() => null), []);
+  const humanReviews = useAsync(() => fairnessApi.myReviews().catch(() => null), []);
   const [withdrawing, setWithdrawing] = useState(false);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -149,6 +154,8 @@ export function ApplicationsPage() {
         </div>
       </header>
 
+      <PendingApplications />
+
       {rows.error ? (
         <ErrorState error={rows.error} onRetry={rows.reload} />
       ) : rows.loading ? (
@@ -241,6 +248,15 @@ export function ApplicationsPage() {
                 <Alert tone="info">Le score est en cours de calcul par le service d’analyse.</Alert>
               )}
 
+              {humanReviews.data && (
+                <HumanReviewPanel
+                  key={`review-${selected.application.id}`}
+                  application={selected.application}
+                  reviews={humanReviews.data}
+                  onAsked={(review) => humanReviews.setData((list) => [review, ...(list ?? [])])}
+                />
+              )}
+
               {selected.application.interview && selected.application.status === 'INTERVIEW' && interviewState(selected.application.interview) && (
                 <>
                   <h3 className="detail-sub">Votre entretien</h3>
@@ -293,6 +309,8 @@ export function ApplicationsPage() {
                 </>
               )}
 
+              <PastInterviews application={selected.application} />
+
               {selected.job?.recruitmentSteps && selected.job.recruitmentSteps.length > 0 && (
                 <>
                   <h3 className="detail-sub">Étapes du recrutement</h3>
@@ -307,6 +325,8 @@ export function ApplicationsPage() {
                     <p>
                       Votre note : <strong>{selectedTest.score} %</strong>
                     </p>
+                  ) : selectedTest.state === 'GRADING' ? (
+                    <p className="muted">Votre code est en cours de correction.</p>
                   ) : selectedTest.state === 'EXPIRED' ? (
                     <p className="muted">Temps écoulé, sans réponse envoyée.</p>
                   ) : (

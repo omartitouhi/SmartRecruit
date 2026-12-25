@@ -1,5 +1,6 @@
 package com.smartrecruit.application.dto;
 
+import com.smartrecruit.application.fairness.HumanReviewDtos;
 import com.smartrecruit.application.model.Application;
 import com.smartrecruit.application.model.ApplicationMessage;
 import com.smartrecruit.application.model.ApplicationStatus;
@@ -10,6 +11,7 @@ import com.smartrecruit.application.model.InterviewMode;
 import com.smartrecruit.application.model.InterviewSlot;
 import com.smartrecruit.application.model.InterviewStatus;
 import com.smartrecruit.application.model.Notification;
+import com.smartrecruit.application.model.PendingApplication;
 import com.smartrecruit.application.model.RejectionReason;
 import com.smartrecruit.application.model.ScreeningAnswer;
 import com.smartrecruit.application.model.StatusHistoryEntry;
@@ -17,6 +19,7 @@ import com.smartrecruit.application.model.StatusHistoryEntry;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * Personal data of a candidate held by application-service, for the export of BE-USER-05 (right of access and
@@ -26,7 +29,12 @@ import java.util.UUID;
 public record CandidateDataExport(List<ExportedApplication> applications, List<ExportedMessage> messages,
                                   List<ExportedInterview> interviews, List<NotificationResponse> notifications,
                                   List<ReviewDtos.MyReview> reviews, List<ExportedConversationMessage> conversations,
-                                  List<ExportedEvent> events) {
+                                  List<ExportedEvent> events, List<ExportedPendingApplication> pendingApplications,
+                                  List<HumanReviewDtos.MyHumanReview> humanReviews) {
+
+    /** Application waiting for the candidate to verify their email (BE-APP-11). */
+    public record ExportedPendingApplication(UUID jobId, Instant createdAt, String coverLetter, List<ApplyRequest.Answer> answers) {
+    }
 
     /** Recruiting event the candidate registered to (BE-EVT-01). */
     public record ExportedEvent(UUID eventId, Instant registeredAt) {
@@ -55,28 +63,34 @@ public record CandidateDataExport(List<ExportedApplication> applications, List<E
 
     public static CandidateDataExport of(List<Application> applications, List<Notification> notifications,
                                          List<CompanyReview> reviews, List<ApplicationMessage> conversations,
-                                         List<EventRegistration> events) {
+                                         List<EventRegistration> events, List<PendingApplication> pending,
+                                         List<HumanReviewDtos.MyHumanReview> humanReviews) {
         List<ExportedApplication> exported = applications.stream().map(CandidateDataExport::application).toList();
         List<ExportedMessage> messages = applications.stream()
-                .flatMap(application -> application.getStatusHistory().stream()
+                .flatMap(application -> application.candidateHistory().stream()
                         .filter(entry -> entry.getMessage() != null)
                         .map(entry -> new ExportedMessage(application.getId(), entry.getStatus(), entry.getChangedAt(),
                                 entry.getMessage())))
                 .toList();
         List<ExportedInterview> interviews = applications.stream()
-                .filter(application -> application.getInterview() != null)
-                .map(application -> interview(application.getId(), application.getInterview()))
+                .flatMap(application -> Stream.concat(
+                        application.earlierInterviews().stream().map(past -> new ExportedInterview(application.getId(),
+                                InterviewStatus.CONFIRMED, past.scheduledAt(), past.durationMinutes(), past.mode(), null, List.of())),
+                        Stream.ofNullable(application.getInterview()).map(interview -> interview(application.getId(), interview))))
                 .toList();
         return new CandidateDataExport(exported, messages, interviews,
                 notifications.stream().map(NotificationResponse::from).toList(),
                 reviews.stream().map(ReviewDtos.MyReview::from).toList(),
                 conversations.stream().map(message -> new ExportedConversationMessage(message.getApplicationId(),
                         message.isFromCandidate(), message.getSentAt(), message.getContent())).toList(),
-                events.stream().map(event -> new ExportedEvent(event.getEventId(), event.getRegisteredAt())).toList());
+                events.stream().map(event -> new ExportedEvent(event.getEventId(), event.getRegisteredAt())).toList(),
+                pending.stream().map(waiting -> new ExportedPendingApplication(waiting.getJobId(), waiting.getCreatedAt(),
+                        waiting.getCoverLetter(), waiting.getAnswers())).toList(),
+                humanReviews);
     }
 
     private static ExportedApplication application(Application application) {
-        List<ExportedStatusChange> history = application.getStatusHistory().stream()
+        List<ExportedStatusChange> history = application.candidateHistory().stream()
                 .map(CandidateDataExport::statusChange)
                 .toList();
         return new ExportedApplication(application.getId(), application.getJobId(), application.getStatus(),

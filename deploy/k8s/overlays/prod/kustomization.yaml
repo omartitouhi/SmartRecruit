@@ -27,6 +27,8 @@ images:
     newTag: "1.0.0"
   - name: ghcr.io/omartitouhi/smartrecruit/ai-service
     newTag: "1.0.0"
+  - name: ghcr.io/omartitouhi/smartrecruit/code-runner
+    newTag: "1.0.0"
   - name: ghcr.io/omartitouhi/smartrecruit/frontend
     newTag: "1.0.0"
 replicas:
@@ -41,6 +43,8 @@ replicas:
   - name: api-gateway
     count: 2
   - name: ai-service
+    count: 2
+  - name: code-runner
     count: 2
   - name: frontend
     count: 2

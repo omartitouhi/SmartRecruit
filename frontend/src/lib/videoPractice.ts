@@ -1,18 +1,4 @@
-import type { Presence, VideoAnswerFeedback } from '../api/coaching';
-
-/** Une question posée pendant la simulation, relances comprises, et ce que le candidat a répondu. */
-export interface Exchange {
-  answer: string;
-  /** Durée parlée ; null pour une réponse écrite. */
-  seconds: number | null;
-  feedback: VideoAnswerFeedback;
-}
-
-export const MAX_FOLLOW_UPS = 3;
-
-/** Moyenne des réponses, passées comprises (0) : une relance compte autant qu'une question. */
-export const overallScore = (exchanges: Exchange[]) =>
-  exchanges.length ? Math.round(exchanges.reduce((sum, e) => sum + e.feedback.score, 0) / exchanges.length) : 0;
+import type { Presence, PracticeExchange } from '../api/coaching';
 
 const ADVICE: [(p: Presence) => boolean, string][] = [
   [(p) => !p.faceVisible, 'Votre visage n’était pas bien visible : placez-vous face à la caméra.'],
@@ -27,8 +13,8 @@ const ADVICE: [(p: Presence) => boolean, string][] = [
  * Conseils de cadrage vus sur plus de la moitié des images : sur une seule, le modèle peut se tromper ou le candidat
  * bouger. null tant qu'aucune image n'a été analysée ; vide quand tout va bien.
  */
-export function framingAdvice(exchanges: Exchange[]): string[] | null {
-  const seen = exchanges.flatMap((e) => (e.feedback.presence ? [e.feedback.presence] : []));
+export function framingAdvice(exchanges: PracticeExchange[]): string[] | null {
+  const seen = exchanges.flatMap((e) => (e.presence ? [e.presence] : []));
   if (!seen.length) return null;
   return ADVICE.filter(([wrong]) => seen.filter(wrong).length * 2 > seen.length).map(([, text]) => text);
 }
@@ -36,7 +22,7 @@ export function framingAdvice(exchanges: Exchange[]): string[] | null {
 const MIN_SPOKEN_SECONDS = 20;
 
 /** Débit de parole en mots par minute sur toutes les réponses orales ; null si trop court pour être mesuré. */
-export function speakingPace(exchanges: Exchange[]): { wordsPerMinute: number; advice: string } | null {
+export function speakingPace(exchanges: PracticeExchange[]): { wordsPerMinute: number; advice: string } | null {
   const spoken = exchanges.filter((e) => e.seconds !== null && e.answer.trim());
   const seconds = spoken.reduce((sum, e) => sum + e.seconds!, 0);
   if (seconds < MIN_SPOKEN_SECONDS) return null;

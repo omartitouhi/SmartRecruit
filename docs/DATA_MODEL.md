@@ -51,7 +51,8 @@ Availability    = ACTIVE | OPEN | NOT_AVAILABLE            (BE-USER-13, backend 
 ```
 
 Transitions autorisées pour `ApplicationStatus` (cf. `BE-APP-04`) :
-`RECEIVED → IN_REVIEW → INTERVIEW → {ACCEPTED, REJECTED}`, et `RECEIVED/IN_REVIEW → WITHDRAWN` (par le candidat uniquement). Toute autre transition est rejetée (400).
+`RECEIVED → {IN_REVIEW, INTERVIEW, REJECTED}`, `IN_REVIEW → {INTERVIEW, REJECTED}`, `INTERVIEW → {ACCEPTED, REJECTED}`, et `RECEIVED/IN_REVIEW → WITHDRAWN` (par le candidat uniquement). Toute autre transition est rejetée (400).
+Les étapes d'un pipeline (`BE-PIPE-01`) détaillent `IN_REVIEW` et `INTERVIEW` ; on passe librement d'une étape à l'autre d'un même statut.
 
 ---
 
@@ -148,6 +149,7 @@ Supprimé immédiatement avec le compte (`DELETE /api/v1/users/recruiters/me?con
 |---|---|---|
 | id | UUID | |
 | name, sector, description | string | |
+| slug | string | adresse du site carrières `/careers/<slug>`, unique, 3 à 40 caractères (`BE-COMP-17`) |
 | logoUrl | string \| null | |
 | bannerUrl | string \| null | URL http(s) ≤ 500, affichée aussi sur les offres sans couverture (`BE-COMP-14`) |
 | benefits | string[] | avantages, 20 au plus, table `company_benefits` ; hérités par les offres qui n'en ont pas (`BE-COMP-14`) |
@@ -217,7 +219,7 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 - **JobAlert** : `id, candidateId, name, keyword, location, skills[], contractType, experienceLevel, createdAt`.
 - **JobReport** : `id, jobId, candidateId, reason, comment, createdAt, closedAt`.
 - **JobTemplate** : `id, companyId, name, content (JSON de l'offre), createdBy, createdAt`.
-- **TechnicalTest** : `jobId, durationMinutes, passScore, skill, questions[]` ; **TestAttempt** : `id, jobId, candidateId, startedAt, expiresAt, submittedAt, score`.
+- **TechnicalTest** : `jobId, durationMinutes, passScore, skill, questions[], exercises[] {id, title, statement, points, languages[], starters, cases[] {input, expected, hidden}}` ; **TestAttempt** : `id, jobId, candidateId, startedAt, expiresAt, submittedAt, score, rightAnswers, grading, submissions[] {exerciseId, language, code, results[]}` ; le code rendu fait partie de l'export RGPD du candidat.
 
 ### 3.4 `application-service` (Kadhem) — base `application_db`
 
@@ -240,15 +242,20 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 
 **ApplicationNote** (`EXT-APP-03`) : `{id, applicationId, authorId, content, rating (1..5)|null, createdAt}`, jamais visible du candidat.
 
-**InterviewEvaluation** (`BE-INT-03`, table `interview_evaluations`, unique `(applicationId, authorId)`) :
-`{id, applicationId, authorId, scores: {TECHNICAL_SKILLS, COMMUNICATION, MOTIVATION, CULTURE_FIT} (1..5, JSON), opinion (≤ 2000),
-recommendation: FAVORABLE | RESERVE | DEFAVORABLE, createdAt, updatedAt}` — une par recruteur et candidature, jamais visible du candidat,
+**InterviewEvaluation** (`BE-INT-03`, table `interview_evaluations`, unique `(applicationId, authorId, round)`) :
+`{id, applicationId, authorId, round (tour d'entretiens, 1 par défaut), scores: critères de l'étape, ou {TECHNICAL_SKILLS, COMMUNICATION, MOTIVATION, CULTURE_FIT} (1..5, JSON), opinion (≤ 2000),
+recommendation: FAVORABLE | RESERVE | DEFAVORABLE, createdAt, updatedAt}` — une par recruteur, candidature et tour, jamais visible du candidat,
 supprimée avec ses données (droit à l'oubli). Contrat : `API_CONTRACTS.md` §7.7.
 
 **CompanyReview** (`BE-COMP-06`, table `company_reviews`, unique `applicationId`) :
 `{id, applicationId, companyId, candidateId, ratings: {PROCESS, COMMUNICATION, TRANSPARENCY, WELCOME} (1..5, JSON), comment (≤ 2000),
 status: PENDING | PUBLISHED | HIDDEN, createdAt, reportedAt|null, reportReason|null, moderatedAt|null, moderationReason|null}` — `candidateId`
 n'est jamais exposé ; exportée et supprimée avec les données du candidat. Contrat : `API_CONTRACTS.md` §7.8.
+
+**HumanReview** (`BE-FAIR-03`, table `human_reviews`, une seule demande en attente par candidature) :
+`{id, applicationId, jobId, companyId, candidateId, reason|null (≤ 1000), requestedAt, answeredAt|null, answeredBy|null,
+outcome: CONFIRMED | SCORE_SET_ASIDE | REOPENED | null, message|null (≤ 2000)}` — en attente tant que `answeredAt` est nul ; exportée (sans
+le recruteur) et supprimée avec les données du candidat. Contrat : `API_CONTRACTS.md` §7.16.
 
 **Salle de visio** (`BE-INT-05`, stockage interne, effacé après 24 h et avec les données du candidat) : `interview_room_peers`
 (participants présents, état du micro et de la caméra) et `interview_room_messages` (mise en relation WebRTC et discussion). L'image et
@@ -266,6 +273,9 @@ Vue API : `CalendarConnection` = `{provider: "google"|"outlook", label, configur
 
 **Ajouts V2**
 - **Application** : `anonymous`, `screeningAnswers[]`, `outOfCriteria`, `referredBy` ; **StatusHistoryEntry** : `rejectionReason`, `missingSkills[]`.
+- **Pipeline** (`BE-PIPE-01`, table `pipelines`) : `id` (celui de l'offre ou de l'entreprise), `companyId, jobId|null, stages[], rules[], updatedBy, updatedAt` ; **PipelineStage** : `id, name, phase (IN_REVIEW|INTERVIEW), criteria[], interviewers[]` ; **PipelineRule** : `trigger (SCREENING_PASSED|TEST_PASSED), targetStageId, message|null`.
+- **Application** : `stageId|null` (null : première étape du statut), `interviewRound`, `pastInterviews[]` (`round, stageName, scheduledAt, durationMinutes, mode, type`) ; **StatusHistoryEntry** : `stageName|null`, `changedBy` null pour une règle.
+- **PendingApplication** (`BE-APP-11`) : `id, candidateId, jobId, coverLetter, answers, createdAt` ; une par candidat et par offre, supprimée à la vérification de l'e-mail.
 - **ApplicationMessage** : `id, applicationId, senderId, fromCandidate, content, sentAt` ; **MessageTemplate** : `id, companyId, name, content, updatedAt`.
 - **Referral** : `id, jobId, companyId, email, message, referrerId, createdAt, applicationId`.
 - **RecruitmentEvent** : `id, companyId, companyName, title, description, startsAt, location, onlineUrl, capacity, jobIds[], createdAt, cancelledAt` ; **EventRegistration** : `id, eventId, candidateId, registeredAt` (au-delà de `capacity`, liste d'attente par ordre d'arrivée).
@@ -288,7 +298,8 @@ Vue API : `CalendarConnection` = `{provider: "google"|"outlook", label, configur
 
 ### 3.6 `ai-service` (Omar) — base `ai_db`, LLM via OpenRouter
 
-Tables `parsed_cvs` (dernier CV analysé par candidat) et `job_analyses` (offre analysée), voir §4 pour les contrats d'API.
+Tables `parsed_cvs` (dernier CV analysé par candidat), `job_analyses` (offre analysée) et `practice_reports`
+(bilans de simulation que le candidat a choisi de garder, lisibles par lui seul), voir §4 pour les contrats d'API.
 Aucun embedding ni `pgvector` : le matching est évalué par un LLM, le score global est calculé par le code.
 
 ---
@@ -341,6 +352,9 @@ de la réponse sont identiques à avant ; poids égaux sans `minLevel` donnent l
 ```json
 {"score": 49.0, "uncappedScore": 72.5, "cappedAt": 49, "missingMandatorySkills": ["Kubernetes"], "criteria": [...]}
 ```
+
+**Traçabilité du score (`BE-FAIR-01`).** Chaque réponse porte `engine` (`rules` | `llm`), `model` (nom du modèle, seulement avec `llm`)
+et `computedAt` ; application-service les garde avec le score. Ils sont absents des scores calculés avant.
 
 **Langues et diplôme minimum (`AI-MATCH-06`).** `criteria` compte 3 entrées, ou 4 quand l'offre a des langues requises
 (`requiredLanguages`, §4.3) : le critère « Langues » s'ajoute en dernier.
@@ -432,7 +446,7 @@ Identifiants invalides → `401` avec un message générique (pas de distinction
 ### 4.6 Effacement RGPD — `DELETE /api/v1/ai/candidates/{candidateId}/data` (`BE-SEC-02`)
 
 Appelé par `user-service` après la suppression d'un compte candidat (`BE-USER-04`). Le
-service IA doit supprimer **toutes** les données liées au candidat (résultats de parsing du CV,
+service IA doit supprimer **toutes** les données liées au candidat (résultats de parsing du CV, bilans de simulation,
 embeddings `pgvector`, scores et recommandations en cache).
 
 - Réponse attendue : `204` (ou tout `2xx`), y compris si aucune donnée n'existe (idempotent).
@@ -445,7 +459,8 @@ L'équivalent côté `auth-service` est `DELETE /internal/v1/accounts/{accountId
 en `DELETED`, email et mot de passe sont remplacés, toutes les sessions sont révoquées.
 
 **Export RGPD (`BE-USER-05`).** `GET /api/v1/ai/candidates/{candidateId}/data` (même chemin, non routé par le gateway) renvoie
-`{"parsedCv": CVParsingResult | null, "parsedAt": datetime | null}` : le dernier CV analysé, jamais le fichier ni son empreinte ;
+`{"parsedCv": CVParsingResult | null, "parsedAt": datetime | null, "practiceReports": PracticeReport[]}` : le dernier CV analysé, jamais
+le fichier ni son empreinte, et les bilans de simulation enregistrés ;
 200 même sans donnée. Lu par `user-service` pour `GET /api/v1/users/candidates/me/export` (API_CONTRACTS.md §1).
 
 ### 4.7 Recommandations (`AI-REC-01` → `BE-REC-01`)

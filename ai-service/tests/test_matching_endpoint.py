@@ -1,8 +1,10 @@
 import uuid
+from datetime import datetime
 
 from fastapi.testclient import TestClient
 from prometheus_client import REGISTRY
 
+from app.core.config import settings
 from app.main import app
 from app.services.cv_store import save_parsed_cv
 from app.services.job_analysis_service import save_job_analysis
@@ -40,6 +42,18 @@ def test_score_follows_the_match_score_contract(stub_llm, db_session):
         "explanation": EVALUATION["skills"]["explanation"],
     }
     assert "Développeur Backend" in stub_llm.calls[0]["user"]
+
+
+def test_score_names_the_engine_that_produced_it(stub_llm, db_session, monkeypatch):
+    cv_id, job_id = _store(db_session)
+    stub_llm.reply(EVALUATION)
+    body = _score(cv_id, job_id).json()
+    assert (body["engine"], body["model"]) == ("llm", stub_llm.model)
+    assert datetime.fromisoformat(body["computedAt"]).tzinfo is not None
+
+    monkeypatch.setattr(settings, "ai_engine", "rules")
+    body = _score(cv_id, job_id).json()
+    assert body["engine"] == "rules" and "model" not in body
 
 
 def test_unknown_cv_or_job_gives_404(stub_llm, db_session):

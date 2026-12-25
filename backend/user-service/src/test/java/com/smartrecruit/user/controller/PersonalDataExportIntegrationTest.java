@@ -135,7 +135,7 @@ class PersonalDataExportIntegrationTest {
                 """.formatted(candidateId));
         BODIES.put("/api/v1/ai/candidates/", """
                 {"parsedCv": {"skills": ["Java"], "experiences": [], "education": [], "languages": ["Anglais"]},
-                 "parsedAt": "2026-09-03T08:00:00Z"}
+                 "parsedAt": "2026-09-03T08:00:00Z", "practiceReports": [{"id": "r1", "score": 74}]}
                 """);
         BODIES.put("/internal/v1/candidates/" + candidateId + "/export", "{}");
     }
@@ -194,6 +194,7 @@ class PersonalDataExportIntegrationTest {
                 .andExpect(jsonPath("$.cv.uploaded").value(true))
                 .andExpect(jsonPath("$.cv.analysisStatus").value("PENDING"))
                 .andExpect(jsonPath("$.cv.extractedData.skills[0]").value("Java"))
+                .andExpect(jsonPath("$.practiceReports[0].score").value(74))
                 .andExpect(jsonPath("$.applications[0].status").value("INTERVIEW"))
                 .andExpect(jsonPath("$.messages[0].message").value("Bonjour"))
                 .andExpect(jsonPath("$.interviews.length()").value(0))
@@ -225,6 +226,7 @@ class PersonalDataExportIntegrationTest {
                 .andExpect(jsonPath("$.profile.lastName").value("Martin"))
                 .andExpect(jsonPath("$.cv.uploaded").value(true))
                 .andExpect(jsonPath("$.cv.extractedData.unavailable").value(true))
+                .andExpect(jsonPath("$.practiceReports.unavailable").value(true))
                 .andExpect(jsonPath("$.applications.unavailable").value(true))
                 .andExpect(jsonPath("$.messages.unavailable").value(true))
                 .andExpect(jsonPath("$.interviews.unavailable").value(true))

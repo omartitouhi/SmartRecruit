@@ -1,5 +1,6 @@
 package com.smartrecruit.application.controller;
 
+import com.smartrecruit.application.fairness.HumanReviewRepository;
 import com.smartrecruit.application.model.Application;
 import com.smartrecruit.application.repository.ApplicationMessageRepository;
 import com.smartrecruit.application.repository.ApplicationNoteRepository;
@@ -7,6 +8,7 @@ import com.smartrecruit.application.repository.ApplicationRepository;
 import com.smartrecruit.application.repository.CompanyReviewRepository;
 import com.smartrecruit.application.repository.InterviewEvaluationRepository;
 import com.smartrecruit.application.repository.NotificationRepository;
+import com.smartrecruit.application.repository.PendingApplicationRepository;
 import com.smartrecruit.application.push.PushSubscriptionRepository;
 import com.smartrecruit.application.repository.ReferralRepository;
 import com.smartrecruit.application.room.RoomMessageRepository;
@@ -46,7 +48,9 @@ public class InternalCandidateDataController {
     private final PushSubscriptionRepository pushSubscriptions;
     private final RoomPeerRepository roomPeers;
     private final RoomMessageRepository roomMessages;
+    private final HumanReviewRepository humanReviews;
     private final RecruitmentEventService events;
+    private final PendingApplicationRepository pendingApplications;
 
     @DeleteMapping("/{candidateId}/data")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -65,6 +69,8 @@ public class InternalCandidateDataController {
         notifications.deleteByUserId(candidateId);
         pushSubscriptions.deleteByUserId(candidateId);
         reviews.deleteByCandidateId(candidateId);
+        pendingApplications.deleteByCandidateId(candidateId);
+        humanReviews.deleteByCandidateId(candidateId);
         events.eraseCandidate(candidateId);
     }
 }

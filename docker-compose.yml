@@ -55,6 +55,8 @@ services:
       EMAIL_VERIFICATION_REQUIRED: ${EMAIL_VERIFICATION_REQUIRED:-true}
       # BE-SEC-06 : purge RGPD des candidats inactifs (effacement via user-service).
       USER_SERVICE_URI: http://user-service:8082
+      # BE-APP-11 : candidatures en attente, envoyées une fois l'e-mail vérifié.
+      APPLICATION_SERVICE_URI: http://application-service:8084
       GDPR_RETENTION_MONTHS: ${GDPR_RETENTION_MONTHS:-24}
       GDPR_PURGE_CRON: ${GDPR_PURGE_CRON:-0 30 3 * * *}
       GDPR_PURGE_ENABLED: ${GDPR_PURGE_ENABLED:-true}
@@ -180,6 +182,11 @@ services:
       USER_SERVICE_URI: http://user-service:8082
       APPLICATION_SERVICE_URI: http://application-service:8084
       SEARCH_URL: ${SEARCH_URL-http://opensearch:9200}
+      # BE-JOB-25 : adresse publique du site dans le plan du site, le flux XML et le balisage des offres.
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:5173}
+      JOBS_DEFAULT_COUNTRY: ${JOBS_DEFAULT_COUNTRY:-TN}
+      CODE_RUNNER_URI: http://code-runner:8090
+    networks: [default, sandbox]
     depends_on:
       postgres:
         condition: service_healthy
@@ -263,6 +270,8 @@ services:
       INTERVIEW_STUN_URLS: ${INTERVIEW_STUN_URLS-stun:stun.l.google.com:19302}
       INTERVIEW_TURN_URLS: ${INTERVIEW_TURN_URLS:-}
       INTERVIEW_TURN_SECRET: ${INTERVIEW_TURN_SECRET:-}
+      CODE_RUNNER_URI: http://code-runner:8090
+    networks: [default, sandbox]
     depends_on:
       postgres:
         condition: service_healthy
@@ -315,6 +324,25 @@ services:
       postgres:
         condition: service_healthy
 
+  # BE-CODE-01 : exécute le code des candidats, dans un bac à sable WebAssembly (voir code-runner/README.md). Aucun secret, aucun
+  # port sur la machine, et un réseau à part d'où l'on ne joint que job-service et application-service.
+  code-runner:
+    build: ./code-runner
+    environment:
+      RUN_WORKERS: ${RUN_WORKERS:-2}
+    networks: [sandbox]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
   api-gateway:
     build: ./backend/api-gateway
     ports:
@@ -356,6 +384,11 @@ services:
       - "${FRONTEND_HOST_PORT:-5173}:8080"
     depends_on:
       - api-gateway
+
+networks:
+  # Sans accès à Internet.
+  sandbox:
+    internal: true
 
 volumes:
   postgres_data:

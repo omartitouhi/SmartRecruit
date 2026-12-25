@@ -1,0 +1,11 @@
+{
+  "name": "smartrecruit-code-runner-runtimes",
+  "private": true,
+  "description": "Interpréteurs compilés en WebAssembly ; package-lock.json fige leur empreinte SHA-512.",
+  "dependencies": {
+    "@antonz/php-wasi": "8.2.6",
+    "@antonz/python-wasi": "3.12.0",
+    "@antonz/sqlite-wasi": "3.44.2",
+    "quickjs-wasi-reactor": "0.14.0"
+  }
+}

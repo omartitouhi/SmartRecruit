@@ -159,12 +159,12 @@ class HiringToolsIntegrationTest extends ApiTestSupport {
         String csv = export(recruiter, "RECRUITER", job).andExpect(status().isOk()).andReturn().getResponse()
                 .getContentAsString(StandardCharsets.UTF_8);
 
-        assertThat(csv).isEqualTo("\uFEFFNom;Statut;Score;Date de candidature\r\n"
-                + "Candidat n°1;En revue;90,5;2026-03-01\r\n"
-                + "Lina Ben Ali;Entretien;80,0;2026-03-01\r\n"
-                + "'=1+1 X;Non retenue;70,0;2026-03-01\r\n"
-                + "\"Jean; D'Arc\";Acceptée;60,0;2026-03-01\r\n"
-                + "Compte supprimé;Reçue;;2026-03-01\r\n");
+        assertThat(csv).isEqualTo("\uFEFFNom;Statut;Score;Date de candidature;Étape\r\n"
+                + "Candidat n°1;En revue;90,5;2026-03-01;En revue\r\n"
+                + "Lina Ben Ali;Entretien;80,0;2026-03-01;Entretien\r\n"
+                + "'=1+1 X;Non retenue;70,0;2026-03-01;\r\n"
+                + "\"Jean; D'Arc\";Acceptée;60,0;2026-03-01;\r\n"
+                + "Compte supprimé;Reçue;;2026-03-01;\r\n");
     }
 
     @Test

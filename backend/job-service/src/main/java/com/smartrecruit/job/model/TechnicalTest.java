@@ -15,7 +15,7 @@ import org.hibernate.type.SqlTypes;
 import java.util.List;
 import java.util.UUID;
 
-/** Timed multiple-choice test of an offer (BE-JOB-11), at most one per offer: the id is the one of the offer. */
+/** Timed test of an offer: multiple-choice questions (BE-JOB-11) and coding exercises (BE-CODE-02), at most one per offer: the id is the one of the offer. */
 @Entity
 @Table(name = "technical_tests")
 @Getter
@@ -43,4 +43,12 @@ public class TechnicalTest {
 
     @JdbcTypeCode(SqlTypes.JSON)
     private List<Question> questions;
+
+    /** Null in tests older than BE-CODE-02. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    private List<CodingExercise> exercises;
+
+    public List<CodingExercise> getExercises() {
+        return exercises == null ? List.of() : exercises;
+    }
 }

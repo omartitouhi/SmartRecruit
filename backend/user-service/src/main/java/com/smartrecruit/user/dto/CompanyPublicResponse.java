@@ -16,7 +16,7 @@ public record CompanyPublicResponse(UUID id, String name, String sector, String 
                                     String size, Integer foundedYear, String website, Map<String, String> socialLinks,
                                     List<CompanySiteResponse> sites, List<CompanyPhotoResponse> photos, String videoUrl,
                                     List<String> values, List<CompanyTestimonial> testimonials,
-                                    List<String> technologies) {
+                                    List<String> technologies, String slug) {
 
     public static CompanyPublicResponse from(Company company) {
         return new CompanyPublicResponse(company.getId(), company.getName(), company.getSector(),
@@ -25,6 +25,6 @@ public record CompanyPublicResponse(UUID id, String name, String sector, String 
                 company.getFoundedYear(), company.getWebsite(), Map.copyOf(company.getSocialLinks()),
                 company.getSites().stream().map(CompanySiteResponse::from).toList(), CompanyPhotoResponse.of(company),
                 company.getVideoUrl(), List.copyOf(company.getCoreValues()), List.copyOf(company.getTestimonials()),
-                List.copyOf(company.getTechnologies()));
+                List.copyOf(company.getTechnologies()), company.getSlug());
     }
 }

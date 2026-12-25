@@ -51,6 +51,7 @@ config:
   APPLICATION_SERVICE_URI: http://application-service:8084
   DASHBOARD_SERVICE_URI: http://dashboard-service:8085
   AI_SERVICE_URI: http://ai-service:8000
+  CODE_RUNNER_URI: http://code-runner:8090
   RABBITMQ_HOST: rabbitmq
   # BE-OPS-14 : vide = chaque exemplaire compte seul.
   REDIS_HOST: redis
@@ -134,8 +135,8 @@ revisionHistoryLimit: 10
 
 # --- Services ----------------------------------------------------------------
 # type : spring (sondes actuator, métriques /actuator/prometheus), python (service IA, /metrics),
-#        web (nginx, pas de métriques).
-# tier : utilisé par les NetworkPolicies (web, api, service).
+#        web (nginx, pas de métriques), sandbox (code des candidats : /health, sans la configuration partagée ni jeton du cluster).
+# tier : utilisé par les NetworkPolicies (web, api, service, sandbox).
 services:
   auth-service:
     enabled: true
@@ -231,6 +232,20 @@ services:
     resources:
       requests: { cpu: 100m, memory: 128Mi }
       limits: { memory: 512Mi }
+
+  # BE-CODE-01 : exécute le code des candidats. Ne reçoit aucun secret.
+  code-runner:
+    enabled: true
+    type: sandbox
+    tier: sandbox
+    port: 8090
+    replicas: 1
+    env:
+      # Programmes en même temps ; chacun peut prendre 256 Mo, à accorder avec la limite de mémoire.
+      RUN_WORKERS: "2"
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { memory: 1Gi }
 
   frontend:
     enabled: true
@@ -331,12 +346,13 @@ autoscaling:
   services:
     api-gateway: { minReplicas: 2, maxReplicas: 6 }
     ai-service: { minReplicas: 2, maxReplicas: 5 }
+    code-runner: { minReplicas: 2, maxReplicas: 4 }
 
 # --- Budgets de disponibilité ------------------------------------------------
 podDisruptionBudget:
   enabled: false
   minAvailable: 1
-  services: [api-gateway, auth-service, user-service, job-service, application-service, dashboard-service, ai-service, frontend]
+  services: [api-gateway, auth-service, user-service, job-service, application-service, dashboard-service, ai-service, code-runner, frontend]
 
 # --- Isolation réseau (CNI compatible : Calico, Cilium...) -------------------
 networkPolicies:

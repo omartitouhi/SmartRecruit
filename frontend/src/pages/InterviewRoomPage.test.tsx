@@ -7,6 +7,7 @@ import type { CallState } from '../lib/meshCall';
 import { FakeStream, stubMedia } from '../test/media';
 import { renderAt } from '../test/render';
 import type { Account, Role } from '../types';
+import { codeIn, typeCode } from '../test/codeEditor';
 import { InterviewRoomPage } from './InterviewRoomPage';
 
 const mesh = vi.hoisted(() => ({
@@ -83,6 +84,26 @@ describe('interview room (FE-INT-06)', () => {
     expect(await screen.findByText(/L’accès à la caméra ou au micro est refusé/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Réessayer' }));
     expect(devices.getUserMedia).toHaveBeenCalledTimes(4);
+  });
+
+  it('opens the shared editor and runs its code', async () => {
+    const run = vi.spyOn(interviewRoomApi, 'run').mockResolvedValue({ status: 'OK', stdout: 'résultat 42', stderr: '', durationMs: 90 });
+    const user = await enter('CANDIDATE');
+    await send({ me: { ...peer(), me: true, displayName: 'Nora' } });
+    const button = screen.getByRole('button', { name: 'Éditeur de code' });
+    await user.click(button);
+    await typeCode('Code partagé', 'print(42)');
+    await user.type(screen.getByLabelText('Entrée partagée'), '1');
+    await user.click(screen.getByRole('button', { name: 'Lancer le code' }));
+    expect(await screen.findByText('résultat 42')).toBeInTheDocument();
+    expect(run).toHaveBeenCalledWith('app', 'p1', 'PYTHON', 'print(42)', '1');
+    run.mockRejectedValue(new HttpError(409, 'Attendez la fin'));
+    await user.click(screen.getByRole('button', { name: 'Lancer le code' }));
+    expect(await screen.findByText('Attendez la fin')).toBeInTheDocument();
+    // Closing the panel loses nothing.
+    await user.click(button);
+    await user.click(button);
+    expect(await codeIn('Code partagé')).toBe('print(42)');
   });
 
   it('shows the others, the chat with its unread count, and shares the screen', async () => {

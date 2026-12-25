@@ -65,6 +65,7 @@ services:
   dashboard-service: { resources: { requests: { cpu: 25m } } }
   api-gateway: { resources: { requests: { cpu: 25m } } }
   ai-service: { resources: { requests: { cpu: 25m } } }
+  code-runner: { resources: { requests: { cpu: 10m } } }
   frontend: { resources: { requests: { cpu: 10m } } }
 
 objectStorage:

@@ -17,8 +17,8 @@ public enum ApplicationStatus {
     WITHDRAWN;
 
     public static final Map<ApplicationStatus, Set<ApplicationStatus>> ALLOWED_TRANSITIONS = Map.of(
-            RECEIVED, Set.of(IN_REVIEW, WITHDRAWN),
-            IN_REVIEW, Set.of(INTERVIEW, WITHDRAWN),
+            RECEIVED, Set.of(IN_REVIEW, INTERVIEW, REJECTED, WITHDRAWN),
+            IN_REVIEW, Set.of(INTERVIEW, REJECTED, WITHDRAWN),
             INTERVIEW, Set.of(ACCEPTED, REJECTED),
             ACCEPTED, Set.of(),
             REJECTED, Set.of(),

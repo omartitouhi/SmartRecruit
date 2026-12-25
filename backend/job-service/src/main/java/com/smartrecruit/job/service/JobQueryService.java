@@ -206,6 +206,9 @@ public class JobQueryService {
 
     /** {@code companyId=me} only makes sense for a recruiter; empty if they have no company yet. */
     private Optional<UUID> ownCompanyId(AuthenticatedUser user) {
+        if (AuthenticatedUser.orVisitor(null).equals(user)) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Authentification requise");
+        }
         if (!"RECRUITER".equals(user.role())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "companyId=me est réservé aux recruteurs");
         }

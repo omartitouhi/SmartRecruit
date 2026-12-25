@@ -60,7 +60,8 @@ public class InternalCandidateController {
                 .toList();
         return new CandidateJobDataExport(entries, badgeService.list(candidateId), alertService.list(candidateId),
                 attempts.findByCandidateId(candidateId).stream()
-                        .map(a -> new CandidateJobDataExport.TestEntry(a.getJobId(), a.getStartedAt(), a.getSubmittedAt(), a.getScore()))
+                        .map(a -> new CandidateJobDataExport.TestEntry(a.getJobId(), a.getStartedAt(), a.getSubmittedAt(), a.getScore(),
+                                a.getSubmissions().stream().map(s -> new CandidateJobDataExport.CodeEntry(s.language().name(), s.code())).toList()))
                         .toList(),
                 reports.findByCandidateIdOrderByCreatedAtDesc(candidateId).stream()
                         .map(r -> new CandidateJobDataExport.ReportEntry(r.getJobId(), r.getReason(), r.getComment(), r.getCreatedAt()))

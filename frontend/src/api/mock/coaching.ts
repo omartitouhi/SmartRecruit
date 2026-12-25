@@ -1,11 +1,10 @@
 import { HttpError } from '../../lib/errors';
 import { CONTRACT_LABEL, formatSalary, LEVEL_LABEL, WORK_MODE_LABEL } from '../../lib/format';
-import type { ChatAnswer, CoachingApi, PracticeAnswer } from '../coaching';
+import type { ChatAnswer, CoachingApi, PracticeAnswer, PracticeOptions } from '../coaching';
 import { generateInterviewQuestions } from './interviewQuestions';
+import { answerChecks, buildMockReport, nextMockQuestion } from './practice';
 import { missingSkills } from './scoring';
-import { delay, findJob, findProfile, requireRole } from './store';
-
-const MIN_WORDS = 40;
+import { clone, db, delay, findJob, findProfile, now, requireRole, save, uuid } from './store';
 
 function profileWithCv() {
   const profile = findProfile(requireRole('CANDIDATE').id);
@@ -14,21 +13,22 @@ function profileWithCv() {
 }
 
 /** Same measurable checks as the rules engine of ai-service. */
-function rate({ question, skills, answer }: PracticeAnswer) {
-  if (!answer.trim()) return { question, score: 0, strengths: [], improvements: ['Vous n’avez pas répondu à cette question.'] };
-  const text = answer.toLowerCase();
-  const example = /par exemple|j['’]ai|un projet|chez|nous avons/.test(text);
-  const named = skills.some((s) => text.includes(s.toLowerCase()));
-  const shared = question.toLowerCase().split(/[^a-zà-ÿ0-9+#]+/).some((w) => w.length > 5 && text.includes(w));
-  if (!example && !named && !shared) {
+function rate({ question, skills, followUp, answer }: PracticeAnswer) {
+  const found = answerChecks({ question, skills, answer });
+  if (!found) return { question, score: 0, strengths: [], improvements: ['Vous n’avez pas répondu à cette question.'] };
+  if (followUp) {
+    const ok = found.example || found.result;
+    return { question, score: ok ? 100 : 50, strengths: ok ? ['Vous donnez un élément concret.'] : [], improvements: ok ? [] : ['Appuyez-vous sur un fait : une action, un exemple ou un chiffre.'] };
+  }
+  if (!found.relevant) {
     return { question, score: 10, strengths: [], improvements: ['La réponse ne semble pas traiter la question : reprenez ses termes dès la première phrase.'] };
   }
   const checks: [boolean, string, string][] = [
-    [answer.trim().split(/\s+/).length >= MIN_WORDS, 'Réponse développée.', `Développez : visez au moins ${MIN_WORDS} mots.`],
-    [example, 'Vous vous appuyez sur une situation vécue.', 'Racontez une situation précise : contexte, action, résultat.'],
-    [/\d|résultat|gagn|réduit|amélior|appris/.test(text), 'Vous donnez un résultat.', 'Terminez par un résultat, chiffré si possible.'],
+    [found.long, 'Réponse développée.', 'Développez : visez au moins 40 mots.'],
+    [found.example, 'Vous vous appuyez sur une situation vécue.', 'Racontez une situation précise : contexte, action, résultat.'],
+    [found.result, 'Vous donnez un résultat.', 'Terminez par un résultat, chiffré si possible.'],
   ];
-  if (skills.length) checks.push([named, `Vous parlez de ${skills.join(', ')}.`, `Parlez clairement de ${skills.join(', ')}.`]);
+  if (skills.length) checks.push([found.named, `Vous parlez de ${skills.join(', ')}.`, `Parlez clairement de ${skills.join(', ')}.`]);
   return {
     question,
     score: Math.round((100 * checks.filter(([ok]) => ok).length) / checks.length),
@@ -37,14 +37,64 @@ function rate({ question, skills, answer }: PracticeAnswer) {
   };
 }
 
+/** Same plan for the same offer, profile and type. */
+function plan(jobId: string, { type }: PracticeOptions) {
+  const all = generateInterviewQuestions(profileWithCv(), findJob(jobId)).questions.filter(
+    ({ category }) => type === 'MIXED' || (type === 'HR') === ['EXPERIENCE', 'COMPORTEMENTAL'].includes(category),
+  );
+  // One question per category first, then the next ones in order.
+  const first = all.filter((q, i) => all.findIndex((x) => x.category === q.category) === i);
+  const kept = [...first, ...all.filter((q) => !first.includes(q))].slice(0, 5);
+  return all.filter((q) => kept.includes(q)).map(({ category, question, skills }) => ({ category, question, skills }));
+}
+
+const myReports = () => {
+  const { id } = requireRole('CANDIDATE');
+  return (db.practiceReports ?? []).filter((r) => r.candidateId === id).map(({ candidateId: _candidate, ...report }) => report);
+};
+
 export const mockCoachingApi: CoachingApi = {
-  async practice(jobId) {
-    await delay(500);
-    const all = generateInterviewQuestions(profileWithCv(), findJob(jobId)).questions;
-    // One question per category first, then the next ones in order.
-    const first = all.filter((q, i) => all.findIndex((x) => x.category === q.category) === i);
-    const kept = [...first, ...all.filter((q) => !first.includes(q))].slice(0, 5);
-    return all.filter((q) => kept.includes(q)).map(({ category, question, skills }) => ({ category, question, skills }));
+  async practice(jobId, options) {
+    await delay(300);
+    return plan(jobId, options);
+  },
+
+  async nextQuestion(jobId, options, exchanges) {
+    await delay(300);
+    return nextMockQuestion(plan(jobId, options), options, exchanges);
+  },
+
+  async practiceReport(session, keep) {
+    await delay(300);
+    const candidateId = requireRole('CANDIDATE').id;
+    const previous = myReports().find((r) => r.type === session.type && r.difficulty === session.difficulty);
+    const report = buildMockReport(clone(session), findJob(session.jobId).title, now(), previous);
+    if (!keep) return report;
+    const saved = { ...report, id: uuid() };
+    db.practiceReports = [{ ...saved, candidateId }, ...(db.practiceReports ?? [])];
+    save();
+    return clone(saved);
+  },
+
+  async savedReports() {
+    await delay();
+    return myReports().map(({ id, jobId, jobTitle, type, difficulty, mode, score, createdAt, priorities }) => ({
+      id, jobId, jobTitle, type, difficulty, mode, score, createdAt, mainPriority: priorities[0]?.criterion ?? null,
+    }));
+  },
+
+  async savedReport(id) {
+    await delay();
+    const found = myReports().find((r) => r.id === id);
+    if (!found) throw new HttpError(404, 'Ce bilan n’existe pas ou a été supprimé.');
+    return clone(found);
+  },
+
+  async deleteReport(id) {
+    await delay();
+    const mine = new Set(myReports().map((r) => r.id));
+    db.practiceReports = db.practiceReports?.filter((r) => r.id !== id || !mine.has(id));
+    save();
   },
 
   async feedback(_jobId, answers) {
@@ -66,7 +116,7 @@ export const mockCoachingApi: CoachingApi = {
   async videoAnswer(_jobId, answer) {
     await delay(600);
     requireRole('CANDIDATE');
-    return { ...rate(answer), followUp: null, presence: null, engine: 'rules' };
+    return { ...rate(answer), presence: null, engine: 'rules' };
   },
 
   async plan(candidateId, jobId) {

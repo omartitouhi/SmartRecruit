@@ -58,6 +58,12 @@ export const NotesIcon = (props: Props) => (
   </Icon>
 );
 
+export const CodeIcon = (props: Props) => (
+  <Icon {...props}>
+    <path d="M8.5 7.5L4 12l4.500 4.500M15.500 7.500L20 12l-4.500 4.500M13.500 5l-3 14" />
+  </Icon>
+);
+
 export const HangUpIcon = (props: Props) => (
   <Icon {...props}>
     <path d="M3 14.5c5.5-5 12.500-5 18 0l-2 3-4-1.500v-2.800a10 10 0 0 0-6 0V16l-4 1.500z" />

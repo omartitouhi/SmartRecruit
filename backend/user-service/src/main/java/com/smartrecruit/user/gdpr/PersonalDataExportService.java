@@ -36,8 +36,9 @@ public class PersonalDataExportService {
     public static final Map<String, Boolean> UNAVAILABLE = Map.of("unavailable", true);
 
     private static final String[] APPLICATION_SECTIONS = {"applications", "messages", "interviews", "notifications", "reviews",
-            "conversations", "events"};
+            "conversations", "events", "humanReviews"};
     private static final String[] JOB_SECTIONS = {"savedJobs", "skillBadges", "alerts", "technicalTests", "jobReports", "jobInvitations"};
+    private static final String[] AI_SECTIONS = {"practiceReports"};
     private static final String[] SUPPORT_SECTIONS = {"supportRequests"};
     private static final String[] ACCOUNT_FIELDS = {"email", "role", "emailVerified", "createdAt"};
 
@@ -75,6 +76,7 @@ public class PersonalDataExportService {
             archive.put("portfolio", portfolios.findById(candidateId).map(PortfolioDto::from).orElse(null));
             archive.put("talentPools", talentPool.export(candidateId));
             archive.put("cv", cv(profile, ai.join()));
+            sections(archive, ai.join(), AI_SECTIONS);
             sections(archive, applications.join(), APPLICATION_SECTIONS);
             sections(archive, jobs.join(), JOB_SECTIONS);
             sections(archive, support.join(), SUPPORT_SECTIONS);

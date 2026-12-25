@@ -70,6 +70,9 @@ public class CompanyPatchParser {
         if (request.foundedYear() != null && request.foundedYear() > Year.now(clock).getValue()) {
             errors.putIfAbsent("foundedYear", "L'année de création ne peut pas être dans le futur");
         }
+        if (present.contains("slug") && request.slug() == null) {
+            errors.putIfAbsent("slug", "Ce champ est obligatoire et ne peut pas être supprimé");
+        }
         checkSocialLinks(request.socialLinks(), errors);
         if (!errors.isEmpty()) {
             throw new RequestValidationException(new LinkedHashMap<>(errors));

@@ -1,8 +1,10 @@
 package com.smartrecruit.application.service;
 
+import com.smartrecruit.application.calendar.CalendarEventLinkRepository;
 import com.smartrecruit.application.calendar.InterviewCalendarSync;
 import com.smartrecruit.application.client.AiMatchingClient;
 import com.smartrecruit.application.client.AuditClient;
+import com.smartrecruit.application.client.CandidateNamesClient;
 import com.smartrecruit.application.client.CandidateReadinessClient;
 import com.smartrecruit.application.client.CandidateReadinessClient.Readiness;
 import com.smartrecruit.application.client.CompanyDirectoryClient;
@@ -16,6 +18,8 @@ import com.smartrecruit.application.model.ScreeningAnswer;
 import com.smartrecruit.application.dto.InterviewProposalRequest;
 import com.smartrecruit.application.dto.InterviewRequest;
 import com.smartrecruit.application.dto.MatchScoreDto;
+import com.smartrecruit.application.dto.PipelineDtos.BulkFailure;
+import com.smartrecruit.application.dto.PipelineDtos.BulkMoveRequest;
 import com.smartrecruit.application.exception.ApiException;
 import com.smartrecruit.application.mail.MailDeliveryProperties;
 import com.smartrecruit.application.model.Application;
@@ -23,27 +27,37 @@ import com.smartrecruit.application.model.ApplicationStatus;
 import com.smartrecruit.application.model.Interview;
 import com.smartrecruit.application.model.InterviewSlot;
 import com.smartrecruit.application.model.InterviewStatus;
+import com.smartrecruit.application.model.PastInterview;
+import com.smartrecruit.application.model.Pipeline;
+import com.smartrecruit.application.model.PipelineRule;
+import com.smartrecruit.application.model.PipelineStage;
 import com.smartrecruit.application.model.RejectionReason;
 import com.smartrecruit.application.model.StatusHistoryEntry;
 import com.smartrecruit.application.repository.ApplicationRepository;
+import com.smartrecruit.application.room.RoomMessageRepository;
+import com.smartrecruit.application.room.RoomPeerRepository;
 import com.smartrecruit.application.security.AuthenticatedUser;
 import com.smartrecruit.application.webhook.WebhookService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Limit;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ApplicationService {
@@ -72,14 +86,23 @@ public class ApplicationService {
     private final ReferralService referrals;
     private final WebhookService webhooks;
     private final MailDeliveryProperties mail;
+    private final PipelineService pipelines;
+    private final CandidateNamesClient candidateNames;
+    private final CalendarEventLinkRepository calendarLinks;
+    private final RoomPeerRepository roomPeers;
+    private final RoomMessageRepository roomMessages;
+    private final TransactionTemplate transaction;
     private final Clock clock;
+
+    /** What the checks of an application had to read. */
+    record Eligible(JobSummary job, Readiness candidate, List<ScreeningAnswer> answers) {
+    }
 
     /**
      * BE-APP-01: checks, in the contract order: job exists (404), is published (409), deadline not passed (409,
-     * EXT-JOB-01), candidate ready (422), no duplicate (409), questions answered (400, BE-JOB-09). The optional cover letter is kept (EXT-APP-01). The
-     * score is computed afterwards in the background (BE-MATCH-01).
+     * EXT-JOB-01), candidate ready (422), no duplicate (409), questions answered (400, BE-JOB-09).
      */
-    public Application apply(UUID candidateId, ApplyRequest request) {
+    Eligible check(UUID candidateId, ApplyRequest request) {
         UUID jobId = request.jobId();
         JobSummary job = jobs.find(jobId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Offre introuvable"));
         if (!"PUBLISHED".equals(job.status())) {
@@ -96,7 +119,16 @@ public class ApplicationService {
         if (applications.existsByJobIdAndCandidateIdAndStatusNot(jobId, candidateId, ApplicationStatus.WITHDRAWN)) {
             throw new ApiException(HttpStatus.CONFLICT, "Vous avez déjà postulé à cette offre");
         }
-        List<ScreeningAnswer> answers = ScreeningAnswers.check(job.screeningQuestions(), request.answers());
+        return new Eligible(job, candidate, ScreeningAnswers.check(job.screeningQuestions(), request.answers()));
+    }
+
+    /** BE-APP-01, after {@link #check}: the optional cover letter is kept (EXT-APP-01), the score computed in the background (BE-MATCH-01). */
+    public Application apply(UUID candidateId, ApplyRequest request) {
+        Eligible eligible = check(candidateId, request);
+        JobSummary job = eligible.job();
+        Readiness candidate = eligible.candidate();
+        List<ScreeningAnswer> answers = eligible.answers();
+        UUID jobId = request.jobId();
         Instant now = clock.instant();
         Application application = Application.builder()
                 .id(UUID.randomUUID()).jobId(jobId).candidateId(candidateId).companyId(job.companyId())
@@ -107,9 +139,12 @@ public class ApplicationService {
                 .build();
         application.getStatusHistory().add(new StatusHistoryEntry(ApplicationStatus.RECEIVED, now, candidateId));
         referrals.link(application);
-        Application saved = applications.save(application);
+        Application received = applications.save(application);
         recruiterNotifier.applicationReceived(job);
-        webhooks.emit(WebhookService.APPLICATION_RECEIVED, saved);
+        webhooks.emit(WebhookService.APPLICATION_RECEIVED, received);
+        boolean eliminatory = answers.stream().anyMatch(answer -> answer.matches() != null);
+        Application saved = eliminatory && !Boolean.TRUE.equals(received.getOutOfCriteria())
+                ? applyRule(received, PipelineRule.Trigger.SCREENING_PASSED) : received;
         // Without an analysed CV there is nothing to score; the application stays valid without a score.
         if (candidate.cvParsedAt() != null) {
             scoring.scoreInBackground(saved.getId(), candidateId, jobId, candidate.cvParsedAt(), job.updatedAt(),
@@ -155,44 +190,224 @@ public class ApplicationService {
      * {@code message} is recorded in the new history entry for the candidate (EXT-APP-01); an {@code interview}
      * may be planned in the same call, only when moving to INTERVIEW (EXT-APP-02). A {@code reason} may come
      * with REJECTED (BE-APP-08); SKILLS also records the missing skills, so the candidate knows what to work on.
+     * With a {@code stageId} (BE-PIPE-02) the application goes to that stage, whose phase is the target status; within
+     * one phase it can go back and forth.
      */
-    public Application changeStatus(UUID recruiterId, UUID applicationId, ApplicationStatus target, String message,
-                                     InterviewRequest interview, RejectionReason reason) {
+    public Application changeStatus(UUID recruiterId, UUID applicationId, ApplicationStatus target, UUID stageId,
+                                    String message, InterviewRequest interview, RejectionReason reason) {
         Application application = findApplication(applicationId);
         requireMemberOf(recruiterId, application.getCompanyId());
+        List<String> missing = reason == RejectionReason.SKILLS ? missingSkills(application) : null;
+        return move(application, new Move(recruiterId, target, stageId, signed(recruiterId, blankToNull(message)), interview,
+                reason, missing));
+    }
+
+    /** @param actorId null for a rule of the pipeline */
+    private record Move(UUID actorId, ApplicationStatus status, UUID stageId, String message, InterviewRequest interview,
+                        RejectionReason reason, List<String> missingSkills) {
+    }
+
+    private Application move(Application application, Move move) {
+        Pipeline pipeline = pipelines.of(application.getCompanyId(), application.getJobId());
         ApplicationStatus current = application.getStatus();
-        if (target == ApplicationStatus.WITHDRAWN || !current.canTransitionTo(target)) {
+        PipelineStage from = pipeline.stageOf(application).orElse(null);
+        PipelineStage stage = null;
+        ApplicationStatus target = move.status();
+        if (move.stageId() != null) {
+            stage = pipeline.stage(move.stageId()).orElseThrow(() ->
+                    new ApiException(HttpStatus.BAD_REQUEST, "Cette étape ne fait pas partie du pipeline de l'offre"));
+            if (target != null && target != stage.phase()) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "L'étape « " + stage.name() + " » ne correspond pas au statut " + target);
+            }
+            target = stage.phase();
+        } else if (target != null) {
+            stage = pipeline.firstOf(target).orElse(null);
+        } else {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Indiquez un statut ou une étape");
+        }
+        boolean betweenStages = move.stageId() != null && target == current;
+        if (betweenStages && stage.equals(from)) {
+            throw new ApiException(HttpStatus.CONFLICT, "La candidature est déjà à l'étape « " + stage.name() + " »");
+        }
+        if (target == ApplicationStatus.WITHDRAWN || !betweenStages && !current.canTransitionTo(target)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Transition interdite : " + current + " -> " + target);
         }
-        if (interview != null && target != ApplicationStatus.INTERVIEW) {
+        if (move.interview() != null && target != ApplicationStatus.INTERVIEW) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Un entretien ne peut être planifié qu'avec le statut INTERVIEW");
         }
-        if (reason != null && target != ApplicationStatus.REJECTED) {
+        if (move.reason() != null && target != ApplicationStatus.REJECTED) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Un motif de refus ne peut être fourni qu'avec le statut REJECTED");
         }
-        String signed = signed(recruiterId, blankToNull(message));
         boolean identityHidden = application.identityHidden();
-        Interview planned = interview == null ? null : toInterview(interview);
+        Interview planned = move.interview() == null ? null : toInterview(move.interview());
+        boolean newRound = betweenStages && target == ApplicationStatus.INTERVIEW && closeRound(application, from);
         application.setStatus(target);
-        application.getStatusHistory().add(new StatusHistoryEntry(target, clock.instant(), recruiterId,
-                signed, reason, reason == RejectionReason.SKILLS ? missingSkills(application) : null));
+        application.setStageId(stage == null ? null : stage.id());
+        application.getStatusHistory().add(new StatusHistoryEntry(target, clock.instant(), move.actorId(), move.message(),
+                move.reason(), move.missingSkills(), stage == null ? null : stage.name()));
         if (planned != null) {
             application.setInterview(planned);
         }
-        Application saved = applications.save(application);
-        audit.record(recruiterId, "APPLICATION_STATUS_CHANGED", "APPLICATION", saved.getId());
+        Application saved = transaction.execute(status -> {
+            if (newRound) {
+                // The next interview gets its own room and calendar event; the event of the past one stays in the calendars.
+                calendarLinks.deleteByApplicationId(application.getId());
+                roomPeers.deleteByApplicationIds(List.of(application.getId()));
+                roomMessages.deleteByApplicationIds(List.of(application.getId()));
+            }
+            return applications.save(application);
+        });
+        UUID actor = move.actorId() == null ? Optional.ofNullable(pipeline.getUpdatedBy()).orElse(saved.getCandidateId()) : move.actorId();
+        audit.record(actor, move.actorId() == null ? "APPLICATION_MOVED_BY_RULE"
+                : betweenStages ? "APPLICATION_STAGE_CHANGED" : "APPLICATION_STATUS_CHANGED", "APPLICATION", saved.getId());
         if (identityHidden && !saved.identityHidden()) {
-            audit.record(recruiterId, "IDENTITY_REVEALED", "APPLICATION", saved.getId());
+            audit.record(actor, "IDENTITY_REVEALED", "APPLICATION", saved.getId());
         }
-        notificationService.notify(saved.getCandidateId(), "APPLICATION_STATUS_CHANGED",
-                "Votre candidature est passée au statut " + target, "/candidate/applications?id=" + saved.getId());
-        webhooks.emit(WebhookService.APPLICATION_STATUS_CHANGED, saved);
-        statusMailer.statusChanged(saved.getCandidateId(), saved.getJobId(), target, reason, signed);
+        tellCandidate(saved, betweenStages, move);
+        if (!betweenStages) {
+            webhooks.emit(WebhookService.APPLICATION_STATUS_CHANGED, saved);
+        }
+        if (stage != null) {
+            String link = "/recruiter/jobs/" + saved.getJobId() + "/candidates?id=" + saved.getId();
+            for (UUID interviewer : stage.interviewers()) {
+                if (!interviewer.equals(move.actorId())) {
+                    notificationService.notify(interviewer, "STAGE_ENTERED",
+                            "Une candidature arrive à votre étape « " + stage.name() + " »", link);
+                }
+            }
+        }
         if (planned != null) {
-            audit.record(recruiterId, "INTERVIEW_SCHEDULED", "APPLICATION", saved.getId());
-            calendarSync.interviewChanged(saved.getId(), recruiterId);
+            audit.record(actor, "INTERVIEW_SCHEDULED", "APPLICATION", saved.getId());
+            calendarSync.interviewChanged(saved.getId(), move.actorId());
         }
         return saved;
+    }
+
+    /** The stages are internal: a move between two of them only reaches the candidate through its message. */
+    private void tellCandidate(Application application, boolean betweenStages, Move move) {
+        String link = "/candidate/applications?id=" + application.getId();
+        if (!betweenStages) {
+            notificationService.notify(application.getCandidateId(), "APPLICATION_STATUS_CHANGED",
+                    "Votre candidature est passée au statut " + application.getStatus(), link);
+        } else if (move.message() != null) {
+            notificationService.notify(application.getCandidateId(), "APPLICATION_STATUS_CHANGED",
+                    "L'entreprise vous a écrit au sujet de votre candidature", link);
+        } else {
+            return;
+        }
+        statusMailer.statusChanged(application.getCandidateId(), application.getJobId(), application.getStatus(), move.reason(),
+                move.message());
+    }
+
+    /**
+     * BE-PIPE-03: leaving an interview stage for another one. An interview that took place goes to the past ones and the next
+     * round starts; one still ahead must be cancelled first, so that the candidate is told.
+     *
+     * @return true when a new round starts
+     */
+    private boolean closeRound(Application application, PipelineStage from) {
+        Interview interview = application.getInterview();
+        if (interview == null) {
+            return false;
+        }
+        if (interview.getStatus() == InterviewStatus.CANCELLED) {
+            application.setInterview(null);
+            return false;
+        }
+        if (!interview.confirmed() || interview.getScheduledAt().isAfter(clock.instant())) {
+            throw new ApiException(HttpStatus.CONFLICT, "Un entretien est encore prévu à cette étape : annulez-le ou attendez qu'il ait lieu");
+        }
+        List<PastInterview> past = new ArrayList<>(application.earlierInterviews());
+        past.add(new PastInterview(application.round(), from == null ? null : from.name(), interview.getScheduledAt(),
+                interview.minutes(), interview.getMode(), interview.getType()));
+        application.setPastInterviews(past);
+        application.setInterviewRound(application.round() + 1);
+        application.setInterview(null);
+        return true;
+    }
+
+    /** BE-PIPE-05. */
+    public record BulkResult(List<Application> moved, List<BulkFailure> failed) {
+    }
+
+    /** BE-PIPE-05: 403 as a whole for a recruiter without company; an application of another one is reported as unknown. */
+    public BulkResult moveAll(UUID recruiterId, BulkMoveRequest request) {
+        UUID companyId = companies.findByMember(recruiterId).map(CompanySummary::id)
+                .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "Rejoignez d'abord une entreprise"));
+        String message = signed(recruiterId, blankToNull(request.message()));
+        List<Application> moved = new ArrayList<>();
+        List<BulkFailure> failed = new ArrayList<>();
+        for (UUID id : request.applicationIds().stream().distinct().toList()) {
+            try {
+                Application application = applications.findById(id).filter(found -> companyId.equals(found.getCompanyId()))
+                        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Candidature introuvable"));
+                // From the stored score only: asking the AI for each of a hundred candidates would take minutes.
+                List<String> missing = request.rejectionReason() == RejectionReason.SKILLS ? storedMissingSkills(application) : null;
+                moved.add(move(application, new Move(recruiterId, request.status(), request.stageId(),
+                        personalized(message, application), null, request.rejectionReason(), missing)));
+            } catch (ApiException e) {
+                failed.add(new BulkFailure(id, e.getMessage()));
+            }
+        }
+        return new BulkResult(moved, failed);
+    }
+
+    /** BE-PIPE-04: the candidate passed the test of the offer (job-service). */
+    public void testPassed(UUID candidateId, UUID jobId) {
+        applications.findFirstByJobIdAndCandidateIdAndStatusNot(jobId, candidateId, ApplicationStatus.WITHDRAWN)
+                .ifPresent(application -> applyRule(application, PipelineRule.Trigger.TEST_PASSED));
+    }
+
+    /** Only ever forward, and never out of a decision. A rule that cannot apply changes nothing. */
+    private Application applyRule(Application application, PipelineRule.Trigger trigger) {
+        Pipeline pipeline = pipelines.of(application.getCompanyId(), application.getJobId());
+        Optional<PipelineRule> rule = pipeline.getRules().stream().filter(candidate -> candidate.trigger() == trigger).findFirst();
+        boolean active = application.getStatus() == ApplicationStatus.RECEIVED || pipeline.stageOf(application).isPresent();
+        if (rule.isEmpty() || !active) {
+            return application;
+        }
+        PipelineStage target = pipeline.stage(rule.get().targetStageId()).orElse(null);
+        if (target == null || pipeline.getStages().indexOf(target) <= pipeline.positionOf(application)) {
+            return application;
+        }
+        try {
+            return move(application, new Move(null, null, target.id(), personalized(rule.get().message(), application), null, null, null));
+        } catch (ApiException e) {
+            log.info("Rule {} not applied to application {}: {}", trigger, application.getId(), e.getMessage());
+            return application;
+        }
+    }
+
+    /**
+     * Fills {@code {prenom}} and {@code {offre}}. The first name is left out while it is hidden from the team (BE-APP-09), who
+     * reads this message in the history, and when user-service does not answer.
+     */
+    private String personalized(String message, Application application) {
+        if (message == null) {
+            return null;
+        }
+        String text = message;
+        if (text.contains("{prenom}")) {
+            String firstName = null;
+            if (!application.identityHidden()) {
+                try {
+                    firstName = candidateNames.find(application.getCandidateId()).map(CandidateNamesClient.CandidateName::firstName).orElse(null);
+                } catch (ApiException e) {
+                    log.info("First name of candidate {} unavailable", application.getCandidateId());
+                }
+            }
+            text = firstName == null ? text.replaceAll(" ?\\{prenom}", "") : text.replace("{prenom}", firstName);
+        }
+        if (text.contains("{offre}")) {
+            String title;
+            try {
+                title = jobs.find(application.getJobId()).map(JobSummary::title).orElse("notre offre");
+            } catch (ApiException e) {
+                title = "notre offre";
+            }
+            text = text.replace("{offre}", title);
+        }
+        return text.length() > MESSAGE_MAX ? text.substring(0, MESSAGE_MAX) : text;
     }
 
     /** BE-COMP-09: the recruiter's signature ends their message, when there is one and it fits. */
@@ -231,8 +446,11 @@ public class ApplicationService {
     /** From ai-service, else the mandatory skills the stored score reports missing. */
     private List<String> missingSkills(Application application) {
         return ai.missingSkills(application.getCandidateId(), application.getJobId())
-                .orElseGet(() -> Optional.ofNullable(application.getMatchScore())
-                        .map(MatchScoreDto::getMissingMandatorySkills).orElse(List.of()));
+                .orElseGet(() -> storedMissingSkills(application));
+    }
+
+    private static List<String> storedMissingSkills(Application application) {
+        return Optional.ofNullable(application.getMatchScore()).map(MatchScoreDto::getMissingMandatorySkills).orElse(List.of());
     }
 
     /** EXT-APP-02: plans or reschedules the interview of an application in INTERVIEW (else 409). */
@@ -415,7 +633,8 @@ public class ApplicationService {
         }
         // BE-INT-05: the link of the room, for an interview held in SmartRecruit.
         String location = interview.heldInApp() ? mail.link("/interviews/" + application.getId()) : interview.getLocation();
-        return InterviewCalendar.render(new InterviewCalendar.Event(application.getId(), interview.getScheduledAt(),
+        return InterviewCalendar.render(new InterviewCalendar.Event(application.getId(), application.round(),
+                interview.getScheduledAt(),
                 interview.minutes(), interview.getMode(), location, jobTitle, clock.instant()));
     }
 

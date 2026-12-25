@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -37,6 +37,10 @@ class MatchScore(CamelModel):
     uncapped_score: float | None = None
     capped_at: float | None = None
     missing_mandatory_skills: list[str] | None = None
+    # AI-FAIR-01 : moteur qui a produit le score (« rules » ou « llm »), modèle du LLM et date du calcul.
+    engine: str | None = None
+    model: str | None = None
+    computed_at: datetime | None = None
 
 
 class JobSkillSpec(CamelModel):

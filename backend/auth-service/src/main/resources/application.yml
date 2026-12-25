@@ -97,6 +97,10 @@ auth:
     email: ${ADMIN_EMAIL:}
     password: ${ADMIN_PASSWORD:}
 
+services:
+  # BE-APP-11: sends the applications waiting for a verified email.
+  application-service-uri: ${APPLICATION_SERVICE_URI:http://localhost:8084}
+
 gdpr:
   retention:
     # BE-SEC-06: candidates inactive for retention-months are erased (warned by email one month earlier).

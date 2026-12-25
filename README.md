@@ -14,13 +14,17 @@ Au-delà du Product Backlog, la plateforme couvre aussi (`EXT-*`, contrats dans
   (messages du recruteur, entretien planifié) ;
 - **Côté recruteur** : décisions motivées, planification des entretiens, notes et évaluation d'équipe, pipeline Kanban,
   export CSV des candidats ;
-- **Pilotage** : entonnoir par statut, délai moyen de décision, entretiens à venir, offres bientôt clôturées.
+- **Tests de code** : exercices notés par des cas cachés (Python, JavaScript, PHP, SQL), et éditeur partagé pendant l'entretien vidéo ;
+- **Pilotage** : entonnoir par statut, délai moyen de décision, entretiens à venir, offres bientôt clôturées ;
+- **Équité de l'IA** : scores et décisions comparés par formation, lieu et expérience avec alertes, moteur de chaque score
+  enregistré, revue humaine à la demande du candidat.
 
 ```
 SmartRecruit/
 ├── backend/             6 microservices Spring Boot (gateway, auth, user, job, application, dashboard), e2e, seed
 ├── frontend/            SPA React (Vite) servie par nginx
 ├── ai-service/          Service IA FastAPI (parsing de CV, matching, recommandations, compétences manquantes)
+├── code-runner/         Exécute le code des candidats dans un bac à sable WebAssembly (tests de code, éditeur partagé)
 ├── deploy/
 │   ├── k8s/             Manifestes Kustomize (base + overlays dev/prod) et cluster kind
 │   ├── helm/            Charts Helm : smartrecruit (plateforme + monitoring) et elk (logs)
@@ -76,6 +80,7 @@ Détails, correspondance avec le cours DevOps et commandes de démonstration : [
 | [backend/README.md](backend/README.md) | Architecture des microservices, sécurité, tests de bout en bout |
 | [frontend/README.md](frontend/README.md) | Application React, mode mock, structure |
 | [ai-service/README.md](ai-service/README.md) | Moteurs règles / LLM, endpoints IA, métriques |
+| [code-runner/README.md](code-runner/README.md) | Exécution du code des candidats : langages, limites, isolation |
 
 ## Historique
 

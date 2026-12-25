@@ -69,12 +69,19 @@ services:
   user-service-uri: ${USER_SERVICE_URI:http://localhost:8082}
   # BE-JOB-05: number of applications per offer, for the recruiter's own listing.
   application-service-uri: ${APPLICATION_SERVICE_URI:http://localhost:8084}
+  # BE-CODE-01: runs the code of the candidates, isolated; it knows nothing of the platform and receives no identity.
+  code-runner-uri: ${CODE_RUNNER_URI:http://localhost:8090}
 
 jobs:
   expiry:
     # EXT-JOB-01: close published offers whose application deadline is over.
     enabled: ${JOBS_EXPIRY_ENABLED:true}
     interval: ${JOBS_EXPIRY_INTERVAL:5m}
+
+site:
+  # BE-JOB-25: addresses given to search engines and job boards; country (ISO code) of the offers whose location names none.
+  public-url: ${FRONTEND_BASE_URL:http://localhost:5173}
+  default-country: ${JOBS_DEFAULT_COUNTRY:TN}
 
 search:
   # BE-OPS-15: OpenSearch, compared with the published offers every sync-interval; empty url = keyword search in the database.

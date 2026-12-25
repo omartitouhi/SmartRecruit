@@ -9,6 +9,9 @@ import com.smartrecruit.application.dto.MatchScoreDto;
 import com.smartrecruit.application.dto.NoteRequest;
 import com.smartrecruit.application.dto.NoteResponse;
 import com.smartrecruit.application.dto.NoteSummary;
+import com.smartrecruit.application.dto.PendingApplicationResponse;
+import com.smartrecruit.application.dto.PipelineDtos.BulkMoveRequest;
+import com.smartrecruit.application.dto.PipelineDtos.BulkMoveResponse;
 import com.smartrecruit.application.dto.StatusChangeRequest;
 import com.smartrecruit.application.dto.UpcomingInterviewResponse;
 import com.smartrecruit.application.model.Application;
@@ -16,6 +19,7 @@ import com.smartrecruit.application.security.AuthenticatedUser;
 import com.smartrecruit.application.service.ApplicationNoteService;
 import com.smartrecruit.application.service.ApplicationExport;
 import com.smartrecruit.application.service.ApplicationService;
+import com.smartrecruit.application.service.PendingApplicationService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -54,6 +58,7 @@ public class ApplicationController {
     private final ApplicationService applicationService;
     private final ApplicationExport applicationExport;
     private final ApplicationNoteService noteService;
+    private final PendingApplicationService pendingApplications;
 
     /** BE-APP-01, with an optional cover letter (EXT-APP-01); 403 until the email is verified (BE-AUTH-08). */
     @PostMapping
@@ -64,6 +69,24 @@ public class ApplicationController {
             throw new ApiException(HttpStatus.FORBIDDEN, AuthenticatedUser.EMAIL_NOT_VERIFIED);
         }
         return ApplicationResponse.from(applicationService.apply(user.id(), request));
+    }
+
+    /** BE-APP-11: application of a candidate who has not verified their email yet, sent when they do; 409 once verified. */
+    @PostMapping("/pending")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @PreAuthorize("hasRole('CANDIDATE')")
+    public PendingApplicationResponse applyOnceVerified(@AuthenticationPrincipal AuthenticatedUser user, @Valid @RequestBody ApplyRequest request) {
+        if (user.emailVerified()) {
+            throw new ApiException(HttpStatus.CONFLICT, "Votre adresse e-mail est déjà vérifiée : postulez directement");
+        }
+        return PendingApplicationResponse.from(pendingApplications.save(user.id(), request));
+    }
+
+    /** BE-APP-11. */
+    @GetMapping("/pending")
+    @PreAuthorize("hasRole('CANDIDATE')")
+    public List<PendingApplicationResponse> pending(@AuthenticationPrincipal AuthenticatedUser user) {
+        return pendingApplications.of(user.id()).stream().map(PendingApplicationResponse::from).toList();
     }
 
     /** BE-APP-03, each application with its team notes summary (EXT-APP-03). */
@@ -90,6 +113,9 @@ public class ApplicationController {
     @GetMapping("/me")
     @PreAuthorize("hasRole('CANDIDATE')")
     public List<ApplicationResponse> mine(@AuthenticationPrincipal AuthenticatedUser user) {
+        if (user.emailVerified()) {
+            pendingApplications.submit(user.id()); // those auth-service could not have sent when the email was verified
+        }
         return applicationService.mine(user.id()).stream().map(ApplicationResponse::from).toList();
     }
 
@@ -111,9 +137,19 @@ public class ApplicationController {
     @PreAuthorize("hasRole('RECRUITER')")
     public ApplicationResponse changeStatus(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
                                             @Valid @RequestBody StatusChangeRequest request) {
-        Application changed = applicationService.changeStatus(user.id(), id, request.status(), request.message(),
+        Application changed = applicationService.changeStatus(user.id(), id, request.status(), request.stageId(), request.message(),
                 request.interview(), request.rejectionReason());
         return ApplicationResponse.forTeam(changed, noteService.summaryOf(changed.getId()));
+    }
+
+    /** BE-PIPE-05: the same move for up to 100 applications; those that cannot move are listed with the reason. */
+    @PostMapping("/bulk/moves")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public BulkMoveResponse moveAll(@AuthenticationPrincipal AuthenticatedUser user, @Valid @RequestBody BulkMoveRequest request) {
+        ApplicationService.BulkResult result = applicationService.moveAll(user.id(), request);
+        Map<UUID, NoteSummary> notes = noteService.summaries(result.moved().stream().map(Application::getId).toList());
+        return new BulkMoveResponse(result.moved().stream().map(application -> ApplicationResponse.forTeam(application,
+                notes.getOrDefault(application.getId(), NoteSummary.NONE))).toList(), result.failed());
     }
 
     /** EXT-APP-02 — plans or reschedules the interview of an application in INTERVIEW. */

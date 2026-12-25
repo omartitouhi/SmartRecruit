@@ -4,6 +4,8 @@ import com.smartrecruit.application.client.AuditClient;
 import com.smartrecruit.application.client.CandidateNamesClient;
 import com.smartrecruit.application.model.Application;
 import com.smartrecruit.application.model.ApplicationStatus;
+import com.smartrecruit.application.model.Pipeline;
+import com.smartrecruit.application.model.PipelineStage;
 import com.smartrecruit.application.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -29,20 +31,28 @@ public class ApplicationExport {
 
     private final ApplicationService applications;
     private final CandidateNamesClient names;
+    private final PipelineService pipelines;
     private final AuditClient audit;
 
     /** Same access rule as the list: 403 for another company, 404 for an unknown offer. */
     public String csv(AuthenticatedUser user, UUID jobId) {
         List<Application> received = applications.receivedFor(user, jobId);
-        StringBuilder csv = new StringBuilder("\uFEFF").append(line("Nom", "Statut", "Score", "Date de candidature"));
+        StringBuilder csv = new StringBuilder("\uFEFF").append(line("Nom", "Statut", "Score", "Date de candidature", "Étape"));
+        if (!received.isEmpty()) {
+            appendRows(csv, received, pipelines.of(received.getFirst().getCompanyId(), jobId));
+        }
+        audit.record(user.id(), "APPLICATIONS_EXPORTED", "JOB", jobId);
+        return csv.toString();
+    }
+
+    private void appendRows(StringBuilder csv, List<Application> received, Pipeline pipeline) {
         for (int i = 0; i < received.size(); i++) {
             Application application = received.get(i);
             csv.append(line(name(application, i + 1), STATUS.get(application.getStatus()),
                     application.getMatchScore() == null ? "" : String.format(Locale.FRENCH, "%.1f", application.getMatchScore().getScore()),
-                    application.getAppliedAt() == null ? "" : LocalDate.ofInstant(application.getAppliedAt(), ZoneOffset.UTC).toString()));
+                    application.getAppliedAt() == null ? "" : LocalDate.ofInstant(application.getAppliedAt(), ZoneOffset.UTC).toString(),
+                    pipeline.stageOf(application).map(PipelineStage::name).orElse("")));
         }
-        audit.record(user.id(), "APPLICATIONS_EXPORTED", "JOB", jobId);
-        return csv.toString();
     }
 
     /** Neither the name of a deleted account nor the one anonymous hiring still hides (BE-APP-09). */

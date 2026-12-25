@@ -1492,7 +1492,7 @@ aside .alert {
 /* Kanban pipeline: the board scrolls inside its own frame, never the page. */
 .board {
   display: grid;
-  grid-template-columns: repeat(5, minmax(190px, 1fr));
+  grid-template-columns: repeat(var(--columns, 5), minmax(190px, 1fr));
   gap: var(--space-3);
   overflow-x: auto;
   padding-bottom: var(--space-2);
@@ -1595,6 +1595,7 @@ aside .alert {
 }
 
 .board__move {
+  text-wrap: balance;
   min-height: 28px;
   padding: 0 var(--space-2);
   border: 1px solid var(--line); /* taste-skill-ignore: option D (minimalist-ui) bordered surface */

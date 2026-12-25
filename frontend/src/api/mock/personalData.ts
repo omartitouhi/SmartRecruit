@@ -27,6 +27,7 @@ export function buildPersonalDataArchive(candidateId: string, extractedData: CVP
       analysedAt: profile?.cvParsedAt ?? null,
       extractedData,
     },
+    practiceReports: (db.practiceReports ?? []).filter((r) => r.candidateId === candidateId).map(({ candidateId: _candidate, ...report }) => clone(report)),
     applications: applications.map((a) => ({
       id: a.id,
       jobId: a.jobId,
@@ -77,10 +78,13 @@ export function buildPersonalDataArchive(candidateId: string, extractedData: CVP
     // `startedAt` is not kept by the demo.
     technicalTests: db.testAttempts
       .filter((a) => a.candidateId === candidateId)
-      .map(({ jobId, submittedAt, score }) => ({ jobId, submittedAt, score })),
+      .map(({ jobId, submittedAt, score, code }) => ({ jobId, submittedAt, score, code: (code ?? []).map(({ language, code: text }) => ({ language, code: text })) })),
     events: db.events.flatMap((e) =>
       e.registrations.filter((r) => r.candidateId === candidateId).map((r) => ({ eventId: e.id, registeredAt: r.registeredAt })),
     ),
+    humanReviews: db.humanReviews
+      .filter((r) => r.candidateId === candidateId)
+      .map(({ candidateId: _candidate, answeredBy: _recruiter, ...review }) => clone(review)),
     conversations: db.messages
       .filter((m) => applications.some((a) => a.id === m.applicationId))
       .map(({ applicationId, fromCandidate, sentAt, content }) => ({ applicationId, fromCandidate, sentAt, content })),

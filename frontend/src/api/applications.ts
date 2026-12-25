@@ -10,6 +10,7 @@ import type {
   InterviewQuestionsResult,
   InterviewRequest,
   MatchScore,
+  PendingApplication,
   Referral,
   RejectionReason,
   SkillGapResult,
@@ -25,6 +26,24 @@ export interface StatusChangeOptions {
   interview?: InterviewRequest;
   /** BE-APP-08 — seulement vers REJECTED. */
   rejectionReason?: RejectionReason;
+  /** BE-PIPE-02 — étape visée, dont le statut est celui demandé. */
+  stageId?: string;
+}
+
+/** BE-PIPE-05 — déplacement de plusieurs candidatures ; `{prenom}` et `{offre}` sont remplacés dans le message. */
+export interface BulkMove {
+  /** 100 au plus. */
+  applicationIds: string[];
+  status: ApplicationStatus;
+  stageId?: string;
+  message?: string;
+  rejectionReason?: RejectionReason;
+}
+
+/** Chaque candidature réussit ou échoue pour son compte. */
+export interface BulkMoveResult {
+  updated: Application[];
+  failed: { applicationId: string; error: string }[];
 }
 
 export interface NoteRequest {
@@ -48,6 +67,9 @@ export interface CoverLetterDraft {
 export interface ApplicationsApi {
   /** Lettre de motivation facultative (5000 caractères) ; 409 si la date limite de l'offre est passée. */
   apply(jobId: string, coverLetter?: string, answers?: ScreeningReply[]): Promise<Application>;
+  /** BE-APP-11 — mêmes contrôles que `apply` pour un compte à l'email non vérifié ; remplace une demande à la même offre. */
+  applyPending(jobId: string, coverLetter?: string, answers?: ScreeningReply[]): Promise<PendingApplication>;
+  pending(): Promise<PendingApplication[]>;
   /** AI-APP-01 — brouillon de lettre pour le candidat connecté ; 422 sans CV analysé. */
   coverLetter(candidateId: string, jobId: string): Promise<CoverLetterDraft>;
   /** BE-APP-10 — invite une personne à postuler par email ; 409 si elle est déjà cooptée pour l'offre. */
@@ -61,6 +83,8 @@ export interface ApplicationsApi {
   forJob(jobId: string): Promise<Application[]>;
   /** Recruteur propriétaire. Transitions autorisées : APPLICATION_STATUS_TRANSITIONS, jamais WITHDRAWN (sinon 400). */
   updateStatus(applicationId: string, status: ApplicationStatus, options?: StatusChangeOptions): Promise<Application>;
+  /** BE-PIPE-05 — mêmes règles que `updateStatus` pour chaque candidature. */
+  bulkMove(move: BulkMove): Promise<BulkMoveResult>;
   /** Planifie ou replanifie l'entretien ; 409 si la candidature n'est pas au statut INTERVIEW. */
   scheduleInterview(applicationId: string, interview: InterviewRequest): Promise<Application>;
   /** Recruteur : entretiens à venir de son entreprise, plus proches d'abord (50 au plus). */
@@ -90,21 +114,28 @@ export interface ApplicationsApi {
   interviewQuestions(candidateId: string, jobId: string): Promise<InterviewQuestionsResult>;
   /** AI-APP-02 — résumé en 3 phrases (recruteur) ; 422 si le CV n'est pas analysé. */
   summary(candidateId: string, jobId: string): Promise<ApplicationSummary>;
-  /** BE-INT-03 — synthèse des évaluations d'entretien de l'équipe (recruteur membre ou admin). */
-  evaluations(applicationId: string): Promise<EvaluationSummary>;
+  /** BE-INT-03 — synthèse des évaluations d'un tour d'entretiens, celui en cours par défaut (recruteur membre ou admin). */
+  evaluations(applicationId: string, round?: number): Promise<EvaluationSummary>;
   /** BE-INT-03 — crée ou remplace l'évaluation du recruteur connecté ; 409 si l'entretien n'est ni confirmé ni passé. */
   saveEvaluation(applicationId: string, evaluation: EvaluationRequest): Promise<InterviewEvaluation>;
 }
 
+const applyBody = (jobId: string, coverLetter?: string, answers?: ScreeningReply[]) => ({
+  jobId,
+  ...(coverLetter?.trim() ? { coverLetter: coverLetter.trim() } : {}),
+  ...(answers?.length ? { answers } : {}),
+});
+
 // application-service — API_CONTRACTS.md §3.
 export const httpApplicationsApi: ApplicationsApi = {
   async apply(jobId, coverLetter, answers) {
-    const body = {
-      jobId,
-      ...(coverLetter?.trim() ? { coverLetter: coverLetter.trim() } : {}),
-      ...(answers?.length ? { answers } : {}),
-    };
-    return (await apiClient.post<Application>('/applications', body)).data;
+    return (await apiClient.post<Application>('/applications', applyBody(jobId, coverLetter, answers))).data;
+  },
+  async applyPending(jobId, coverLetter, answers) {
+    return (await apiClient.post<PendingApplication>('/applications/pending', applyBody(jobId, coverLetter, answers))).data;
+  },
+  async pending() {
+    return (await apiClient.get<PendingApplication[]>('/applications/pending')).data;
   },
   async coverLetter(candidateId, jobId) {
     return (await apiClient.post<CoverLetterDraft>('/ai/cover-letter', { candidateId, jobId })).data;
@@ -130,8 +161,12 @@ export const httpApplicationsApi: ApplicationsApi = {
       ...(options.message?.trim() ? { message: options.message.trim() } : {}),
       ...(options.interview ? { interview: options.interview } : {}),
       ...(options.rejectionReason ? { rejectionReason: options.rejectionReason } : {}),
+      ...(options.stageId ? { stageId: options.stageId } : {}),
     };
     return (await apiClient.patch<Application>(`/applications/${applicationId}/status`, body)).data;
+  },
+  async bulkMove(move) {
+    return (await apiClient.post<BulkMoveResult>('/applications/bulk/moves', move)).data;
   },
   // EXT-APP-02 / EXT-APP-03 — API_CONTRACTS.md §7.3, §7.4.
   async scheduleInterview(applicationId, interview) {
@@ -183,8 +218,8 @@ export const httpApplicationsApi: ApplicationsApi = {
     return (await apiClient.post<ApplicationSummary>('/ai/applications/summary', { candidateId, jobId })).data;
   },
   // BE-INT-03 — API_CONTRACTS.md §7.7.
-  async evaluations(applicationId) {
-    return (await apiClient.get<EvaluationSummary>(`/applications/${applicationId}/evaluations`)).data;
+  async evaluations(applicationId, round) {
+    return (await apiClient.get<EvaluationSummary>(`/applications/${applicationId}/evaluations`, round ? { params: { round } } : undefined)).data;
   },
   async saveEvaluation(applicationId, evaluation) {
     return (await apiClient.put<InterviewEvaluation>(`/applications/${applicationId}/evaluations/me`, evaluation)).data;

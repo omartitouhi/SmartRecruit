@@ -39,6 +39,16 @@ public class ApplicationCountsClient {
     }
 
     /**
+     * BE-PIPE-04: the candidate passed the test of the offer; the pipeline of the offer may move them forward.
+     *
+     * @throws org.springframework.web.client.RestClientException if application-service fails or is unreachable
+     */
+    public void testPassed(UUID candidateId, UUID jobId) {
+        client.post().uri("/internal/v1/applications/test-passed").body(Map.of("candidateId", candidateId, "jobId", jobId))
+                .retrieve().toBodilessEntity();
+    }
+
+    /**
      * @return count by job id; offers without applications may be absent
      * @throws org.springframework.web.client.RestClientException if application-service fails or is unreachable
      */

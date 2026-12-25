@@ -35,6 +35,8 @@ export interface CompanyRequest {
   technologies?: string[];
   /** BE-JOB-15 : propriétaires seulement (403 sinon). */
   jobApprovalRequired?: boolean;
+  /** BE-COMP-17 : 3 à 40 lettres minuscules, chiffres ou tirets ; 409 si l'adresse est prise. */
+  slug?: string;
 }
 
 export type CompanyRole = 'OWNER' | 'MEMBER';
@@ -52,6 +54,8 @@ export interface CompaniesApi {
   getMine(): Promise<Company>;
   /** Vue publique (sans les membres), lisible sans connexion (BE-JOB-08). */
   get(companyId: string): Promise<CompanyPublic>;
+  /** Même vue par l'adresse du site carrières (BE-COMP-17). */
+  getBySlug(slug: string): Promise<CompanyPublic>;
   /** Merge patch : seuls les champs fournis changent. 403 pour un non-membre. */
   update(companyId: string, patch: Partial<CompanyRequest>): Promise<Company>;
   /** 201 avec une invitation PENDING valable 7 jours ; 409 si une invitation PENDING existe déjà pour cet email. */
@@ -84,6 +88,9 @@ export const httpCompaniesApi: CompaniesApi = {
   },
   async get(companyId) {
     return (await apiClient.get<CompanyPublic>(`/users/companies/${companyId}`)).data;
+  },
+  async getBySlug(slug) {
+    return (await apiClient.get<CompanyPublic>(`/users/companies/by-slug/${encodeURIComponent(slug)}`)).data;
   },
   async update(companyId, patch) {
     return (await apiClient.patch<Company>(`/users/companies/${companyId}`, patch)).data;

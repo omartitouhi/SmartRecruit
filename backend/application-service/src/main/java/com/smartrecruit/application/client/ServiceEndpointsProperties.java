@@ -8,7 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 @ConfigurationProperties(prefix = "services")
 public record ServiceEndpointsProperties(String jobServiceUri, String userServiceUri, String aiServiceUri,
-                                         String dashboardServiceUri, String authServiceUri) {
+                                         String dashboardServiceUri, String authServiceUri, String codeRunnerUri) {
 
     public ServiceEndpointsProperties {
         authServiceUri = authServiceUri == null || authServiceUri.isBlank() ? "http://localhost:8081" : authServiceUri;

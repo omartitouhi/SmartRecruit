@@ -1,6 +1,7 @@
 """Coaching du candidat : simulation d'entretien (AI-INT-02) et plan de progression (AI-REC-03).
 
-Rien n'est enregistré : le client renvoie les questions avec les réponses. Le retour par règles ne juge que ce qui est
+Le client renvoie les questions avec les réponses ; seul un bilan que le candidat a choisi de garder est enregistré
+(practice_report_service). Le retour par règles ne juge que ce qui est
 mesurable (longueur, exemple vécu, compétence visée, lien avec la question) ; celui du LLM est écarté s'il ne couvre
 pas toutes les réponses ou s'il cite une compétence que ni la question, ni la réponse, ni l'offre ne contiennent.
 """
@@ -27,6 +28,8 @@ log = logging.getLogger(__name__)
 
 QUESTION_COUNT = 5
 MIN_WORDS = 40
+# Une relance demande une précision, pas un récit complet.
+FOLLOW_UP_WORDS = 15
 
 
 class PracticeQuestion(CamelModel):
@@ -43,6 +46,8 @@ class PracticeAnswer(CamelModel):
     question: str = Field(min_length=1, max_length=600)
     skills: list[str] = Field([], max_length=30)
     answer: str = Field("", max_length=3000)
+    # Relance sur la réponse précédente : jugée sur la précision qu'elle apporte.
+    follow_up: bool = False
 
 
 class AnswerFeedback(CamelModel):
@@ -79,35 +84,53 @@ _EXAMPLE = re.compile(r"\b(par exemple|j['’]ai|j['’]étais|mon projet|un pro
 _RESULT = re.compile(r"\d|\b(résultat|gagn|réduit|augment|amélior|livr|permis|appris)", re.I)
 
 
-def _words(text: str) -> set[str]:
+def content_words(text: str) -> set[str]:
     return {w for w in re.findall(r"[a-z0-9+#]+", fold(text)) if len(w) > 3 and w not in _STOP}
 
 
-def _rate(item: PracticeAnswer) -> AnswerFeedback:
+def answer_checks(item: PracticeAnswer) -> dict[str, bool] | None:
+    """Ce qui est mesurable dans une réponse ; None si la question a été passée. `skills` seulement si elle en vise."""
     answer = item.answer.strip()
     if not answer:
-        return AnswerFeedback(question=item.question, score=0, strengths=[], improvements=["Vous n'avez pas répondu à cette question."])
+        return None
+    words, example, result = len(answer.split()), bool(_EXAMPLE.search(answer)), bool(_RESULT.search(answer))
+    if item.follow_up:
+        return {"relevant": words > 2, "detailed": words >= FOLLOW_UP_WORDS, "concrete": example or result}
     skills = {skill_key(s) for s in item.skills}
     named = {skill_key(s) for s in extract_skills(answer)} | {skill_key(s) for s in item.skills if appears_in(s, answer)}
-    example, result = bool(_EXAMPLE.search(answer)), bool(_RESULT.search(answer))
-    # Une anecdote (« j'ai… ») ne suffit pas quand la question porte sur une compétence.
-    if not (named or _words(item.question) & _words(answer) or (example and not skills)):
+    checks = {
+        # Une anecdote (« j'ai… ») ne suffit pas quand la question porte sur une compétence.
+        "relevant": bool(named or content_words(item.question) & content_words(answer) or (example and not skills)),
+        "long_enough": words >= MIN_WORDS,
+        "example": example,
+        "result": result,
+    }
+    return checks | {"skills": bool(skills & named)} if skills else checks
+
+
+def _rate(item: PracticeAnswer) -> AnswerFeedback:
+    checks = answer_checks(item)
+    if checks is None:
+        return AnswerFeedback(question=item.question, score=0, strengths=[], improvements=["Vous n'avez pas répondu à cette question."])
+    if not checks.pop("relevant"):
         return AnswerFeedback(question=item.question, score=10, strengths=[],
                               improvements=["La réponse ne semble pas traiter la question : reprenez ses termes dès la première phrase."])
-    long_enough = len(answer.split()) >= MIN_WORDS
-    checks = [
-        (25, long_enough, "Réponse développée.", f"Développez : visez au moins {MIN_WORDS} mots."),
-        (25, example, "Vous vous appuyez sur une situation vécue.", "Racontez une situation précise : contexte, action, résultat."),
-        (25, result, "Vous donnez un résultat.", "Terminez par un résultat, chiffré si possible."),
-    ]
-    if skills:
-        checks.append((25, bool(skills & named), f"Vous parlez de {', '.join(item.skills)}.", f"Parlez clairement de {', '.join(item.skills)}."))
-    total = sum(weight for weight, *_ in checks)
+    targeted = ", ".join(item.skills)
+    texts = {
+        "detailed": ("Vous complétez votre réponse.", f"Développez la précision demandée : visez au moins {FOLLOW_UP_WORDS} mots."),
+        "concrete": ("Vous donnez un élément concret.", "Appuyez-vous sur un fait : une action, un exemple ou un chiffre."),
+        "long_enough": ("Réponse développée.", f"Développez : visez au moins {MIN_WORDS} mots."),
+        "example": ("Vous vous appuyez sur une situation vécue.", "Racontez une situation précise : contexte, action, résultat."),
+        "result": ("Vous donnez un résultat.", "Terminez par un résultat, chiffré si possible."),
+        "skills": (f"Vous parlez de {targeted}.", f"Parlez clairement de {targeted}."),
+    }
+    # Répondre à une relance compte déjà pour un point : une réponse courte n'est pas une question passée.
+    given = 1 if item.follow_up else 0
     return AnswerFeedback(
         question=item.question,
-        score=round(100 * sum(weight for weight, ok, *_ in checks if ok) / total),
-        strengths=[good for _, ok, good, _ in checks if ok],
-        improvements=[bad for _, ok, _, bad in checks if not ok],
+        score=round(100 * (given + sum(checks.values())) / (given + len(checks))),
+        strengths=[texts[key][0] for key, ok in checks.items() if ok],
+        improvements=[texts[key][1] for key, ok in checks.items() if not ok],
     )
 
 

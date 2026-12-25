@@ -50,7 +50,7 @@ describe('badges of an application', () => {
     const result = { passed: false, score: null, submittedAt: null };
     routes['get /jobs/job-1/test/results'] = {
       data: [
-        { ...result, candidateId: 'c-a', state: 'SUBMITTED', score: 85, passed: true },
+        { ...result, candidateId: 'c-a', state: 'SUBMITTED', score: 85, passed: true, hasCode: true },
         { ...result, candidateId: 'c-b', state: 'EXPIRED' },
         { ...result, candidateId: 'c-c', state: 'IN_PROGRESS' },
       ],
@@ -60,6 +60,7 @@ describe('badges of an application', () => {
     expect(first.getByText('Hors critères')).toBeInTheDocument();
     expect(await first.findByText('Cooptée par Sami Haddad')).toBeInTheDocument();
     expect(await first.findByText('Test : 85 %')).toBeInTheDocument();
+    expect(first.getByRole('link', { name: 'Voir le code' })).toHaveAttribute('href', '/recruiter/jobs/job-1/test/c-a');
     const second = await rowOf('Bilel Ben Ali');
     expect(await second.findByText('Cooptée par un collègue')).toBeInTheDocument();
     expect(second.getByText('Test : non rendu')).toBeInTheDocument();
@@ -94,9 +95,9 @@ describe('comparing candidates (FE-APP-09)', () => {
       [{ id: 'b', matchScore: makeMatch(70) }, { firstName: 'Bilel', lastName: 'Ben Ali', skills: [] }],
     );
     show();
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Comparer Amira Trabelsi' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Sélectionner Amira Trabelsi' }));
     expect(screen.getByRole('button', { name: 'Comparer (1)' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Comparer Bilel Ben Ali' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sélectionner Bilel Ben Ali' }));
     click('Comparer (2)');
 
     const panel = within(screen.getByRole('region', { name: 'Comparaison des candidats' }));
@@ -121,7 +122,7 @@ describe('comparing candidates (FE-APP-09)', () => {
     apply([{ id: 'a' }, { firstName: 'Amira', lastName: 'Trabelsi' }], [{ id: 'b', matchScore: null }, null]);
     routes['get /users/candidates/c-b'] = { data: { id: 'c-b', deleted: true } };
     show();
-    for (const box of await screen.findAllByRole('checkbox', { name: /^Comparer/ })) fireEvent.click(box);
+    for (const box of await screen.findAllByRole('checkbox', { name: /^Sélectionner/ })) fireEvent.click(box);
     click('Comparer (2)');
     const panel = within(screen.getByRole('region', { name: 'Comparaison des candidats' }));
     expect(panel.getByRole('columnheader', { name: 'Compte supprimé' })).toBeInTheDocument();
@@ -134,10 +135,10 @@ describe('comparing candidates (FE-APP-09)', () => {
   it('refuses more than three, until one is unchecked', async () => {
     apply(...['Ali', 'Bob', 'Cyrine', 'Dali'].map((firstName, i): [{ id: string }, Partial<CandidateProfile>] => [{ id: String(i) }, { firstName, lastName: 'X' }]));
     show();
-    for (const box of await screen.findAllByRole('checkbox', { name: /^Comparer/ })) fireEvent.click(box);
+    for (const box of await screen.findAllByRole('checkbox', { name: /^Sélectionner/ })) fireEvent.click(box);
     click('Comparer (4)');
     expect(screen.getByText(/3 candidats au plus/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Comparer Dali X' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sélectionner Dali X' }));
     expect(screen.queryByText(/3 candidats au plus/)).not.toBeInTheDocument();
     click('Comparer (3)');
     expect(screen.getByRole('region', { name: 'Comparaison des candidats' })).toBeInTheDocument();
@@ -154,8 +155,8 @@ describe('anonymous recruitment (BE-APP-09)', () => {
     const panel = await detail();
     expect(panel.getByRole('heading', { name: 'Candidat n°1' })).toBeInTheDocument();
     expect(panel.getByText('Recrutement anonyme')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Comparer Candidat n°1' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Comparer Candidat n°2' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sélectionner Candidat n°1' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sélectionner Candidat n°2' }));
     click('Comparer (2)');
     expect(screen.getAllByText('Masqués (recrutement anonyme)')).toHaveLength(2);
 

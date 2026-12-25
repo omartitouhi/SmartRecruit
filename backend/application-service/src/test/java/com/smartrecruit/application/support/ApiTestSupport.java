@@ -31,6 +31,7 @@ public abstract class ApiTestSupport {
         registry.add("services.ai-service-uri", FakeServices::uri);
         registry.add("services.dashboard-service-uri", FakeServices::uri);
         registry.add("services.auth-service-uri", FakeServices::uri);
+        registry.add("services.code-runner-uri", FakeServices::uri);
     }
 
     @Autowired

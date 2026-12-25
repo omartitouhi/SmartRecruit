@@ -1,13 +1,18 @@
 import { Link } from 'react-router-dom';
+import { jobsPath, type Audience } from '../../lib/audience';
 
 /** FE-JOB-23 — mots-clés d'une offre ; chacun ouvre la recherche filtrée sur lui, en gardant les filtres de `search`. */
-export function JobTags({ tags, search }: { tags: string[] | undefined; search?: URLSearchParams }) {
+export function JobTags({ tags, search, audience = 'candidate' }: {
+  tags: string[] | undefined;
+  search?: URLSearchParams;
+  audience?: Audience;
+}) {
   if (!tags?.length) return null;
   const href = (tag: string) => {
     const params = new URLSearchParams(search);
     params.delete('page');
     params.set('tag', tag);
-    return `/candidate/jobs?${params}`;
+    return `${jobsPath(audience)}?${params}`;
   };
   return (
     <ul className="job-tags" aria-label="Mots-clés">

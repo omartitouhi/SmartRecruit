@@ -247,6 +247,47 @@ spec:
         - protocol: TCP
           port: 9200
 ---
+# Code des candidats (BE-CODE-01) : deux services l'appellent, et rien n'en sort hors du DNS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-services-to-code-runner
+spec:
+  podSelector:
+    matchLabels:
+      tier: sandbox
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: ["job-service", "application-service"]
+      ports:
+        - protocol: TCP
+          port: 8090
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-to-code-runner
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: ["job-service", "application-service"]
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              tier: sandbox
+      ports:
+        - protocol: TCP
+          port: 8090
+---
 # Limite de requêtes et statistiques partagées (BE-OPS-14).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

@@ -63,7 +63,8 @@ describe('mock languages criterion (AI-MATCH-06)', () => {
   it('keeps three criteria at 50/30/20 without a required language', () => {
     const plain = computeMatch(candidate, makeJob({ requiredSkills: [spec('Java')] }));
     expect(plain.criteria.map((c) => c.weight)).toEqual([0.5, 0.3, 0.2]);
-    expect(match([])).toEqual(plain);
+    // Computed a few milliseconds apart.
+    expect({ ...match([]), computedAt: plain.computedAt }).toEqual(plain);
   });
 
   it('adds « Langues » with weights 45/25/15/15', () => {

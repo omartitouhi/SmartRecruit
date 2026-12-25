@@ -33,7 +33,7 @@ class SkillBadgeServiceTest {
         when(repository.findByCandidateIdAndSkillIgnoreCase(candidateId, "Java")).thenReturn(Optional.empty());
         when(repository.save(any())).thenAnswer(call -> call.getArgument(0));
 
-        SkillBadge badge = service.onTestGraded(new TestGraded(candidateId, " Java ", 80, 60)).orElseThrow();
+        SkillBadge badge = service.onTestGraded(new TestGraded(candidateId, UUID.randomUUID(), " Java ", 80, 60)).orElseThrow();
 
         assertThat(badge.getSkill()).isEqualTo("Java");
         assertThat(badge.getLevel()).isEqualTo(BadgeLevel.ADVANCED);
@@ -42,7 +42,7 @@ class SkillBadgeServiceTest {
 
     @Test
     void failedTestEarnsNothing() {
-        assertThat(service.onTestGraded(new TestGraded(candidateId, "Java", 50, 60))).isEmpty();
+        assertThat(service.onTestGraded(new TestGraded(candidateId, UUID.randomUUID(), "Java", 50, 60))).isEmpty();
         verify(repository, never()).save(any());
     }
 

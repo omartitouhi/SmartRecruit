@@ -74,6 +74,11 @@ export function LandingPage() {
                 Publier une offre
               </ButtonLink>
             )}
+            {!account && (
+              <ButtonLink to="/jobs" variant="quiet" size="lg">
+                Voir les offres
+              </ButtonLink>
+            )}
           </div>
         </div>
 

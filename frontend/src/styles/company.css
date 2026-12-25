@@ -387,3 +387,88 @@
   font-size: var(--text-sm);
   font-weight: 500;
 }
+
+/* FE-COMP-17 — career site and its settings */
+.careers {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.careers > .page {
+  flex: 1;
+  width: 100%;
+  padding-top: var(--space-6);
+}
+
+.career-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.career-panel__head .panel__title {
+  margin: 0;
+}
+
+.career-panel__address,
+.copy-field {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.career-panel__address .field,
+.copy-field > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.career-panel__address .btn {
+  margin-top: calc(var(--text-sm) * 1.5 + var(--space-2));
+}
+
+.copy-field .textarea {
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 560px) {
+  .career-panel__address {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .career-panel__address .btn {
+    margin-top: 0;
+  }
+}
+
+/* FE-JOB-25 — list of offers inside the website of a company, and short application form */
+:root.embedded,
+:root.embedded body {
+  min-height: 0;
+  background: none;
+}
+
+:root.embedded body::before {
+  content: none;
+}
+
+.embed {
+  padding: var(--space-1);
+}
+
+.embed__foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+}
+
+.page--form {
+  max-width: 680px;
+}

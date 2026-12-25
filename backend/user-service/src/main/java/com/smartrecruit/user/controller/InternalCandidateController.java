@@ -2,6 +2,7 @@ package com.smartrecruit.user.controller;
 
 import com.smartrecruit.user.audit.AuditAction;
 import com.smartrecruit.user.audit.AuditEmitter;
+import com.smartrecruit.user.dto.CandidateGroup;
 import com.smartrecruit.user.dto.CandidatePreferences;
 import com.smartrecruit.user.dto.CandidateReadinessResponse;
 import com.smartrecruit.user.dto.CandidateSearchResult;
@@ -10,6 +11,7 @@ import com.smartrecruit.user.repository.CandidateProfileRepository;
 import com.smartrecruit.user.repository.RecruiterProfileRepository;
 import com.smartrecruit.user.service.AnonymousHiringGuard;
 import com.smartrecruit.user.service.CandidateAccountDeletionService;
+import com.smartrecruit.user.service.CandidateGroupService;
 import com.smartrecruit.user.service.CandidateProfileService;
 import com.smartrecruit.user.service.CandidateSearchService;
 import lombok.RequiredArgsConstructor;
@@ -19,12 +21,14 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -40,6 +44,8 @@ public class InternalCandidateController {
 
     static final int MAX_IDS = 100;
 
+    static final int MAX_GROUP_IDS = 1000;
+
     private final CandidateSearchService searchService;
     private final AnonymousHiringGuard anonymousHiring;
     private final CandidateProfileRepository profileRepository;
@@ -47,6 +53,7 @@ public class InternalCandidateController {
     private final RecruiterProfileRepository recruiterProfileRepository;
     private final CandidateAccountDeletionService deletionService;
     private final AuditEmitter auditEmitter;
+    private final CandidateGroupService groupService;
 
     /** Used by application-service to check a candidate can apply; 404 if there is no profile. */
     @GetMapping("/{id}/readiness")
@@ -80,6 +87,18 @@ public class InternalCandidateController {
             throw new ApiException(HttpStatus.BAD_REQUEST, MAX_IDS + " candidats maximum par requête");
         }
         return searchService.findable(ids, anonymousHiring.hiddenFrom(companyId));
+    }
+
+    /**
+     * Education, city and experience bands of candidates, for the fairness statistics of application-service (BE-FAIR-02).
+     * A POST because of the number of ids; deleted accounts are left out.
+     */
+    @PostMapping("/groups")
+    public Map<UUID, CandidateGroup> groups(@RequestBody Set<UUID> ids) {
+        if (ids.size() > MAX_GROUP_IDS) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, MAX_GROUP_IDS + " candidats maximum par requête");
+        }
+        return groupService.of(ids);
     }
 
     /**

@@ -34,16 +34,16 @@ class InterviewCalendarTest {
     @Test
     void rendersEveryModeAndOmitsAnEmptyLocation() {
         UUID id = UUID.randomUUID();
-        String phone = InterviewCalendar.render(new InterviewCalendar.Event(id, START, 30, InterviewMode.PHONE, null,
+        String phone = InterviewCalendar.render(new InterviewCalendar.Event(id, 1, START, 30, InterviewMode.PHONE, null,
                 "Data, Engineer; senior", START));
         assertThat(phone).contains("DTSTART:20270304T093000Z\r\n", "DTEND:20270304T100000Z\r\n",
                 "SUMMARY:Entretien – Data\\, Engineer\\; senior\r\n", "par téléphone").doesNotContain("LOCATION", "URL:");
 
-        String onSite = InterviewCalendar.render(new InterviewCalendar.Event(id, START, 60, InterviewMode.ON_SITE, "  ",
+        String onSite = InterviewCalendar.render(new InterviewCalendar.Event(id, 1, START, 60, InterviewMode.ON_SITE, "  ",
                 " ", START));
         assertThat(onSite).contains("SUMMARY:Entretien SmartRecruit\r\n", "sur site").doesNotContain("LOCATION");
 
-        assertThat(InterviewCalendar.render(new InterviewCalendar.Event(id, START, 60, null, "Salle B", null, START)))
+        assertThat(InterviewCalendar.render(new InterviewCalendar.Event(id, 1, START, 60, null, "Salle B", null, START)))
                 .contains("LOCATION:Salle B\r\n");
         assertThat(InterviewCalendar.modeLabel(InterviewMode.VIDEO)).isEqualTo("en visio");
     }

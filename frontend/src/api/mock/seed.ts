@@ -1,9 +1,11 @@
 // Demo data — fictitious companies and people. Shapes follow DATA_MODEL.md exactly.
 
 import type {
+  CodeAnswer,
   Account,
   Application,
   ApplicationNote,
+  HumanReview,
   InterviewEvaluation,
   ApplicationStatus,
   AuditLogEntry,
@@ -20,6 +22,7 @@ import type {
   MessageTemplate,
   MyReview,
   ApiKey,
+  Pipeline,
   Portfolio,
   RecruitmentEventInput,
   RecruiterProfile,
@@ -34,6 +37,8 @@ import type {
   SupportRequest,
   Webhook,
 } from '../../types';
+import type { PracticeReport } from '../coaching';
+import type { ScreeningReply } from '../applications';
 import bannerImage from '../../assets/tunis-avenue-habib-bourguiba.jpg';
 import coverImage from '../../assets/demo-cover.jpg';
 import { siteLocation } from '../../lib/companyPage';
@@ -59,6 +64,8 @@ export interface MockDb {
   companies: Company[];
   jobs: Job[];
   applications: Application[];
+  /** BE-APP-11 */
+  pendingApplications: { jobId: string; candidateId: string; coverLetter?: string; answers?: ScreeningReply[]; createdAt: string }[];
   audit: AuditLogEntry[];
   /** Nom du fichier CV par candidat (le contenu reste en mémoire pendant la session). */
   cvFiles: Record<string, string>;
@@ -74,10 +81,14 @@ export interface MockDb {
   photos: Record<string, string>;
   /** Notes d'équipe sur les candidatures (EXT-APP-03). */
   notes: ApplicationNote[];
-  /** Évaluations d'entretien de l'équipe (BE-INT-03), une par recruteur et candidature. */
+  /** Évaluations d'entretien de l'équipe (BE-INT-03), une par recruteur, candidature et tour. */
   evaluations: InterviewEvaluation[];
+  /** Pipelines enregistrés (BE-PIPE-01), par offre ou par entreprise. */
+  pipelines: Record<string, Pipeline>;
   /** Avis sur les entreprises (BE-COMP-06), un par candidature ; l'auteur reste côté « serveur ». */
   reviews: (MyReview & { candidateId: string; reportedAt: string | null; reportReason: string | null; moderatedAt: string | null })[];
+  /** Revues humaines demandées par les candidats (BE-FAIR-03). */
+  humanReviews: (HumanReview & { candidateId: string; answeredBy: string | null })[];
   /** Profils personnels des recruteurs (BE-COMP-08). */
   recruiterProfiles: RecruiterProfile[];
   /** Alertes emploi (BE-JOB-07), modèles d'offres (BE-JOB-13), tests techniques par offre et passages (BE-JOB-11). */
@@ -92,6 +103,8 @@ export interface MockDb {
   jobReports: { jobId: string; candidateId: string; reason: ReportReason; comment: string | null; createdAt: string; closed: boolean }[];
   faq: FaqArticle[];
   supportRequests: SupportRequest[];
+  /** Bilans de simulation gardés par les candidats (AI-INT-04). Absent des bases créées avant. */
+  practiceReports?: (PracticeReport & { id: string; candidateId: string })[];
   /** Événements de recrutement (BE-EVT-01), inscriptions dans l'ordre d'arrivée. */
   events: MockEvent[];
   /** Double authentification (BE-AUTH-09), par compte. */
@@ -127,9 +140,10 @@ export interface MockAttempt {
   expiresAt: string;
   submittedAt: string | null;
   score: number | null;
+  code?: CodeAnswer[];
 }
 
-export const DB_VERSION = 21;
+export const DB_VERSION = 23;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -403,6 +417,7 @@ export function createSeed(): MockDb {
     {
       id: '6c307511-b2b9-437a-a8df-6ec4ce4a2bbd',
       name: 'Carthage Fret',
+      slug: 'carthage-fret',
       plan: 'PREMIUM',
       planSince: '2026-09-01T09:00:00Z',
       sector: 'Transport et logistique',
@@ -440,6 +455,7 @@ export function createSeed(): MockDb {
     {
       id: '371ecd7b-27cd-4130-8722-9389571aa876',
       name: 'Kerkennah Data',
+      slug: 'kerkennah-data',
       sector: 'Données et IA',
       description: 'Cabinet de data engineering à Sfax, au service des industriels du Sahel.',
       logoUrl: null,
@@ -454,6 +470,7 @@ export function createSeed(): MockDb {
     {
       id: '1a2a73ed-562b-4f79-8374-59eef50bea63',
       name: 'Sahel Énergie',
+      slug: 'sahel-energie',
       sector: 'Énergie',
       description: 'Exploitation de centrales solaires dans le Sahel tunisien.',
       logoUrl: null,
@@ -462,6 +479,7 @@ export function createSeed(): MockDb {
     {
       id: '5be6128e-18c2-4797-a142-ea7d17be3111',
       name: 'Atlas Mobile',
+      slug: 'atlas-mobile',
       sector: 'Applications mobiles',
       description: 'Studio d’applications mobiles pour la banque et l’assurance.',
       logoUrl: null,
@@ -724,6 +742,7 @@ export function createSeed(): MockDb {
     version: DB_VERSION,
     accounts,
     emailVerifications: [],
+    pendingApplications: [],
     profiles,
     deletedCandidates: [deletedId],
     companies,
@@ -755,6 +774,20 @@ export function createSeed(): MockDb {
         name: 'Refus après étude du dossier',
         content: 'Bonjour {prenom},\n\nMerci pour votre candidature à « {offre} ». Nous avançons avec des profils plus proches du besoin et vous souhaitons une belle suite.',
         updatedAt: '2026-10-05T09:10:00Z',
+      },
+    ],
+    // One request waits in the demo company, on the application of Malek.
+    humanReviews: [
+      {
+        id: '9b1e4a52-6c3d-4f0e-8a77-0c5f4d2e0001',
+        applicationId: byNumber(3).id,
+        candidateId: malek,
+        reason: 'Mon projet de fin d’études était en Spring Boot, mais le score ne semble pas en tenir compte.',
+        requestedAt: '2026-10-09T09:30:00Z',
+        answeredAt: null,
+        answeredBy: null,
+        outcome: null,
+        message: null,
       },
     ],
     jobReports: [],
@@ -807,6 +840,7 @@ export function createSeed(): MockDb {
     ],
     notes,
     // BE-INT-03: the confirmed interview of application 1 already has one evaluation.
+    pipelines: {},
     evaluations: [
       {
         id: '5f0d2c55-1a1e-4b52-9a3e-2c7b6c1d0b01',

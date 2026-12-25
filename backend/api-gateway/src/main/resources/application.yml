@@ -61,7 +61,10 @@ security:
     - /api/v1/auth/oauth/linkedin/callback
   # BE-JOB-08: GET only, whole path. An offer that is not published answers 404 in job-service.
   public-reads:
-    - '/api/v1/jobs/[0-9a-fA-F-]{36}(/cover)?'
+    - '/api/v1/jobs/[0-9a-fA-F-]{36}(/(cover|page-head|page-content))?'
+    # BE-JOB-25: job board, search engines and job boards.
+    - '/api/v1/jobs(/(facets|feed\.xml|sitemap\.xml|robots\.txt))?'
+    - '/api/v1/users/companies/by-slug/[a-z0-9-]{3,40}(/head)?'
     - '/api/v1/users/companies/[0-9a-fA-F-]{36}(/photos/[0-9a-fA-F-]{36})?'
     - '/api/v1/users/portfolios/[a-z0-9-]{3,40}(/preview)?'
   rate-limit:
