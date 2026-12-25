@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time
 import uuid
 from datetime import date
 
@@ -314,3 +315,10 @@ def test_the_offer_of_someone_else_or_a_stopped_service(platform):
 
     app.dependency_overrides[get_platform_client] = lambda: PlatformClient(HEADERS, httpx.MockTransport(stopped))
     assert post().status_code == 503
+
+
+@pytest.mark.parametrize("piece", ["-\n+\n", "\n\n-\n\n+", "A · (", "lieu :\n", "date limite ", "100 000 "])
+def test_repetitive_text_is_read_quickly(piece):
+    started = time.perf_counter()
+    read_rules("Développeur\n" + piece * (20_000 // len(piece)))
+    assert time.perf_counter() - started < 1.5

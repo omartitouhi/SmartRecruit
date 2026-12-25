@@ -111,7 +111,7 @@ _NOISE = re.compile(r"^(?:accueil|home|postuler|apply|enregistrer|save|partager|
 
 def _label(text: str, *names: str) -> str | None:
     """Valeur d'une ligne « Nom : valeur », ou de la ligne qui suit « Nom » seul."""
-    found = re.search(rf"^\W*(?:{'|'.join(names)})\s*(?::[ \t]*\n?|\n)[ \t]*(\S[^\n]{{0,119}})$", text, re.I | re.M)
+    found = re.search(rf"^[^\w\n]*(?:{'|'.join(names)})\s*(?::[ \t]*\n?|\n)[ \t]*(\S[^\n]{{0,119}})$", text, re.I | re.M)
     return found[1].strip(" .•-") or None if found else None
 
 
@@ -158,7 +158,7 @@ def _title(lines: list[str]) -> str | None:
 def _company(text: str, lines: list[str], title: str | None) -> str | None:
     if labelled := _label(text, "entreprise", "société", "employeur", "company", "recruteur"):
         return labelled
-    if hiring := re.search(r"^\W*([A-ZÀ-Ý0-9][\w&'’. -]{1,50}?)\s+(?:recrute|recherche|is hiring|is looking for)\b", text, re.M):
+    if hiring := re.search(r"^[^\w\n]*([A-ZÀ-Ý0-9][\w&'’. -]{1,50}?)\s+(?:recrute|recherche|is hiring|is looking for)\b", text, re.M):
         if not re.match(r"(?:nous|notre|on|we|our|il|elle|le|la|les|l'entreprise|the)\b", hiring[1], re.I):
             return hiring[1].strip()
     # « Vermeg · Tunis, Tunisie (Hybride) » sous le titre, ou l'entreprise seule juste au-dessus ou en dessous.
@@ -175,7 +175,7 @@ def _location(text: str, lines: list[str], company: str | None) -> str | None:
         return labelled
     for line in lines[:12]:
         if company and line.startswith(company) and "·" in line:
-            place = re.sub(r"\s*\([^)]*\)", "", line.split("·")[1]).strip()
+            place = line.split("·")[1].split("(")[0].strip()
             if place and not _NOISE.match(fold(place)):
                 return place
     return next((city for city in _CITIES if re.search(rf"(?<!\w){re.escape(city)}(?!\w)", text)), None)
