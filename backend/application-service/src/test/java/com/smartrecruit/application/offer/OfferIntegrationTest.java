@@ -344,8 +344,8 @@ class OfferIntegrationTest extends ApiTestSupport {
                 .andExpect(jsonPath("$[0].items.length()").value(3)).andExpect(jsonPath("$[0].canReadDocuments").value(false))
                 .andExpect(jsonPath("$[0].items[1].assigneeId").value(colleagueId.toString()))
                 .andExpect(jsonPath("$[0].items[1].dueOn").value(start.minusDays(2).toString()));
-        await().untilAsserted(() -> assertThat(notifications.findAll()).filteredOn(n -> n.getUserId().equals(colleagueId)).extracting("message")
-                .containsExactly("Une tâche d'accueil vous est confiée"));
+        await().untilAsserted(() -> assertThat(notifications.findAll()).filteredOn(n -> n.getUserId().equals(colleagueId))
+                .extracting("message").containsExactly("Une tâche d'accueil vous est confiée"));
         call(get(BASE + "/onboardings/me"), candidateId, "CANDIDATE", null).andExpect(jsonPath("$[0].items.length()").value(2))
                 .andExpect(content().string(not(containsString("badge"))));
 
