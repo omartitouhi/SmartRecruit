@@ -174,7 +174,7 @@ class OfferIntegrationTest extends ApiTestSupport {
 
         act(memberId, id, "submission", "{\"revision\":1}").andExpect(jsonPath("$.status").value("PENDING_APPROVAL"));
         mine().andExpect(jsonPath("$.length()").value(0));
-        assertThat(notifications.findAll()).filteredOn(n -> n.getUserId().equals(ownerId)).hasSize(1);
+        await().untilAsserted(() -> assertThat(notifications.findAll()).filteredOn(n -> n.getUserId().equals(ownerId)).hasSize(1));
         act(memberId, id, "approval", "{\"revision\":1,\"approved\":true}").andExpect(status().isForbidden());
         act(ownerId, id, "approval", "{\"revision\":1,\"approved\":false}").andExpect(status().isBadRequest());
         act(ownerId, id, "approval", "{\"revision\":1,\"approved\":false,\"message\":\"Salaire trop bas\"}")
@@ -344,8 +344,8 @@ class OfferIntegrationTest extends ApiTestSupport {
                 .andExpect(jsonPath("$[0].items.length()").value(3)).andExpect(jsonPath("$[0].canReadDocuments").value(false))
                 .andExpect(jsonPath("$[0].items[1].assigneeId").value(colleagueId.toString()))
                 .andExpect(jsonPath("$[0].items[1].dueOn").value(start.minusDays(2).toString()));
-        assertThat(notifications.findAll()).filteredOn(n -> n.getUserId().equals(colleagueId)).extracting("message")
-                .containsExactly("Une tâche d'accueil vous est confiée");
+        await().untilAsserted(() -> assertThat(notifications.findAll()).filteredOn(n -> n.getUserId().equals(colleagueId)).extracting("message")
+                .containsExactly("Une tâche d'accueil vous est confiée"));
         call(get(BASE + "/onboardings/me"), candidateId, "CANDIDATE", null).andExpect(jsonPath("$[0].items.length()").value(2))
                 .andExpect(content().string(not(containsString("badge"))));
 
