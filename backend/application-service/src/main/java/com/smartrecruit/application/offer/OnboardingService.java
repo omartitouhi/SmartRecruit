@@ -239,8 +239,10 @@ public class OnboardingService {
 
     /** A plain name, with the extension of the real content. */
     private static String fileName(String name, OnboardingItem item, HiringDocuments.File file) {
-        String base = name == null ? "" : HtmlSanitizer.toPlainText(name).replaceAll(".*[/\\\\]", "").replaceAll("\\p{Cntrl}", "")
-                .replaceAll("\\.[^.]*$", "").strip();
+        String base = name == null ? "" : HtmlSanitizer.toPlainText(name).replaceAll("\\p{Cntrl}", "");
+        base = base.substring(Math.max(base.lastIndexOf('/'), base.lastIndexOf('\\')) + 1);
+        int dot = base.lastIndexOf('.');
+        base = (dot < 0 ? base : base.substring(0, dot)).strip();
         String kept = base.isEmpty() ? item.getTitle() : base;
         return kept.substring(0, Math.min(kept.length(), 190)) + file.extension();
     }

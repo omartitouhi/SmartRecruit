@@ -46,13 +46,13 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ResponseEntity<ApiError> handleTooLarge(MaxUploadSizeExceededException ex, HttpServletRequest request) {
+    public ResponseEntity<ApiError> handleTooLarge(HttpServletRequest request) {
         return build(HttpStatus.CONTENT_TOO_LARGE, "Le fichier dépasse la taille maximale de 5 Mo", request, null);
     }
 
     /** BE-OFFER-02: someone else changed the same letter or task at the same moment. */
     @ExceptionHandler(OptimisticLockingFailureException.class)
-    public ResponseEntity<ApiError> handleConcurrentChange(OptimisticLockingFailureException ex, HttpServletRequest request) {
+    public ResponseEntity<ApiError> handleConcurrentChange(HttpServletRequest request) {
         return build(HttpStatus.CONFLICT, "Quelqu'un vient de modifier cet élément : rechargez la page", request, null);
     }
 
