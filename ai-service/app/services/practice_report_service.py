@@ -58,6 +58,8 @@ class ReviewedExchange(Exchange):
 
 
 class PracticeSession(CamelModel):
+    # Offre d'un autre site suivie par le candidat (AI-TRACK-02) ; faux dans les bilans antérieurs.
+    external: bool = False
     type: InterviewType = InterviewType.MIXED
     difficulty: Difficulty = Difficulty.STANDARD
     mode: PracticeMode
@@ -99,6 +101,7 @@ class PracticeReport(PracticeSession):
 class PracticeReportSummary(CamelModel):
     id: uuid.UUID
     job_id: uuid.UUID
+    external: bool
     job_title: str | None
     type: InterviewType
     difficulty: Difficulty

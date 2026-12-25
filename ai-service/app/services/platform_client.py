@@ -1,4 +1,4 @@
-"""Lecture des API de la plateforme au nom du recruteur connecté (AI-COPILOT-01).
+"""Lecture des API de la plateforme au nom de l'utilisateur connecté : recruteur (AI-COPILOT-01) ou candidat (AI-TRACK-02).
 
 Le service IA n'a aucun droit propre : il transmet l'identité signée reçue du gateway, et chaque service la vérifie et applique
 ses règles (entreprise, embauche anonyme, audit) comme pour une page de l'application. Ce client ne sait que lire.
@@ -7,6 +7,7 @@ ses règles (entreprise, embauche anonyme, audit) comme pour une page de l'appli
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -25,7 +26,7 @@ TIMEOUT_SECONDS = 10.0
 
 
 class PlatformError(Exception):
-    """Lecture refusée ou service arrêté ; le message peut être montré au recruteur."""
+    """Lecture refusée ou service arrêté ; le message peut être montré à l'utilisateur."""
 
     def __init__(self, message: str, status: int | None = None):
         super().__init__(message)
@@ -50,11 +51,14 @@ class PlatformClient:
         return await self._get(settings.application_service_uri, f"/api/v1/applications{path}", params)
 
     async def _get(self, base: str, path: str, params: dict) -> Any:
+        # Un identifiant ne doit pas pouvoir mener à un autre endpoint (« .. », « ? », « # »).
+        if not re.fullmatch(r"[A-Za-z0-9/-]+", path):
+            raise ValueError("Chemin refusé")
         headers = {**self._identity, "traceparent": header(get_current_span())}
         try:
             response = await self._client.get(f"{base}{path}", params=params, headers=headers)
         except httpx.HTTPError as exc:
-            log.warning("Copilote : %s injoignable (%s)", base, type(exc).__name__)
+            log.warning("Plateforme : %s injoignable (%s)", base, type(exc).__name__)
             raise PlatformError("Un service de la plateforme ne répond pas : réessayez dans un instant.") from exc
         if response.is_success:
             return response.json()

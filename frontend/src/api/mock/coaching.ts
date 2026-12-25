@@ -4,6 +4,7 @@ import type { ChatAnswer, CoachingApi, PracticeAnswer, PracticeOptions } from '.
 import { generateInterviewQuestions } from './interviewQuestions';
 import { answerChecks, buildMockReport, nextMockQuestion } from './practice';
 import { missingSkills } from './scoring';
+import { trackedAsJob } from './tracker';
 import { clone, db, delay, findJob, findProfile, now, requireRole, save, uuid } from './store';
 
 function profileWithCv() {
@@ -37,9 +38,11 @@ function rate({ question, skills, followUp, answer }: PracticeAnswer) {
   };
 }
 
+const practiceJob = (jobId: string, external?: boolean) => (external ? trackedAsJob(jobId) : findJob(jobId));
+
 /** Same plan for the same offer, profile and type. */
-function plan(jobId: string, { type }: PracticeOptions) {
-  const all = generateInterviewQuestions(profileWithCv(), findJob(jobId)).questions.filter(
+function plan(jobId: string, { type }: PracticeOptions, external?: boolean) {
+  const all = generateInterviewQuestions(profileWithCv(), practiceJob(jobId, external)).questions.filter(
     ({ category }) => type === 'MIXED' || (type === 'HR') === ['EXPERIENCE', 'COMPORTEMENTAL'].includes(category),
   );
   // One question per category first, then the next ones in order.
@@ -54,21 +57,21 @@ const myReports = () => {
 };
 
 export const mockCoachingApi: CoachingApi = {
-  async practice(jobId, options) {
+  async practice(jobId, options, external) {
     await delay(300);
-    return plan(jobId, options);
+    return plan(jobId, options, external);
   },
 
-  async nextQuestion(jobId, options, exchanges) {
+  async nextQuestion(jobId, options, exchanges, external) {
     await delay(300);
-    return nextMockQuestion(plan(jobId, options), options, exchanges);
+    return nextMockQuestion(plan(jobId, options, external), options, exchanges);
   },
 
   async practiceReport(session, keep) {
     await delay(300);
     const candidateId = requireRole('CANDIDATE').id;
     const previous = myReports().find((r) => r.type === session.type && r.difficulty === session.difficulty);
-    const report = buildMockReport(clone(session), findJob(session.jobId).title, now(), previous);
+    const report = buildMockReport(clone(session), practiceJob(session.jobId, session.external).title, now(), previous);
     if (!keep) return report;
     const saved = { ...report, id: uuid() };
     db.practiceReports = [{ ...saved, candidateId }, ...(db.practiceReports ?? [])];
@@ -78,8 +81,8 @@ export const mockCoachingApi: CoachingApi = {
 
   async savedReports() {
     await delay();
-    return myReports().map(({ id, jobId, jobTitle, type, difficulty, mode, score, createdAt, priorities }) => ({
-      id, jobId, jobTitle, type, difficulty, mode, score, createdAt, mainPriority: priorities[0]?.criterion ?? null,
+    return myReports().map(({ id, jobId, external, jobTitle, type, difficulty, mode, score, createdAt, priorities }) => ({
+      id, jobId, external, jobTitle, type, difficulty, mode, score, createdAt, mainPriority: priorities[0]?.criterion ?? null,
     }));
   },
 

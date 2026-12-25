@@ -8,20 +8,20 @@ import { Button, ButtonLink } from '../../components/ui/Button';
 import { TextAreaField } from '../../components/ui/Field';
 import { Alert, EmptyState, ErrorState, PageSkeleton } from '../../components/ui/States';
 import { toUiError, type UiError } from '../../lib/errors';
-import { PRACTICE_DIFFICULTY, PRACTICE_TYPE } from '../../lib/practice';
+import { offerPath, PRACTICE_DIFFICULTY, PRACTICE_TYPE } from '../../lib/practice';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 
 // Camera, recording and speech: only downloaded by those who start a video interview.
 const VideoPractice = lazy(() => import('../../components/domain/VideoPractice'));
 
 /** FE-INT-05 / FE-INT-07 / FE-INT-08 : simulation d'entretien, par écrit ou en appel vidéo avec l'IA, puis le bilan. */
-export function PracticePage() {
+export function PracticePage({ external }: { external?: boolean } = {}) {
   useDocumentTitle('Simulation d’entretien');
   const { jobId = '' } = useParams();
   const [options, setOptions] = useState<PracticeOptions>({ type: 'MIXED', difficulty: 'STANDARD' });
   const [mode, setMode] = useState<'video' | 'written' | null>(null);
   const [exchanges, setExchanges] = useState<PracticeExchange[] | null>(null);
-  const questions = useAsync(() => coachingApi.practice(jobId, options), [jobId, options]);
+  const questions = useAsync(() => coachingApi.practice(jobId, options, external), [jobId, options, external]);
 
   function restart() {
     setExchanges(null);
@@ -31,7 +31,7 @@ export function PracticePage() {
   return (
     <div className="page page--doc">
       <nav className="crumbs" aria-label="Fil d’Ariane">
-        <Link to={`/candidate/jobs/${jobId}`}>Offre</Link>
+        <Link to={offerPath(jobId, external)}>Offre</Link>
         <span aria-hidden="true">/</span>
         <span aria-current="page">Simulation d’entretien</span>
       </nav>
@@ -63,13 +63,13 @@ export function PracticePage() {
       ) : mode === null ? (
         <Setup options={options} onChange={setOptions} count={questions.data.length} loading={questions.loading} onStart={setMode} />
       ) : exchanges ? (
-        <Outcome session={{ ...options, jobId, mode: mode === 'video' ? 'VIDEO' : 'WRITTEN', exchanges }} onRestart={restart} />
+        <Outcome session={{ ...options, jobId, external, mode: mode === 'video' ? 'VIDEO' : 'WRITTEN', exchanges }} onRestart={restart} />
       ) : mode === 'video' ? (
         <Suspense fallback={<PageSkeleton />}>
-          <VideoPractice jobId={jobId} options={options} questions={questions.data} onDone={setExchanges} onWritten={() => setMode('written')} />
+          <VideoPractice jobId={jobId} external={external} options={options} questions={questions.data} onDone={setExchanges} onWritten={() => setMode('written')} />
         </Suspense>
       ) : (
-        <WrittenPractice jobId={jobId} options={options} questions={questions.data} onDone={setExchanges} />
+        <WrittenPractice jobId={jobId} external={external} options={options} questions={questions.data} onDone={setExchanges} />
       )}
     </div>
   );
@@ -144,8 +144,9 @@ function Setup({ options, onChange, count, loading, onStart }: {
   );
 }
 
-function WrittenPractice({ jobId, options, questions, onDone }: {
+function WrittenPractice({ jobId, external, options, questions, onDone }: {
   jobId: string;
+  external?: boolean;
   options: PracticeOptions;
   questions: PracticeQuestion[];
   onDone: (exchanges: PracticeExchange[]) => void;
@@ -158,7 +159,7 @@ function WrittenPractice({ jobId, options, questions, onDone }: {
   const at = answered.filter((e) => !e.followUp).length + (current.followUp ? 0 : 1);
 
   async function finish(all: typeof answered) {
-    const { answers } = await coachingApi.feedback(jobId, all.map(({ question, skills, followUp, answer }) => ({ question, skills, followUp, answer })));
+    const { answers } = await coachingApi.feedback(jobId, all.map(({ question, skills, followUp, answer }) => ({ question, skills, followUp, answer })), external);
     onDone(all.map((e, i) => {
       const { score, strengths, improvements } = answers[i];
       return { ...e, score, strengths, improvements, seconds: null, presence: null };
@@ -171,7 +172,7 @@ function WrittenPractice({ jobId, options, questions, onDone }: {
     try {
       if (action === 'finish') return await finish(text.trim() ? [...answered, { ...current, answer: text }] : answered);
       const all = [...answered, { ...current, answer: text }];
-      const next = await coachingApi.nextQuestion(jobId, options, all);
+      const next = await coachingApi.nextQuestion(jobId, options, all, external);
       if (!next) return await finish(all);
       setAnswered(all);
       setCurrent(next);
@@ -230,7 +231,7 @@ function Outcome({ session, onRestart }: { session: PracticeSession; onRestart: 
       <Button variant="ghost" onClick={onRestart}>
         Recommencer
       </Button>
-      <ButtonLink variant="ghost" to={`/candidate/jobs/${session.jobId}`}>
+      <ButtonLink variant="ghost" to={offerPath(session.jobId, session.external)}>
         Retour à l’offre
       </ButtonLink>
     </>

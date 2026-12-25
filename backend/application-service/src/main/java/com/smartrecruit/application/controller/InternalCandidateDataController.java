@@ -20,6 +20,7 @@ import com.smartrecruit.application.repository.ReferralRepository;
 import com.smartrecruit.application.room.RoomMessageRepository;
 import com.smartrecruit.application.room.RoomPeerRepository;
 import com.smartrecruit.application.service.RecruitmentEventService;
+import com.smartrecruit.application.tracker.TrackedApplicationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -63,6 +64,7 @@ public class InternalCandidateDataController {
     private final AiInterviewRepository firstInterviews;
     private final AiInterviewRecordingRepository recordings;
     private final PendingApplicationRepository pendingApplications;
+    private final TrackedApplicationRepository trackedApplications;
 
     @DeleteMapping("/{candidateId}/data")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -83,6 +85,7 @@ public class InternalCandidateDataController {
         pushSubscriptions.deleteByUserId(candidateId);
         reviews.deleteByCandidateId(candidateId);
         pendingApplications.deleteByCandidateId(candidateId);
+        trackedApplications.deleteByCandidateId(candidateId);
         humanReviews.deleteByCandidateId(candidateId);
         firstInterviews.deleteByCandidateId(candidateId);
         // BE-OFFER-03: the signed letter included, the company downloads its copy.

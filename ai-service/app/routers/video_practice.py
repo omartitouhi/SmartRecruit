@@ -8,12 +8,13 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.core.database import get_session
+from app.routers.coaching import practice_job
 from app.schemas.common import CamelModel
 from app.services.assistant_service import allow_message
-from app.services.job_analysis_service import find_job
 from app.services.local_models import (
     MAX_AUDIO_SECONDS, SAMPLE_RATE, SpeechClient, VisionClient, get_speech_client, get_vision_client, read_wav,
 )
+from app.services.platform_client import PlatformClient, get_platform_client
 from app.services.video_practice_service import VideoAnswer, VideoFeedback, decode_frame, review_answer
 
 router = APIRouter(prefix="/interview/practice/video", tags=["AI-INT · Simulation vidéo"])
@@ -36,6 +37,7 @@ class Transcript(CamelModel):
 
 class VideoAnswerRequest(VideoAnswer):
     job_id: uuid.UUID
+    external: bool = False
 
 
 def _limit(kind: str, candidate_id: uuid.UUID) -> None:
@@ -74,6 +76,7 @@ async def answer(
     payload: VideoAnswerRequest,
     candidate_id: CandidateId,
     vlm: VisionClient = Depends(get_vision_client),
+    platform: PlatformClient = Depends(get_platform_client),
     session: Session = Depends(get_session),
 ):
     """Retour sur une réponse. La question suivante vient de `POST /interview/practice/next`, demandée en même temps."""
@@ -83,7 +86,4 @@ async def answer(
             decode_frame(payload.frame)
         except ValueError as exc:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Image illisible.") from exc
-    job = await run_in_threadpool(find_job, session, payload.job_id)
-    if job is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Cette offre n'est pas encore analysée : réessayez plus tard.")
-    return await review_answer(payload, job, vlm)
+    return await review_answer(payload, await practice_job(session, platform, payload.job_id, payload.external), vlm)

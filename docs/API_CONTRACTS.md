@@ -108,13 +108,14 @@ que le candidat voit déjà sont exportées : ni notes ni évaluations d'équipe
   "interviews": [{"applicationId": "…", "status": "PROPOSED|CONFIRMED|CANCELLED|null", "scheduledAt": "…|null", "durationMinutes": 60,
                   "mode": "VIDEO", "location": "…|null", "proposedSlots": ["…"]}],
   "notifications": [{"id": "…", "type": "STATUS_CHANGED", "message": "…", "link": "/candidate/applications?id=…", "read": false, "createdAt": "…"}],
+  "trackedApplications": [{"id": "…", "title": "…", "status": "APPLIED", "notes": [], "events": []}],
   "savedJobs": [{"jobId": "…", "title": "Développeur Java|null si l'offre n'existe plus", "savedAt": "…"}],
   "skillBadges": [{"id": "…", "skill": "Java", "level": "EXPERT", "score": 95, "awardedAt": "…", "expired": false}]
 }
 ```
 
 `cv.extractedData` vaut `null` sans CV analysé, `{"unavailable": true}` si ai-service ne répond pas. Un service indisponible
-marque toutes ses sections (`practiceReports` pour ai-service ; `applications`, `messages`, `interviews`, `notifications` pour application-service ; `savedJobs`,
+marque toutes ses sections (`practiceReports` pour ai-service ; `applications`, `messages`, `interviews`, `notifications`, `trackedApplications` pour application-service ; `savedJobs`,
 `skillBadges` pour job-service ; `account` pour auth-service).
 
 Internes :
@@ -763,6 +764,8 @@ la passerelle, jamais du corps).
 | `POST /reports` `{jobId, type, difficulty, mode: VIDEO \| WRITTEN, save, exchanges[1..10]: … + {score, strengths[], improvements[], seconds\|null, presence\|null}}` | `PracticeReport` ; `id: null` si `save` est faux |
 | `GET /reports`, `GET /reports/{id}`, `DELETE /reports/{id}` | résumés du plus récent au plus ancien ; bilan (404 s'il est à un autre candidat) ; 204, idempotent |
 
+- **Offre d'un autre site** : `external: true` avec un `jobId` de candidature suivie (§7.20), sur chaque `POST`, vidéo comprise. Les questions viennent
+  du titre, du texte et des compétences de cette offre ; le bilan garde `external`.
 - **Question suivante** : 1, 3 ou 5 relances au plus selon la difficulté, et deux d'affilée seulement en `HARD`. Les règles décident s'il
   faut relancer et sur quoi. Un modèle (le local, sinon OpenRouter si `AI_ENGINE=llm`) formule la relance ou choisit, mot pour mot, un passage
   à rappeler avant la question suivante. Une relance déjà posée, sans lien avec la réponse, sur la vie privée, ou citant une technologie ou un
@@ -982,3 +985,30 @@ référence, `[C-1a2b3c4d]`, que l'interface remplace par `label`.
   invitation, point sur les offres. Si le LLM échoue, les mêmes règles répondent (`LLM_FAILED`).
 - **Recherche par le sens** : vecteurs calculés par `OPENROUTER_EMBEDDING_MODEL`, gardés dans `ai_db.cv_embeddings` et effacés avec les données du candidat. Sans clé : mots,
   synonymes du catalogue de compétences et métiers voisins. `score` compare les profils d'une même recherche ; ce n'est pas un score de compatibilité.
+
+### 7.20 Suivi des candidatures faites sur d'autres sites — application-service, ai-service (`BE-TRACK-01` à `03`, `AI-TRACK-01`, `AI-TRACK-02`, `FE-TRACK-01` à `04`)
+
+Réservé au candidat (CANDIDATE) ; l'offre d'un autre candidat répond 404. Aucun recruteur ni administrateur ne lit ces données.
+
+| Méthode et chemin | Corps / réponse |
+|---|---|
+| `POST /api/v1/ai/external-jobs/read` | `{url?, text?}` → `{title, company, location, contractType, workMode, salary, source, url, description, skills[], deadline, engine}`, `null` pour ce qui n'est pas dans l'offre. Rien n'est enregistré. 422 si la page ne se lit pas (le texte est à coller), 429 au-delà de 20 par minute |
+| `GET /api/v1/applications/tracked` | `[TrackedSummary]`, la plus récente d'abord |
+| `POST /api/v1/applications/tracked` | `TrackedRequest` → 201 `Tracked` ; 500 offres au plus |
+| `GET`, `PUT`, `DELETE /api/v1/applications/tracked/{id}` | `Tracked` ; `PUT` prend `TrackedRequest` et ignore `status` |
+| `PATCH /api/v1/applications/tracked/{id}/status` | `{status}` → `Tracked` |
+| `POST …/{id}/notes`, `PUT` et `DELETE …/{id}/notes/{noteId}` | `{text (≤ 5000)}` → `Tracked` ; 100 notes au plus |
+| `POST …/{id}/events`, `PUT` et `DELETE …/{id}/events/{eventId}` | `{type: INTERVIEW\|FOLLOW_UP\|OTHER, title, startsAt, durationMinutes (5 à 1440), location?}` → `Tracked` ; 50 dates au plus |
+
+`TrackedRequest` = `{title, company?, location?, contractType?, workMode?, salary?, source?, url? (http ou https), description? (≤ 20 000), skills[≤ 50], deadline?, appliedOn?, status?}`.
+`Tracked` = la demande, plus `{id, statusHistory[]: {status, changedAt}, notes[], events[], createdAt, updatedAt}`. `TrackedSummary` : sans `description`, `skills`,
+`statusHistory` ni le texte des notes (`notesCount`).
+`status` : `TO_APPLY`, `APPLIED`, `INTERVIEW`, `OFFER`, `ACCEPTED`, `REJECTED`, `WITHDRAWN`, dans l'ordre que veut le candidat. `appliedOn` vaut aujourd'hui
+quand la candidature part sans date.
+
+- **Lecture d'un lien** : seulement une adresse publique, en 80 ou 443, vérifiée à chaque redirection ; 3 Mo et 10 s au plus. La page est lue sans compte : un site
+  qui demande une connexion (LinkedIn, par exemple) n'est pas contourné, le candidat colle le texte. Les données `JobPosting` de la page passent avant le reste.
+- **Moteur** : `rules`, ou `llm` avec `AI_ENGINE=llm` et une clé ; ce que le LLM ajoute sans que l'offre le dise est retiré.
+- **Calendrier** : dates du candidat, dates limites des offres `TO_APPLY`, et entretiens confirmés sur la plateforme (`/applications/me`).
+- **Simulation d'entretien** : `external: true` (§7, simulation adaptative).
+- Exporté et supprimé avec les données du candidat.

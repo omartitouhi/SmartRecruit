@@ -66,7 +66,7 @@ describe('video simulation (FE-INT-07)', () => {
     expect(await screen.findByText('Quel était votre rôle ?')).toBeInTheDocument();
     expect(answer).toHaveBeenCalledWith('job', {
       question: 'Parlez-moi de Java.', skills: ['Java'], followUp: false, answer: 'J’ai migré un service.', frame: 'jpeg',
-    });
+    }, undefined);
     expect(screen.getByText('· relance', { exact: false }).closest('p')).toHaveTextContent('Question 1 sur 2 · relance');
     await done(user);
     await screen.findByText('Un projet marquant ?');

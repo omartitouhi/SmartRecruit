@@ -6,7 +6,7 @@ import { Button, ButtonLink } from '../../components/ui/Button';
 import { Alert, EmptyState, ErrorState, PageSkeleton } from '../../components/ui/States';
 import { toUiError } from '../../lib/errors';
 import { formatDate } from '../../lib/format';
-import { PRACTICE_CRITERION, PRACTICE_DIFFICULTY, PRACTICE_TYPE } from '../../lib/practice';
+import { practicePath, PRACTICE_CRITERION, PRACTICE_DIFFICULTY, PRACTICE_TYPE } from '../../lib/practice';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 
 /** FE-INT-08 : les bilans de simulation que le candidat a gardés, pour suivre ses progrès. */
@@ -103,7 +103,7 @@ export function PracticeReportPage() {
       ) : (
         <PracticeReportView
           report={report.data}
-          actions={<ButtonLink to={`/candidate/practice/${report.data.jobId}`}>Refaire une simulation</ButtonLink>}
+          actions={<ButtonLink to={practicePath(report.data.jobId, report.data.external)}>Refaire une simulation</ButtonLink>}
         />
       )}
     </div>

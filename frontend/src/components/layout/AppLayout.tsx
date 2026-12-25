@@ -22,6 +22,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: '/candidate/recommendations', label: 'Recommandées', flag: 'ai-recommendation' },
     { to: '/candidate/saved', label: 'Favoris et alertes' },
     { to: '/candidate/applications', label: 'Mes candidatures' },
+    { to: '/candidate/tracker', label: 'Mon suivi' },
     { to: '/candidate/profile', label: 'Mon profil' },
     { to: '/candidate/practice', label: 'Entraînement', more: true },
     { to: '/candidate/events', label: 'Événements', more: true },

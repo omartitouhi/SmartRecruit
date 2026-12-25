@@ -56,17 +56,11 @@ export function foldLine(line: string) {
 
 const isWebLink = (value: string) => /^https?:\/\/\S+$/i.test(value);
 
-export function buildInterviewIcs(event: IcsEvent) {
+/** Un événement quelconque ; un lieu qui est un lien devient aussi l'adresse de l'événement. */
+export function buildIcs(event: { uid: string; startsAt: string; durationMinutes: number; summary: string; description: string; location: string | null; stampedAt?: Date }) {
   const start = new Date(event.startsAt);
   const end = new Date(start.getTime() + event.durationMinutes * 60_000);
-  const title = event.jobTitle?.trim();
   const location = event.location?.trim() || null;
-  const link = location !== null && isWebLink(location);
-  let description = `Entretien ${event.mode ? MODE_TEXT[event.mode] : ''}`;
-  if (title) description += ` pour l'offre « ${title} »`;
-  description += '.';
-  if (link) description += `\nLien : ${location}`;
-
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -74,19 +68,29 @@ export function buildInterviewIcs(event: IcsEvent) {
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',
-    `UID:interview-${event.applicationId}@smartrecruit`,
+    `UID:${event.uid}@smartrecruit`,
     `DTSTAMP:${icsDate(event.stampedAt ?? new Date())}`,
     `DTSTART:${icsDate(start)}`,
     `DTEND:${icsDate(end)}`,
-    `SUMMARY:${icsText(title ? `Entretien – ${title}` : 'Entretien SmartRecruit')}`,
-    `DESCRIPTION:${icsText(description)}`,
-    ...(link ? [`URL:${location}`, `LOCATION:${icsText(location!)}`] : location ? [`LOCATION:${icsText(location)}`] : []),
+    `SUMMARY:${icsText(event.summary)}`,
+    `DESCRIPTION:${icsText(event.description)}`,
+    ...(location ? [...(isWebLink(location) ? [`URL:${location}`] : []), `LOCATION:${icsText(location)}`] : []),
     'STATUS:CONFIRMED',
     'TRANSP:OPAQUE',
     'END:VEVENT',
     'END:VCALENDAR',
   ];
   return lines.map((line) => foldLine(line) + CRLF).join('');
+}
+
+export function buildInterviewIcs(event: IcsEvent) {
+  const title = event.jobTitle?.trim();
+  const location = event.location?.trim() || null;
+  let description = `Entretien ${event.mode ? MODE_TEXT[event.mode] : ''}`;
+  if (title) description += ` pour l'offre « ${title} »`;
+  description += '.';
+  if (location !== null && isWebLink(location)) description += `\nLien : ${location}`;
+  return buildIcs({ ...event, uid: `interview-${event.applicationId}`, summary: title ? `Entretien – ${title}` : 'Entretien SmartRecruit', description, location });
 }
 
 /** Nom du fichier proposé au téléchargement, le même que l'en-tête Content-Disposition du backend. */

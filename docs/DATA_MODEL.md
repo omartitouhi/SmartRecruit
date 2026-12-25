@@ -266,6 +266,11 @@ assigneeId|null (null : le candidat), dueOn, status: TODO | SUBMITTED | DONE, co
 Modèles de l'entreprise : `offer_templates`, `onboarding_templates`. `hiring_documents` garde le PDF signé et les documents reçus, chiffrés AES-256-GCM
 (`CV_ENCRYPTION_KEY`). Tout est exporté et supprimé avec les données du candidat. Contrat : `API_CONTRACTS.md` §7.17.
 
+**TrackedApplication** (`BE-TRACK-01`, table `tracked_applications`, candidature faite sur un autre site) : `{id, candidateId, title, company|null,
+location|null, contractType|null, workMode|null, salary|null, source|null, url|null, description|null, skills[] (JSON), deadline|null, status, appliedOn|null,
+statusHistory[] (JSON), notes[] (JSON), events[] (JSON), createdAt, updatedAt}`. Lue par le candidat seul, exportée et supprimée avec ses données.
+Contrat : `API_CONTRACTS.md` §7.20.
+
 **AiInterviewSetup** (`BE-AIINT-01`, table `ai_interview_setups`, une par offre) : `{jobId, companyId, enabled, autoInvite, questions[] (JSON : criterion, text),
 followUps, daysToAnswer, retentionDays, updatedBy|null, updatedAt|null}`.
 **AiInterview** (`BE-AIINT-02`, table `ai_interviews`, une par candidature) : `{applicationId, jobId, companyId, candidateId, jobTitle|null,

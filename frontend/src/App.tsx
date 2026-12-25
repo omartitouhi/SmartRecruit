@@ -31,6 +31,9 @@ import { MarketPage } from "./pages/candidate/MarketPage";
 import { PracticePage } from "./pages/candidate/PracticePage";
 import { PracticeReportPage, PracticeReportsPage } from "./pages/candidate/PracticeReportsPage";
 import { TakeTestPage } from "./pages/candidate/TakeTestPage";
+import { TrackedPage } from './pages/candidate/TrackedPage';
+import { TrackerNewPage } from './pages/candidate/TrackerNewPage';
+import { TrackerPage } from './pages/candidate/TrackerPage';
 import { SavedJobsPage } from "./pages/candidate/SavedJobsPage";
 import { HelpPage } from "./pages/HelpPage";
 import { InterviewRoomPage } from "./pages/InterviewRoomPage";
@@ -118,6 +121,10 @@ function App() {
           <Route path="candidate/jobs" element={<JobSearchPage />} />
           <Route path="candidate/jobs/:jobId" element={<JobDetailPage />} />
           <Route path="candidate/applications" element={<ApplicationsPage />} />
+          <Route path="candidate/tracker" element={<TrackerPage />} />
+          <Route path="candidate/tracker/new" element={<TrackerNewPage />} />
+          <Route path="candidate/tracker/:trackedId" element={<TrackedPage />} />
+          <Route path="candidate/tracker/:jobId/practice" element={<PracticePage external />} />
           <Route path="candidate/first-interview/:applicationId" element={<MyFirstInterviewPage />} />
           <Route path="candidate/offers/:applicationId" element={<MyOfferPage />} />
           <Route path="candidate/match/:jobId" element={<MatchScorePage />} />
