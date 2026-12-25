@@ -191,7 +191,8 @@ services:
     port: 8084
     replicas: 1
     database: application_db
-    secretEnv: [INTERNAL_AUTH_SECRET, RABBITMQ_PASSWORD]
+    # CV_ENCRYPTION_KEY chiffre aussi les lettres signées et les documents des recrues.
+    secretEnv: [INTERNAL_AUTH_SECRET, CV_ENCRYPTION_KEY, RABBITMQ_PASSWORD]
     # Chiffre les jetons d'agenda et la clé de signature des webhooks.
     optionalSecretEnv: [CALENDAR_TOKEN_ENCRYPTION_KEY, PUSH_PUBLIC_KEY, PUSH_PRIVATE_KEY]
     resources:

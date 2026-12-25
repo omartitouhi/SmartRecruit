@@ -42,3 +42,6 @@ management:
     # BE-OPS-13: no broker in the tests.
     rabbit:
       enabled: false
+
+hiring-documents:
+  encryption-key: ${calendar.token-encryption-key}

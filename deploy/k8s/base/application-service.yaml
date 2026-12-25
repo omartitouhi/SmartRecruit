@@ -68,6 +68,11 @@ spec:
                 secretKeyRef:
                   name: app-secrets
                   key: INTERNAL_AUTH_SECRET
+            - name: CV_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: CV_ENCRYPTION_KEY
             - name: CALENDAR_TOKEN_ENCRYPTION_KEY
               valueFrom:
                 secretKeyRef:

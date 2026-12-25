@@ -43,4 +43,10 @@ public class CompanyDirectoryClient {
         return ServiceRestClients.find(client, UUID[].class, "user-service", "/internal/v1/companies/{id}/members", companyId)
                 .map(List::of).orElse(List.of());
     }
+
+    /** Those of {@link #members} who own the company; @throws ApiException 503 if user-service fails */
+    public List<UUID> owners(UUID companyId) {
+        return ServiceRestClients.find(client, UUID[].class, "user-service", "/internal/v1/companies/{id}/owners", companyId)
+                .map(List::of).orElse(List.of());
+    }
 }

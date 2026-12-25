@@ -15,8 +15,10 @@ import com.smartrecruit.application.model.PendingApplication;
 import com.smartrecruit.application.model.RejectionReason;
 import com.smartrecruit.application.model.ScreeningAnswer;
 import com.smartrecruit.application.model.StatusHistoryEntry;
+import com.smartrecruit.application.offer.OfferDtos;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -30,10 +32,15 @@ public record CandidateDataExport(List<ExportedApplication> applications, List<E
                                   List<ExportedInterview> interviews, List<NotificationResponse> notifications,
                                   List<ReviewDtos.MyReview> reviews, List<ExportedConversationMessage> conversations,
                                   List<ExportedEvent> events, List<ExportedPendingApplication> pendingApplications,
-                                  List<HumanReviewDtos.MyHumanReview> humanReviews) {
+                                  List<HumanReviewDtos.MyHumanReview> humanReviews,
+                                  List<OfferDtos.MyLetter> offerLetters, List<ExportedOnboarding> onboardings) {
 
     /** Application waiting for the candidate to verify their email (BE-APP-11). */
     public record ExportedPendingApplication(UUID jobId, Instant createdAt, String coverLetter, List<ApplyRequest.Answer> answers) {
+    }
+
+    /** Checklist of the first day (BE-OFFER-04), without the recruiter in charge; the files are downloaded from the space of the candidate. */
+    public record ExportedOnboarding(UUID applicationId, String jobTitle, LocalDate startDate, List<OfferDtos.ItemResponse> items) {
     }
 
     /** Recruiting event the candidate registered to (BE-EVT-01). */
@@ -64,7 +71,8 @@ public record CandidateDataExport(List<ExportedApplication> applications, List<E
     public static CandidateDataExport of(List<Application> applications, List<Notification> notifications,
                                          List<CompanyReview> reviews, List<ApplicationMessage> conversations,
                                          List<EventRegistration> events, List<PendingApplication> pending,
-                                         List<HumanReviewDtos.MyHumanReview> humanReviews) {
+                                         List<HumanReviewDtos.MyHumanReview> humanReviews,
+                                         List<OfferDtos.MyLetter> offerLetters, List<OfferDtos.OnboardingResponse> onboardings) {
         List<ExportedApplication> exported = applications.stream().map(CandidateDataExport::application).toList();
         List<ExportedMessage> messages = applications.stream()
                 .flatMap(application -> application.candidateHistory().stream()
@@ -86,7 +94,9 @@ public record CandidateDataExport(List<ExportedApplication> applications, List<E
                 events.stream().map(event -> new ExportedEvent(event.getEventId(), event.getRegisteredAt())).toList(),
                 pending.stream().map(waiting -> new ExportedPendingApplication(waiting.getJobId(), waiting.getCreatedAt(),
                         waiting.getCoverLetter(), waiting.getAnswers())).toList(),
-                humanReviews);
+                humanReviews, offerLetters,
+                onboardings.stream().map(arrival -> new ExportedOnboarding(arrival.applicationId(), arrival.jobTitle(),
+                        arrival.startDate(), arrival.items())).toList());
     }
 
     private static ExportedApplication application(Application application) {

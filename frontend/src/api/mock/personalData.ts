@@ -1,5 +1,6 @@
 import type { CVParsingResult } from '../../types';
 import { badgesOf } from './jobExtras';
+import { arrivalsOf, toMine } from './offers';
 import { clone, db, findProfile, now } from './store';
 
 /**
@@ -85,6 +86,8 @@ export function buildPersonalDataArchive(candidateId: string, extractedData: CVP
     humanReviews: db.humanReviews
       .filter((r) => r.candidateId === candidateId)
       .map(({ candidateId: _candidate, answeredBy: _recruiter, ...review }) => clone(review)),
+    offerLetters: db.offerLetters.filter((l) => l.candidateId === candidateId && l.sent).map(toMine),
+    onboardings: arrivalsOf(candidateId).map(({ applicationId, jobTitle, startDate, items }) => ({ applicationId, jobTitle, startDate, items })),
     conversations: db.messages
       .filter((m) => applications.some((a) => a.id === m.applicationId))
       .map(({ applicationId, fromCandidate, sentAt, content }) => ({ applicationId, fromCandidate, sentAt, content })),

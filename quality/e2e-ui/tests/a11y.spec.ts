@@ -47,6 +47,8 @@ const SCREENS: Record<string, Screen[]> = {
     { name: 'modeles-messages', url: '/recruiter/templates' },
     { name: 'validation-offres', url: '/recruiter/approvals' },
     { name: 'equite', url: '/recruiter/fairness' },
+    { name: 'propositions', url: '/recruiter/offers' },
+    { name: 'modeles-propositions', url: '/recruiter/offers/templates' },
   ],
   admin: [
     { name: 'tableau-de-bord-admin', url: '/admin' },

@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { applicationsApi } from '../../api/applications';
 import { fairnessApi } from '../../api/fairness';
+import { offersApi } from '../../api/offers';
 import { reviewsApi } from '../../api/reviews';
 import { jobsApi, type JobSummary } from '../../api/jobs';
+import { MyOfferNotice } from '../../components/domain/MyOfferNotice';
 import { HumanReviewPanel } from '../../components/domain/HumanReviewPanel';
 import { InterviewSummary } from '../../components/domain/InterviewSummary';
 import { PastInterviews } from '../../components/domain/PastInterviews';
@@ -53,6 +55,9 @@ export function ApplicationsPage() {
   // The reviews already given are a bonus: null when they cannot be read, and the form is not offered.
   const reviews = useAsync(() => reviewsApi.mine().catch(() => null), []);
   const humanReviews = useAsync(() => fairnessApi.myReviews().catch(() => null), []);
+  // Only an accepted candidate can have received one.
+  const accepted = (rows.data ?? []).some((r) => r.application.status === 'ACCEPTED');
+  const offers = useAsync(async () => (accepted ? offersApi.mine() : []), [accepted]);
   const [withdrawing, setWithdrawing] = useState(false);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -235,6 +240,8 @@ export function ApplicationsPage() {
               </div>
 
               <RejectionNotice application={selected.application} />
+
+              {selected.application.status === 'ACCEPTED' && <MyOfferNotice applicationId={selected.application.id} letters={offers.data ?? []} />}
 
               {selected.application.matchScore ? (
                 <>

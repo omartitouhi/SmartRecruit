@@ -15,7 +15,8 @@ Candidatures, suivi de statut, historique.
 ./mvnw spring-boot:run
 ```
 
-Nécessite une instance PostgreSQL locale (voir `docker-compose.yml` à la racine du monorepo pour lancer toute la stack).
+Nécessite une instance PostgreSQL locale (voir `docker-compose.yml` à la racine du monorepo pour lancer toute la stack) et la variable `CV_ENCRYPTION_KEY`
+(valeur de développement dans `.env.example`) : sans elle, le service ne démarre pas.
 
 ## Structure
 

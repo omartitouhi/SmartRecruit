@@ -252,7 +252,8 @@ Interne : `POST /internal/v1/audit-events` `{actorId, action, resourceType, reso
 Actions : `CV_VIEWED`, `PROFILE_VIEWED`, `APPLICATION_STATUS_CHANGED`, `USER_STATUS_CHANGED`, `JOB_MODERATED`,
 `PERSONAL_DATA_EXPORTED` (BE-USER-05, `resourceType` `CANDIDATE`), `ACCOUNT_PURGED_INACTIVE` (BE-SEC-06, acteur SYSTEM =
 UUID nul, `resourceType` `CANDIDATE`), `COMPANY_REVIEW_PUBLISHED` et `COMPANY_REVIEW_HIDDEN` (`BE-COMP-06`, `resourceType`
-`COMPANY_REVIEW`), `HUMAN_REVIEW_REQUESTED` et `HUMAN_REVIEW_ANSWERED` (`BE-FAIR-03`, `resourceType` `APPLICATION`).
+`COMPANY_REVIEW`), `HUMAN_REVIEW_REQUESTED` et `HUMAN_REVIEW_ANSWERED` (`BE-FAIR-03`, `resourceType` `APPLICATION`),
+`OFFER_LETTER_SENT`, `_NEGOTIATED`, `_ACCEPTED`, `_DECLINED`, `_WITHDRAWN`, `_SIGNED` et `HIRING_DOCUMENT_VIEWED` (`BE-OFFER-01` à `04`, `resourceType` `APPLICATION`).
 Un module source d'une statistique indisponible ne casse pas la réponse : la valeur concernée est `null` (compteurs : 0 documenté).
 
 ## 6. Frontend
@@ -876,3 +877,49 @@ scores, averageScore, firstAt|null, lastAt|null}], humanReviews: {pending, answe
 - `REOPENED` : seulement sur une candidature `REJECTED`, qui repasse `IN_REVIEW` (seule sortie de `REJECTED`), avec le webhook et l'audit d'un
   changement de statut. `SCORE_SET_ASIDE` signale le score comme écarté dans le classement, sans le modifier.
 - Les recruteurs sont notifiés de la demande, le candidat de la réponse (application et e-mail). Audit : `HUMAN_REVIEW_REQUESTED`, `HUMAN_REVIEW_ANSWERED`.
+
+### 7.17 Propositions d'embauche, signature et arrivée — application-service (`BE-OFFER-01` à `04`, `FE-OFFER-01` à `03`)
+
+Une *proposition d'embauche* est la lettre envoyée au candidat ; à ne pas confondre avec l'offre d'emploi (`Job`).
+Préfixe : `/api/v1/applications`. RECRUITER : membre de l'entreprise de la candidature, sinon 403.
+
+| Méthode et chemin | Rôle | Corps / réponse |
+|---|---|---|
+| `GET/POST /offer-templates`, `PUT/DELETE /offer-templates/{id}` | RECRUITER | `{name(≤100), content(≤20000)}` → `{id, name, content, updatedAt}` ; 30 par entreprise au plus (409) |
+| `GET /offer-letters?applicationId=` | RECRUITER | lettres de l'entreprise, la dernière modifiée d'abord |
+| `POST /offer-letters` | RECRUITER | `{applicationId, terms, content}` → 201 brouillon ; **409** si la candidature n'est pas `ACCEPTED` ou si une proposition est en cours |
+| `PUT /offer-letters/{id}` | RECRUITER | `{terms, content}` → `DRAFT`, `revision + 1` ; 409 une fois acceptée ou terminée |
+| `DELETE /offer-letters/{id}` | RECRUITER | 204 ; 409 si le candidat l'a déjà reçue |
+| `POST /offer-letters/{id}/submission` | RECRUITER | `{revision}` → `SENT` pour un propriétaire, `PENDING_APPROVAL` pour un membre |
+| `POST /offer-letters/{id}/approval` | RECRUITER propriétaire | `{revision, approved, message}` → `SENT`, ou `DRAFT` (`message` obligatoire) |
+| `POST /offer-letters/{id}/reply` | RECRUITER | `{message}` → `SENT` : l'entreprise maintient ses conditions pendant une négociation |
+| `POST /offer-letters/{id}/withdrawal` | RECRUITER | `{message}` → `WITHDRAWN`, possible jusqu'à la signature |
+| `GET /offer-letters/me` | CANDIDATE | lettres reçues : `{id, applicationId, jobId, status, expired, revision, terms, text, sentAt, companyName, signatory, history, signedAt, signerName, documentHash}` |
+| `POST /offer-letters/{id}/acceptance` | CANDIDATE | `{revision}` → `ACCEPTED` ; 409 après la date limite |
+| `POST /offer-letters/{id}/negotiation` | CANDIDATE | `{revision, message, salary?, startDate?}` → `NEGOTIATING` |
+| `POST /offer-letters/{id}/refusal` | CANDIDATE | `{message?}` → `DECLINED`, possible jusqu'à la signature |
+| `POST /offer-letters/{id}/signature` | CANDIDATE | `{revision, fullName, consent: true}` → `SIGNED` |
+| `GET /offer-letters/{id}/pdf` | CANDIDATE, RECRUITER | PDF signé, ou copie marquée « Copie non signée » |
+| `GET/PUT /onboarding-template` | RECRUITER (PUT : propriétaire) | `{items: [{kind: DOCUMENT\|TASK, title, description?, forCandidate, assigneeId?, dueDays(-90..180)}]}` (40 au plus) ; GET et réponse : le tableau |
+| `GET /onboardings?applicationId=`, `GET /onboardings/me` | RECRUITER, CANDIDATE | `{id, applicationId, jobId, candidateId, responsibleId, jobTitle, startDate, canReadDocuments, items}` ; le candidat ne voit que ses éléments |
+| `POST /onboardings/{id}/items` | RECRUITER | `{kind, title, description?, forCandidate, assigneeId?, dueOn}` → 201 |
+| `PATCH /onboarding-items/{id}` | RECRUITER (tâches de l'équipe), CANDIDATE (les siennes) | `{done}` |
+| `DELETE /onboarding-items/{id}` | RECRUITER | 204, supprime aussi le document |
+| `POST /onboarding-items/{id}/file` | CANDIDATE | multipart `file` : PDF, JPG ou PNG, 5 Mo au plus (type vérifié sur le contenu) |
+| `GET /onboarding-items/{id}/file` | CANDIDATE, responsable de l'arrivée, propriétaires | le fichier déchiffré |
+| `POST /onboarding-items/{id}/review` | responsable de l'arrivée, propriétaires | `{accepted, comment}` ; refusé : `comment` obligatoire, fichier supprimé |
+
+`terms` : `{jobTitle, contractType: CDI|CDD|STAGE|ALTERNANCE|FREELANCE, salary (TND brut par mois), startDate, endDate|null (obligatoire en CDD),
+trialMonths|null, location, benefits|null, answerBy}`. Champs d'une lettre : `{candidat} {entreprise} {poste} {contrat} {salaire} {debut} {fin} {essai}
+{lieu} {avantages} {reponse}` ; un champ inconnu ou non renseigné, ou un caractère hors alphabet latin (que le PDF ne sait pas écrire), empêche l'envoi (400).
+
+- Le candidat ne voit que la dernière version envoyée, figée à l'envoi. Pendant que l'entreprise en prépare une autre, il lit `status: REVISING` et ne
+  peut plus l'accepter. L'historique qu'il reçoit exclut les étapes internes et l'identité des recruteurs.
+- `revision` : version lue par la personne ; 409 si la lettre a changé entre-temps. Une version n'est ni validée, ni acceptée, ni signée à la place d'une autre.
+- La signature est une **signature électronique simple** : compte connecté, nom saisi, consentement, date et empreinte SHA-256 du texte, repris sur la page de
+  preuve du PDF (`documentHash` : empreinte du PDF). Ce n'est ni une signature qualifiée ni un certificat : **la valeur juridique est à vérifier avant tout
+  contrat réel**.
+- Le PDF signé et les documents reçus sont chiffrés en base (AES-256-GCM, `CV_ENCRYPTION_KEY`). Les consultations d'un document par l'entreprise sont auditées.
+- La signature ouvre la liste d'arrivée : celle de l'entreprise, ou une liste standard. Une tâche sans personne désignée revient à l'auteur de la proposition.
+- Le statut de la candidature ne change pas (`ACCEPTED`). Lettres, documents et listes sont exportés et supprimés avec les données du candidat : l'entreprise
+  télécharge et archive la lettre signée.

@@ -11,8 +11,8 @@ import java.security.SecureRandom;
 import java.util.Base64;
 
 /**
- * AES-256-GCM encryption of the OAuth tokens at rest (BE-INT-04), same scheme as the CV files of user-service
- * (BE-SEC-01). Stored value: base64 of {@code [version:1][iv:12][ciphertext + tag:16]}.
+ * AES-256-GCM encryption at rest of the OAuth tokens (BE-INT-04) and of the hiring documents (BE-OFFER-03), same scheme as
+ * the CV files of user-service (BE-SEC-01): {@code [version:1][iv:12][ciphertext + tag:16]}, in base64 for a text.
  */
 public class TokenCipher {
 
@@ -31,10 +31,10 @@ public class TokenCipher {
         try {
             raw = Base64.getDecoder().decode(base64Key == null ? "" : base64Key.trim());
         } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("CALENDAR_TOKEN_ENCRYPTION_KEY n'est pas du base64 valide", e);
+            throw new IllegalStateException("La clé de chiffrement n'est pas du base64 valide", e);
         }
         if (raw.length != KEY_BYTES) {
-            throw new IllegalStateException("CALENDAR_TOKEN_ENCRYPTION_KEY doit contenir exactement 32 octets (AES-256), reçu "
+            throw new IllegalStateException("La clé de chiffrement doit contenir exactement 32 octets (AES-256), reçu "
                     + raw.length);
         }
         this.key = new SecretKeySpec(raw, "AES");
@@ -42,19 +42,19 @@ public class TokenCipher {
 
     /** @return null for null */
     public String encrypt(String plaintext) {
-        if (plaintext == null) {
-            return null;
-        }
+        return plaintext == null ? null : Base64.getEncoder().encodeToString(encryptBytes(plaintext.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    public byte[] encryptBytes(byte[] plaintext) {
         byte[] iv = new byte[IV_BYTES];
         secureRandom.nextBytes(iv);
         try {
             Cipher cipher = Cipher.getInstance(TRANSFORMATION);
             cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
-            byte[] ciphertext = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
-            return Base64.getEncoder().encodeToString(ByteBuffer.allocate(1 + IV_BYTES + ciphertext.length)
-                    .put(FORMAT_VERSION).put(iv).put(ciphertext).array());
+            byte[] ciphertext = cipher.doFinal(plaintext);
+            return ByteBuffer.allocate(1 + IV_BYTES + ciphertext.length).put(FORMAT_VERSION).put(iv).put(ciphertext).array();
         } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("Chiffrement du jeton impossible", e);
+            throw new IllegalStateException("Chiffrement impossible", e);
         }
     }
 
@@ -67,17 +67,22 @@ public class TokenCipher {
         try {
             data = Base64.getDecoder().decode(stored);
         } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Jeton chiffré illisible", e);
+            throw new IllegalStateException("Donnée chiffrée illisible", e);
         }
-        if (data.length < 1 + IV_BYTES + TAG_BITS / 8 || data[0] != FORMAT_VERSION) {
-            throw new IllegalStateException("Jeton chiffré illisible");
+        return new String(decryptBytes(data), StandardCharsets.UTF_8);
+    }
+
+    /** @throws IllegalStateException if the content was altered or encrypted with another key */
+    public byte[] decryptBytes(byte[] stored) {
+        if (stored.length < 1 + IV_BYTES + TAG_BITS / 8 || stored[0] != FORMAT_VERSION) {
+            throw new IllegalStateException("Donnée chiffrée illisible");
         }
         try {
             Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, data, 1, IV_BYTES));
-            return new String(cipher.doFinal(data, 1 + IV_BYTES, data.length - 1 - IV_BYTES), StandardCharsets.UTF_8);
+            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, stored, 1, IV_BYTES));
+            return cipher.doFinal(stored, 1 + IV_BYTES, stored.length - 1 - IV_BYTES);
         } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("Jeton chiffré illisible", e);
+            throw new IllegalStateException("Donnée chiffrée illisible", e);
         }
     }
 }

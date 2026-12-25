@@ -643,6 +643,14 @@ function CandidateDetail({ row, jobTitle, places, requested, onUpdated }: {
         </div>
       </div>
 
+      {application.status === 'ACCEPTED' && !candidate?.deleted && (
+        <p className="detail-actions">
+          <ButtonLink variant="ghost" to={`/recruiter/offers/${application.id}?job=${application.jobId}`}>
+            Ouvrir la proposition d’embauche
+          </ButtonLink>
+        </p>
+      )}
+
       {candidate?.deleted && (
         <Alert tone="neutral" title="Compte supprimé">
           Ce candidat a exercé son droit à l’oubli. Ses données personnelles ne sont plus disponibles.

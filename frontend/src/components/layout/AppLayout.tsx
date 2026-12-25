@@ -35,6 +35,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: '/recruiter/talent-pool', label: 'Vivier' },
     { to: '/recruiter/company', label: 'Entreprise' },
     { to: '/recruiter/team', label: 'Équipe', more: true },
+    { to: '/recruiter/offers', label: 'Propositions d’embauche', more: true },
     { to: '/recruiter/pipeline', label: 'Étapes de recrutement', more: true },
     { to: '/recruiter/events', label: 'Événements', more: true },
     { to: '/recruiter/fairness', label: 'Équité de l’IA', more: true },

@@ -60,6 +60,27 @@ public class ApplicationStatusMailer {
         }
     }
 
+    /** BE-OFFER-02, BE-OFFER-04: news about an offer letter or the arrival that follows, without any detail of the terms. */
+    @Async
+    public void offerNews(UUID candidateId, String subject, String sentence, String link) {
+        try {
+            accounts.activeEmail(candidateId).ifPresent(email -> emailSender.send(email, subject, """
+                    Bonjour,
+
+                    %s.
+
+                    Ouvrir dans SmartRecruit : %s
+
+                    L'équipe SmartRecruit
+
+                    --
+                    Cet e-mail a été envoyé automatiquement, merci de ne pas y répondre.
+                    """.formatted(sentence, mail.link(link))));
+        } catch (RuntimeException e) {
+            log.warn("E-mail de proposition non envoyé au compte {} : {}", candidateId, e.getMessage());
+        }
+    }
+
     String humanReviewBody(String jobTitle, HumanReview.Outcome outcome, String message) {
         return """
                 Bonjour,

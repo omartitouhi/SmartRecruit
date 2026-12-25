@@ -12,6 +12,7 @@ import type {
   CandidateLanguage,
   CandidateProfile,
   CandidateSkill,
+  ChecklistItem,
   Company,
   Invitation,
   Job,
@@ -21,6 +22,10 @@ import type {
   LanguageLevel,
   MessageTemplate,
   MyReview,
+  OfferTemplate,
+  OfferTerms,
+  Onboarding,
+  TeamOfferLetter,
   ApiKey,
   Pipeline,
   Portfolio,
@@ -43,6 +48,7 @@ import bannerImage from '../../assets/tunis-avenue-habib-bourguiba.jpg';
 import coverImage from '../../assets/demo-cover.jpg';
 import { siteLocation } from '../../lib/companyPage';
 import { composeDescription } from '../../lib/jobForm';
+import { DEFAULT_LETTER, fillLetter, termsDraft } from '../../lib/offers';
 import { DEFAULT_VISIBILITY } from '../../lib/profile';
 import { EMPTY_PREFERENCES } from '../../lib/preferences';
 import { computeMatch } from './scoring';
@@ -89,6 +95,13 @@ export interface MockDb {
   reviews: (MyReview & { candidateId: string; reportedAt: string | null; reportReason: string | null; moderatedAt: string | null })[];
   /** Revues humaines demandées par les candidats (BE-FAIR-03). */
   humanReviews: (HumanReview & { candidateId: string; answeredBy: string | null })[];
+  /** Propositions d'embauche, leurs modèles et les arrivées (BE-OFFER-01 à 04). */
+  offerTemplates: (OfferTemplate & { companyId: string })[];
+  offerLetters: (TeamOfferLetter & { companyId: string })[];
+  onboardingTemplates: Record<string, ChecklistItem[]>;
+  onboardings: (Omit<Onboarding, 'canReadDocuments'> & { companyId: string })[];
+  /** Documents reçus, en URL `data:`, par élément de la liste d'arrivée. */
+  hiringFiles: Record<string, string>;
   /** Profils personnels des recruteurs (BE-COMP-08). */
   recruiterProfiles: RecruiterProfile[];
   /** Alertes emploi (BE-JOB-07), modèles d'offres (BE-JOB-13), tests techniques par offre et passages (BE-JOB-11). */
@@ -143,7 +156,7 @@ export interface MockAttempt {
   code?: CodeAnswer[];
 }
 
-export const DB_VERSION = 23;
+export const DB_VERSION = 24;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -248,6 +261,64 @@ function profile(
     createdAt: T(since),
     updatedAt: T(since),
     deleted: false,
+  };
+}
+
+/** BE-OFFER-02: Yassine, accepted on the first offer, asks for a higher salary. */
+function demoOffer(application: Application, company: Company, recruiterId: string): MockDb['offerLetters'][number] {
+  const terms: OfferTerms = {
+    jobTitle: 'Développeur·se backend Java',
+    contractType: 'CDI',
+    salary: 3600,
+    startDate: dayFromNow(30),
+    endDate: null,
+    trialMonths: 6,
+    location: 'Tunis',
+    benefits: null,
+    answerBy: dayFromNow(9),
+  };
+  const sentAt = `${dayFromNow(-2)}T09:00:00.000Z`;
+  const askedAt = `${dayFromNow(-1)}T10:30:00.000Z`;
+  const candidateName = 'Yassine Mabrouk';
+  const step = { revision: 1, message: null, salary: null, startDate: null };
+  return {
+    id: '2e5b7c10-4d1f-4a3b-9c21-0c5f4d2e0101',
+    applicationId: application.id,
+    jobId: application.jobId,
+    companyId: company.id,
+    candidateId: application.candidateId,
+    status: 'NEGOTIATING',
+    expired: false,
+    revision: 1,
+    terms,
+    content: DEFAULT_LETTER,
+    sent: {
+      revision: 1,
+      terms,
+      text: fillLetter(DEFAULT_LETTER, termsDraft(terms), { candidate: candidateName, company: company.name }).text,
+      at: sentAt,
+      by: recruiterId,
+      signatory: company.name,
+      companyName: company.name,
+      candidateName,
+    },
+    history: [
+      { ...step, type: 'SENT', at: sentAt, actorId: recruiterId },
+      {
+        ...step,
+        type: 'NEGOTIATED',
+        at: askedAt,
+        actorId: application.candidateId,
+        message: 'Merci beaucoup pour cette proposition ! Vu mes cinq ans d’expérience, seriez-vous prêts à revoir le salaire ?',
+        salary: 4000,
+      },
+    ],
+    createdBy: recruiterId,
+    createdAt: sentAt,
+    updatedAt: askedAt,
+    signedAt: null,
+    signerName: null,
+    documentHash: null,
   };
 }
 
@@ -790,6 +861,13 @@ export function createSeed(): MockDb {
         message: null,
       },
     ],
+    offerTemplates: [
+      { id: '2e5b7c10-4d1f-4a3b-9c21-0c5f4d2e0001', companyId: fret.id, name: 'Lettre standard', content: DEFAULT_LETTER, updatedAt: '2026-10-05T09:20:00Z' },
+    ],
+    offerLetters: [demoOffer(byNumber(5), fret, recruiter.id)],
+    onboardingTemplates: {},
+    onboardings: [],
+    hiringFiles: {},
     jobReports: [],
     faq: [
       {

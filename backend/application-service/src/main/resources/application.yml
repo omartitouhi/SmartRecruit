@@ -7,6 +7,11 @@ spring:
     exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   application:
     name: application-service
+  servlet:
+    multipart:
+      # BE-OFFER-04: documents of the new hires, 5 MB; the request limit leaves room for the multipart envelope.
+      max-file-size: 5MB
+      max-request-size: 6MB
   rabbitmq:
     # BE-OPS-13: broker of the events between services; without host they travel over HTTP.
     host: ${RABBITMQ_HOST:}
@@ -129,6 +134,11 @@ calendar:
     # Microsoft identity platform has no token revocation endpoint: disconnecting forgets the tokens.
     revoke-uri: ${MS_CALENDAR_REVOKE_URI:}
     api-base-uri: ${MS_CALENDAR_API_BASE_URI:https://graph.microsoft.com/v1.0}
+
+hiring-documents:
+  # BE-OFFER-03: AES-256 key (32 bytes, base64) of the signed letters and of the documents of the new hires, the same as for
+  # the CVs. Losing or changing it makes them unreadable. No default: without the variable the service does not start.
+  encryption-key: ${CV_ENCRYPTION_KEY:}
 
 interview-room:
   # BE-INT-05: video room of the interviews. Browsers connect to each other; STUN tells them their public address
