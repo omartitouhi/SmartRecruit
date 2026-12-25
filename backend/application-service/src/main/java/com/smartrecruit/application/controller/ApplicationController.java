@@ -9,6 +9,7 @@ import com.smartrecruit.application.dto.MatchScoreDto;
 import com.smartrecruit.application.dto.NoteRequest;
 import com.smartrecruit.application.dto.NoteResponse;
 import com.smartrecruit.application.dto.NoteSummary;
+import com.smartrecruit.application.dto.PendingApplicationResponse;
 import com.smartrecruit.application.dto.StatusChangeRequest;
 import com.smartrecruit.application.dto.UpcomingInterviewResponse;
 import com.smartrecruit.application.model.Application;
@@ -16,6 +17,7 @@ import com.smartrecruit.application.security.AuthenticatedUser;
 import com.smartrecruit.application.service.ApplicationNoteService;
 import com.smartrecruit.application.service.ApplicationExport;
 import com.smartrecruit.application.service.ApplicationService;
+import com.smartrecruit.application.service.PendingApplicationService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -54,6 +56,7 @@ public class ApplicationController {
     private final ApplicationService applicationService;
     private final ApplicationExport applicationExport;
     private final ApplicationNoteService noteService;
+    private final PendingApplicationService pendingApplications;
 
     /** BE-APP-01, with an optional cover letter (EXT-APP-01); 403 until the email is verified (BE-AUTH-08). */
     @PostMapping
@@ -64,6 +67,24 @@ public class ApplicationController {
             throw new ApiException(HttpStatus.FORBIDDEN, AuthenticatedUser.EMAIL_NOT_VERIFIED);
         }
         return ApplicationResponse.from(applicationService.apply(user.id(), request));
+    }
+
+    /** BE-APP-11: application of a candidate who has not verified their email yet, sent when they do; 409 once verified. */
+    @PostMapping("/pending")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @PreAuthorize("hasRole('CANDIDATE')")
+    public PendingApplicationResponse applyOnceVerified(@AuthenticationPrincipal AuthenticatedUser user, @Valid @RequestBody ApplyRequest request) {
+        if (user.emailVerified()) {
+            throw new ApiException(HttpStatus.CONFLICT, "Votre adresse e-mail est déjà vérifiée : postulez directement");
+        }
+        return PendingApplicationResponse.from(pendingApplications.save(user.id(), request));
+    }
+
+    /** BE-APP-11. */
+    @GetMapping("/pending")
+    @PreAuthorize("hasRole('CANDIDATE')")
+    public List<PendingApplicationResponse> pending(@AuthenticationPrincipal AuthenticatedUser user) {
+        return pendingApplications.of(user.id()).stream().map(PendingApplicationResponse::from).toList();
     }
 
     /** BE-APP-03, each application with its team notes summary (EXT-APP-03). */
@@ -90,6 +111,9 @@ public class ApplicationController {
     @GetMapping("/me")
     @PreAuthorize("hasRole('CANDIDATE')")
     public List<ApplicationResponse> mine(@AuthenticationPrincipal AuthenticatedUser user) {
+        if (user.emailVerified()) {
+            pendingApplications.submit(user.id()); // those auth-service could not have sent when the email was verified
+        }
         return applicationService.mine(user.id()).stream().map(ApplicationResponse::from).toList();
     }
 

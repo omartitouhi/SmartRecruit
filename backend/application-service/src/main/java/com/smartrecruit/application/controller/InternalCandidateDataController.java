@@ -7,6 +7,7 @@ import com.smartrecruit.application.repository.ApplicationRepository;
 import com.smartrecruit.application.repository.CompanyReviewRepository;
 import com.smartrecruit.application.repository.InterviewEvaluationRepository;
 import com.smartrecruit.application.repository.NotificationRepository;
+import com.smartrecruit.application.repository.PendingApplicationRepository;
 import com.smartrecruit.application.push.PushSubscriptionRepository;
 import com.smartrecruit.application.repository.ReferralRepository;
 import com.smartrecruit.application.room.RoomMessageRepository;
@@ -47,6 +48,7 @@ public class InternalCandidateDataController {
     private final RoomPeerRepository roomPeers;
     private final RoomMessageRepository roomMessages;
     private final RecruitmentEventService events;
+    private final PendingApplicationRepository pendingApplications;
 
     @DeleteMapping("/{candidateId}/data")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -65,6 +67,7 @@ public class InternalCandidateDataController {
         notifications.deleteByUserId(candidateId);
         pushSubscriptions.deleteByUserId(candidateId);
         reviews.deleteByCandidateId(candidateId);
+        pendingApplications.deleteByCandidateId(candidateId);
         events.eraseCandidate(candidateId);
     }
 }

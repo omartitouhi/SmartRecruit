@@ -11,9 +11,12 @@ import com.smartrecruit.auth.dto.TokenResponse;
 import com.smartrecruit.auth.dto.VerifyEmailRequest;
 import com.smartrecruit.auth.exception.ApiException;
 import com.smartrecruit.auth.security.AuthenticatedUser;
+import com.smartrecruit.auth.model.Account;
+import com.smartrecruit.auth.model.Role;
 import com.smartrecruit.auth.service.AuthService;
 import com.smartrecruit.auth.service.EmailVerificationService;
 import com.smartrecruit.auth.service.PasswordResetService;
+import com.smartrecruit.auth.service.PendingApplicationsClient;
 import com.smartrecruit.auth.service.Device;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -35,6 +38,7 @@ public class AuthController {
     private final AuthService authService;
     private final PasswordResetService passwordResetService;
     private final EmailVerificationService emailVerificationService;
+    private final PendingApplicationsClient pendingApplications;
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
@@ -78,11 +82,14 @@ public class AuthController {
         passwordResetService.resetPassword(request);
     }
 
-    /** BE-AUTH-08: 204 once verified; 400 unknown token; 410 expired, used or superseded link. */
+    /** BE-AUTH-08: 204 once verified, the waiting applications of a candidate being sent (BE-APP-11); 400 unknown token; 410 expired, used or superseded link. */
     @PostMapping("/verify-email")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
-        emailVerificationService.verify(request.token());
+        Account account = emailVerificationService.verify(request.token());
+        if (account.getRole() == Role.CANDIDATE) {
+            pendingApplications.submit(account.getId());
+        }
     }
 
     /**

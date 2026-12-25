@@ -67,9 +67,9 @@ public class EmailVerificationService {
         notifier.sendVerificationLink(account.getEmail(), link);
     }
 
-    /** 400 for an unknown token, 410 for an expired, used or superseded one. */
+    /** @return the verified account; 400 for an unknown token, 410 for an expired, used or superseded one */
     @Transactional(noRollbackFor = ApiException.class)
-    public void verify(String rawToken) {
+    public Account verify(String rawToken) {
         Instant now = clock.instant();
         EmailVerificationToken token = tokenRepository.findByTokenHash(SecureTokens.hash(rawToken.trim()))
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, INVALID_LINK));
@@ -84,6 +84,7 @@ public class EmailVerificationService {
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, INVALID_LINK));
         token.setUsedAt(now);
         account.setEmailVerified(true);
+        return account;
     }
 
     /** Signed-in caller: 409 if already verified. */
