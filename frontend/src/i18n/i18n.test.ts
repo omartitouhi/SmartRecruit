@@ -67,12 +67,14 @@ describe('English dictionary (FE-UI-01)', () => {
     import: 'default',
     eager: true,
   });
-  /** Stored in the offer or in an offer letter, which stay in French. */
+  /** Stored in the offer, an offer letter or an interview, which stay in French. */
   const NOT_SHOWN = new Set([
     'Profil recherché {}',
     'Ce que nous offrons {}',
     'contrat à durée indéterminée (CDI)',
     'contrat à durée déterminée (CDD)',
+    // A question of the company, kept as it is.
+    'Racontez une réalisation où vous avez utilisé {} : qu’avez-vous fait vous-même, et avec quel résultat ?',
     DEFAULT_LETTER.replace(/\s+/g, ' '),
   ]);
 

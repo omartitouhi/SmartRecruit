@@ -244,7 +244,7 @@ services:
       RABBITMQ_HOST: ${RABBITMQ_HOST-rabbitmq}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?}
-      # BE-OFFER-03 : lettres signées et documents des recrues, chiffrés avec la clé des CV.
+      # BE-OFFER-03, BE-AIINT-04 : lettres signées, documents des recrues et voix du premier entretien, chiffrés avec la clé des CV.
       CV_ENCRYPTION_KEY: ${CV_ENCRYPTION_KEY:?}
       JOB_SERVICE_URI: http://job-service:8083
       USER_SERVICE_URI: http://user-service:8082

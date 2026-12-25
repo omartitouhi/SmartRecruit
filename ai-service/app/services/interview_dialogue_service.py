@@ -211,7 +211,7 @@ def by_question[T: Exchange](exchanges: list[T]) -> list[tuple[int, T]]:
     return questions
 
 
-def _follow_up_rules(history: list[Exchange], level: Difficulty) -> tuple[str, str] | None:
+def follow_up_gap(history: list[Exchange], level: Difficulty) -> tuple[str, str] | None:
     """(ce qui manque à la réponse, relance toute prête), ou None s'il n'y a rien à creuser."""
     _, main = by_question(history)[-1]
     checks = answer_checks(main)
@@ -311,15 +311,15 @@ def _too_close(text: str, others: list[str]) -> bool:
     return any(len(words & content_words(other)) >= 0.6 * max(1, min(len(words), len(content_words(other)))) for other in others)
 
 
-async def _worded_follow_up(gap: str, history: list[Exchange], plan: list[PracticeQuestion], job: AnalyzedJob, level: Difficulty,
-                            model: VisionClient | OpenRouterClient) -> str | None:
+async def worded_follow_up(gap: str, history: list[Exchange], planned: list[str], title: str | None, level: Difficulty,
+                           model: VisionClient | OpenRouterClient) -> str | None:
     """Relance formulée par le modèle si elle peut être posée telle quelle, sinon None."""
-    prompt = f"Poste : {job.title or 'non précisé'}\nNiveau : {_TONE[level]}\nEntretien :\n{_dialogue(history)}\nÀ obtenir : {gap}"
+    prompt = f"Poste : {title or 'non précisé'}\nNiveau : {_TONE[level]}\nEntretien :\n{_dialogue(history)}\nÀ obtenir : {gap}"
     text = re.sub(r"[\s?]+$", " ?", (await model.complete_json(FOLLOW_UP_PROMPT, prompt, _LLMFollowUp)).question.strip())
     said = "\n".join(item.answer for item in history)
     if not 12 <= len(text) <= 250 or not re.search(r"\bvous\b|\bvotre\b|\bvos\b", text, re.I) or FORBIDDEN.search(text):
         return None
-    if _too_close(text, [item.question for item in history] + [q.question for q in plan]):
+    if _too_close(text, [item.question for item in history] + planned):
         return None
     # Elle part de ce que le candidat a dit, sans technologie ni chiffre dont personne n'a parlé.
     if not content_words(text) & content_words(by_question(history)[-1][1].answer):
@@ -348,24 +348,24 @@ async def next_question(history: list[Exchange], cv: CVParsingResult, job: Analy
     planned = plan[asked] if asked < len(plan) else None
     may_follow_up = (bool(history[-1].answer.strip()) and len(history) - asked < FOLLOW_UPS[level]
                      and _in_a_row(history) < IN_A_ROW[level])
-    follow_up = _follow_up_rules(history, level) if may_follow_up else None
+    follow_up = follow_up_gap(history, level) if may_follow_up else None
     if planned is None and follow_up is None:
         return None
 
     model = vlm if vlm.configured else llm if settings.ai_engine == "llm" else None
     if follow_up:
         gap, text = follow_up
-        worded = await _tried(_worded_follow_up(gap, history, plan, job, level, model)) if model else None
+        worded = await tried(worded_follow_up(gap, history, [q.question for q in plan], job.title, level, model)) if model else None
         return NextQuestion(category=history[-1].category, question=worded or text, skills=history[-1].skills, follow_up=True)
     question = _new_topic_rules(planned, history)
     if model and question is planned and any(item.answer.strip() for item in history):
-        quote = await _tried(_recall(planned, history, model))
+        quote = await tried(_recall(planned, history, model))
         if quote:
             question = planned.model_copy(update={"question": f"{_RECALL[asked % 2].format(quote=quote)} {planned.question}"})
     return NextQuestion(**question.model_dump())
 
 
-async def _tried(output: Awaitable[str | None]) -> str | None:
+async def tried(output: Awaitable[str | None]) -> str | None:
     """None si le modèle ne répond pas ou répond mal : les règles prennent le relais."""
     try:
         return await output

@@ -92,6 +92,12 @@ const LINKED: Record<string, { name: string; from: string; link: RegExp; to?: (h
       link: /^\/recruiter\/jobs\/[0-9a-f-]+\/candidates/,
       to: (href) => href.replace(/\/candidates.*/, '/test'),
     },
+    {
+      name: 'premier-entretien',
+      from: '/recruiter/jobs',
+      link: /^\/recruiter\/jobs\/[0-9a-f-]+\/candidates/,
+      to: (href) => href.replace(/\/candidates.*/, '/first-interview'),
+    },
   ],
 };
 

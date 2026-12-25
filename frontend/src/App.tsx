@@ -24,6 +24,7 @@ import { JobDetailPage } from "./pages/candidate/JobDetailPage";
 import { JobSearchPage } from "./pages/candidate/JobSearchPage";
 import { MatchScorePage } from "./pages/candidate/MatchScorePage";
 import { RecommendationsPage } from "./pages/candidate/RecommendationsPage";
+import { MyFirstInterviewPage } from "./pages/candidate/MyFirstInterviewPage";
 import { MyOfferPage } from "./pages/candidate/MyOfferPage";
 import { EventsPage } from "./pages/candidate/EventsPage";
 import { MarketPage } from "./pages/candidate/MarketPage";
@@ -44,6 +45,8 @@ import { MessageTemplatesPage } from "./pages/recruiter/MessageTemplatesPage";
 import { ApprovalsPage } from "./pages/recruiter/ApprovalsPage";
 import { CodeReviewPage } from "./pages/recruiter/CodeReviewPage";
 import { JobTestPage } from "./pages/recruiter/JobTestPage";
+import { FirstInterviewPage } from "./pages/recruiter/FirstInterviewPage";
+import { FirstInterviewSetupPage } from "./pages/recruiter/FirstInterviewSetupPage";
 import { OfferPage } from "./pages/recruiter/OfferPage";
 import { OffersPage } from "./pages/recruiter/OffersPage";
 import { OfferTemplatesPage } from "./pages/recruiter/OfferTemplatesPage";
@@ -115,6 +118,7 @@ function App() {
           <Route path="candidate/jobs" element={<JobSearchPage />} />
           <Route path="candidate/jobs/:jobId" element={<JobDetailPage />} />
           <Route path="candidate/applications" element={<ApplicationsPage />} />
+          <Route path="candidate/first-interview/:applicationId" element={<MyFirstInterviewPage />} />
           <Route path="candidate/offers/:applicationId" element={<MyOfferPage />} />
           <Route path="candidate/match/:jobId" element={<MatchScorePage />} />
           <Route path="candidate/events" element={<EventsPage />} />
@@ -149,6 +153,8 @@ function App() {
           <Route path="recruiter/approvals" element={<ApprovalsPage />} />
           <Route path="recruiter/jobs/:jobId/test" element={<JobTestPage />} />
           <Route path="recruiter/pipeline" element={<PipelinePage />} />
+          <Route path="recruiter/jobs/:jobId/first-interview" element={<FirstInterviewSetupPage />} />
+          <Route path="recruiter/first-interviews/:applicationId" element={<FirstInterviewPage />} />
           <Route path="recruiter/jobs/:jobId/pipeline" element={<PipelinePage />} />
           <Route path="recruiter/jobs/:jobId/test/:candidateId" element={<CodeReviewPage />} />
           <Route path="recruiter/jobs/:jobId/edit" element={<EditJobPage />} />

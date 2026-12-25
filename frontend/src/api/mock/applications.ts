@@ -20,6 +20,7 @@ import {
 import type { ApplicationsApi, BulkMoveResult, NoteRequest, ScreeningReply, StatusChangeOptions } from '../applications';
 import { pipelineOf, stageOf } from './pipelines';
 import { generateInterviewQuestions } from './interviewQuestions';
+import { inviteAutomatically } from './firstInterviews';
 import { computeMatch, missingSkills } from './scoring';
 import {
   assertOwnsJob,
@@ -269,6 +270,7 @@ function send(account: Account, jobId: string, coverLetter?: string, answers: Sc
   };
   db.applications.push(application);
   if (screeningAnswers.some((a) => a.matches !== null) && !application.outOfCriteria) applyRule(application, 'SCREENING_PASSED');
+  inviteAutomatically(application);
   save();
   setTimeout(() => {
     const stored = db.applications.find((a) => a.id === application.id);

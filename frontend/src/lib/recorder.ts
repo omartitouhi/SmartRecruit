@@ -42,18 +42,23 @@ async function toWav(recording: Blob): Promise<Blob> {
 export interface Recording {
   /** Termine l'enregistrement et rend le WAV. */
   stop(): Promise<Blob>;
+  /** Son d'origine, compressé par le navigateur ; complet une fois `stop` résolu. */
+  original(): Blob;
   cancel(): void;
 }
 
 export function record(track: MediaStreamTrack): Recording {
-  const recorder = new MediaRecorder(new MediaStream([track]));
+  // 32 kbit/s is plenty for a voice, and keeps two minutes and a half under 1 MB.
+  const recorder = new MediaRecorder(new MediaStream([track]), { audioBitsPerSecond: 32_000 });
   const chunks: Blob[] = [];
   recorder.ondataavailable = ({ data }) => void (data.size && chunks.push(data));
   recorder.start();
+  const original = () => new Blob(chunks, { type: recorder.mimeType });
   return {
+    original,
     stop: () =>
       new Promise((resolve, reject) => {
-        const finish = () => toWav(new Blob(chunks, { type: recorder.mimeType })).then(resolve, reject);
+        const finish = () => toWav(original()).then(resolve, reject);
         // The device may have been unplugged: the recorder has then already stopped by itself.
         if (recorder.state === 'inactive') return void finish();
         recorder.onstop = finish;

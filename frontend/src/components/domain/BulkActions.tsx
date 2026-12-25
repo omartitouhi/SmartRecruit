@@ -12,6 +12,7 @@ import { Button } from '../ui/Button';
 import { SelectField, TextAreaField } from '../ui/Field';
 import { Alert } from '../ui/States';
 import { useToast } from '../ui/toast';
+import type { InviteToFirstInterview } from './FirstInterviewPanel';
 import { TemplatePicker } from './TemplatePicker';
 
 export interface BulkRow {
@@ -23,15 +24,18 @@ export interface BulkRow {
 }
 
 const MESSAGE = 'MESSAGE';
+const FIRST_INTERVIEW = 'FIRST_INTERVIEW';
 /** Le modèle garde ses variables : elles sont remplacées pour chaque candidat. */
 const KEEP_VARIABLES = { prenom: '{prenom}', offre: '{offre}' };
 
 /** BE-PIPE-05 — déplacer, refuser ou contacter les candidatures cochées ; chacune réussit ou échoue pour son compte. */
-export function BulkActions({ rows, places, jobTitle, onMoved, onClear }: {
+export function BulkActions({ rows, places, jobTitle, onMoved, onInvite, onClear }: {
   rows: BulkRow[];
   places: Place[];
   jobTitle: string;
   onMoved: (updated: Application[]) => void;
+  /** Invite au premier entretien (BE-AIINT-02) ; absent si l'offre n'en a pas. */
+  onInvite?: InviteToFirstInterview;
   /** Retire de la sélection les candidatures traitées. */
   onClear: (applicationIds: string[]) => void;
 }) {
@@ -46,6 +50,7 @@ export function BulkActions({ rows, places, jobTitle, onMoved, onClear }: {
   const place = places.find((p) => p.id === action);
   const refusing = place?.status === 'REJECTED';
   const writing = action === MESSAGE;
+  const inviting = action === FIRST_INTERVIEW;
   const tooMany = rows.length > BULK_MAX;
 
   function close() {
@@ -89,18 +94,20 @@ export function BulkActions({ rows, places, jobTitle, onMoved, onClear }: {
     if (refusing && !reason) found.reason = 'Choisissez un motif : le candidat saura quoi améliorer.';
     if (writing && !message.trim()) found.message = 'Écrivez le message à envoyer.';
     setIssues(found);
-    if (Object.keys(found).length || (!place && !writing)) return;
+    if (Object.keys(found).length || (!place && !writing && !inviting)) return;
     setBusy(true);
     setError(null);
     setFailures([]);
     try {
-      const { done, failed } = place ? await move(place) : await write();
+      const { done, failed } = place ? await move(place) : inviting ? await onInvite!(rows.map((r) => r.application.id)) : await write();
       setFailures(failed.map((f) => ({ ...f, name: rows.find((r) => r.application.id === f.id)?.name ?? '' })));
       if (done.length) {
         notify(
           place
             ? `${pluralize(done.length, 'candidature')} : passage à « ${place.label} » enregistré.`
-            : `${pluralize(done.length, 'message')} : envoi terminé.`,
+            : inviting
+              ? `${pluralize(done.length, 'candidat')} : invitation envoyée.`
+              : `${pluralize(done.length, 'message')} : envoi terminé.`,
         );
       }
       close();
@@ -152,6 +159,7 @@ export function BulkActions({ rows, places, jobTitle, onMoved, onClear }: {
               options={[
                 ...places.filter((p) => p.status !== 'RECEIVED').map((p) => ({ value: p.id, label: p.stageId ? p.action : `Passer à « ${p.label} »` })),
                 { value: MESSAGE, label: 'Envoyer un message' },
+                ...(onInvite ? [{ value: FIRST_INTERVIEW, label: 'Inviter au premier entretien' }] : []),
               ]}
             />
           )}
@@ -192,6 +200,16 @@ export function BulkActions({ rows, places, jobTitle, onMoved, onClear }: {
                 </Button>
               </span>
             </>
+          )}
+          {inviting && !tooMany && (
+            <span className="detail-actions">
+              <Button type="submit" loading={busy}>
+                {`Inviter ${pluralize(rows.length, 'candidat')}`}
+              </Button>
+              <Button variant="ghost" disabled={busy} onClick={close}>
+                Annuler
+              </Button>
+            </span>
           )}
           {error && <Alert tone="error">{error}</Alert>}
         </form>

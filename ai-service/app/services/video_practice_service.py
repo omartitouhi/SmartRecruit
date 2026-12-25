@@ -141,7 +141,7 @@ def _words(text: str) -> str:
     return " ".join(re.findall(r"\w+", text.casefold()))
 
 
-def _quoted(strengths: list[_Strength], answer: str) -> dict[Aspect, str]:
+def quoted_strengths(strengths: list[_Strength], answer: str) -> dict[Aspect, str]:
     """Points forts dont la citation figure vraiment dans la réponse, un par aspect."""
     said = f" {_words(answer)} "
     kept: dict[Aspect, str] = {}
@@ -154,8 +154,8 @@ def _quoted(strengths: list[_Strength], answer: str) -> dict[Aspect, str]:
     return kept
 
 
-async def _review(item: VideoAnswer, job: AnalyzedJob, vlm: VisionClient) -> _LLMReview | None:
-    prompt = (f"Poste : {job.title or 'non précisé'}\nCompétences visées : {', '.join(item.skills) or 'aucune en particulier'}\n"
+async def review_content(item: PracticeAnswer, title: str | None, vlm: VisionClient) -> _LLMReview | None:
+    prompt = (f"Poste : {title or 'non précisé'}\nCompétences visées : {', '.join(item.skills) or 'aucune en particulier'}\n"
               f"Question : {item.question}\nRéponse du candidat : {json.dumps(item.answer, ensure_ascii=False)}")
     try:
         return await vlm.complete_json(REVIEW_PROMPT, prompt, _LLMReview)
@@ -182,10 +182,10 @@ async def review_answer(item: VideoAnswer, job: AnalyzedJob, vlm: VisionClient) 
         return base
     # Réponse vide ou hors sujet : les règles le disent déjà, et un petit modèle est trop indulgent avec elles.
     judged = rules.score > 10
-    review, presence = await asyncio.gather(_review(item, job, vlm) if judged else _none(), _presence(item.frame, vlm))
+    review, presence = await asyncio.gather(review_content(item, job.title, vlm) if judged else _none(), _presence(item.frame, vlm))
     if review is None:
         return base.model_copy(update={"presence": presence})
-    strengths = _quoted(review.strengths, item.answer)
+    strengths = quoted_strengths(review.strengths, item.answer)
     # Rien de vérifiable à citer : le modèle a tendance à surnoter une réponse vague.
     judged_score = review.score if strengths else min(review.score, UNSUPPORTED_MAX)
     # Un chiffre cité est un résultat, même si le modèle l'a rangé ailleurs.

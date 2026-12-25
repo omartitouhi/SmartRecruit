@@ -173,6 +173,7 @@ describe('request of the candidate (FE-FAIR-01)', () => {
       'get /jobs/tests/me': { data: [] },
       'get /applications/app-1/messages': { data: { open: false, messages: [] } },
       'get /applications/human-reviews/me': { data: reviews },
+      'get /applications/ai-interviews/me': { data: [] },
     });
     return renderAt(<ApplicationsPage />, { route: '/candidate/applications', account: makeAccount('CANDIDATE', { id: 'candidate-id' }) });
   };

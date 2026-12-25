@@ -266,7 +266,7 @@ public class OfferLetterService {
         audit.record(candidateId, "OFFER_LETTER_SIGNED", "APPLICATION", letter.getApplicationId());
         tellTeam(letter, "Un candidat a signé votre proposition d'embauche");
         onboardings.tellAssignees(letter.getApplicationId(), tasks);
-        mailer.offerNews(candidateId, "Votre proposition d'embauche est signée",
+        mailer.news(candidateId, "Votre proposition d'embauche est signée",
                 "Vous avez signé la proposition d'embauche de " + sent.companyName()
                         + ". Vous pouvez la télécharger et préparer votre arrivée depuis votre espace", candidateLink(letter));
         return forCandidate(letter);
@@ -373,7 +373,7 @@ public class OfferLetterService {
 
     private void tellCandidate(OfferLetter letter, String news) {
         notifications.notify(letter.getCandidateId(), TYPE, news, candidateLink(letter));
-        mailer.offerNews(letter.getCandidateId(), "Votre proposition d'embauche", news, candidateLink(letter));
+        mailer.news(letter.getCandidateId(), "Votre proposition d'embauche", news, candidateLink(letter));
     }
 
     private void tellTeam(OfferLetter letter, String news) {

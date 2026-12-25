@@ -6,6 +6,7 @@ import { candidatesApi, CV_MAX_BYTES, CV_TYPES } from '../../api/candidates';
 import { jobsApi } from '../../api/jobs';
 import { HOME_BY_ROLE, useAuth } from '../../auth/context';
 import { COVER_LETTER_MAX } from '../../components/domain/ApplyButton';
+import { FirstInterviewAnnouncement } from '../../components/domain/FirstInterviewAnnouncement';
 import { ScreeningFields } from '../../components/domain/ScreeningFields';
 import { Button, ButtonLink } from '../../components/ui/Button';
 import { FieldShell, TextAreaField, TextField } from '../../components/ui/Field';
@@ -76,6 +77,7 @@ export function QuickApplyPage() {
           <p className="page-head__text">{[companyName, location].filter(Boolean).join(' · ')}</p>
         </div>
       </header>
+      <FirstInterviewAnnouncement jobId={jobId} />
       <QuickApplyForm jobId={jobId} questions={screeningQuestions ?? []} onStart={() => setStarted(true)} />
     </div>
   );

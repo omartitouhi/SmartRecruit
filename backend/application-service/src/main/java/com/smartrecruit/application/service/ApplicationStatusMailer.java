@@ -60,9 +60,9 @@ public class ApplicationStatusMailer {
         }
     }
 
-    /** BE-OFFER-02, BE-OFFER-04: news about an offer letter or the arrival that follows, without any detail of the terms. */
+    /** One sentence and a link: offer letters and arrivals (BE-OFFER-02, BE-OFFER-04), first interviews (BE-AIINT-02). No detail. */
     @Async
-    public void offerNews(UUID candidateId, String subject, String sentence, String link) {
+    public void news(UUID candidateId, String subject, String sentence, String link) {
         try {
             accounts.activeEmail(candidateId).ifPresent(email -> emailSender.send(email, subject, """
                     Bonjour,
@@ -77,7 +77,7 @@ public class ApplicationStatusMailer {
                     Cet e-mail a été envoyé automatiquement, merci de ne pas y répondre.
                     """.formatted(sentence, mail.link(link))));
         } catch (RuntimeException e) {
-            log.warn("E-mail de proposition non envoyé au compte {} : {}", candidateId, e.getMessage());
+            log.warn("E-mail non envoyé au compte {} : {}", candidateId, e.getMessage());
         }
     }
 

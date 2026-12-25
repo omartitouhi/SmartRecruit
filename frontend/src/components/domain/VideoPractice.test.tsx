@@ -7,7 +7,7 @@ import { PracticePage } from '../../pages/candidate/PracticePage';
 import { stubMedia } from '../../test/media';
 import { renderAt } from '../../test/render';
 
-const recorder = vi.hoisted(() => ({ stop: vi.fn(async () => new Blob(['wav'])), cancel: vi.fn() }));
+const recorder = vi.hoisted(() => ({ stop: vi.fn(async () => new Blob(['wav'])), cancel: vi.fn(), original: () => new Blob(['voix']) }));
 vi.mock('../../lib/recorder', async (original) => ({
   ...(await original<typeof import('../../lib/recorder')>()),
   record: () => recorder,

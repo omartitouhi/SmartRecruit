@@ -112,6 +112,11 @@ _I = re.compile(r"\b(je|moi|mon|ma|mes)\b|\bj['’]", re.I)
 _WE = re.compile(r"\b(on|nous|notre|nos)\b", re.I)
 
 
+def speaks_for_self(answer: str) -> bool:
+    """« Je » plutôt que « on » : la part du candidat est claire."""
+    return len(_I.findall(answer)) > len(_WE.findall(answer))
+
+
 def _checks(item: ReviewedExchange) -> dict[Criterion, bool]:
     checks = answer_checks(item)
     if checks is None or not checks["relevant"]:
@@ -121,7 +126,7 @@ def _checks(item: ReviewedExchange) -> dict[Criterion, bool]:
         found |= {
             Criterion.EXAMPLE: checks["example"],
             Criterion.RESULT: checks["result"],
-            Criterion.OWNERSHIP: len(_I.findall(item.answer)) > len(_WE.findall(item.answer)),
+            Criterion.OWNERSHIP: speaks_for_self(item.answer),
         }
     if "skills" in checks:
         found[Criterion.SKILLS] = checks["skills"]
