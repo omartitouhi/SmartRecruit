@@ -16,6 +16,8 @@ import { VideoTile } from './VideoTile';
 
 interface CallProps {
   jobId: string;
+  /** Offre d'un autre site (AI-TRACK-02). */
+  external?: boolean;
   options: PracticeOptions;
   /** Programme prévu : la première question, et combien il y en a. */
   questions: PracticeQuestion[];
@@ -118,7 +120,7 @@ type Step = 'asking' | 'answering' | 'thinking';
 /** Assez tard pour que le candidat se soit installé, assez tôt pour les réponses courtes. */
 const FRAME_AFTER_MS = 3000;
 
-function Interview({ jobId, options, questions, media, speech, interviewer, onlineVoice, onDone }: CallProps & {
+function Interview({ jobId, external, options, questions, media, speech, interviewer, onlineVoice, onDone }: CallProps & {
   media: LocalMedia;
   speech: boolean;
   interviewer: boolean;
@@ -217,8 +219,8 @@ function Interview({ jobId, options, questions, media, speech, interviewer, onli
       const image = media.camOn && interviewer && !skip ? (frame.current ?? captureFrame(video.current)) : null;
       // Together: the candidate waits once, not twice.
       const [{ score, strengths, improvements, presence }, next] = await Promise.all([
-        coachingApi.videoAnswer(jobId, { question: current.question, skills: current.skills, followUp: current.followUp, answer, frame: image }),
-        coachingApi.nextQuestion(jobId, options, [...exchanges, { ...current, answer }]),
+        coachingApi.videoAnswer(jobId, { question: current.question, skills: current.skills, followUp: current.followUp, answer, frame: image }, external),
+        coachingApi.nextQuestion(jobId, options, [...exchanges, { ...current, answer }], external),
       ]);
       if (!alive.current) return;
       const all = [...exchanges, { ...current, answer, score, strengths, improvements, seconds, presence }];
@@ -238,7 +240,7 @@ function Interview({ jobId, options, questions, media, speech, interviewer, onli
       } else if (sound && status !== 429) setTyping(true); // Speech is down or refused the sound: the interview goes on in writing.
       setStep('answering');
     }
-  }, [current, exchanges, interviewer, jobId, media.camOn, onDone, options, text]);
+  }, [current, exchanges, external, interviewer, jobId, media.camOn, onDone, options, text]);
 
   useEffect(() => {
     if (step === 'answering' && oral && elapsed >= MAX_ANSWER_SECONDS) void submit();

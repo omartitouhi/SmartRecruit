@@ -43,6 +43,7 @@ import type {
   Webhook,
 } from '../../types';
 import type { PracticeReport } from '../coaching';
+import type { Tracked, TrackedStatus } from '../tracker';
 import type { StoredFirstInterview, StoredSetup } from './firstInterviews';
 import type { ScreeningReply } from '../applications';
 import bannerImage from '../../assets/tunis-avenue-habib-bourguiba.jpg';
@@ -122,6 +123,8 @@ export interface MockDb {
   supportRequests: SupportRequest[];
   /** Bilans de simulation gardés par les candidats (AI-INT-04). Absent des bases créées avant. */
   practiceReports?: (PracticeReport & { id: string; candidateId: string })[];
+  /** Candidatures faites sur d'autres sites (BE-TRACK-01), visibles par leur candidat seulement. */
+  tracked: (Tracked & { candidateId: string })[];
   /** Événements de recrutement (BE-EVT-01), inscriptions dans l'ordre d'arrivée. */
   events: MockEvent[];
   /** Double authentification (BE-AUTH-09), par compte. */
@@ -160,7 +163,7 @@ export interface MockAttempt {
   code?: CodeAnswer[];
 }
 
-export const DB_VERSION = 25;
+export const DB_VERSION = 26;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -170,6 +173,32 @@ const atFromNow = (days: number, hour: number) => {
   d.setUTCHours(hour, 0, 0, 0);
   return d.toISOString();
 };
+
+/** What the demo candidate follows on other sites (BE-TRACK-01). */
+function trackedOffers(candidateId: string): MockDb['tracked'] {
+  const id = (n: number) => `7c2f9d10-41b6-4e0d-9a3e-0c5f4d2e000${n}`;
+  const offer = (n: number, daysAgo: number, statuses: TrackedStatus[], more: Partial<Tracked> & { title: string }) => ({
+    candidateId, id: id(n), company: null, location: 'Tunis', contractType: 'CDI' as const, workMode: null, salary: null, source: null, url: null,
+    description: null, skills: [], deadline: null, appliedOn: statuses.length > 1 ? dayFromNow(1 - daysAgo) : null, status: statuses.at(-1)!,
+    statusHistory: statuses.map((status, i) => ({ status, changedAt: atFromNow(i * 2 - daysAgo, 9) })), notes: [], events: [],
+    createdAt: atFromNow(-daysAgo, 9), updatedAt: atFromNow(-daysAgo, 9), ...more,
+  });
+  return [
+    offer(1, 12, ['TO_APPLY', 'APPLIED', 'INTERVIEW'], {
+      title: 'Développeur Java Spring', company: 'Méditerranée Paiements', source: 'LinkedIn', workMode: 'HYBRID', salary: '3 200 DT net par mois',
+      url: 'https://www.linkedin.com/jobs/', skills: ['Java', 'Spring Boot', 'Kafka', 'PostgreSQL'],
+      description: 'Au sein de l’équipe Encaissement, vous développez des services Java et Spring Boot, échangez des événements avec Kafka et suivez leur mise en production.\n\nVotre profil : 3 ans d’expérience, une bonne maîtrise de PostgreSQL et le goût du travail en équipe.',
+      notes: [{ id: id(6), text: 'Sonia (RH) rappelle après l’entretien.\nDemander la taille de l’équipe et le rythme des astreintes.', createdAt: atFromNow(-5, 14), updatedAt: atFromNow(-5, 14) }],
+      events: [
+        { id: id(7), type: 'INTERVIEW', title: 'Entretien technique', startsAt: atFromNow(3, 9), durationMinutes: 60, location: 'https://meet.example.com/paiements' },
+        { id: id(8), type: 'FOLLOW_UP', title: 'Relancer Sonia', startsAt: atFromNow(8, 8), durationMinutes: 15, location: null },
+      ],
+    }),
+    offer(2, 6, ['TO_APPLY', 'APPLIED'], { title: 'Ingénieur backend', company: 'Atlas Santé', source: 'Keejob', location: 'Sousse', skills: ['Java', 'Docker'] }),
+    offer(3, 2, ['TO_APPLY'], { title: 'Développeur full stack', company: 'Cap Bon Énergie', source: 'Indeed', workMode: 'REMOTE', deadline: dayFromNow(5), skills: ['React', 'TypeScript'] }),
+    offer(4, 30, ['TO_APPLY', 'APPLIED', 'REJECTED'], { title: 'Développeur mobile', company: 'Sahel Mobilité', source: 'TanitJobs', location: 'Sfax' }),
+  ];
+}
 
 const JOB_IDS = [
   '43b7a3a6-9a8d-4a03-980d-7b71d8f56413',
@@ -871,6 +900,7 @@ export function createSeed(): MockDb {
     accounts,
     emailVerifications: [],
     pendingApplications: [],
+    tracked: trackedOffers(accounts.find((a) => a.email === DEMO_ACCOUNTS.candidate)!.id),
     profiles,
     deletedCandidates: [deletedId],
     companies,

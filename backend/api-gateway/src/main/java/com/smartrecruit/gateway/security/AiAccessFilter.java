@@ -56,7 +56,9 @@ public class AiAccessFilter extends OncePerRequestFilter {
     private static final Set<String> CANDIDATE_POSTS = Set.of("/api/v1/ai/interview/practice",
             "/api/v1/ai/interview/practice/feedback", "/api/v1/ai/assistant/chat",
             "/api/v1/ai/interview/practice/video/transcribe", "/api/v1/ai/interview/practice/video/answer",
-            "/api/v1/ai/interview/practice/next", "/api/v1/ai/interview/practice/reports");
+            "/api/v1/ai/interview/practice/next", "/api/v1/ai/interview/practice/reports",
+            // AI-TRACK-01: sorts an offer of another site into fields.
+            "/api/v1/ai/external-jobs/read");
     /** AI-INT-04: saved practice reports, private to the candidate, whom the ai-service reads from the identity header. */
     private static final Pattern PRACTICE_REPORTS = Pattern.compile("/api/v1/ai/interview/practice/reports(/" + UUID_RE + ")?");
     /** AI-INT-03: tells a candidate whether the video practice is installed. */

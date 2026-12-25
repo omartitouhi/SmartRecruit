@@ -161,6 +161,9 @@ export function ApplicationsPage() {
           <h1 className="page-head__title">Mes candidatures</h1>
           <p className="page-head__text">Où en est chaque candidature, et ce qui a compté dans votre score.</p>
         </div>
+        <ButtonLink variant="ghost" to="/candidate/tracker">
+          Suivre une offre d’un autre site
+        </ButtonLink>
       </header>
 
       <PendingApplications />

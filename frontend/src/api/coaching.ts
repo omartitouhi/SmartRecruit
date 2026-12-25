@@ -77,6 +77,8 @@ export type PracticeCriterion = 'RELEVANCE' | 'EXAMPLE' | 'RESULT' | 'OWNERSHIP'
 
 export interface PracticeSession extends PracticeOptions {
   jobId: string;
+  /** `jobId` est une offre d'un autre site, suivie par le candidat (AI-TRACK-02). */
+  external?: boolean;
   mode: 'VIDEO' | 'WRITTEN';
   exchanges: PracticeExchange[];
 }
@@ -98,6 +100,7 @@ export interface PracticeReport extends PracticeSession {
 export interface PracticeReportSummary extends PracticeOptions {
   id: string;
   jobId: string;
+  external?: boolean;
   jobTitle: string | null;
   mode: PracticeSession['mode'];
   score: number;
@@ -118,34 +121,35 @@ export interface ChatAnswer {
   answered: boolean;
 }
 
+/** `external` : voir {@link PracticeSession}. */
 export interface CoachingApi {
   /** Programme prévu : seule la première question est posée telle quelle, les suivantes viennent de `nextQuestion`. */
-  practice(jobId: string, options: PracticeOptions): Promise<PracticeQuestion[]>;
+  practice(jobId: string, options: PracticeOptions, external?: boolean): Promise<PracticeQuestion[]>;
   /** null : l'entretien est fini. */
-  nextQuestion(jobId: string, options: PracticeOptions, exchanges: (NextQuestion & { answer: string })[]): Promise<NextQuestion | null>;
+  nextQuestion(jobId: string, options: PracticeOptions, exchanges: (NextQuestion & { answer: string })[], external?: boolean): Promise<NextQuestion | null>;
   /** `save` : le candidat garde ce bilan pour suivre ses progrès. */
   practiceReport(session: PracticeSession, save: boolean): Promise<PracticeReport>;
   /** Du plus récent au plus ancien. */
   savedReports(): Promise<PracticeReportSummary[]>;
   savedReport(id: string): Promise<PracticeReport>;
   deleteReport(id: string): Promise<void>;
-  feedback(jobId: string, answers: PracticeAnswer[]): Promise<PracticeFeedback>;
+  feedback(jobId: string, answers: PracticeAnswer[], external?: boolean): Promise<PracticeFeedback>;
   videoStatus(): Promise<VideoPracticeStatus>;
   /** `wav` : PCM 16 bits mono 16 kHz, 3 minutes au plus. */
   transcribe(wav: Blob): Promise<{ text: string; durationSeconds: number }>;
   /** `frame` : JPEG en base64, sans préfixe. */
-  videoAnswer(jobId: string, answer: PracticeAnswer & { frame: string | null }): Promise<VideoAnswerFeedback>;
+  videoAnswer(jobId: string, answer: PracticeAnswer & { frame: string | null }, external?: boolean): Promise<VideoAnswerFeedback>;
   plan(candidateId: string, jobId: string): Promise<LearningGoal[]>;
   chat(message: string, jobId?: string): Promise<ChatAnswer>;
 }
 
 export const httpCoachingApi: CoachingApi = {
-  async practice(jobId, options) {
-    return (await apiClient.post<{ questions: PracticeQuestion[] }>('/ai/interview/practice', { jobId, ...options })).data.questions;
+  async practice(jobId, options, external) {
+    return (await apiClient.post<{ questions: PracticeQuestion[] }>('/ai/interview/practice', { jobId, external, ...options })).data.questions;
   },
-  async nextQuestion(jobId, options, exchanges) {
+  async nextQuestion(jobId, options, exchanges, external) {
     const sent = exchanges.map(({ category, question, skills, followUp, answer }) => ({ category, question, skills, followUp, answer }));
-    const { data } = await apiClient.post<{ question: NextQuestion | null }>('/ai/interview/practice/next', { jobId, ...options, exchanges: sent });
+    const { data } = await apiClient.post<{ question: NextQuestion | null }>('/ai/interview/practice/next', { jobId, external, ...options, exchanges: sent });
     return data.question;
   },
   async practiceReport(session, save) {
@@ -160,8 +164,8 @@ export const httpCoachingApi: CoachingApi = {
   async deleteReport(id) {
     await apiClient.delete(`/ai/interview/practice/reports/${id}`);
   },
-  async feedback(jobId, answers) {
-    return (await apiClient.post<PracticeFeedback>('/ai/interview/practice/feedback', { jobId, answers })).data;
+  async feedback(jobId, answers, external) {
+    return (await apiClient.post<PracticeFeedback>('/ai/interview/practice/feedback', { jobId, external, answers })).data;
   },
   async videoStatus() {
     return (await apiClient.get<VideoPracticeStatus>('/ai/interview/practice/video/status')).data;
@@ -172,8 +176,8 @@ export const httpCoachingApi: CoachingApi = {
     });
     return data;
   },
-  async videoAnswer(jobId, answer) {
-    return (await apiClient.post<VideoAnswerFeedback>('/ai/interview/practice/video/answer', { jobId, ...answer })).data;
+  async videoAnswer(jobId, answer, external) {
+    return (await apiClient.post<VideoAnswerFeedback>('/ai/interview/practice/video/answer', { jobId, external, ...answer })).data;
   },
   async plan(candidateId, jobId) {
     return (await apiClient.get<{ goals: LearningGoal[] }>(`/ai/skill-gap/candidates/${candidateId}/jobs/${jobId}/plan`)).data.goals;

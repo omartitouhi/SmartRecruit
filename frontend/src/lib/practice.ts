@@ -47,3 +47,7 @@ export const PRACTICE_CRITERION: Record<PracticeCriterion, { label: string; fix:
     exercise: 'Répondez à voix haute avec un chronomètre, jusqu’à tenir une minute sans vous répéter.',
   },
 };
+
+/** Page de l'offre d'une simulation ; `external` : une offre d'un autre site, suivie par le candidat (AI-TRACK-02). */
+export const offerPath = (jobId: string, external?: boolean) => (external ? `/candidate/tracker/${jobId}` : `/candidate/jobs/${jobId}`);
+export const practicePath = (jobId: string, external?: boolean) => (external ? `/candidate/tracker/${jobId}/practice` : `/candidate/practice/${jobId}`);

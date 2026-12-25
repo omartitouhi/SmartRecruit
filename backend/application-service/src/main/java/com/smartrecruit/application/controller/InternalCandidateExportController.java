@@ -12,6 +12,7 @@ import com.smartrecruit.application.repository.CompanyReviewRepository;
 import com.smartrecruit.application.repository.EventRegistrationRepository;
 import com.smartrecruit.application.repository.NotificationRepository;
 import com.smartrecruit.application.repository.PendingApplicationRepository;
+import com.smartrecruit.application.tracker.TrackerService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -44,6 +45,7 @@ public class InternalCandidateExportController {
     private final OfferLetterService offerLetters;
     private final OnboardingService onboardings;
     private final AiInterviewService firstInterviews;
+    private final TrackerService tracker;
 
     @GetMapping("/{candidateId}/export")
     @Transactional(readOnly = true)
@@ -56,6 +58,7 @@ public class InternalCandidateExportController {
                 registrations.findByCandidateIdOrderByRegisteredAtDesc(candidateId),
                 pendingApplications.findByCandidateIdOrderByCreatedAtDesc(candidateId),
                 humanReviews.mine(candidateId),
-                offerLetters.mine(candidateId), onboardings.mine(candidateId), firstInterviews.mine(candidateId));
+                offerLetters.mine(candidateId), onboardings.mine(candidateId), firstInterviews.mine(candidateId),
+                tracker.export(candidateId));
     }
 }

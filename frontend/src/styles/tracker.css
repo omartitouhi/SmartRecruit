@@ -1,0 +1,324 @@
+/* Candidatures faites sur d'autres sites (FE-TRACK-01 à 04). */
+.tracker-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-block: var(--space-5) var(--space-4);
+}
+
+.tracker-bar .segmented,
+.tracker-bar p {
+  margin: 0;
+}
+
+.tracker-filters {
+  margin-bottom: var(--space-4);
+}
+
+.tracker-next__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tracker-next__item {
+  display: grid;
+  gap: var(--space-1);
+  height: 100%;
+  align-content: start;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.tracker-next__item:hover {
+  background: var(--hover);
+}
+
+.tracker-next__when {
+  color: var(--accent-ink);
+}
+
+.tracker-next__what {
+  font-weight: 600;
+  color: var(--strong);
+}
+
+.tracker-card__title {
+  font-weight: 600;
+  color: var(--strong);
+}
+
+.tracker-card__status {
+  height: 36px;
+  padding-block: 0;
+  font-size: var(--text-sm);
+}
+
+.calendar__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.calendar__title {
+  margin: 0;
+}
+
+.calendar__title::first-letter {
+  text-transform: uppercase;
+}
+
+.calendar {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.calendar th {
+  padding: var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  text-align: left;
+  color: var(--muted);
+}
+
+.calendar td {
+  height: 104px;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.calendar td[data-outside] .calendar__day {
+  opacity: 0.5;
+}
+
+.calendar__day {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar td[aria-current] .calendar__day {
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #fff;
+}
+
+/* Read aloud everywhere, shown on small screens. */
+.calendar__day-long {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.calendar__entries {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.calendar__entry {
+  display: block;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--grey);
+  color: var(--grey-ink);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.calendar__entry:hover .calendar__what {
+  text-decoration: underline;
+}
+
+.calendar__entry[data-kind='INTERVIEW'],
+.calendar__entry[data-kind='PLATFORM'] {
+  background: var(--blue);
+  color: var(--blue-ink);
+}
+
+.calendar__entry[data-kind='FOLLOW_UP'] {
+  background: var(--yellow);
+  color: var(--yellow-ink);
+}
+
+.calendar__entry[data-kind='DEADLINE'] {
+  background: var(--red);
+  color: var(--red-ink);
+}
+
+.calendar__time {
+  margin-right: 0.4em;
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar__what {
+  font-weight: 600;
+}
+
+.calendar__about {
+  display: block;
+}
+
+.calendar__none {
+  margin: var(--space-4) 0 0;
+}
+
+@media (max-width: 760px) {
+  .calendar thead,
+  .calendar td[data-empty],
+  .calendar td[data-outside],
+  .calendar__day {
+    display: none;
+  }
+
+  .calendar,
+  .calendar tbody,
+  .calendar tr,
+  .calendar td {
+    display: block;
+  }
+
+  .calendar td {
+    height: auto;
+    padding: var(--space-3) 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .calendar__day-long {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    font-size: var(--text-sm);
+    color: var(--muted);
+  }
+
+  .calendar__entry {
+    padding: var(--space-3);
+    font-size: var(--text-sm);
+  }
+}
+
+/* A hint or an error under one field does not stretch its neighbour. */
+.tracked-form .form-row {
+  align-items: start;
+}
+
+.tracked-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr));
+  gap: var(--space-4);
+  margin: 0 0 var(--space-4);
+}
+
+.tracked-facts dt {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.tracked-facts dd {
+  margin: 2px 0 0;
+  color: var(--strong);
+  overflow-wrap: anywhere;
+}
+
+.tracked-text {
+  margin-top: var(--space-4);
+}
+
+.tracked-text summary {
+  cursor: pointer;
+  color: var(--accent-ink);
+}
+
+.tracked-text .offer-letter {
+  margin-top: var(--space-3);
+}
+
+.tracked-items,
+.tracked-history {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tracked-items {
+  margin-top: var(--space-4);
+}
+
+.tracked-items > li {
+  padding: var(--space-4) 0 var(--space-2);
+  border-top: 1px solid var(--line);
+}
+
+.tracked-items p {
+  margin: 0;
+}
+
+.tracked-items__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.tracked-items__foot .btn {
+  padding-inline: var(--space-2);
+}
+
+.tracked-note {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.tracked-event__title {
+  font-weight: 600;
+  color: var(--strong);
+}
+
+.tracked-event__place {
+  overflow-wrap: anywhere;
+}
+
+.tracked-event__form {
+  margin-top: var(--space-3);
+}
+
+.tracked-history {
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.tracked-history > li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}

@@ -397,6 +397,29 @@ check("copilote : rien sur l'offre d'une autre entreprise", r.status_code in (20
 check("copilote interdit aux candidats (403)", ask_copilot(HC1, "Bonjour").status_code == 403)
 check("copilote interdit sans token (401)", ask_copilot({}, "Bonjour").status_code == 401)
 
+# ---------------------------------------------------------------- candidatures faites sur d'autres sites
+section("Suivi des candidatures externes (BE-TRACK-01..03, AI-TRACK-01/02)")
+TRACKED = f"{GW}/applications/tracked"
+r = c.post(f"{GW}/ai/external-jobs/read", headers=HC1, json={"url": "http://application-service:8084/actuator/health"})
+check("suivi : l'IA ne lit pas une adresse interne (422)", r.status_code == 422, r.text[:200])
+r = c.post(f"{GW}/ai/external-jobs/read", headers=HC1, json={
+    "text": "Développeur Java\nEntreprise : Atlas Santé\nLieu : Sousse\nContrat : CDI\nCompétences : Java, Spring Boot et Docker."})
+found = r.json() if r.status_code == 200 else {}
+check("suivi : l'IA lit une offre collee", found.get("company") == "Atlas Santé" and "Java" in found.get("skills", []), r.text[:300])
+r = c.post(TRACKED, headers=HC1, json={**{k: v for k, v in found.items() if k != "engine"}, "title": "Développeur Java", "status": "APPLIED"})
+tracked_id = r.json().get("id") if r.status_code == 201 else None
+check("suivi : offre enregistree, candidature datee", bool(tracked_id) and bool(r.json().get("appliedOn")), r.text[:300])
+r = c.patch(f"{TRACKED}/{tracked_id}/status", headers=HC1, json={"status": "INTERVIEW"})
+check("suivi : statut change a la main, avec l'historique", r.status_code == 200 and len(r.json()["statusHistory"]) == 2, r.text[:300])
+c.post(f"{TRACKED}/{tracked_id}/notes", headers=HC1, json={"text": "Rappeler lundi"})
+r = c.post(f"{TRACKED}/{tracked_id}/events", headers=HC1,
+           json={"type": "INTERVIEW", "title": "Entretien RH", "startsAt": "2030-01-07T09:00:00Z", "durationMinutes": 45})
+check("suivi : note et date gardees", r.status_code < 300 and len(r.json()["notes"]) == 1 and len(r.json()["events"]) == 1, r.text[:300])
+r = c.post(f"{GW}/ai/interview/practice", headers=HC1, json={"jobId": tracked_id, "external": True})
+check("suivi : simulation d'entretien sur cette offre", r.status_code == 200 and len(r.json()["questions"]) == 5, r.text[:300])
+check("suivi : invisible pour un autre candidat (404)", c.get(f"{TRACKED}/{tracked_id}", headers=HC2).status_code == 404)
+check("suivi : interdit aux recruteurs (403)", c.get(TRACKED, headers=H1).status_code == 403)
+
 # ---------------------------------------------------------------- niveaux, score pondere, preferences
 section("Niveaux, score pondere et preferences (BE-USER-10/11, AI-MATCH-05, AI-REC-05)")
 lvl_email, lvl_id, HL, _ = candidate_with_cv("levels")
@@ -913,7 +936,7 @@ check("export : compte et profil", archive.get("account", {}).get("email") == c1
 check("export : candidatures avec historique", isinstance(archive.get("applications"), list) and len(archive["applications"]) >= 1
       and "statusHistory" in archive["applications"][0], str(archive.get("applications"))[:200])
 check("export : toutes les sections disponibles", all(isinstance(archive.get(k), list) for k in
-      ("messages", "interviews", "notifications", "savedJobs", "skillBadges")), {k: type(v).__name__ for k, v in archive.items()})
+      ("messages", "interviews", "notifications", "trackedApplications", "savedJobs", "skillBadges")), {k: type(v).__name__ for k, v in archive.items()})
 check("export : CV analyse sans le fichier", archive.get("cv", {}).get("uploaded") is True and "skills" in (archive.get("cv", {}).get("extractedData") or {}), str(archive.get("cv"))[:200])
 check("export : aucune evaluation d'entretien de l'equipe (BE-INT-03)", "Avis e2e confidentiel" not in r.text and "TECHNICAL_SKILLS" not in r.text)
 check("export refuse a un recruteur (403)", c.get(f"{GW}/users/candidates/me/export", headers=H1).status_code == 403)
