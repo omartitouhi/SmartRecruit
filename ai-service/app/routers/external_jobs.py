@@ -91,10 +91,12 @@ async def cv_and_offer(
 ) -> tuple[CVParsingResult, AnalyzedJob]:
     if not allow_message(f"external-cv:{candidate_id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de demandes en peu de temps : attendez une minute.")
+    # Avant le CV : 404 pour l'offre d'un autre, que le candidat ait un CV ou non.
+    job = await read_offer(platform, tracked_id)
     cv = await run_in_threadpool(find_parsed_cv, session, candidate_id)
     if cv is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Ajoutez votre CV à votre profil : il n'a pas encore été analysé.")
-    return cv, await read_offer(platform, tracked_id)
+    return cv, job
 
 
 CVAndOffer = Annotated[tuple[CVParsingResult, AnalyzedJob], Depends(cv_and_offer)]

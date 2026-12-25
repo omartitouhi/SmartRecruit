@@ -349,6 +349,7 @@ def test_the_cv_is_compared_with_an_offer_of_another_site(platform):
 def test_score_and_letter_need_a_cv_and_ones_own_offer(platform, db_session, monkeypatch):
     assert about("match", uuid.uuid4()).status_code == 404
     monkeypatch.setattr("app.routers.external_jobs.find_parsed_cv", lambda *_: None)
+    assert about("cover-letter", uuid.uuid4()).status_code == 404
     refused = about("cover-letter")
     assert refused.status_code == 422 and "CV" in refused.json()["message"]
     monkeypatch.setattr("app.routers.external_jobs.allow_message", lambda _: False)
