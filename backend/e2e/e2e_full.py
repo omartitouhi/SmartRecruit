@@ -703,7 +703,7 @@ r = c.put(quiz, headers=H1, json={"durationMinutes": 30, "passScore": 40, "quest
 check("test avec un exercice de code (200)", r.status_code == 200, r.text[:200])
 r = c.post(f"{quiz}/start", headers=HC1)
 exercise = r.json()["exercises"][0] if r.status_code == 200 else {}
-check("le candidat ne recoit pas les cas caches", exercise.get("hiddenCount") == 2 and "42" not in r.text, r.text[:300])
+check("le candidat ne recoit pas les cas caches", exercise.get("hiddenCount") == 2 and exercise.get("examples") == [{"input": "1 2", "expected": "3"}] and "20 22" not in r.text, r.text[:300])
 answer = {"exerciseId": exercise.get("id"), "language": "PYTHON", "code": "a, b = map(int, input().split())\nprint(abs(a + b))"}
 r = c.post(f"{quiz}/run", headers=HC1, json={"answer": answer})
 check("essai sur les exemples", r.status_code == 200 and [o["passed"] for o in r.json()] == [True], r.text[:200])
