@@ -24,6 +24,7 @@ import { JobDetailPage } from "./pages/candidate/JobDetailPage";
 import { JobSearchPage } from "./pages/candidate/JobSearchPage";
 import { MatchScorePage } from "./pages/candidate/MatchScorePage";
 import { RecommendationsPage } from "./pages/candidate/RecommendationsPage";
+import { MyOfferPage } from "./pages/candidate/MyOfferPage";
 import { EventsPage } from "./pages/candidate/EventsPage";
 import { MarketPage } from "./pages/candidate/MarketPage";
 import { PracticePage } from "./pages/candidate/PracticePage";
@@ -43,6 +44,9 @@ import { MessageTemplatesPage } from "./pages/recruiter/MessageTemplatesPage";
 import { ApprovalsPage } from "./pages/recruiter/ApprovalsPage";
 import { CodeReviewPage } from "./pages/recruiter/CodeReviewPage";
 import { JobTestPage } from "./pages/recruiter/JobTestPage";
+import { OfferPage } from "./pages/recruiter/OfferPage";
+import { OffersPage } from "./pages/recruiter/OffersPage";
+import { OfferTemplatesPage } from "./pages/recruiter/OfferTemplatesPage";
 import { FairnessPage } from "./pages/recruiter/FairnessPage";
 import { EditJobPage } from "./pages/recruiter/EditJobPage";
 import { NewJobPage } from "./pages/recruiter/NewJobPage";
@@ -111,6 +115,7 @@ function App() {
           <Route path="candidate/jobs" element={<JobSearchPage />} />
           <Route path="candidate/jobs/:jobId" element={<JobDetailPage />} />
           <Route path="candidate/applications" element={<ApplicationsPage />} />
+          <Route path="candidate/offers/:applicationId" element={<MyOfferPage />} />
           <Route path="candidate/match/:jobId" element={<MatchScorePage />} />
           <Route path="candidate/events" element={<EventsPage />} />
           <Route path="candidate/market" element={<MarketPage />} />
@@ -135,6 +140,9 @@ function App() {
           <Route path="recruiter/jobs/new" element={<NewJobPage />} />
           <Route path="recruiter/jobs/:jobId/candidates" element={<CandidateRankingPage />} />
           <Route path="recruiter/events" element={<RecruiterEventsPage />} />
+          <Route path="recruiter/offers" element={<OffersPage />} />
+          <Route path="recruiter/offers/templates" element={<OfferTemplatesPage />} />
+          <Route path="recruiter/offers/:applicationId" element={<OfferPage />} />
           <Route path="recruiter/fairness" element={<FairnessPage />} />
           <Route path="recruiter/subscription" element={<SubscriptionPage />} />
           <Route path="recruiter/templates" element={<MessageTemplatesPage />} />

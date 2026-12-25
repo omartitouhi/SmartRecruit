@@ -257,6 +257,15 @@ n'est jamais exposé ; exportée et supprimée avec les données du candidat. Co
 outcome: CONFIRMED | SCORE_SET_ASIDE | REOPENED | null, message|null (≤ 2000)}` — en attente tant que `answeredAt` est nul ; exportée (sans
 le recruteur) et supprimée avec les données du candidat. Contrat : `API_CONTRACTS.md` §7.16.
 
+**OfferLetter** (`BE-OFFER-01`, table `offer_letters`, une seule en cours par candidature) : `{id, applicationId, jobId, companyId, candidateId,
+status: DRAFT | PENDING_APPROVAL | SENT | NEGOTIATING | ACCEPTED | SIGNED | DECLINED | WITHDRAWN, revision, terms (JSON), content, sent|null (version figée
+envoyée au candidat, JSON), history[] (JSON), createdBy, createdAt, updatedAt, signedAt|null, signerName|null, documentHash|null}`.
+**Onboarding** (`BE-OFFER-04`, table `onboardings`, même `id` que la lettre signée) : `{id, applicationId, jobId, companyId, candidateId, responsibleId,
+jobTitle, startDate, createdAt}` ; **OnboardingItem** (`onboarding_items`) : `{id, onboardingId, kind: DOCUMENT | TASK, title, description|null,
+assigneeId|null (null : le candidat), dueOn, status: TODO | SUBMITTED | DONE, comment|null, fileName|null, fileSize|null, completedAt|null, completedBy|null}`.
+Modèles de l'entreprise : `offer_templates`, `onboarding_templates`. `hiring_documents` garde le PDF signé et les documents reçus, chiffrés AES-256-GCM
+(`CV_ENCRYPTION_KEY`). Tout est exporté et supprimé avec les données du candidat. Contrat : `API_CONTRACTS.md` §7.17.
+
 **Salle de visio** (`BE-INT-05`, stockage interne, effacé après 24 h et avec les données du candidat) : `interview_room_peers`
 (participants présents, état du micro et de la caméra) et `interview_room_messages` (mise en relation WebRTC et discussion). L'image et
 le son ne sont jamais stockés. Contrat : `API_CONTRACTS.md` §7.3.

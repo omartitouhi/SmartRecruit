@@ -1,5 +1,6 @@
 import { parseAst } from 'vite';
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_LETTER } from '../lib/offers';
 import { EN, SAME } from './en';
 import { createTranslator } from './translate';
 
@@ -66,8 +67,14 @@ describe('English dictionary (FE-UI-01)', () => {
     import: 'default',
     eager: true,
   });
-  /** Stored in the offer, never displayed as such. */
-  const NOT_SHOWN = new Set(['Profil recherché {}', 'Ce que nous offrons {}']);
+  /** Stored in the offer or in an offer letter, which stay in French. */
+  const NOT_SHOWN = new Set([
+    'Profil recherché {}',
+    'Ce que nous offrons {}',
+    'contrat à durée indéterminée (CDI)',
+    'contrat à durée déterminée (CDD)',
+    DEFAULT_LETTER.replace(/\s+/g, ' '),
+  ]);
 
   it('has every displayed text', () => {
     const missing = Object.entries(sources).flatMap(([file, source]) =>

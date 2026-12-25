@@ -279,6 +279,10 @@ export const mockCandidatesApi: CandidatesApi = {
     db.deletedCandidates.push(account.id);
     forgetTalent(account.id);
     db.jobInvitations = db.jobInvitations.filter((i) => i.candidateId !== account.id);
+    db.offerLetters = db.offerLetters.filter((l) => l.candidateId !== account.id);
+    const [mine, others] = [true, false].map((own) => db.onboardings.filter((o) => (o.candidateId === account.id) === own));
+    mine.flatMap((o) => o.items).forEach((i) => delete db.hiringFiles[i.id]);
+    db.onboardings = others;
     const stored = db.accounts.find((a) => a.id === account.id);
     if (stored) {
       stored.status = 'DELETED';

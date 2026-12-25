@@ -3,6 +3,8 @@ package com.smartrecruit.application.controller;
 import com.smartrecruit.application.dto.CandidateDataExport;
 import com.smartrecruit.application.fairness.HumanReviewService;
 import com.smartrecruit.application.model.Application;
+import com.smartrecruit.application.offer.OfferLetterService;
+import com.smartrecruit.application.offer.OnboardingService;
 import com.smartrecruit.application.repository.ApplicationMessageRepository;
 import com.smartrecruit.application.repository.ApplicationRepository;
 import com.smartrecruit.application.repository.CompanyReviewRepository;
@@ -38,6 +40,8 @@ public class InternalCandidateExportController {
     private final EventRegistrationRepository registrations;
     private final PendingApplicationRepository pendingApplications;
     private final HumanReviewService humanReviews;
+    private final OfferLetterService offerLetters;
+    private final OnboardingService onboardings;
 
     @GetMapping("/{candidateId}/export")
     @Transactional(readOnly = true)
@@ -49,6 +53,7 @@ public class InternalCandidateExportController {
                 messages.findByApplicationIdInOrderBySentAtAsc(applied.stream().map(Application::getId).toList()),
                 registrations.findByCandidateIdOrderByRegisteredAtDesc(candidateId),
                 pendingApplications.findByCandidateIdOrderByCreatedAtDesc(candidateId),
-                humanReviews.mine(candidateId));
+                humanReviews.mine(candidateId),
+                offerLetters.mine(candidateId), onboardings.mine(candidateId));
     }
 }

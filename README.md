@@ -16,6 +16,8 @@ Au-delà du Product Backlog, la plateforme couvre aussi (`EXT-*`, contrats dans
   export CSV des candidats ;
 - **Tests de code** : exercices notés par des cas cachés (Python, JavaScript, PHP, SQL), et éditeur partagé pendant l'entretien vidéo ;
 - **Pilotage** : entonnoir par statut, délai moyen de décision, entretiens à venir, offres bientôt clôturées ;
+- **Propositions d'embauche** : lettre remplie depuis un modèle et validée en interne, acceptation, négociation ou refus par le candidat,
+  signature électronique simple (valeur juridique à vérifier avant tout contrat réel), documents et tâches d'arrivée ;
 - **Équité de l'IA** : scores et décisions comparés par formation, lieu et expérience avec alertes, moteur de chaque score
   enregistré, revue humaine à la demande du candidat.
 

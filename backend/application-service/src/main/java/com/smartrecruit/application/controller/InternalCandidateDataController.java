@@ -2,6 +2,10 @@ package com.smartrecruit.application.controller;
 
 import com.smartrecruit.application.fairness.HumanReviewRepository;
 import com.smartrecruit.application.model.Application;
+import com.smartrecruit.application.offer.HiringDocumentRepository;
+import com.smartrecruit.application.offer.OfferLetterRepository;
+import com.smartrecruit.application.offer.OnboardingItemRepository;
+import com.smartrecruit.application.offer.OnboardingRepository;
 import com.smartrecruit.application.repository.ApplicationMessageRepository;
 import com.smartrecruit.application.repository.ApplicationNoteRepository;
 import com.smartrecruit.application.repository.ApplicationRepository;
@@ -49,6 +53,10 @@ public class InternalCandidateDataController {
     private final RoomPeerRepository roomPeers;
     private final RoomMessageRepository roomMessages;
     private final HumanReviewRepository humanReviews;
+    private final HiringDocumentRepository hiringDocuments;
+    private final OnboardingItemRepository onboardingItems;
+    private final OnboardingRepository onboardings;
+    private final OfferLetterRepository offerLetters;
     private final RecruitmentEventService events;
     private final PendingApplicationRepository pendingApplications;
 
@@ -71,6 +79,11 @@ public class InternalCandidateDataController {
         reviews.deleteByCandidateId(candidateId);
         pendingApplications.deleteByCandidateId(candidateId);
         humanReviews.deleteByCandidateId(candidateId);
+        // BE-OFFER-03: the signed letter included, the company downloads its copy.
+        hiringDocuments.deleteByCandidateId(candidateId);
+        onboardingItems.deleteByCandidateId(candidateId);
+        onboardings.deleteByCandidateId(candidateId);
+        offerLetters.deleteByCandidateId(candidateId);
         events.eraseCandidate(candidateId);
     }
 }
