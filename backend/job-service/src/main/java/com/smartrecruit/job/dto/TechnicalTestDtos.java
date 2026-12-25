@@ -1,5 +1,8 @@
 package com.smartrecruit.job.dto;
 
+import com.smartrecruit.job.dto.CodeDtos.CodeAnswer;
+import com.smartrecruit.job.dto.CodeDtos.ExerciseDefinition;
+import com.smartrecruit.job.dto.CodeDtos.OpenExercise;
 import com.smartrecruit.job.model.TechnicalTest;
 import com.smartrecruit.job.security.RawText;
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -34,13 +37,27 @@ public final class TechnicalTestDtos {
 
             @Size(max = 100, message = "La compétence ne doit pas dépasser 100 caractères") String skill,
 
-            @NotNull(message = "Ajoutez au moins une question")
-            @Size(min = 1, max = 30, message = "Entre 1 et 30 questions")
-            List<@NotNull(message = "Une question ne peut pas être vide") @Valid QuestionDefinition> questions) {
+            @Size(max = 30, message = "30 questions au plus")
+            List<@NotNull(message = "Une question ne peut pas être vide") @Valid QuestionDefinition> questions,
+
+            @Size(max = 10, message = "10 exercices de code au plus")
+            List<@NotNull(message = "Un exercice ne peut pas être vide") @Valid ExerciseDefinition> exercises) {
+
+        public TestDefinition {
+            questions = questions == null ? List.of() : questions;
+            exercises = exercises == null ? List.of() : exercises;
+        }
+
+        @JsonIgnore
+        @AssertTrue(message = "Ajoutez au moins une question ou un exercice de code")
+        public boolean isNotEmpty() {
+            return !questions.isEmpty() || !exercises.isEmpty();
+        }
 
         public static TestDefinition from(TechnicalTest test) {
             return new TestDefinition(test.getDurationMinutes(), test.getPassScore(), test.getSkill(),
-                    test.getQuestions().stream().map(q -> new QuestionDefinition(q.text(), q.options(), q.correct())).toList());
+                    test.getQuestions().stream().map(q -> new QuestionDefinition(q.text(), q.options(), q.correct())).toList(),
+                    test.getExercises().stream().map(ExerciseDefinition::from).toList());
         }
     }
 
@@ -65,23 +82,25 @@ public final class TechnicalTestDtos {
     }
 
     public enum TestState {
-        NOT_STARTED, IN_PROGRESS, SUBMITTED, EXPIRED
+        /** {@code GRADING}: handed in, the code is still being run. */
+        NOT_STARTED, IN_PROGRESS, GRADING, SUBMITTED, EXPIRED
     }
 
-    /** What a candidate knows of a test before and after taking it; {@code score} null until submitted. */
-    public record MyTest(UUID jobId, int durationMinutes, int questionCount, int passScore, TestState state,
+    /** What a candidate knows of a test before and after taking it; {@code score} null until graded. */
+    public record MyTest(UUID jobId, int durationMinutes, int questionCount, int exerciseCount, int passScore, TestState state,
                          Instant expiresAt, Integer score) {
     }
 
     /** A running attempt: the questions without their right answer. */
-    public record RunningTest(UUID jobId, Instant expiresAt, List<OpenQuestion> questions) {
+    public record RunningTest(UUID jobId, Instant expiresAt, List<OpenQuestion> questions, List<OpenExercise> exercises) {
     }
 
     public record OpenQuestion(UUID id, String text, List<String> options) {
     }
 
-    /** Index of the chosen option by question id; a question left out counts as wrong. */
-    public record TestAnswers(@NotNull(message = "Les réponses sont obligatoires") Map<UUID, Integer> answers) {
+    /** Index of the chosen option by question id; a question or an exercise left out counts as wrong. */
+    public record TestAnswers(@NotNull(message = "Les réponses sont obligatoires") Map<UUID, Integer> answers,
+                              @Size(max = 10, message = "10 exercices de code au plus") List<@NotNull @Valid CodeAnswer> code) {
     }
 
     /** Result shown to the hiring team; {@code score} null when the time ran out without an answer. */

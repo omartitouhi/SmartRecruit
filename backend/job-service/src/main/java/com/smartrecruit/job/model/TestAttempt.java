@@ -9,8 +9,11 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /** The single attempt of a candidate at the test of an offer (BE-JOB-11). */
@@ -37,6 +40,19 @@ public class TestAttempt {
 
     private Instant submittedAt;
 
-    /** In percent, null until submitted. */
+    /** In percent, null until graded. */
     private Integer score;
+
+    /** Right answers to the questions, kept until the code is graded too. */
+    private Integer rightAnswers;
+
+    /** Handed in, code not graded yet (BE-CODE-03). */
+    private boolean grading;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    private List<CodeSubmission> submissions;
+
+    public List<CodeSubmission> getSubmissions() {
+        return submissions == null ? List.of() : submissions;
+    }
 }

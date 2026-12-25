@@ -19,7 +19,10 @@ public record CandidateJobDataExport(List<SavedJobEntry> savedJobs, List<SkillBa
     public record ReportEntry(UUID jobId, String reason, String comment, Instant createdAt) {
     }
 
-    public record TestEntry(UUID jobId, Instant startedAt, Instant submittedAt, Integer score) {
+    public record TestEntry(UUID jobId, Instant startedAt, Instant submittedAt, Integer score, List<CodeEntry> code) {
+    }
+
+    public record CodeEntry(String language, String code) {
     }
 
     public record SavedJobEntry(UUID jobId, String title, Instant savedAt) {
