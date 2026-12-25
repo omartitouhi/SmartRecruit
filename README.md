@@ -14,7 +14,9 @@ Au-delà du Product Backlog, la plateforme couvre aussi (`EXT-*`, contrats dans
   (messages du recruteur, entretien planifié) ;
 - **Côté recruteur** : décisions motivées, planification des entretiens, notes et évaluation d'équipe, pipeline Kanban,
   export CSV des candidats ;
-- **Pilotage** : entonnoir par statut, délai moyen de décision, entretiens à venir, offres bientôt clôturées.
+- **Pilotage** : entonnoir par statut, délai moyen de décision, entretiens à venir, offres bientôt clôturées ;
+- **Équité de l'IA** : scores et décisions comparés par formation, lieu et expérience avec alertes, moteur de chaque score
+  enregistré, revue humaine à la demande du candidat.
 
 ```
 SmartRecruit/

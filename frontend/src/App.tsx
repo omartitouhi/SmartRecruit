@@ -6,6 +6,7 @@ import { AppLayout } from "./components/layout/AppLayout";
 import { PublicLayout } from "./components/layout/PublicLayout";
 import { AdminAuditPage } from "./pages/admin/AdminAuditPage";
 import { AdminDashboardPage } from "./pages/admin/AdminDashboardPage";
+import { AdminFairnessPage } from "./pages/admin/AdminFairnessPage";
 import { AdminJobsPage } from "./pages/admin/AdminJobsPage";
 import { AdminReviewsPage } from "./pages/admin/AdminReviewsPage";
 import { AdminSupportPage } from "./pages/admin/AdminSupportPage";
@@ -40,6 +41,7 @@ import { CompanyProfilePage } from "./pages/recruiter/CompanyProfilePage";
 import { MessageTemplatesPage } from "./pages/recruiter/MessageTemplatesPage";
 import { ApprovalsPage } from "./pages/recruiter/ApprovalsPage";
 import { JobTestPage } from "./pages/recruiter/JobTestPage";
+import { FairnessPage } from "./pages/recruiter/FairnessPage";
 import { EditJobPage } from "./pages/recruiter/EditJobPage";
 import { NewJobPage } from "./pages/recruiter/NewJobPage";
 import { RecruiterDashboardPage } from "./pages/recruiter/RecruiterDashboardPage";
@@ -120,6 +122,7 @@ function App() {
           <Route path="recruiter/jobs/new" element={<NewJobPage />} />
           <Route path="recruiter/jobs/:jobId/candidates" element={<CandidateRankingPage />} />
           <Route path="recruiter/events" element={<RecruiterEventsPage />} />
+          <Route path="recruiter/fairness" element={<FairnessPage />} />
           <Route path="recruiter/subscription" element={<SubscriptionPage />} />
           <Route path="recruiter/templates" element={<MessageTemplatesPage />} />
           <Route path="recruiter/approvals" element={<ApprovalsPage />} />
@@ -141,6 +144,7 @@ function App() {
           <Route path="admin/users" element={<AdminUsersPage />} />
           <Route path="admin/jobs" element={<AdminJobsPage />} />
           <Route path="admin/reviews" element={<AdminReviewsPage />} />
+          <Route path="admin/fairness" element={<AdminFairnessPage />} />
           <Route path="admin/support" element={<AdminSupportPage />} />
           <Route path="admin/audit-log" element={<AdminAuditPage />} />
         </Route>

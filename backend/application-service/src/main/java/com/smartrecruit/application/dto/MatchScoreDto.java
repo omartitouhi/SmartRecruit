@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -20,6 +21,7 @@ import java.util.List;
  *
  * AI-MATCH-05: {@code uncappedScore}, {@code cappedAt} and {@code missingMandatorySkills} are only present
  * when a mandatory skill of the offer is missing (score capped at 49); absent otherwise.
+ * BE-FAIR-01: {@code engine}, {@code model} and {@code computedAt} record what produced the score.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @Getter
@@ -34,8 +36,13 @@ public class MatchScoreDto {
     private Double uncappedScore;
     private Double cappedAt;
     private List<String> missingMandatorySkills;
+    /** {@code rules} or {@code llm}; null on scores computed before BE-FAIR-01, like the two next ones. */
+    private String engine;
+    /** LLM used, only with the engine {@code llm}. */
+    private String model;
+    private Instant computedAt;
 
     public MatchScoreDto(double score, List<MatchCriterionDto> criteria) {
-        this(score, criteria, null, null, null);
+        this(score, criteria, null, null, null, null, null, null);
     }
 }

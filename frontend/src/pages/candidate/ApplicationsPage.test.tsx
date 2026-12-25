@@ -18,6 +18,7 @@ const interview = (overrides: Partial<Interview>): Interview => ({ scheduledAt: 
 beforeEach(() => {
   replies = {
     'get /applications/reviews/me': { data: [] },
+    'get /applications/human-reviews/me': { data: [] },
     'get /jobs/tests/me': { data: [] },
     'get /jobs/job-1': { data: makeJob() },
     'get /jobs/job-2': { data: makeJob({ id: 'job-2', title: 'Data engineer', companyName: null }) },

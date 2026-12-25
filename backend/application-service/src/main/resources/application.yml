@@ -47,6 +47,8 @@ spring:
     # A database created before Flyway already has V1.
     baseline-on-migrate: true
     baseline-version: 1
+    # V2 (hiring pipeline) and V3 (pending applications) come from branches that may be merged, and applied, after V4.
+    out-of-order: true
   jpa:
     # Kept on (lazy @ElementCollection read in controllers); set explicitly to silence the startup warning.
     open-in-view: true

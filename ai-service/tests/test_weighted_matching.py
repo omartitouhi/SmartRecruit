@@ -185,7 +185,7 @@ def test_uncapped_score_keeps_the_historical_response_shape(db_session):
     body = client.post("/api/v1/ai/matching/score", json={
         "cvId": str(candidate_id), "jobId": str(offer.job_id),
         "candidateSkills": [{"name": "Java", "level": "EXPERT"}]}).json()
-    assert set(body) == {"score", "criteria"}
+    assert set(body) == {"score", "criteria", "engine", "computedAt"}
     assert find_job(db_session, offer.job_id).declared_skills == []
     assert find_job(db_session, offer.job_id).facts is None
 

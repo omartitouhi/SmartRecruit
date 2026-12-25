@@ -36,7 +36,7 @@ public class PersonalDataExportService {
     public static final Map<String, Boolean> UNAVAILABLE = Map.of("unavailable", true);
 
     private static final String[] APPLICATION_SECTIONS = {"applications", "messages", "interviews", "notifications", "reviews",
-            "conversations", "events"};
+            "conversations", "events", "humanReviews"};
     private static final String[] JOB_SECTIONS = {"savedJobs", "skillBadges", "alerts", "technicalTests", "jobReports", "jobInvitations"};
     private static final String[] SUPPORT_SECTIONS = {"supportRequests"};
     private static final String[] ACCOUNT_FIELDS = {"email", "role", "emailVerified", "createdAt"};

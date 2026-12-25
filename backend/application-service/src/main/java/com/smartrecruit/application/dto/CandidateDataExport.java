@@ -1,5 +1,6 @@
 package com.smartrecruit.application.dto;
 
+import com.smartrecruit.application.fairness.HumanReviewDtos;
 import com.smartrecruit.application.model.Application;
 import com.smartrecruit.application.model.ApplicationMessage;
 import com.smartrecruit.application.model.ApplicationStatus;
@@ -26,7 +27,7 @@ import java.util.UUID;
 public record CandidateDataExport(List<ExportedApplication> applications, List<ExportedMessage> messages,
                                   List<ExportedInterview> interviews, List<NotificationResponse> notifications,
                                   List<ReviewDtos.MyReview> reviews, List<ExportedConversationMessage> conversations,
-                                  List<ExportedEvent> events) {
+                                  List<ExportedEvent> events, List<HumanReviewDtos.MyHumanReview> humanReviews) {
 
     /** Recruiting event the candidate registered to (BE-EVT-01). */
     public record ExportedEvent(UUID eventId, Instant registeredAt) {
@@ -55,7 +56,7 @@ public record CandidateDataExport(List<ExportedApplication> applications, List<E
 
     public static CandidateDataExport of(List<Application> applications, List<Notification> notifications,
                                          List<CompanyReview> reviews, List<ApplicationMessage> conversations,
-                                         List<EventRegistration> events) {
+                                         List<EventRegistration> events, List<HumanReviewDtos.MyHumanReview> humanReviews) {
         List<ExportedApplication> exported = applications.stream().map(CandidateDataExport::application).toList();
         List<ExportedMessage> messages = applications.stream()
                 .flatMap(application -> application.getStatusHistory().stream()
@@ -72,7 +73,7 @@ public record CandidateDataExport(List<ExportedApplication> applications, List<E
                 reviews.stream().map(ReviewDtos.MyReview::from).toList(),
                 conversations.stream().map(message -> new ExportedConversationMessage(message.getApplicationId(),
                         message.isFromCandidate(), message.getSentAt(), message.getContent())).toList(),
-                events.stream().map(event -> new ExportedEvent(event.getEventId(), event.getRegisteredAt())).toList());
+                events.stream().map(event -> new ExportedEvent(event.getEventId(), event.getRegisteredAt())).toList(), humanReviews);
     }
 
     private static ExportedApplication application(Application application) {

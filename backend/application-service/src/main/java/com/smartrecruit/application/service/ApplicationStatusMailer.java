@@ -4,6 +4,7 @@ import com.smartrecruit.application.client.AccountDirectoryClient;
 import com.smartrecruit.application.client.JobDirectoryClient;
 import com.smartrecruit.application.client.RecruiterSettingsClient;
 import com.smartrecruit.application.client.RecruiterSettingsClient.RecruiterSettings;
+import com.smartrecruit.application.fairness.HumanReview;
 import com.smartrecruit.application.mail.EmailSender;
 import com.smartrecruit.application.mail.MailDeliveryProperties;
 import com.smartrecruit.application.model.ApplicationStatus;
@@ -46,6 +47,39 @@ public class ApplicationStatusMailer {
         } catch (RuntimeException e) {
             log.warn("E-mail de changement de statut non envoyé au compte {} : {}", candidateId, e.getMessage());
         }
+    }
+
+    /** BE-FAIR-03: answer to a request for a human review. */
+    @Async
+    public void humanReviewAnswered(UUID candidateId, UUID jobId, HumanReview.Outcome outcome, String message) {
+        try {
+            accounts.activeEmail(candidateId).ifPresent(email -> emailSender.send(email,
+                    "Votre demande de revue humaine : réponse du recruteur", humanReviewBody(jobTitle(jobId), outcome, message)));
+        } catch (RuntimeException e) {
+            log.warn("E-mail de revue humaine non envoyé au compte {} : {}", candidateId, e.getMessage());
+        }
+    }
+
+    String humanReviewBody(String jobTitle, HumanReview.Outcome outcome, String message) {
+        return """
+                Bonjour,
+
+                Un recruteur a réexaminé votre candidature à %s : %s.
+
+                Son explication :
+                %s
+
+                Suivez vos candidatures : %s
+
+                L'équipe SmartRecruit
+
+                --
+                Cet e-mail a été envoyé automatiquement, merci de ne pas y répondre.
+                """.formatted(jobTitle == null ? "une offre" : "l'offre « " + jobTitle + " »", switch (outcome) {
+                    case CONFIRMED -> "rien ne change";
+                    case SCORE_SET_ASIDE -> "votre score ne sera plus pris en compte";
+                    case REOPENED -> "elle est de nouveau à l'étude";
+                }, message, mail.link("/candidate/applications"));
     }
 
     static final DateTimeFormatter INTERVIEW_TIME = DateTimeFormatter

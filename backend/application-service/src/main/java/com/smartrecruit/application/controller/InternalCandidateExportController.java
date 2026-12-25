@@ -1,6 +1,7 @@
 package com.smartrecruit.application.controller;
 
 import com.smartrecruit.application.dto.CandidateDataExport;
+import com.smartrecruit.application.fairness.HumanReviewService;
 import com.smartrecruit.application.model.Application;
 import com.smartrecruit.application.repository.ApplicationMessageRepository;
 import com.smartrecruit.application.repository.ApplicationRepository;
@@ -34,6 +35,7 @@ public class InternalCandidateExportController {
     private final CompanyReviewRepository reviews;
     private final ApplicationMessageRepository messages;
     private final EventRegistrationRepository registrations;
+    private final HumanReviewService humanReviews;
 
     @GetMapping("/{candidateId}/export")
     @Transactional(readOnly = true)
@@ -43,6 +45,7 @@ public class InternalCandidateExportController {
                 notifications.findByUserIdOrderByCreatedAtDesc(candidateId, Pageable.unpaged()).getContent(),
                 reviews.findByCandidateIdOrderByCreatedAtDesc(candidateId),
                 messages.findByApplicationIdInOrderBySentAtAsc(applied.stream().map(Application::getId).toList()),
-                registrations.findByCandidateIdOrderByRegisteredAtDesc(candidateId));
+                registrations.findByCandidateIdOrderByRegisteredAtDesc(candidateId),
+                humanReviews.mine(candidateId));
     }
 }

@@ -16,6 +16,7 @@ class StubLLM:
     chemin que le vrai client (`parse_llm_json`), et garde la trace des prompts reçus."""
 
     def __init__(self):
+        self.model = "stub/model"
         self.responses: list = []
         self.error: Exception | None = None
         self.calls: list[dict] = []

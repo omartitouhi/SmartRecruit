@@ -81,6 +81,9 @@ export function buildPersonalDataArchive(candidateId: string, extractedData: CVP
     events: db.events.flatMap((e) =>
       e.registrations.filter((r) => r.candidateId === candidateId).map((r) => ({ eventId: e.id, registeredAt: r.registeredAt })),
     ),
+    humanReviews: db.humanReviews
+      .filter((r) => r.candidateId === candidateId)
+      .map(({ candidateId: _candidate, answeredBy: _recruiter, ...review }) => clone(review)),
     conversations: db.messages
       .filter((m) => applications.some((a) => a.id === m.applicationId))
       .map(({ applicationId, fromCandidate, sentAt, content }) => ({ applicationId, fromCandidate, sentAt, content })),

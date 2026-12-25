@@ -6,3 +6,4 @@ export * from './entities';
 export * from './contracts';
 export * from './api';
 export * from './reviews';
+export * from './fairness';

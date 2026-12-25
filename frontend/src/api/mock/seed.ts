@@ -4,6 +4,7 @@ import type {
   Account,
   Application,
   ApplicationNote,
+  HumanReview,
   InterviewEvaluation,
   ApplicationStatus,
   AuditLogEntry,
@@ -78,6 +79,8 @@ export interface MockDb {
   evaluations: InterviewEvaluation[];
   /** Avis sur les entreprises (BE-COMP-06), un par candidature ; l'auteur reste côté « serveur ». */
   reviews: (MyReview & { candidateId: string; reportedAt: string | null; reportReason: string | null; moderatedAt: string | null })[];
+  /** Revues humaines demandées par les candidats (BE-FAIR-03). */
+  humanReviews: (HumanReview & { candidateId: string; answeredBy: string | null })[];
   /** Profils personnels des recruteurs (BE-COMP-08). */
   recruiterProfiles: RecruiterProfile[];
   /** Alertes emploi (BE-JOB-07), modèles d'offres (BE-JOB-13), tests techniques par offre et passages (BE-JOB-11). */
@@ -129,7 +132,7 @@ export interface MockAttempt {
   score: number | null;
 }
 
-export const DB_VERSION = 21;
+export const DB_VERSION = 22;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -755,6 +758,20 @@ export function createSeed(): MockDb {
         name: 'Refus après étude du dossier',
         content: 'Bonjour {prenom},\n\nMerci pour votre candidature à « {offre} ». Nous avançons avec des profils plus proches du besoin et vous souhaitons une belle suite.',
         updatedAt: '2026-10-05T09:10:00Z',
+      },
+    ],
+    // One request waits in the demo company, on the application of Malek.
+    humanReviews: [
+      {
+        id: '9b1e4a52-6c3d-4f0e-8a77-0c5f4d2e0001',
+        applicationId: byNumber(3).id,
+        candidateId: malek,
+        reason: 'Mon projet de fin d’études était en Spring Boot, mais le score ne semble pas en tenir compte.',
+        requestedAt: '2026-10-09T09:30:00Z',
+        answeredAt: null,
+        answeredBy: null,
+        outcome: null,
+        message: null,
       },
     ],
     jobReports: [],

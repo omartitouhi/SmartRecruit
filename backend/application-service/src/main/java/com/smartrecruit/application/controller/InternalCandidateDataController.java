@@ -1,5 +1,6 @@
 package com.smartrecruit.application.controller;
 
+import com.smartrecruit.application.fairness.HumanReviewRepository;
 import com.smartrecruit.application.model.Application;
 import com.smartrecruit.application.repository.ApplicationMessageRepository;
 import com.smartrecruit.application.repository.ApplicationNoteRepository;
@@ -46,6 +47,7 @@ public class InternalCandidateDataController {
     private final PushSubscriptionRepository pushSubscriptions;
     private final RoomPeerRepository roomPeers;
     private final RoomMessageRepository roomMessages;
+    private final HumanReviewRepository humanReviews;
     private final RecruitmentEventService events;
 
     @DeleteMapping("/{candidateId}/data")
@@ -65,6 +67,7 @@ public class InternalCandidateDataController {
         notifications.deleteByUserId(candidateId);
         pushSubscriptions.deleteByUserId(candidateId);
         reviews.deleteByCandidateId(candidateId);
+        humanReviews.deleteByCandidateId(candidateId);
         events.eraseCandidate(candidateId);
     }
 }

@@ -250,6 +250,11 @@ supprimée avec ses données (droit à l'oubli). Contrat : `API_CONTRACTS.md` §
 status: PENDING | PUBLISHED | HIDDEN, createdAt, reportedAt|null, reportReason|null, moderatedAt|null, moderationReason|null}` — `candidateId`
 n'est jamais exposé ; exportée et supprimée avec les données du candidat. Contrat : `API_CONTRACTS.md` §7.8.
 
+**HumanReview** (`BE-FAIR-03`, table `human_reviews`, une seule demande en attente par candidature) :
+`{id, applicationId, jobId, companyId, candidateId, reason|null (≤ 1000), requestedAt, answeredAt|null, answeredBy|null,
+outcome: CONFIRMED | SCORE_SET_ASIDE | REOPENED | null, message|null (≤ 2000)}` — en attente tant que `answeredAt` est nul ; exportée (sans
+le recruteur) et supprimée avec les données du candidat. Contrat : `API_CONTRACTS.md` §7.14.
+
 **Salle de visio** (`BE-INT-05`, stockage interne, effacé après 24 h et avec les données du candidat) : `interview_room_peers`
 (participants présents, état du micro et de la caméra) et `interview_room_messages` (mise en relation WebRTC et discussion). L'image et
 le son ne sont jamais stockés. Contrat : `API_CONTRACTS.md` §7.3.
@@ -341,6 +346,9 @@ de la réponse sont identiques à avant ; poids égaux sans `minLevel` donnent l
 ```json
 {"score": 49.0, "uncappedScore": 72.5, "cappedAt": 49, "missingMandatorySkills": ["Kubernetes"], "criteria": [...]}
 ```
+
+**Traçabilité du score (`BE-FAIR-01`).** Chaque réponse porte `engine` (`rules` | `llm`), `model` (nom du modèle, seulement avec `llm`)
+et `computedAt` ; application-service les garde avec le score. Ils sont absents des scores calculés avant.
 
 **Langues et diplôme minimum (`AI-MATCH-06`).** `criteria` compte 3 entrées, ou 4 quand l'offre a des langues requises
 (`requiredLanguages`, §4.3) : le critère « Langues » s'ajoute en dernier.

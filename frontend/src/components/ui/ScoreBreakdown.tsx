@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { formatScore, scoreBand } from '../../lib/format';
+import { formatDate, formatScore, scoreBand } from '../../lib/format';
 import type { MatchScore } from '../../types';
 
 /**
@@ -43,7 +43,20 @@ export function ScoreBreakdown({ match, compact = false, showExplanations = true
           </div>
         );
       })}
+      <ScoreEngine match={match} />
     </div>
+  );
+}
+
+/** BE-FAIR-01 — ce qui a calculé le score, et quand ; rien pour un score plus ancien. */
+function ScoreEngine({ match }: { match: MatchScore }) {
+  if (!match.engine) return null;
+  return (
+    <p className="score-engine muted">
+      {match.engine === 'llm' ? 'Calculé par un modèle de langage' : 'Calculé par des règles fixes, sans modèle de langage'}
+      {match.model && ` (${match.model})`}
+      {match.computedAt && ` · ${formatDate(match.computedAt)}`}
+    </p>
   );
 }
 

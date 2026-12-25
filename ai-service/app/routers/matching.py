@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
@@ -53,7 +54,8 @@ async def compute_match_score(
     (MATCHING_TIMEOUT_SECONDS). Offre aux compétences structurées (AI-MATCH-05) : chaque compétence pèse
     selon son poids, le niveau du candidat est comparé au niveau minimum, et une compétence obligatoire
     absente plafonne le score à 49 (`cappedAt`, `missingMandatorySkills`). Offre avec langues
-    requises (AI-MATCH-06) : un 4e critère « Langues » est calculé par le code. Aucune décision de recrutement n'est automatisée :
+    requises (AI-MATCH-06) : un 4e critère « Langues » est calculé par le code. La réponse nomme le moteur qui a
+    produit le score (AI-FAIR-01 : `engine`, `model`, `computedAt`). Aucune décision de recrutement n'est automatisée :
     le score est un outil d'aide à la décision.
     """
     cv = await run_in_threadpool(find_parsed_cv, session, payload.cv_id)
@@ -74,4 +76,8 @@ async def compute_match_score(
         raise
     MATCH_REQUESTS.labels(engine=engine, outcome="success").inc()
     MATCH_SCORE.observe(result.score)
-    return result
+    return result.model_copy(update={
+        "engine": engine,
+        "model": llm.model if engine == "llm" else None,
+        "computed_at": datetime.now(timezone.utc),
+    })
