@@ -398,7 +398,7 @@ check("copilote interdit aux candidats (403)", ask_copilot(HC1, "Bonjour").statu
 check("copilote interdit sans token (401)", ask_copilot({}, "Bonjour").status_code == 401)
 
 # ---------------------------------------------------------------- candidatures faites sur d'autres sites
-section("Suivi des candidatures externes (BE-TRACK-01..03, AI-TRACK-01/02)")
+section("Suivi des candidatures externes (BE-TRACK-01..05, AI-TRACK-01..04)")
 TRACKED = f"{GW}/applications/tracked"
 r = c.post(f"{GW}/ai/external-jobs/read", headers=HC1, json={"url": "http://application-service:8084/actuator/health"})
 check("suivi : l'IA ne lit pas une adresse interne (422)", r.status_code == 422, r.text[:200])
@@ -413,10 +413,17 @@ r = c.patch(f"{TRACKED}/{tracked_id}/status", headers=HC1, json={"status": "INTE
 check("suivi : statut change a la main, avec l'historique", r.status_code == 200 and len(r.json()["statusHistory"]) == 2, r.text[:300])
 c.post(f"{TRACKED}/{tracked_id}/notes", headers=HC1, json={"text": "Rappeler lundi"})
 r = c.post(f"{TRACKED}/{tracked_id}/events", headers=HC1,
-           json={"type": "INTERVIEW", "title": "Entretien RH", "startsAt": "2030-01-07T09:00:00Z", "durationMinutes": 45})
+           json={"type": "INTERVIEW", "title": "Entretien RH", "startsAt": "2030-01-07T09:00:00Z", "durationMinutes": 45, "remindBefore": 1440})
 check("suivi : note et date gardees", r.status_code < 300 and len(r.json()["notes"]) == 1 and len(r.json()["events"]) == 1, r.text[:300])
 r = c.post(f"{GW}/ai/interview/practice", headers=HC1, json={"jobId": tracked_id, "external": True})
 check("suivi : simulation d'entretien sur cette offre", r.status_code == 200 and len(r.json()["questions"]) == 5, r.text[:300])
+r = c.post(f"{GW}/ai/external-jobs/{tracked_id}/match", headers=HC1)
+check("suivi : score du CV face a cette offre", r.status_code == 200 and 0 <= r.json()["match"]["score"] <= 100, r.text[:300])
+r = c.post(f"{GW}/ai/external-jobs/{tracked_id}/cover-letter", headers=HC1)
+check("suivi : lettre redigee pour cette offre", r.status_code == 200 and "Développeur Java" in r.json()["letter"], r.text[:300])
+r = c.put(f"{TRACKED}/{tracked_id}/cover-letter", headers=HC1, json={"text": "Madame, Monsieur,"})
+check("suivi : lettre gardee", r.status_code == 200 and r.json()["coverLetter"] == "Madame, Monsieur,", r.text[:300])
+check("suivi : lettre d'un autre candidat refusee (404)", c.post(f"{GW}/ai/external-jobs/{tracked_id}/cover-letter", headers=HC2).status_code == 404)
 check("suivi : invisible pour un autre candidat (404)", c.get(f"{TRACKED}/{tracked_id}", headers=HC2).status_code == 404)
 check("suivi : interdit aux recruteurs (403)", c.get(TRACKED, headers=H1).status_code == 403)
 

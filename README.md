@@ -10,7 +10,7 @@ Au-delà du Product Backlog, la plateforme couvre aussi (`EXT-*`, contrats dans
 
 - **Offres enrichies** : mode de travail, fourchette de salaire, date limite avec clôture automatique, nombre de postes,
   duplication d'une offre ;
-- **Côté candidat** : offres favorites, lettre de motivation, page publique des entreprises, suivi détaillé
+- **Côté candidat** : suivi des candidatures faites sur d'autres sites (avec extension de navigateur), offres favorites, lettre de motivation, page publique des entreprises, suivi détaillé
   (messages du recruteur, entretien planifié) ;
 - **Côté recruteur** : décisions motivées, planification des entretiens, notes et évaluation d'équipe, pipeline Kanban,
   export CSV des candidats ;

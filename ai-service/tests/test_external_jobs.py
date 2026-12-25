@@ -18,6 +18,7 @@ from app.services import assistant_service, web_page
 from app.services.cv_store import save_parsed_cv
 from app.services.external_job_service import read_date, read_deadline, read_rules, site_name
 from app.services.llm_client import LLMError
+from app.services.matching_service import InsufficientDataError
 from app.services.platform_client import PlatformClient, get_platform_client
 from app.services.web_page import PageError, fetch_page, html_to_text, is_public, read_html
 from tests.samples import CV
@@ -328,3 +329,35 @@ def test_repetitive_text_is_read_quickly(piece):
 def test_an_identifier_never_reaches_another_endpoint(path):
     with pytest.raises(ValueError, match="Chemin refusé"):
         asyncio.run(PlatformClient({}).applications(path))
+
+
+# ───── Score et lettre (AI-TRACK-03, AI-TRACK-04) ─────
+
+
+def about(what, tracked=TRACKED):
+    return client.post(f"/api/v1/ai/external-jobs/{tracked}/{what}", headers=HEADERS)
+
+
+def test_the_cv_is_compared_with_an_offer_of_another_site(platform):
+    found = about("match").json()
+    assert 0 < found["match"]["score"] <= 100 and found["match"]["criteria"] and found["match"]["engine"] == "rules"
+    assert found["missingSkills"] == ["Kafka"]
+    letter = about("cover-letter").json()
+    assert "Développeur Java" in letter["letter"] and letter["matchedSkills"] == ["Java"]
+
+
+def test_score_and_letter_need_a_cv_and_ones_own_offer(platform, db_session, monkeypatch):
+    assert about("match", uuid.uuid4()).status_code == 404
+    monkeypatch.setattr("app.routers.external_jobs.find_parsed_cv", lambda *_: None)
+    refused = about("cover-letter")
+    assert refused.status_code == 422 and "CV" in refused.json()["message"]
+    monkeypatch.setattr("app.routers.external_jobs.allow_message", lambda _: False)
+    assert about("match").status_code == 429
+
+
+def test_an_offer_that_says_nothing_has_no_score(platform, monkeypatch):
+    async def nothing(*_):
+        raise InsufficientDataError("Rien à comparer.")
+
+    monkeypatch.setattr("app.routers.external_jobs.score_match", nothing)
+    assert about("match").status_code == 422

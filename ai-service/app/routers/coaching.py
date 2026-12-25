@@ -9,20 +9,20 @@ from pydantic import Field
 from sqlalchemy.orm import Session
 
 from app.core.database import get_session
+from app.routers.external_jobs import read_offer
 from app.schemas.common import CamelModel, CVParsingResult
 from app.services.assistant_service import ChatAnswer, allow_message, answer
 from app.services.coaching_service import (
     PracticeAnswer, PracticeFeedback, PracticeQuestions, ProgressionPlan, practice_feedback, progression_plan,
 )
 from app.services.cv_store import find_parsed_cv
-from app.services.external_job_service import tracked_job
 from app.services.interview_dialogue_service import (
     MAX_EXCHANGES, Difficulty, Exchange, InterviewType, NextQuestion, interview_plan, next_question,
 )
 from app.services.job_analysis_service import AnalyzedJob, find_job
 from app.services.llm_client import OpenRouterClient, get_llm_client
 from app.services.local_models import VisionClient, get_vision_client
-from app.services.platform_client import PlatformClient, PlatformError, get_platform_client
+from app.services.platform_client import PlatformClient, get_platform_client
 from app.services.practice_report_service import (
     PracticeReport, PracticeReportSummary, PracticeSession, delete_report, find_report, finish_session, list_reports,
 )
@@ -70,11 +70,7 @@ async def practice_job(session: Session, platform: PlatformClient, job_id: uuid.
     """Offre de la plateforme, ou offre externe du candidat, lue avec son identité."""
     if not external:
         return await _job(session, job_id)
-    try:
-        return await tracked_job(platform, job_id)
-    except PlatformError as exc:
-        code = exc.status if exc.status and exc.status < 500 else status.HTTP_503_SERVICE_UNAVAILABLE
-        raise HTTPException(code, str(exc)) from exc
+    return await read_offer(platform, job_id)
 
 
 async def _job(session: Session, job_id: uuid.UUID) -> AnalyzedJob:

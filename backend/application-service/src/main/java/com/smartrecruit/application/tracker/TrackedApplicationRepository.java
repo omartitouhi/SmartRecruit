@@ -4,6 +4,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,6 +14,9 @@ public interface TrackedApplicationRepository extends JpaRepository<TrackedAppli
     List<TrackedApplication> findByCandidateIdOrderByCreatedAtDesc(UUID candidateId);
 
     Optional<TrackedApplication> findByIdAndCandidateId(UUID id, UUID candidateId);
+
+    /** Offers with a reminder to send (BE-TRACK-04), the oldest first. */
+    List<TrackedApplication> findTop200ByNextReminderAtLessThanEqualOrderByNextReminderAt(Instant now);
 
     long countByCandidateId(UUID candidateId);
 

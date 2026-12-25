@@ -10,7 +10,7 @@ Médina Soft · Tunis (hybride)
 Nous cherchons en CDI une personne qui connaît Docker et Java.
 Salaire : 3 000 DT`;
 const INPUT = { ...EMPTY_OFFER, title: 'Testeur', appliedOn: null };
-const event = (startsAt: string) => ({ type: 'INTERVIEW' as const, title: 'Entretien', startsAt, durationMinutes: 60, location: null });
+const event = (startsAt: string) => ({ type: 'INTERVIEW' as const, title: 'Entretien', startsAt, durationMinutes: 60, location: null, remindBefore: null });
 
 beforeEach(() => {
   resetDb();
@@ -63,6 +63,19 @@ describe('mock tracker (BE-TRACK-01 to 03)', () => {
     loginAs(EMAIL.candidate);
     await tracker.remove(id);
     expect(await statusOf(tracker.get(id))).toBe(404);
+  });
+
+  it('compares the CV and drafts a letter (AI-TRACK-03, AI-TRACK-04)', async () => {
+    const { id } = (await tracker.list()).find((t) => t.title === 'Développeur Java Spring')!;
+    const { match, missingSkills } = await tracker.match(id);
+    expect(match.score).toBeGreaterThan(0);
+    const { letter, matchedSkills } = await tracker.draftLetter(id);
+    expect(letter).toContain('Développeur Java Spring');
+    expect(matchedSkills.filter((s) => missingSkills.includes(s))).toEqual([]);
+    expect((await tracker.saveLetter(id, letter)).coverLetter).toBe(letter);
+    expect((await tracker.saveLetter(id, ' ')).coverLetter).toBeNull();
+    loginAsNew('CANDIDATE');
+    expect(await statusOf(tracker.match(id))).toBe(422);
   });
 
   it('practises an interview on a tracked offer (AI-TRACK-02)', async () => {

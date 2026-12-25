@@ -2,13 +2,20 @@
 import { HttpError } from '../../lib/errors';
 import type { ContractType, Job, WorkMode } from '../../types';
 import type { Tracked, TrackedInput, TrackerApi } from '../tracker';
-import { clone, db, delay, now, requireRole, save, today, uuid } from './store';
+import { computeMatch, missingSkills } from './scoring';
+import { clone, db, delay, findProfile, now, requireRole, save, today, uuid } from './store';
 
 function mine(id: string) {
   const candidateId = requireRole('CANDIDATE').id;
   const found = db.tracked.find((t) => t.id === id && t.candidateId === candidateId);
   if (!found) throw new HttpError(404, 'Cette candidature suivie n’existe pas ou a été supprimée.');
   return found;
+}
+
+function profileWithCv() {
+  const profile = findProfile(requireRole('CANDIDATE').id);
+  if (profile?.cvAnalysisStatus !== 'DONE') throw new HttpError(422, 'Ajoutez votre CV à votre profil : il n’a pas encore été analysé.');
+  return profile;
 }
 
 export function toTracked({ candidateId: _candidate, ...tracked }: Tracked & { candidateId: string }): Tracked {
@@ -78,7 +85,7 @@ export const mockTrackerApi: TrackerApi = {
       .filter((t) => t.candidateId === candidateId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map((t) => {
-        const { description: _description, skills: _skills, statusHistory: _history, notes, ...summary } = toTracked(t);
+        const { description: _description, skills: _skills, coverLetter: _letter, notes, ...summary } = toTracked(t);
         return { ...summary, notesCount: notes.length };
       });
   },
@@ -92,7 +99,7 @@ export const mockTrackerApi: TrackerApi = {
     const status = input.status ?? 'TO_APPLY';
     const stamp = now();
     const tracked = {
-      id: uuid(), candidateId, status, statusHistory: [{ status, changedAt: stamp }], notes: [], events: [], createdAt: stamp, updatedAt: stamp,
+      id: uuid(), candidateId, status, statusHistory: [{ status, changedAt: stamp }], notes: [], events: [], coverLetter: null, createdAt: stamp, updatedAt: stamp,
     } as unknown as Tracked & { candidateId: string };
     fill(tracked, input);
     dateTheApplication(tracked);
@@ -120,6 +127,33 @@ export const mockTrackerApi: TrackerApi = {
     const tracked = mine(id);
     db.tracked = db.tracked.filter((t) => t !== tracked);
     save();
+  },
+  async match(id) {
+    await delay(500);
+    const profile = profileWithCv();
+    const job = trackedAsJob(id);
+    return { match: computeMatch(profile, job), missingSkills: missingSkills(profile, job) };
+  },
+  async draftLetter(id) {
+    await delay(900);
+    const profile = profileWithCv();
+    const { title, requiredSkills } = trackedAsJob(id);
+    const missing = missingSkills(profile, trackedAsJob(id));
+    const matchedSkills = requiredSkills.map((s) => s.name).filter((name) => !missing.includes(name)).slice(0, 5);
+    const letter = [
+      'Madame, Monsieur,',
+      `Je vous adresse ma candidature au poste de ${title}.`,
+      ...(matchedSkills.length ? [`Votre offre demande ${matchedSkills.join(', ')} : ces compétences figurent dans mon parcours.`] : []),
+      'Un entretien me permettrait de vous présenter mon parcours et ma motivation.',
+      'Je vous prie d’agréer, Madame, Monsieur, mes salutations distinguées.',
+    ].join('\n\n');
+    return { letter, matchedSkills, engine: 'rules' };
+  },
+  async saveLetter(id, text) {
+    await delay();
+    const tracked = mine(id);
+    tracked.coverLetter = text.trim() || null;
+    return saved(tracked);
   },
   async addNote(id, text) {
     await delay();

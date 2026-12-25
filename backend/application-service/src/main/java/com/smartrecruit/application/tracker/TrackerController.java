@@ -2,6 +2,7 @@ package com.smartrecruit.application.tracker;
 
 import com.smartrecruit.application.security.AuthenticatedUser;
 import com.smartrecruit.application.tracker.TrackerDtos.EventRequest;
+import com.smartrecruit.application.tracker.TrackerDtos.LetterRequest;
 import com.smartrecruit.application.tracker.TrackerDtos.NoteRequest;
 import com.smartrecruit.application.tracker.TrackerDtos.StatusRequest;
 import com.smartrecruit.application.tracker.TrackerDtos.TrackedRequest;
@@ -61,6 +62,13 @@ public class TrackerController {
     public TrackedResponse move(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
                                 @Valid @RequestBody StatusRequest request) {
         return tracker.move(user.id(), id, request.status());
+    }
+
+    /** BE-TRACK-05. */
+    @PutMapping("/{id}/cover-letter")
+    public TrackedResponse keepLetter(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
+                                      @Valid @RequestBody LetterRequest request) {
+        return tracker.keepLetter(user.id(), id, request.text());
     }
 
     @DeleteMapping("/{id}")

@@ -5,6 +5,7 @@ import { jobsApi } from '../../api/jobs';
 import { trackerApi, type TrackedStatus, type TrackedSummary } from '../../api/tracker';
 import { TrackedFacts, TrackerBoard } from '../../components/domain/TrackerBoard';
 import { TrackerCalendar } from '../../components/domain/TrackerCalendar';
+import { TrackerStats } from '../../components/domain/TrackerStats';
 import { ButtonLink } from '../../components/ui/Button';
 import { Alert, EmptyState, ErrorState, SkeletonRows } from '../../components/ui/States';
 import { Tag } from '../../components/ui/Tag';
@@ -18,6 +19,7 @@ const VIEWS = [
   { id: 'board', label: 'Tableau' },
   { id: 'list', label: 'Liste' },
   { id: 'calendar', label: 'Calendrier' },
+  { id: 'stats', label: 'Statistiques' },
 ] as const;
 const NEXT_SHOWN = 4;
 
@@ -91,7 +93,7 @@ export function TrackerPage() {
         </EmptyState>
       ) : (
         <>
-          {next.length > 0 && view !== 'calendar' && (
+          {next.length > 0 && view !== 'calendar' && view !== 'stats' && (
             <section className="panel tracker-next" aria-labelledby="tracker-next">
               <h2 className="panel__title" id="tracker-next">
                 À venir
@@ -110,7 +112,7 @@ export function TrackerPage() {
             </section>
           )}
           <div className="tracker-bar">
-            <div className="segmented" role="group" aria-label="Affichage">
+            <div className="segmented tracker-views" role="group" aria-label="Affichage">
               {VIEWS.map((v) => (
                 <button key={v.id} type="button" className="segmented__item" aria-pressed={view === v.id} onClick={() => setParams({ view: v.id }, { replace: true })}>
                   {v.label}
@@ -121,6 +123,8 @@ export function TrackerPage() {
           </div>
           {view === 'calendar' ? (
             <TrackerCalendar entries={entries} />
+          ) : view === 'stats' ? (
+            <TrackerStats items={items} />
           ) : view === 'list' ? (
             <TrackerList items={items} />
           ) : (

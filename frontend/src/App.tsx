@@ -32,6 +32,7 @@ import { PracticePage } from "./pages/candidate/PracticePage";
 import { PracticeReportPage, PracticeReportsPage } from "./pages/candidate/PracticeReportsPage";
 import { TakeTestPage } from "./pages/candidate/TakeTestPage";
 import { TrackedPage } from './pages/candidate/TrackedPage';
+import { TrackerExtensionPage } from './pages/candidate/TrackerExtensionPage';
 import { TrackerNewPage } from './pages/candidate/TrackerNewPage';
 import { TrackerPage } from './pages/candidate/TrackerPage';
 import { SavedJobsPage } from "./pages/candidate/SavedJobsPage";
@@ -123,6 +124,7 @@ function App() {
           <Route path="candidate/applications" element={<ApplicationsPage />} />
           <Route path="candidate/tracker" element={<TrackerPage />} />
           <Route path="candidate/tracker/new" element={<TrackerNewPage />} />
+          <Route path="candidate/tracker/extension" element={<TrackerExtensionPage />} />
           <Route path="candidate/tracker/:trackedId" element={<TrackedPage />} />
           <Route path="candidate/tracker/:jobId/practice" element={<PracticePage external />} />
           <Route path="candidate/first-interview/:applicationId" element={<MyFirstInterviewPage />} />

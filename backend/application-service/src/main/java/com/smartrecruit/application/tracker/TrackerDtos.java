@@ -56,30 +56,36 @@ public final class TrackerDtos {
             @NotBlank @Size(max = 200) String title,
             @NotNull Instant startsAt,
             @NotNull @Min(5) @Max(1440) Integer durationMinutes,
-            @Size(max = 500) String location) {
+            @Size(max = 500) String location,
+            @Min(0) @Max(10_080) Integer remindBefore) {
+    }
+
+    /** Empty: the letter is erased. */
+    public record LetterRequest(@Size(max = 5000) String text) {
     }
 
     /** Line of the list, the board and the calendar: without the text of the offer nor of the notes. */
     public record TrackedSummary(UUID id, String title, String company, String location, ContractType contractType, WorkMode workMode,
                                  String salary, String source, String url, LocalDate deadline, Status status, LocalDate appliedOn,
-                                 int notesCount, List<Event> events, Instant createdAt, Instant updatedAt) {
+                                 int notesCount, List<Event> events, List<StatusChange> statusHistory, Instant createdAt, Instant updatedAt) {
 
         static TrackedSummary of(TrackedApplication t) {
             return new TrackedSummary(t.getId(), t.getTitle(), t.getCompany(), t.getLocation(), t.getContractType(), t.getWorkMode(),
                     t.getSalary(), t.getSource(), t.getUrl(), t.getDeadline(), t.getStatus(), t.getAppliedOn(),
-                    t.getNotes().size(), t.getEvents(), t.getCreatedAt(), t.getUpdatedAt());
+                    t.getNotes().size(), t.getEvents(), t.getStatusHistory(), t.getCreatedAt(), t.getUpdatedAt());
         }
     }
 
     public record TrackedResponse(UUID id, String title, String company, String location, ContractType contractType, WorkMode workMode,
                                   String salary, String source, String url, String description, List<String> skills, LocalDate deadline,
                                   Status status, LocalDate appliedOn, List<StatusChange> statusHistory, List<Note> notes,
-                                  List<Event> events, Instant createdAt, Instant updatedAt) {
+                                  List<Event> events, String coverLetter, Instant createdAt, Instant updatedAt) {
 
         static TrackedResponse of(TrackedApplication t) {
             return new TrackedResponse(t.getId(), t.getTitle(), t.getCompany(), t.getLocation(), t.getContractType(), t.getWorkMode(),
                     t.getSalary(), t.getSource(), t.getUrl(), t.getDescription(), t.getSkills(), t.getDeadline(),
-                    t.getStatus(), t.getAppliedOn(), t.getStatusHistory(), t.getNotes(), t.getEvents(), t.getCreatedAt(), t.getUpdatedAt());
+                    t.getStatus(), t.getAppliedOn(), t.getStatusHistory(), t.getNotes(), t.getEvents(),
+                    t.getCoverLetter(), t.getCreatedAt(), t.getUpdatedAt());
         }
     }
 }

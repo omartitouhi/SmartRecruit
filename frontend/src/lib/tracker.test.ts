@@ -16,7 +16,7 @@ describe('tracker calendar', () => {
 
   it('shows the deadline only while the application is not sent, before the hours of the day', () => {
     const startsAt = new Date(2027, 1, 3, 9, 5).toISOString();
-    const event = { id: 'e', type: 'INTERVIEW' as const, title: 'RH', startsAt, durationMinutes: 30, location: null };
+    const event = { id: 'e', type: 'INTERVIEW' as const, title: 'RH', startsAt, durationMinutes: 30, location: null, remindBefore: null };
     const entries = trackedEntries([offer({ deadline: '2027-02-03', events: [event] })]).sort(byDate);
     expect(entries.map((e) => [e.kind, e.day, e.about])).toEqual([['DEADLINE', '2027-02-03', 'Dev · ACME'], ['INTERVIEW', '2027-02-03', 'Dev · ACME']]);
     expect(trackedEntries([offer({ status: 'APPLIED', deadline: '2027-02-03' })])).toEqual([]);

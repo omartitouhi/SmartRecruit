@@ -155,7 +155,9 @@ class AiAccessIntegrationTest {
     void practiceReportsAreForCandidatesOnly() throws Exception {
         String reports = "/api/v1/ai/interview/practice/reports";
         String one = reports + "/" + UUID.randomUUID();
-        String[][] requests = {{"POST", "/api/v1/ai/interview/practice/next"}, {"POST", "/api/v1/ai/external-jobs/read"}, {"POST", reports}, {"GET", reports}, {"GET", one}, {"DELETE", one}};
+        String[][] requests = {{"POST", "/api/v1/ai/interview/practice/next"}, {"POST", "/api/v1/ai/external-jobs/read"},
+                {"POST", "/api/v1/ai/external-jobs/" + UUID.randomUUID() + "/match"},
+                {"POST", "/api/v1/ai/external-jobs/" + UUID.randomUUID() + "/cover-letter"}, {"POST", reports}, {"GET", reports}, {"GET", one}, {"DELETE", one}};
         for (String[] request : requests) {
             String body = "POST".equals(request[0]) ? "{}" : null;
             assertThat(call(request[0], request[1], bearer(candidate, "CANDIDATE"), body).statusCode()).isEqualTo(200);
