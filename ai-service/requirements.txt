@@ -1,4 +1,4 @@
-fastapi==0.168.3
+fastapi==0.168.4
 starlette==1.11.2               # pinned above the fixed CVEs (pip-audit)
 opentelemetry-api==1.46.2     # 1.46 a changé la signature de _logs.get_logger, incompatible avec fastapi 0.162 (500 sur toutes les routes)
 opentelemetry-sdk==1.46.2       # traces envoyées à Jaeger (BE-OPS-16), même version que l'API
