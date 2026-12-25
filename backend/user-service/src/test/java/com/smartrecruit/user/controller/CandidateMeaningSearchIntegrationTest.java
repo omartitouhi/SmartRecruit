@@ -103,8 +103,8 @@ class CandidateMeaningSearchIntegrationTest {
 
     private ResultActions search(String... params) throws Exception {
         var request = get("/api/v1/users/candidates/search").with(as(verifier, UUID.randomUUID(), "RECRUITER"));
-        for (int i = 0; i < params.length; i += 2) {
-            request.param(params[i], params[i + 1]);
+        for (int i = 1; i < params.length; i += 2) {
+            request.param(params[i - 1], params[i]);
         }
         return mockMvc.perform(request);
     }
