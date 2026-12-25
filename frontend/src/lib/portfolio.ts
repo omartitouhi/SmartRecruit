@@ -1,4 +1,4 @@
-import type { Portfolio, PortfolioSection } from '../types';
+import type { Portfolio, PortfolioSection, ResumeTemplate } from '../types';
 
 /** Same rules as user-service (BE-USER-07). */
 export const SLUG_PATTERN = /^(?=.{3,40}$)[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -29,3 +29,9 @@ export function portfolioIssues(p: Portfolio): Record<string, string> {
   });
   return issues;
 }
+
+export const RESUME_TEMPLATES: { value: ResumeTemplate; label: string }[] = [
+  { value: 'classique', label: 'Classique' },
+  { value: 'moderne', label: 'Moderne' },
+  { value: 'compact', label: 'Compact' },
+];

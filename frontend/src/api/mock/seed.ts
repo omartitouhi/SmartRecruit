@@ -163,7 +163,7 @@ export interface MockAttempt {
   code?: CodeAnswer[];
 }
 
-export const DB_VERSION = 27;
+export const DB_VERSION = 28;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -176,11 +176,12 @@ const atFromNow = (days: number, hour: number) => {
 
 /** What the demo candidate follows on other sites (BE-TRACK-01). */
 function trackedOffers(candidateId: string): MockDb['tracked'] {
-  const id = (n: number) => `7c2f9d10-41b6-4e0d-9a3e-0c5f4d2e000${n}`;
+  const id = (n: number) => `7c2f9d10-41b6-4e0d-9a3e-0c5f4d2e${String(n).padStart(4, '0')}`;
   const offer = (n: number, daysAgo: number, statuses: TrackedStatus[], more: Partial<Tracked> & { title: string }) => ({
     candidateId, id: id(n), company: null, location: 'Tunis', contractType: 'CDI' as const, workMode: null, salary: null, source: null, url: null,
     description: null, skills: [], deadline: null, appliedOn: statuses.length > 1 ? dayFromNow(1 - daysAgo) : null, status: statuses.at(-1)!,
     statusHistory: statuses.map((status, i) => ({ status, changedAt: atFromNow(i * 2 - daysAgo, 9) })), notes: [], events: [], coverLetter: null,
+    adaptedCv: null, receivedOffer: null, contacts: [], documents: [],
     createdAt: atFromNow(-daysAgo, 9), updatedAt: atFromNow(-daysAgo, 9), ...more,
   });
   return [
@@ -188,15 +189,24 @@ function trackedOffers(candidateId: string): MockDb['tracked'] {
       title: 'Développeur Java Spring', company: 'Méditerranée Paiements', source: 'LinkedIn', workMode: 'HYBRID', salary: '3 200 DT net par mois',
       url: 'https://www.linkedin.com/jobs/', skills: ['Java', 'Spring Boot', 'Kafka', 'PostgreSQL'],
       description: 'Au sein de l’équipe Encaissement, vous développez des services Java et Spring Boot, échangez des événements avec Kafka et suivez leur mise en production.\n\nVotre profil : 3 ans d’expérience, une bonne maîtrise de PostgreSQL et le goût du travail en équipe.',
-      notes: [{ id: id(6), text: 'Sonia (RH) rappelle après l’entretien.\nDemander la taille de l’équipe et le rythme des astreintes.', createdAt: atFromNow(-5, 14), updatedAt: atFromNow(-5, 14) }],
+      notes: [{ id: id(16), text: 'Sonia (RH) rappelle après l’entretien.\nDemander la taille de l’équipe et le rythme des astreintes.', createdAt: atFromNow(-5, 14), updatedAt: atFromNow(-5, 14) }],
+      contacts: [{ id: id(19), name: 'Sonia Ben Ali', role: 'Chargée de recrutement', email: 'sonia.benali@example.com', phone: '+216 71 000 000' }],
       events: [
-        { id: id(7), type: 'INTERVIEW', title: 'Entretien technique', startsAt: atFromNow(3, 9), durationMinutes: 60, location: 'https://meet.example.com/paiements', remindBefore: 1440 },
-        { id: id(8), type: 'FOLLOW_UP', title: 'Relancer Sonia', startsAt: atFromNow(8, 8), durationMinutes: 15, location: null, remindBefore: 0 },
+        { id: id(17), type: 'INTERVIEW', title: 'Entretien technique', startsAt: atFromNow(3, 9), durationMinutes: 60, location: 'https://meet.example.com/paiements', remindBefore: 1440 },
+        { id: id(18), type: 'FOLLOW_UP', title: 'Relancer Sonia', startsAt: atFromNow(8, 8), durationMinutes: 15, location: null, remindBefore: 0 },
       ],
     }),
     offer(2, 6, ['TO_APPLY', 'APPLIED'], { title: 'Ingénieur backend', company: 'Atlas Santé', source: 'Keejob', location: 'Sousse', skills: ['Java', 'Docker'] }),
     offer(3, 2, ['TO_APPLY'], { title: 'Développeur full stack', company: 'Cap Bon Énergie', source: 'Indeed', workMode: 'REMOTE', deadline: dayFromNow(5), skills: ['React', 'TypeScript'] }),
     offer(4, 30, ['TO_APPLY', 'APPLIED', 'REJECTED'], { title: 'Développeur mobile', company: 'Sahel Mobilité', source: 'TanitJobs', location: 'Sfax' }),
+    offer(5, 25, ['TO_APPLY', 'APPLIED', 'INTERVIEW', 'OFFER'], {
+      title: 'Développeur backend Java', company: 'Carthage Assurances', source: 'LinkedIn', workMode: 'HYBRID', skills: ['Java', 'Spring Boot', 'PostgreSQL'],
+      receivedOffer: { monthlySalary: 2900, yearlyBonus: null, remoteDays: 1, commuteMinutes: 50, leaveDays: 24, startOn: dayFromNow(40), answerBy: dayFromNow(6), benefits: 'Mutuelle, tickets restaurant' },
+    }),
+    offer(6, 28, ['TO_APPLY', 'APPLIED', 'INTERVIEW', 'OFFER'], {
+      title: 'Ingénieur logiciel', company: 'Hannibal Télécom', source: 'Keejob', contractType: 'CDD', location: 'Ariana', skills: ['Java', 'Angular'],
+      receivedOffer: { monthlySalary: 3100, yearlyBonus: 1500, remoteDays: 3, commuteMinutes: 25, leaveDays: 20, startOn: null, answerBy: dayFromNow(9), benefits: null },
+    }),
   ];
 }
 

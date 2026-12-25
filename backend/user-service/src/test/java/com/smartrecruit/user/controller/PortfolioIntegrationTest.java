@@ -5,6 +5,9 @@ import com.smartrecruit.user.model.Portfolio;
 import com.smartrecruit.user.repository.CandidateProfileRepository;
 import com.smartrecruit.user.repository.PortfolioRepository;
 import com.smartrecruit.user.security.InternalIdentityVerifier;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +29,7 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -207,5 +211,17 @@ class PortfolioIntegrationTest {
         mockMvc.perform(get(ME + "/resume.pdf").param("template", "baroque").with(as(verifier, alice, "CANDIDATE")))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(get(ME + "/resume.pdf").with(as(verifier, alice, "RECRUITER"))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void theCvIsAdaptedToAnOfferWithoutInventingASkill() throws Exception {
+        byte[] pdf = mockMvc.perform(post(ME + "/resume.pdf").with(as(verifier, alice, "CANDIDATE")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"template\":\"moderne\",\"headline\":\"Profil Kafka\",\"about\":\"Pour vous\",\"skills\":[\"spring boot\",\"Cobol\"]}"))
+                .andExpect(status().isOk()).andExpect(content().contentType(MediaType.APPLICATION_PDF)).andReturn().getResponse().getContentAsByteArray();
+        try (PDDocument document = Loader.loadPDF(pdf)) {
+            assertThat(new PDFTextStripper().getText(document)).contains("Profil Kafka", "Pour vous", "spring boot").doesNotContain("Cobol");
+        }
+        mockMvc.perform(post(ME + "/resume.pdf").with(as(verifier, alice, "CANDIDATE")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"template\":\"moderne\"}")).andExpect(status().isBadRequest());
     }
 }

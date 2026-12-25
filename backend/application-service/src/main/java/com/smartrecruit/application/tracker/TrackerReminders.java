@@ -3,6 +3,7 @@ package com.smartrecruit.application.tracker;
 import com.smartrecruit.application.service.ApplicationStatusMailer;
 import com.smartrecruit.application.service.NotificationService;
 import com.smartrecruit.application.tracker.TrackedApplication.Event;
+import com.smartrecruit.application.tracker.TrackedApplication.ReceivedOffer;
 import com.smartrecruit.application.tracker.TrackedApplication.Status;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,11 +14,13 @@ import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Objects;
 import java.util.Locale;
 import java.util.stream.Stream;
 
@@ -93,20 +96,33 @@ public class TrackerReminders {
         Stream<Reminder> dates = application.getEvents().stream().filter(event -> event.remindBefore() != null)
                 .map(event -> new Reminder(event.startsAt().minus(Duration.ofMinutes(event.remindBefore())),
                         event.startsAt().plus(TOO_LATE), sentence(event, offer)));
-        return Stream.concat(dates, Stream.ofNullable(deadline(application, offer)));
+        return Stream.concat(dates, Stream.of(deadline(application, offer), answer(application, offer)).filter(Objects::nonNull));
     }
 
     private static String sentence(Event event, String offer) {
         return "%s, %s (heure de Tunis), pour l'offre %s".formatted(event.title(), TIME.format(event.startsAt().atZone(ZONE)), offer);
     }
 
-    /** The day before the last day, in the morning, while the application is not sent. */
+    /** While the application is not sent. */
     private static Reminder deadline(TrackedApplication application, String offer) {
         if (application.getDeadline() == null || application.getStatus() != Status.TO_APPLY) {
             return null;
         }
-        return new Reminder(application.getDeadline().minusDays(1).atTime(DEADLINE_HOUR).atZone(ZONE).toInstant(),
-                application.getDeadline().plusDays(1).atStartOfDay(ZONE).toInstant(),
-                "Dernier jour pour postuler : " + DAY.format(application.getDeadline()) + ", pour l'offre " + offer);
+        return lastDay("Dernier jour pour postuler", application.getDeadline(), offer);
+    }
+
+    /** While the offer received is waiting for an answer. */
+    private static Reminder answer(TrackedApplication application, String offer) {
+        ReceivedOffer received = application.getReceivedOffer();
+        if (received == null || received.answerBy() == null || application.getStatus() != Status.OFFER) {
+            return null;
+        }
+        return lastDay("Dernier jour pour répondre", received.answerBy(), offer);
+    }
+
+    /** The day before, in the morning. */
+    private static Reminder lastDay(String what, LocalDate day, String offer) {
+        return new Reminder(day.minusDays(1).atTime(DEADLINE_HOUR).atZone(ZONE).toInstant(), day.plusDays(1).atStartOfDay(ZONE).toInstant(),
+                what + " : " + DAY.format(day) + ", pour l'offre " + offer);
     }
 }

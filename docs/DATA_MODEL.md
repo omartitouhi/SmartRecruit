@@ -268,7 +268,8 @@ Modèles de l'entreprise : `offer_templates`, `onboarding_templates`. `hiring_do
 
 **TrackedApplication** (`BE-TRACK-01`, table `tracked_applications`, candidature faite sur un autre site) : `{id, candidateId, title, company|null,
 location|null, contractType|null, workMode|null, salary|null, source|null, url|null, description|null, skills[] (JSON), deadline|null, status, appliedOn|null,
-statusHistory[] (JSON), notes[] (JSON), events[] (JSON, `remindBefore` en minutes ou null), coverLetter|null, nextReminderAt|null (interne), createdAt, updatedAt}`. Lue par le candidat seul, exportée et supprimée avec ses données.
+statusHistory[] (JSON), notes[] (JSON), events[] (JSON, `remindBefore` en minutes ou null), coverLetter|null, adaptedCv|null (JSON), receivedOffer|null (JSON), contacts[] (JSON), documents[] (JSON ; fichiers chiffrés dans `hiring_documents`),
+nextReminderAt|null (interne), createdAt, updatedAt}`. Lue par le candidat seul, exportée et supprimée avec ses données.
 Contrat : `API_CONTRACTS.md` §7.20.
 
 **AiInterviewSetup** (`BE-AIINT-01`, table `ai_interview_setups`, une par offre) : `{jobId, companyId, enabled, autoInvite, questions[] (JSON : criterion, text),

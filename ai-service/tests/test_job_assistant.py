@@ -2,7 +2,7 @@
 
 from app.schemas.common import JobFacts
 from app.schemas.enums import ContractType, ExperienceLevel
-from app.services.cover_letter_service import _matched, cover_letter_rules, is_grounded
+from app.services.cover_letter_service import cover_letter_rules, is_grounded, matched_skills
 from app.services.job_assistant_service import (
     AttractivenessRequest, DraftRequest, draft_rules, find_bias, score_attractiveness,
 )
@@ -46,6 +46,6 @@ def test_salary_needs_five_comparable_offers():
 
 def test_cover_letter_cites_cv_skills_only():
     offer = job(("Java", "Kubernetes"))
-    letter = cover_letter_rules(CV, offer, _matched(CV, offer))
+    letter = cover_letter_rules(CV, offer, matched_skills(CV, offer))
     assert "Java" in letter and "Kubernetes" not in letter
     assert not is_grounded("Je maîtrise Kubernetes.", "Java", "Kubernetes", CV)

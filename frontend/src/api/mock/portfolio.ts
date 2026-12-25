@@ -96,21 +96,26 @@ export const mockPortfolioApi: PortfolioApi = {
     };
   },
   async resume(template) {
+    const { headline, about, skills } = myProfile();
+    return mockPortfolioApi.adaptedResume({ template, headline: headline ?? null, about: about ?? null, skills: skillNames(skills) });
+  },
+  async adaptedResume({ template, headline, about, skills }) {
     await delay();
     const p = myProfile();
     return demoPdf([
       `${p.firstName} ${p.lastName}`,
-      p.headline ?? '',
+      headline ?? '',
       [p.email, p.phone, p.location].filter(Boolean).join(' | '),
       `(modèle ${template}, version de démonstration)`,
       '',
+      ...(about ? [about, ''] : []),
       'Expérience',
       ...p.experiences.map((e) => `- ${e.title}, ${e.company} (${e.startDate} - ${e.endDate ?? "aujourd'hui"})`),
       '',
       'Formation',
       ...p.education.map((e) => `- ${e.degree}, ${e.institution}${e.year ? ` (${e.year})` : ''}`),
       '',
-      `Compétences : ${skillNames(p.skills).join(', ')}`,
+      `Compétences : ${skills.filter((s) => skillNames(p.skills).includes(s)).join(', ')}`,
     ]);
   },
 };

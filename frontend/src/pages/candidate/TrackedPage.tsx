@@ -1,11 +1,17 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { trackerApi, type Tracked, type TrackedStatus } from '../../api/tracker';
+import { OfferWarnings } from '../../components/domain/OfferWarnings';
+import { TrackedContacts } from '../../components/domain/TrackedContacts';
+import { TrackedCv } from '../../components/domain/TrackedCv';
+import { TrackedDocuments } from '../../components/domain/TrackedDocuments';
 import { TrackedEvents } from '../../components/domain/TrackedEvents';
 import { TrackedLetter } from '../../components/domain/TrackedLetter';
 import { TrackedMatchPanel } from '../../components/domain/TrackedMatchPanel';
+import { TrackedMessage } from '../../components/domain/TrackedMessage';
 import { TrackedNotes } from '../../components/domain/TrackedNotes';
 import { TrackedOfferForm } from '../../components/domain/TrackedOfferForm';
+import { TrackedReceivedOffer } from '../../components/domain/TrackedReceivedOffer';
 import { Button, ButtonLink } from '../../components/ui/Button';
 import { SelectField } from '../../components/ui/Field';
 import { Alert, ErrorState, PageSkeleton } from '../../components/ui/States';
@@ -42,6 +48,8 @@ function TrackedView({ tracked, onChange }: { tracked: Tracked; onChange: (track
   const [busy, setBusy] = useState<'status' | 'remove' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { id, title } = tracked;
+  // A help only: without an answer, the page stays as it is.
+  const warnings = useAsync(() => (tracked.description ? trackerApi.warnings(id).catch(() => []) : Promise.resolve([])), [id, tracked.description, tracked.salary]);
 
   async function run(action: 'status' | 'remove', work: () => Promise<void>) {
     setBusy(action);
@@ -97,6 +105,7 @@ function TrackedView({ tracked, onChange }: { tracked: Tracked; onChange: (track
         </div>
       </header>
       {error && <Alert tone="error">{error}</Alert>}
+      <OfferWarnings warnings={warnings.data ?? []} />
       <div className="split">
         <div className="stack">
           {editing ? (
@@ -146,7 +155,9 @@ function TrackedView({ tracked, onChange }: { tracked: Tracked; onChange: (track
           )}
           {/* A score of the offer as it was would mislead after a change. */}
           <TrackedMatchPanel key={[title, tracked.description, ...tracked.skills].join()} id={id} />
+          <TrackedCv tracked={tracked} onChange={onChange} />
           <TrackedLetter tracked={tracked} onChange={onChange} />
+          <TrackedMessage tracked={tracked} />
           <TrackedNotes tracked={tracked} onChange={onChange} />
         </div>
         <div className="stack">
@@ -165,7 +176,10 @@ function TrackedView({ tracked, onChange }: { tracked: Tracked; onChange: (track
               ))}
             </ol>
           </section>
+          {(tracked.receivedOffer || tracked.status === 'OFFER' || tracked.status === 'ACCEPTED') && <TrackedReceivedOffer tracked={tracked} onChange={onChange} />}
           <TrackedEvents tracked={tracked} onChange={onChange} />
+          <TrackedContacts tracked={tracked} onChange={onChange} />
+          <TrackedDocuments tracked={tracked} onChange={onChange} />
           <div>
             <Button variant="danger" loading={busy === 'remove'} onClick={remove}>
               Supprimer de mon suivi

@@ -1,4 +1,4 @@
-import type { ContractType, MatchScore, WorkMode } from '../types';
+import type { ContractType, MatchScore, ResumeTemplate, WorkMode } from '../types';
 import type { CoverLetterDraft } from './applications';
 import { apiClient, isMocked } from './client';
 import { mockTrackerApi } from './mock/tracker';
@@ -22,6 +22,77 @@ export interface TrackedOffer {
   skills: string[];
   /** `YYYY-MM-DD` */
   deadline: string | null;
+}
+
+/** Signe d'une offre douteuse (AI-TRACK-07), avec le passage qui l'explique. */
+export interface OfferWarning {
+  code: string;
+  title: string;
+  advice: string;
+  quote: string;
+}
+
+export interface ReadOffer extends TrackedOffer {
+  warnings: OfferWarning[];
+}
+
+/** CV du profil présenté pour l'offre : `skills` dans l'ordre d'affichage, les autres sont masquées. */
+export interface AdaptedCv {
+  template: ResumeTemplate;
+  headline: string | null;
+  about: string | null;
+  skills: string[];
+}
+
+/** Proposition d'adaptation (AI-TRACK-05). `missingSkills` : demandées par l'offre, absentes du profil. */
+export interface CvAdaptation extends Omit<AdaptedCv, 'template'> {
+  missingSkills: string[];
+}
+
+/** Ce que l'employeur propose, noté par le candidat ; null : non précisé. Salaire et prime nets, en dinars. */
+export interface ReceivedOffer {
+  monthlySalary: number | null;
+  yearlyBonus: number | null;
+  /** Jours de télétravail par semaine. */
+  remoteDays: number | null;
+  /** Trajet aller. */
+  commuteMinutes: number | null;
+  leaveDays: number | null;
+  /** `YYYY-MM-DD` */
+  startOn: string | null;
+  /** `YYYY-MM-DD` */
+  answerBy: string | null;
+  benefits: string | null;
+}
+
+export interface TrackedContactInput {
+  name: string;
+  role: string | null;
+  email: string | null;
+  phone: string | null;
+}
+
+export interface TrackedContact extends TrackedContactInput {
+  id: string;
+}
+
+export type SentDocumentType = 'CV' | 'COVER_LETTER' | 'OTHER';
+
+/** Document envoyé à l'employeur ; `text` : lettre telle qu'envoyée, null pour un fichier. */
+export interface SentDocument {
+  id: string;
+  type: SentDocumentType;
+  name: string;
+  contentType: string;
+  text: string | null;
+  addedAt: string;
+}
+
+export type MessageKind = 'FOLLOW_UP' | 'THANK_YOU' | 'NEGOTIATE' | 'ACCEPT' | 'DECLINE';
+
+export interface MessageDraft {
+  subject: string;
+  body: string;
 }
 
 export interface TrackedInput extends TrackedOffer {
@@ -62,6 +133,7 @@ export interface TrackedSummary extends Omit<TrackedOffer, 'description' | 'skil
   /** Dans l'ordre des dates. */
   events: TrackedEvent[];
   statusHistory: { status: TrackedStatus; changedAt: string }[];
+  receivedOffer: ReceivedOffer | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -71,6 +143,9 @@ export interface Tracked extends Omit<TrackedSummary, 'notesCount'> {
   skills: string[];
   notes: TrackedNote[];
   coverLetter: string | null;
+  adaptedCv: AdaptedCv | null;
+  contacts: TrackedContact[];
+  documents: SentDocument[];
 }
 
 /** Compatibilité du CV avec l'offre (AI-TRACK-03). */
@@ -82,7 +157,7 @@ export interface TrackedMatch {
 
 export interface TrackerApi {
   /** Lit une offre depuis son lien ou son texte ; 422 si la page ne se lit pas. Rien n'est enregistré. */
-  read(source: { url?: string; text?: string }): Promise<TrackedOffer>;
+  read(source: { url?: string; text?: string }): Promise<ReadOffer>;
   list(): Promise<TrackedSummary[]>;
   get(id: string): Promise<Tracked>;
   create(input: TrackedInput): Promise<Tracked>;
@@ -95,6 +170,25 @@ export interface TrackerApi {
   draftLetter(id: string): Promise<CoverLetterDraft>;
   /** Garde la lettre avec l'offre ; un texte vide l'efface. */
   saveLetter(id: string, text: string): Promise<Tracked>;
+  /** 422 sans CV analysé. Rien n'est enregistré, comme pour les trois suivants. */
+  adaptCv(id: string): Promise<CvAdaptation>;
+  /** Vide : rien de suspect n'a été reconnu, sans garantie. */
+  warnings(id: string): Promise<OfferWarning[]>;
+  draftMessage(id: string, kind: MessageKind, contactId: string | null): Promise<MessageDraft>;
+  /** Arguments pour négocier (AI-TRACK-08) ; 422 sans offre reçue. */
+  negotiation(id: string): Promise<string[]>;
+  saveCv(id: string, cv: AdaptedCv): Promise<Tracked>;
+  /** Tout à null : efface l'offre reçue. */
+  saveOffer(id: string, offer: ReceivedOffer): Promise<Tracked>;
+  addContact(id: string, contact: TrackedContactInput): Promise<Tracked>;
+  editContact(id: string, contactId: string, contact: TrackedContactInput): Promise<Tracked>;
+  deleteContact(id: string, contactId: string): Promise<Tracked>;
+  /** PDF, JPG ou PNG, 5 Mo au plus. */
+  addDocument(id: string, type: SentDocumentType, file: File): Promise<Tracked>;
+  /** Copie de la lettre enregistrée, telle qu'elle est. */
+  addLetterCopy(id: string): Promise<Tracked>;
+  downloadDocument(id: string, documentId: string): Promise<Blob>;
+  deleteDocument(id: string, documentId: string): Promise<Tracked>;
   addNote(id: string, text: string): Promise<Tracked>;
   editNote(id: string, noteId: string, text: string): Promise<Tracked>;
   deleteNote(id: string, noteId: string): Promise<Tracked>;
@@ -107,7 +201,7 @@ const BASE = '/applications/tracked';
 
 export const httpTrackerApi: TrackerApi = {
   async read(source) {
-    return (await apiClient.post<TrackedOffer>('/ai/external-jobs/read', source)).data;
+    return (await apiClient.post<ReadOffer>('/ai/external-jobs/read', source)).data;
   },
   async list() {
     return (await apiClient.get<TrackedSummary[]>(BASE)).data;
@@ -135,6 +229,48 @@ export const httpTrackerApi: TrackerApi = {
   },
   async saveLetter(id, text) {
     return (await apiClient.put<Tracked>(`${BASE}/${id}/cover-letter`, { text })).data;
+  },
+  async adaptCv(id) {
+    return (await apiClient.post<CvAdaptation>(`/ai/external-jobs/${id}/cv`)).data;
+  },
+  async warnings(id) {
+    return (await apiClient.post<OfferWarning[]>(`/ai/external-jobs/${id}/warnings`)).data;
+  },
+  async draftMessage(id, kind, contactId) {
+    return (await apiClient.post<MessageDraft>(`/ai/external-jobs/${id}/message`, { kind, contactId })).data;
+  },
+  async negotiation(id) {
+    return (await apiClient.post<{ arguments: string[] }>(`/ai/external-jobs/${id}/negotiation`)).data.arguments;
+  },
+  async saveCv(id, cv) {
+    return (await apiClient.put<Tracked>(`${BASE}/${id}/cv`, cv)).data;
+  },
+  async saveOffer(id, offer) {
+    return (await apiClient.put<Tracked>(`${BASE}/${id}/offer`, offer)).data;
+  },
+  async addContact(id, contact) {
+    return (await apiClient.post<Tracked>(`${BASE}/${id}/contacts`, contact)).data;
+  },
+  async editContact(id, contactId, contact) {
+    return (await apiClient.put<Tracked>(`${BASE}/${id}/contacts/${contactId}`, contact)).data;
+  },
+  async deleteContact(id, contactId) {
+    return (await apiClient.delete<Tracked>(`${BASE}/${id}/contacts/${contactId}`)).data;
+  },
+  async addDocument(id, type, file) {
+    const form = new FormData();
+    form.append('type', type);
+    form.append('file', file);
+    return (await apiClient.post<Tracked>(`${BASE}/${id}/documents`, form)).data;
+  },
+  async addLetterCopy(id) {
+    return (await apiClient.post<Tracked>(`${BASE}/${id}/documents/letter`)).data;
+  },
+  async downloadDocument(id, documentId) {
+    return (await apiClient.get<Blob>(`${BASE}/${id}/documents/${documentId}`, { responseType: 'blob' })).data;
+  },
+  async deleteDocument(id, documentId) {
+    return (await apiClient.delete<Tracked>(`${BASE}/${id}/documents/${documentId}`)).data;
   },
   async addNote(id, text) {
     return (await apiClient.post<Tracked>(`${BASE}/${id}/notes`, { text })).data;

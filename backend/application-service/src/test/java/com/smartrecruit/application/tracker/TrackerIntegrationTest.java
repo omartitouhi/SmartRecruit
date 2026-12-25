@@ -1,11 +1,15 @@
 package com.smartrecruit.application.tracker;
 
 import com.jayway.jsonpath.JsonPath;
+import com.smartrecruit.application.offer.HiringDocumentRepository;
+import com.smartrecruit.application.security.InternalIdentityVerifier;
 import com.smartrecruit.application.support.ApiTestSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mock.web.MockMultipartFile;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -14,12 +18,16 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -38,12 +46,16 @@ class TrackerIntegrationTest extends ApiTestSupport {
     @Autowired
     private TrackerReminders reminders;
 
+    @Autowired
+    private HiringDocumentRepository files;
+
     private final UUID candidate = UUID.randomUUID();
     private final UUID other = UUID.randomUUID();
 
     @BeforeEach
     void clean() {
         tracked.deleteAll();
+        files.deleteAll();
     }
 
     private String create(String extra) throws Exception {
@@ -202,6 +214,73 @@ class TrackerIntegrationTest extends ApiTestSupport {
         tracked.saveAll(IntStream.range(1, TrackerService.MAX_TRACKED).mapToObj(i -> row(candidate, 0, 0)).toList());
         call(post(URL), candidate, "CANDIDATE", OFFER.formatted("")).andExpect(status().isConflict());
         call(post(URL), other, "CANDIDATE", OFFER.formatted("")).andExpect(status().isCreated());
+    }
+
+    @Test
+    void theCvAndTheOfferReceivedAreKept() throws Exception {
+        String one = URL + "/" + create(",\"status\":\"OFFER\"");
+        call(put(one + "/cv"), candidate, "CANDIDATE",
+                "{\"template\":\"moderne\",\"headline\":\" Développeuse Java \",\"about\":\"\",\"skills\":[\"Java\",\"Java\",\"SQL\"]}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.adaptedCv.headline").value("Développeuse Java"))
+                .andExpect(jsonPath("$.adaptedCv.about").value(nullValue())).andExpect(jsonPath("$.adaptedCv.skills.length()").value(2));
+        call(put(one + "/cv"), candidate, "CANDIDATE", "{\"template\":\"baroque\",\"skills\":[]}").andExpect(status().isBadRequest());
+
+        LocalDate answerBy = LocalDate.now(ZoneOffset.UTC).plusDays(5);
+        call(put(one + "/offer"), candidate, "CANDIDATE", "{\"monthlySalary\":3200,\"remoteDays\":2,\"answerBy\":\"" + answerBy + "\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.receivedOffer.monthlySalary").value(3200));
+        assertThat(tracked.findAll().getFirst().getNextReminderAt()).isEqualTo(answerBy.minusDays(1) + "T08:00:00Z");
+        call(get(URL), candidate, "CANDIDATE", null).andExpect(jsonPath("$[0].receivedOffer.remoteDays").value(2));
+        call(put(one + "/offer"), candidate, "CANDIDATE", "{\"remoteDays\":9}").andExpect(status().isBadRequest());
+        call(put(one + "/offer"), candidate, "CANDIDATE", "{\"benefits\":\" \"}").andExpect(jsonPath("$.receivedOffer").value(nullValue()));
+    }
+
+    @Test
+    void contactsAreKeptWithTheOffer() throws Exception {
+        String contacts = URL + "/" + create("") + "/contacts";
+        String body = call(post(contacts), candidate, "CANDIDATE", "{\"name\":\"Sonia\",\"role\":\"RH\",\"email\":\"sonia@example.com\",\"phone\":\"+216 20 000 000\"}")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String contact = contacts + "/" + JsonPath.read(body, "$.contacts[0].id");
+        call(put(contact), candidate, "CANDIDATE", "{\"name\":\"Sonia B.\"}").andExpect(jsonPath("$.contacts[0].name").value("Sonia B."))
+                .andExpect(jsonPath("$.contacts[0].email").value(nullValue()));
+        for (String wrong : List.of("{\"name\":\" \"}", "{\"name\":\"a\",\"email\":\"x\"}", "{\"name\":\"a\",\"phone\":\"appelle\"}")) {
+            call(post(contacts), candidate, "CANDIDATE", wrong).andExpect(status().isBadRequest());
+        }
+        call(put(contacts + "/" + UUID.randomUUID()), candidate, "CANDIDATE", "{\"name\":\"x\"}").andExpect(status().isNotFound());
+        call(delete(contact), candidate, "CANDIDATE", null).andExpect(jsonPath("$.contacts.length()").value(0));
+    }
+
+    private String attach(String documents, String content, int expected) throws Exception {
+        long now = Instant.now().getEpochSecond();
+        return mockMvc.perform(multipart(documents).file(new MockMultipartFile("file", "CV Vermeg.pdf", "application/pdf",
+                        content.getBytes(StandardCharsets.US_ASCII))).param("type", "CV")
+                        .header(InternalIdentityVerifier.USER_ID, candidate.toString()).header(InternalIdentityVerifier.USER_ROLE, "CANDIDATE")
+                        .header(InternalIdentityVerifier.TIMESTAMP, Long.toString(now))
+                        .header(InternalIdentityVerifier.SIGNATURE, verifier.sign(candidate.toString(), "CANDIDATE", now)))
+                .andExpect(status().is(expected)).andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
+    void whatWasSentIsKeptAsItWas() throws Exception {
+        String one = URL + "/" + create("");
+        String documents = one + "/documents";
+        String file = documents + "/" + JsonPath.read(attach(documents, "%PDF-1.7 CV", 201), "$.documents[0].id");
+        attach(documents, "<html>", 400);
+        assertThat(new String(files.findAll().getFirst().getContent(), StandardCharsets.ISO_8859_1)).doesNotContain("%PDF");
+        call(get(file), candidate, "CANDIDATE", null).andExpect(status().isOk()).andExpect(content().string("%PDF-1.7 CV"))
+                .andExpect(header().string("Content-Disposition", containsString("CV%20Vermeg.pdf")));
+        call(get(file), other, "CANDIDATE", null).andExpect(status().isNotFound());
+
+        call(post(documents + "/letter"), candidate, "CANDIDATE", null).andExpect(status().isConflict());
+        call(put(one + "/cover-letter"), candidate, "CANDIDATE", "{\"text\":\"Madame\"}").andExpect(status().isOk());
+        call(post(documents + "/letter"), candidate, "CANDIDATE", null).andExpect(status().isCreated());
+        call(put(one + "/cover-letter"), candidate, "CANDIDATE", "{\"text\":\"Monsieur\"}")
+                .andExpect(jsonPath("$.documents[1].text").value("Madame"));
+
+        call(delete(file), candidate, "CANDIDATE", null).andExpect(jsonPath("$.documents.length()").value(1));
+        assertThat(files.findAll()).isEmpty();
+        attach(documents, "%PDF-1.7 CV", 201);
+        call(delete(one), candidate, "CANDIDATE", null).andExpect(status().isNoContent());
+        assertThat(files.findAll()).isEmpty();
     }
 
     @Test

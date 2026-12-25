@@ -57,6 +57,30 @@ public class TrackedApplication {
                         Integer remindBefore) {
     }
 
+    /** CV of the profile, presented for this offer: the experience and the education stay those of the profile. */
+    public record AdaptedCv(String template, String headline, String about, List<String> skills) {
+    }
+
+    /**
+     * What the employer proposes, as the candidate noted it. Null: not said.
+     *
+     * @param monthlySalary  net, in dinars
+     * @param yearlyBonus    net, in dinars
+     * @param commuteMinutes one way
+     */
+    public record ReceivedOffer(Integer monthlySalary, Integer yearlyBonus, Integer remoteDays, Integer commuteMinutes,
+                                Integer leaveDays, LocalDate startOn, LocalDate answerBy, String benefits) {
+    }
+
+    public record Contact(UUID id, String name, String role, String email, String phone) {
+    }
+
+    public enum DocumentType { CV, COVER_LETTER, OTHER }
+
+    /** @param text letter as it was sent; null for a file, whose content is stored apart */
+    public record SentDocument(UUID id, DocumentType type, String name, String contentType, String text, Instant addedAt) {
+    }
+
     @Id
     private UUID id;
 
@@ -127,6 +151,22 @@ public class TrackedApplication {
 
     @Column(columnDefinition = "text")
     private String coverLetter;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    private AdaptedCv adaptedCv;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    private ReceivedOffer receivedOffer;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false)
+    @Builder.Default
+    private List<Contact> contacts = List.of();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false)
+    @Builder.Default
+    private List<SentDocument> documents = List.of();
 
     @Column(nullable = false)
     private Instant createdAt;

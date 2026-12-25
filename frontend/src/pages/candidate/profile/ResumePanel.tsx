@@ -6,13 +6,8 @@ import { Alert } from '../../../components/ui/States';
 import { slugify } from '../../../lib/csv';
 import { downloadBlob } from '../../../lib/download';
 import { toUiError } from '../../../lib/errors';
+import { RESUME_TEMPLATES } from '../../../lib/portfolio';
 import type { CandidateProfile, ResumeTemplate } from '../../../types';
-
-const TEMPLATES: { value: ResumeTemplate; label: string }[] = [
-  { value: 'classique', label: 'Classique' },
-  { value: 'moderne', label: 'Moderne' },
-  { value: 'compact', label: 'Compact' },
-];
 
 /** FE-USER-08 : aperçu du CV tiré du profil, dans chaque modèle, puis téléchargement. */
 export function ResumePanel({ profile }: { profile: CandidateProfile }) {
@@ -51,7 +46,7 @@ export function ResumePanel({ profile }: { profile: CandidateProfile }) {
       <div className="stack">
         {preview && (
           <>
-            <SelectField label="Modèle" value={template} disabled={loading} onChange={(e) => void generate(e.target.value as ResumeTemplate)} options={TEMPLATES} />
+            <SelectField label="Modèle" value={template} disabled={loading} onChange={(e) => void generate(e.target.value as ResumeTemplate)} options={RESUME_TEMPLATES} />
             <iframe className="upload__preview" src={preview.url} title={`Aperçu du CV, modèle ${preview.template}`} />
           </>
         )}

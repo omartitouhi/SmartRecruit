@@ -23,6 +23,12 @@ describe('tracker calendar', () => {
     expect(toLocalInput(startsAt)).toBe('2027-02-03T09:05');
   });
 
+  it('shows the last day to answer an offer', () => {
+    const receivedOffer = { answerBy: '2027-02-05' } as TrackedSummary['receivedOffer'];
+    expect(trackedEntries([offer({ status: 'OFFER', receivedOffer })]).map((e) => [e.title, e.day])).toEqual([['Dernier jour pour répondre', '2027-02-05']]);
+    expect(trackedEntries([offer({ status: 'ACCEPTED', receivedOffer })])).toEqual([]);
+  });
+
   it('accepts web addresses only', () => {
     expect(['https://a.tn/x', 'HTTP://a.tn', 'javascript:alert(1)', 'a.tn', 'https://a b'].map(isWebAddress)).toEqual([true, true, false, false, false]);
   });

@@ -1,4 +1,4 @@
-import type { Tracked, TrackedEventType, TrackedInput, TrackedOffer, TrackedStatus, TrackedSummary } from '../api/tracker';
+import type { MessageKind, ReceivedOffer, SentDocumentType, Tracked, TrackedEventType, TrackedInput, TrackedOffer, TrackedStatus, TrackedSummary } from '../api/tracker';
 import { type Tone } from './format';
 
 /** Statuts d'une candidature faite ailleurs, dans l'ordre d'une recherche d'emploi. */
@@ -77,6 +77,9 @@ export function trackedEntries(tracked: TrackedSummary[]): CalendarEntry[] {
     if (t.deadline && t.status === 'TO_APPLY') {
       entries.push({ key: `deadline-${t.id}`, kind: 'DEADLINE', day: t.deadline, startsAt: null, title: 'Dernier jour pour postuler', about: aboutOf(t), to });
     }
+    if (t.receivedOffer?.answerBy && t.status === 'OFFER') {
+      entries.push({ key: `answer-${t.id}`, kind: 'DEADLINE', day: t.receivedOffer.answerBy, startsAt: null, title: 'Dernier jour pour répondre', about: aboutOf(t), to });
+    }
     return entries;
   });
 }
@@ -93,6 +96,23 @@ export function monthWeeks(year: number, month: number): Date[][] {
   return Array.from({ length: Math.ceil((lead + days) / 7) }, (_, week) =>
     Array.from({ length: 7 }, (_day, i) => new Date(year, month, 1 - lead + week * 7 + i)));
 }
+
+export const DOCUMENT_TYPE: Record<SentDocumentType, string> = { CV: 'CV', COVER_LETTER: 'Lettre de motivation', OTHER: 'Autre document' };
+
+export const MESSAGE_KIND: Record<MessageKind, string> = {
+  FOLLOW_UP: 'Relancer le recruteur',
+  THANK_YOU: 'Remercier après un entretien',
+  NEGOTIATE: 'Négocier l’offre reçue',
+  ACCEPT: 'Accepter l’offre reçue',
+  DECLINE: 'Refuser l’offre reçue',
+};
+
+/** Salaire et prime d'une année ; null sans salaire noté. */
+export const yearlyPay = (offer: ReceivedOffer) => (offer.monthlySalary === null ? null : offer.monthlySalary * 12 + (offer.yearlyBonus ?? 0));
+
+/** Minutes de trajet par semaine de cinq jours ; null si le trajet ou le télétravail ne sont pas notés. */
+export const weeklyCommute = ({ commuteMinutes, remoteDays }: ReceivedOffer) =>
+  commuteMinutes === null || remoteDays === null ? null : commuteMinutes * 2 * Math.max(0, 5 - remoteDays);
 
 export const EMPTY_OFFER: TrackedOffer = {
   title: null, company: null, location: null, contractType: null, workMode: null, salary: null, source: null, url: null, description: null,

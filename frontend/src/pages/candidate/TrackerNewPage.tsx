@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { trackerApi, type TrackedInput, type TrackedOffer } from '../../api/tracker';
+import { trackerApi, type TrackedInput, type OfferWarning, type TrackedOffer } from '../../api/tracker';
+import { OfferWarnings } from '../../components/domain/OfferWarnings';
 import { TrackedOfferForm } from '../../components/domain/TrackedOfferForm';
 import { Button } from '../../components/ui/Button';
 import { TextAreaField, TextField } from '../../components/ui/Field';
@@ -18,7 +19,7 @@ export function TrackerNewPage() {
   useDocumentTitle('Ajouter une offre');
   const navigate = useNavigate();
   const notify = useToast();
-  const [offer, setOffer] = useState<{ found: TrackedOffer; read: boolean } | null>(null);
+  const [offer, setOffer] = useState<{ found: TrackedOffer; warnings?: OfferWarning[]; read: boolean } | null>(null);
   /** Offre envoyée par l'extension : lue sans autre clic. */
   const [shared] = useState(sharedOffer);
   const [url, setUrl] = useState(shared?.url ?? '');
@@ -44,7 +45,7 @@ export function TrackerNewPage() {
     setError(null);
     try {
       const found = await trackerApi.read({ url: link || undefined, text: pasted.length >= MIN_TEXT ? pasted : undefined });
-      setOffer({ found: { ...EMPTY_OFFER, ...found }, read: true });
+      setOffer({ found: { ...EMPTY_OFFER, ...found }, warnings: found.warnings, read: true });
     } catch (err) {
       setError(toUiError(err).message);
       // Most job sites ask to sign in: the text is the way out.
@@ -78,6 +79,7 @@ export function TrackerNewPage() {
       {offer ? (
         <div className="stack">
           {offer.read && <Alert tone="info">L’IA a rempli ce qu’elle a trouvé dans l’offre. Un champ vide n’y figure pas, ou n’a pas été reconnu.</Alert>}
+          <OfferWarnings warnings={offer.warnings ?? []} />
           <TrackedOfferForm
             initial={{ ...offer.found, title: offer.found.title ?? '', appliedOn: null }}
             withStatus

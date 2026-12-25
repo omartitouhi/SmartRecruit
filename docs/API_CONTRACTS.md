@@ -986,13 +986,13 @@ référence, `[C-1a2b3c4d]`, que l'interface remplace par `label`.
 - **Recherche par le sens** : vecteurs calculés par `OPENROUTER_EMBEDDING_MODEL`, gardés dans `ai_db.cv_embeddings` et effacés avec les données du candidat. Sans clé : mots,
   synonymes du catalogue de compétences et métiers voisins. `score` compare les profils d'une même recherche ; ce n'est pas un score de compatibilité.
 
-### 7.20 Suivi des candidatures faites sur d'autres sites — application-service, ai-service (`BE-TRACK-01` à `05`, `AI-TRACK-01` à `04`, `FE-TRACK-01` à `09`)
+### 7.20 Suivi des candidatures faites sur d'autres sites — application-service, ai-service (`BE-TRACK-01` à `09`, `AI-TRACK-01` à `08`, `FE-TRACK-01` à `14`)
 
 Réservé au candidat (CANDIDATE) ; l'offre d'un autre candidat répond 404. Aucun recruteur ni administrateur ne lit ces données.
 
 | Méthode et chemin | Corps / réponse |
 |---|---|
-| `POST /api/v1/ai/external-jobs/read` | `{url?, text?}` → `{title, company, location, contractType, workMode, salary, source, url, description, skills[], deadline, engine}`, `null` pour ce qui n'est pas dans l'offre. Rien n'est enregistré. 422 si la page ne se lit pas (le texte est à coller), 429 au-delà de 20 par minute |
+| `POST /api/v1/ai/external-jobs/read` | `{url?, text?}` → `{title, company, location, contractType, workMode, salary, source, url, description, skills[], deadline, warnings[], engine}`, `null` pour ce qui n'est pas dans l'offre. Rien n'est enregistré. 422 si la page ne se lit pas (le texte est à coller), 429 au-delà de 20 par minute |
 | `GET /api/v1/applications/tracked` | `[TrackedSummary]`, la plus récente d'abord |
 | `POST /api/v1/applications/tracked` | `TrackedRequest` → 201 `Tracked` ; 500 offres au plus |
 | `GET`, `PUT`, `DELETE /api/v1/applications/tracked/{id}` | `Tracked` ; `PUT` prend `TrackedRequest` et ignore `status` |
@@ -1002,10 +1002,22 @@ Réservé au candidat (CANDIDATE) ; l'offre d'un autre candidat répond 404. Auc
 | `PUT /api/v1/applications/tracked/{id}/cover-letter` | `{text (≤ 5000)}` → `Tracked` ; un texte vide efface la lettre |
 | `POST /api/v1/ai/external-jobs/{id}/match` | `{match: MatchScore, missingSkills[]}` : CV du candidat face à l'offre. 422 sans CV. Rien n'est enregistré |
 | `POST /api/v1/ai/external-jobs/{id}/cover-letter` | `{letter, matchedSkills[], engine}` : brouillon à relire. 422 sans CV. Rien n'est enregistré |
+| `PUT /api/v1/applications/tracked/{id}/cv` | `{template: classique\|moderne\|compact, headline?, about?, skills[≤ 100]}` → `Tracked` (`adaptedCv`) |
+| `PUT /api/v1/applications/tracked/{id}/offer` | `{monthlySalary?, yearlyBonus?, remoteDays?, commuteMinutes?, leaveDays?, startOn?, answerBy?, benefits?}` → `Tracked` (`receivedOffer`) ; tout vide : efface l'offre reçue. Montants nets, en dinars ; trajet : aller |
+| `POST …/{id}/contacts`, `PUT` et `DELETE …/{id}/contacts/{contactId}` | `{name, role?, email?, phone?}` → `Tracked` ; 20 contacts au plus |
+| `POST …/{id}/documents` | multipart `type` (`CV`, `COVER_LETTER`, `OTHER`) et `file` (PDF, JPEG ou PNG reconnu à son contenu, 5 Mo) → 201 `Tracked` ; 20 documents par offre, 100 fichiers par candidat |
+| `POST …/{id}/documents/letter` | copie de la lettre enregistrée → 201 `Tracked` ; 409 sans lettre |
+| `GET`, `DELETE …/{id}/documents/{documentId}` | le fichier ; `Tracked` après suppression |
+| `POST /api/v1/ai/external-jobs/{id}/cv` | `{headline, about, skills[], missingSkills[], engine}` : CV adapté, à relire. 422 sans CV, 404 sans profil |
+| `POST /api/v1/users/candidates/me/resume.pdf` | `{template, headline?, about?, skills[]}` → PDF (`BE-USER-16`) ; une compétence absente du profil n'est pas écrite |
+| `POST /api/v1/ai/external-jobs/{id}/message` | `{kind: FOLLOW_UP\|THANK_YOU\|NEGOTIATE\|ACCEPT\|DECLINE, contactId?}` → `{subject, body, engine}` |
+| `POST /api/v1/ai/external-jobs/{id}/warnings` | `[{code, title, advice, quote}]` ; `code` : `PAYMENT`, `PERSONAL_DATA`, `EASY_MONEY`, `PYRAMID`, `CONTACT`, `SALARY` |
+| `POST /api/v1/ai/external-jobs/{id}/negotiation` | `{arguments[]}` ; 422 sans offre reçue |
 
 `TrackedRequest` = `{title, company?, location?, contractType?, workMode?, salary?, source?, url? (http ou https), description? (≤ 20 000), skills[≤ 50], deadline?, appliedOn?, status?}`.
-`Tracked` = la demande, plus `{id, statusHistory[]: {status, changedAt}, notes[], events[], coverLetter, createdAt, updatedAt}`. `TrackedSummary` : sans `description`, `skills`,
-`coverLetter` ni le texte des notes (`notesCount`).
+`Tracked` = la demande, plus `{id, statusHistory[]: {status, changedAt}, notes[], events[], coverLetter, adaptedCv, receivedOffer, contacts[],
+documents[]: {id, type, name, contentType, text, addedAt}, createdAt, updatedAt}`. `TrackedSummary` : sans `description`, `skills`, `coverLetter`,
+`adaptedCv`, `contacts`, `documents` ni le texte des notes (`notesCount`).
 `status` : `TO_APPLY`, `APPLIED`, `INTERVIEW`, `OFFER`, `ACCEPTED`, `REJECTED`, `WITHDRAWN`, dans l'ordre que veut le candidat. `appliedOn` vaut aujourd'hui
 quand la candidature part sans date.
 
@@ -1014,9 +1026,14 @@ quand la candidature part sans date.
 - **Moteur** : `rules`, ou `llm` avec `AI_ENGINE=llm` et une clé ; ce que le LLM ajoute sans que l'offre le dise est retiré.
 - **Calendrier** : dates du candidat, dates limites des offres `TO_APPLY`, et entretiens confirmés sur la plateforme (`/applications/me`).
 - **Rappels** : notification `TRACKED_REMINDER` et e-mail, `remindBefore` minutes avant la date, ou la veille à 9 h (Tunis) de la date limite d'une offre
-  `TO_APPLY`. Aucun pour une offre `REJECTED` ou `WITHDRAWN`. Un rappel part une fois au plus ; un rappel dont l'heure est passée à l'enregistrement ne part pas.
+  `TO_APPLY` ou de la réponse à une offre `OFFER` (`answerBy`). Aucun pour une offre `REJECTED` ou `WITHDRAWN`. Un rappel part une fois au plus ; un rappel dont l'heure est passée à l'enregistrement ne part pas.
 - **Statistiques** : calculées dans la page à partir de `statusHistory`. Un statut remplacé en moins de quelques minutes est tenu pour une erreur de clic.
 - **Extension de navigateur** (`frontend/extension`, Chrome et Edge, servie en `/smartrecruit-extension.zip`) : au clic, lit la page ouverte et ouvre
   `/candidate/tracker/new#offre={url, text}` ; ce qui suit `#` ne passe par aucun serveur. Droits : `activeTab`, `scripting`, `storage`.
+- **CV adapté** : l'IA propose le titre, le profil et l'ordre des compétences. Expériences, formation et langues viennent toujours du profil.
+- **Messages** : tirés du suivi (contact, dates, notes). Rien n'est envoyé : le candidat ouvre le message dans sa messagerie.
+- **Alertes** : des règles, avec le passage qui les explique. Elles invitent à vérifier ; une liste vide ne garantit pas l'offre.
+- **Négociation** : autres offres reçues, CV, salaires des offres comparables de la plateforme (bruts), télétravail et trajet. Aucun LLM.
+- **Documents** : chiffrés au repos avec `CV_ENCRYPTION_KEY`, comme ceux de l'embauche.
 - **Simulation d'entretien** : `external: true` (§7, simulation adaptative).
 - Exporté et supprimé avec les données du candidat.

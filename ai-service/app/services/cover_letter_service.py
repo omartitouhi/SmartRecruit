@@ -47,11 +47,11 @@ objet JSON : {"letter": string}
 - Évite les accords révélant le genre du candidat."""
 
 
-def _listed(items: list[str]) -> str:
+def listed(items: list[str]) -> str:
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} et {items[-1]}"
 
 
-def _matched(cv: CVParsingResult, job: AnalyzedJob) -> list[str]:
+def matched_skills(cv: CVParsingResult, job: AnalyzedJob) -> list[str]:
     owned = cv_skill_keys(cv)
     return [s for s in dict.fromkeys(job.analysis.required_skills) if skill_key(s) in owned][:MAX_SKILLS]
 
@@ -60,7 +60,7 @@ def cover_letter_rules(cv: CVParsingResult, job: AnalyzedJob, matched: list[str]
     title = f"au poste de {job.title}" if job.title else "à votre offre"
     paragraphs = ["Madame, Monsieur,", f"Je vous adresse ma candidature {title}."]
     if matched:
-        paragraphs.append(f"Votre offre demande {_listed(matched)} : ces compétences figurent dans mon parcours et "
+        paragraphs.append(f"Votre offre demande {listed(matched)} : ces compétences figurent dans mon parcours et "
                           "je souhaite les mettre au service de votre équipe.")
     if cv.experiences:
         last = max(cv.experiences, key=lambda e: (e.end_date is None, e.end_date or e.start_date, e.start_date))
@@ -88,7 +88,7 @@ def is_grounded(letter: str, cv_text: str, job_text: str, cv: CVParsingResult) -
 
 
 async def write_cover_letter(cv: CVParsingResult, job: AnalyzedJob, llm: OpenRouterClient) -> CoverLetter:
-    matched = _matched(cv, job)
+    matched = matched_skills(cv, job)
     if settings.ai_engine != "rules":
         cv_text = (f"Compétences du CV : {json.dumps(cv.skills, ensure_ascii=False)}\nExpériences : "
                    + json.dumps([f"{e.title} chez {e.company} : {e.description}"[:300] for e in cv.experiences],

@@ -1,5 +1,6 @@
 import type { Portfolio, PublicPortfolio, ResumeTemplate } from '../types';
 import { apiClient, isMocked } from './client';
+import type { AdaptedCv } from './tracker';
 import { mockPortfolioApi } from './mock/portfolio';
 
 export interface PortfolioApi {
@@ -11,6 +12,8 @@ export interface PortfolioApi {
   publicPage(slug: string): Promise<PublicPortfolio>;
   /** BE-USER-08 : CV en PDF tiré du profil enregistré. */
   resume(template: ResumeTemplate): Promise<Blob>;
+  /** BE-USER-16 : le même CV, présenté pour une offre. Le parcours reste celui du profil. */
+  adaptedResume(cv: AdaptedCv): Promise<Blob>;
 }
 
 export const httpPortfolioApi: PortfolioApi = {
@@ -25,6 +28,9 @@ export const httpPortfolioApi: PortfolioApi = {
   },
   async resume(template) {
     return (await apiClient.get<Blob>('/users/candidates/me/resume.pdf', { params: { template }, responseType: 'blob' })).data;
+  },
+  async adaptedResume(cv) {
+    return (await apiClient.post<Blob>('/users/candidates/me/resume.pdf', cv, { responseType: 'blob' })).data;
   },
 };
 
