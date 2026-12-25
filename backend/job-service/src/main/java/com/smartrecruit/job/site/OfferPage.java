@@ -108,7 +108,7 @@ public class OfferPage {
 
     /** Adds the given names and values, without the null ones. */
     private static Map<String, Object> with(Map<String, Object> node, Object... namesAndValues) {
-        for (int i = 0; i < namesAndValues.length; i += 2) {
+        for (int i = 0; i + 1 < namesAndValues.length; i += 2) {
             if (namesAndValues[i + 1] != null) {
                 node.put((String) namesAndValues[i], namesAndValues[i + 1]);
             }

@@ -102,7 +102,7 @@ class PendingApplicationIntegrationTest extends ApiTestSupport {
     void hasTheChecksOfAnApplication() throws Exception {
         wait(true, "").andExpect(status().isConflict());
         stubReadiness(candidateId, true, false, null);
-        wait(false, "").andExpect(status().isUnprocessableEntity());
+        wait(false, "").andExpect(status().isUnprocessableContent());
         stubJob(jobId, companyId, "CLOSED", Instant.now());
         wait(false, "").andExpect(status().isConflict());
         assertThat(pending.count()).isZero();
