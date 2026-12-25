@@ -52,7 +52,7 @@ class PlatformClient:
 
     async def _get(self, base: str, path: str, params: dict) -> Any:
         # Un identifiant ne doit pas pouvoir mener à un autre endpoint (« .. », « ? », « # »).
-        if not re.fullmatch(r"(?:/[A-Za-z0-9-]+)+", path):
+        if not re.fullmatch(r"[A-Za-z0-9/-]+", path):
             raise ValueError("Chemin refusé")
         headers = {**self._identity, "traceparent": header(get_current_span())}
         try:
