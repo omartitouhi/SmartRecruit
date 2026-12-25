@@ -8,6 +8,7 @@ import { mockHttp, sentBody } from '../../test/http';
 import { renderAt } from '../../test/render';
 import { PracticePage } from './PracticePage';
 import { TrackedPage } from './TrackedPage';
+import { TrackerExtensionPage } from './TrackerExtensionPage';
 import { TrackerNewPage } from './TrackerNewPage';
 import { TrackerPage } from './TrackerPage';
 
@@ -21,7 +22,7 @@ function tracked(more: Partial<Tracked> = {}): Tracked {
   return {
     id: 't1', title: 'Développeur Java', company: 'Médina Soft', location: 'Tunis', contractType: 'CDI', workMode: null, salary: null, source: 'LinkedIn',
     url: 'https://www.linkedin.com/jobs/view/1', description: 'Des services Java.', skills: ['Java'], deadline: null, appliedOn: '2026-12-01', status: 'APPLIED',
-    statusHistory: [{ status: 'APPLIED', changedAt: '2026-12-01T09:00:00Z' }], notes: [], events: [],
+    statusHistory: [{ status: 'APPLIED', changedAt: '2026-12-01T09:00:00Z' }], notes: [], events: [], coverLetter: null,
     createdAt: '2026-12-01T09:00:00Z', updatedAt: '2026-12-01T09:00:00Z', ...more,
   };
 }
@@ -99,7 +100,7 @@ describe('tracker (FE-TRACK-02, 03)', () => {
   it('puts tracked dates and confirmed platform interviews in one calendar', async () => {
     const noon = new Date();
     noon.setHours(12, 0, 0, 0);
-    const event = { id: 'e1', type: 'FOLLOW_UP' as const, title: 'Relancer Sonia', startsAt: noon.toISOString(), durationMinutes: 15, location: null };
+    const event = { id: 'e1', type: 'FOLLOW_UP' as const, title: 'Relancer Sonia', startsAt: noon.toISOString(), durationMinutes: 15, location: null, remindBefore: null };
     replies[`get ${LIST}`] = { data: [summary({ events: [event] })] };
     const interview = { scheduledAt: noon.toISOString(), durationMinutes: 45, mode: 'PHONE' as const, location: null };
     replies['get /applications/me'] = { data: [makeApplication({ status: 'INTERVIEW', interview })] };
@@ -116,8 +117,18 @@ describe('tracker (FE-TRACK-02, 03)', () => {
     expect(screen.getByRole('link', { name: /Relancer Sonia/ })).toBeInTheDocument();
   });
 
+  it('shows the results of the search', async () => {
+    replies[`get ${LIST}`] = { data: [summary({ status: 'REJECTED', statusHistory: [{ status: 'APPLIED', changedAt: '2026-12-01T09:00:00Z' }, { status: 'REJECTED', changedAt: '2026-12-05T09:00:00Z' }] })] };
+    show('?view=stats');
+    expect(await screen.findByText('4 jours')).toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByRole('row', { name: /LinkedIn/ })).toHaveTextContent('100 %');
+    replies[`get ${LIST}`] = { data: [summary({ status: 'TO_APPLY', appliedOn: null, statusHistory: [] })] };
+    show('?view=stats');
+    expect(await screen.findByText('Pas encore de statistiques')).toBeInTheDocument();
+  });
+
   it('announces the next dates, not the past ones', async () => {
-    const event = (id: string, title: string, startsAt: string) => ({ id, type: 'INTERVIEW' as const, title, startsAt, durationMinutes: 60, location: null });
+    const event = (id: string, title: string, startsAt: string) => ({ id, type: 'INTERVIEW' as const, title, startsAt, durationMinutes: 60, location: null, remindBefore: null });
     replies[`get ${LIST}`] = { data: [summary({ events: [event('a', 'Appel passé', soon(-2)), event('b', 'Entretien final', soon(30))] })] };
     show();
     const next = within(await screen.findByRole('region', { name: 'À venir' }));
@@ -159,6 +170,21 @@ describe('add an offer (FE-TRACK-01)', () => {
     expect(sentBody(call(`post ${LIST}`)!)).toMatchObject({
       title: 'Développeur Java', company: 'Médina Soft', skills: ['Java'], status: 'APPLIED', appliedOn: '2026-12-20', url: 'https://www.linkedin.com/jobs/view/1',
     });
+  });
+
+  it('reads at once the offer sent by the extension', async () => {
+    sessionStorage.setItem('smartrecruit.shared-offer', JSON.stringify({ url: 'https://jobs.example.com/1', text: 'Développeur Java chez Médina Soft, à Tunis.' }));
+    replies['post /ai/external-jobs/read'] = { data: tracked() };
+    show();
+    expect(await screen.findByLabelText('Intitulé du poste')).toHaveValue('Développeur Java');
+    expect(sentBody(call('post /ai/external-jobs/read')!)).toEqual({ url: 'https://jobs.example.com/1', text: 'Développeur Java chez Médina Soft, à Tunis.' });
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it('explains how to install the extension', () => {
+    renderAt(<TrackerExtensionPage />, { route: '/candidate/tracker/extension', account });
+    expect(screen.getByRole('link', { name: 'Télécharger l’extension' })).toHaveAttribute('href', '/smartrecruit-extension.zip');
+    expect(screen.getByLabelText('Adresse de SmartRecruit')).toHaveValue(window.location.origin);
   });
 
   it('can be filled by hand, and checks the title and the link', async () => {
@@ -253,7 +279,7 @@ describe('a tracked offer (FE-TRACK-01 to 04)', () => {
   });
 
   it('adds, moves, exports and deletes a date', async () => {
-    const event = { id: 'e1', type: 'FOLLOW_UP' as const, title: 'Relancer le recruteur', startsAt: '2027-01-05T09:00:00Z', durationMinutes: 15, location: 'https://meet.example.com/a' };
+    const event = { id: 'e1', type: 'FOLLOW_UP' as const, title: 'Relancer le recruteur', startsAt: '2027-01-05T09:00:00Z', durationMinutes: 15, location: 'https://meet.example.com/a', remindBefore: 0 };
     replies[`get ${ONE}`] = { data: tracked() };
     replies[`post ${ONE}/events`] = { data: tracked({ events: [event] }) };
     replies[`put ${ONE}/events/e1`] = { data: tracked({ events: [{ ...event, title: 'Rappeler', location: 'Tunis' }] }) };
@@ -275,7 +301,7 @@ describe('a tracked offer (FE-TRACK-01 to 04)', () => {
     await click('Enregistrer la date');
     expect(await screen.findByRole('link', { name: event.location })).toBeInTheDocument();
     expect(sentBody(call(`post ${ONE}/events`)!)).toEqual({
-      type: 'FOLLOW_UP', title: 'Relancer le recruteur', startsAt: new Date('2027-01-05T10:00').toISOString(), durationMinutes: 15, location: event.location,
+      type: 'FOLLOW_UP', title: 'Relancer le recruteur', startsAt: new Date('2027-01-05T10:00').toISOString(), durationMinutes: 15, location: event.location, remindBefore: 0,
     });
 
     await click('Ajouter Relancer le recruteur à mon agenda');
@@ -295,6 +321,44 @@ describe('a tracked offer (FE-TRACK-01 to 04)', () => {
     replies[`delete ${ONE}/events/e1`] = { data: tracked() };
     await click('Supprimer Rappeler');
     expect(await screen.findByText(/Ajoutez un entretien ou une relance/)).toBeInTheDocument();
+  });
+
+  it('compares the CV with the offer when asked', async () => {
+    replies[`get ${ONE}`] = { data: tracked() };
+    replies['post /ai/external-jobs/t1/match'] = { status: 422, data: { message: 'Ajoutez votre CV à votre profil.' } };
+    show();
+    await screen.findByRole('heading', { name: 'Votre CV et cette offre' });
+    await click('Calculer mon score');
+    expect(await screen.findByRole('link', { name: 'Ouvrir mon profil' })).toBeInTheDocument();
+    const match = { score: 72, criteria: [{ label: 'Compétences', weight: 1, contribution: 72, explanation: 'Java en commun.' }] };
+    replies['post /ai/external-jobs/t1/match'] = { data: { match, missingSkills: ['Kafka'] } };
+    await click('Calculer mon score');
+    expect(await screen.findByText('Kafka')).toBeInTheDocument();
+    expect(screen.getByText('Java en commun.')).toBeInTheDocument();
+  });
+
+  it('drafts a letter, then keeps the corrected one', async () => {
+    replies[`get ${ONE}`] = { data: tracked() };
+    replies['post /ai/external-jobs/t1/cover-letter'] = { data: { letter: 'Madame, Monsieur,', matchedSkills: ['Java'], engine: 'rules' } };
+    replies[`put ${ONE}/cover-letter`] = { status: 503 };
+    show();
+    const letter = await screen.findByLabelText('Votre lettre');
+    await click('Rédiger avec l’IA');
+    await waitFor(() => expect(letter).toHaveValue('Madame, Monsieur,'));
+    await click('Enregistrer la lettre');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    replies[`put ${ONE}/cover-letter`] = { data: tracked({ coverLetter: 'Madame, Monsieur,' }) };
+    await click('Enregistrer la lettre');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Enregistrer la lettre' })).not.toBeInTheDocument());
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await click('Copier');
+    expect(await screen.findByText('Lettre copiée.')).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith('Madame, Monsieur,');
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await click('Rédiger avec l’IA');
+    expect(confirm).toHaveBeenCalled();
+    expect(calls.filter((c) => c.url === '/ai/external-jobs/t1/cover-letter')).toHaveLength(1);
   });
 
   it('practises the interview on the tracked offer (AI-TRACK-02)', async () => {

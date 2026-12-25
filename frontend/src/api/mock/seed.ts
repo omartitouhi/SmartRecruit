@@ -163,7 +163,7 @@ export interface MockAttempt {
   code?: CodeAnswer[];
 }
 
-export const DB_VERSION = 26;
+export const DB_VERSION = 27;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -180,7 +180,7 @@ function trackedOffers(candidateId: string): MockDb['tracked'] {
   const offer = (n: number, daysAgo: number, statuses: TrackedStatus[], more: Partial<Tracked> & { title: string }) => ({
     candidateId, id: id(n), company: null, location: 'Tunis', contractType: 'CDI' as const, workMode: null, salary: null, source: null, url: null,
     description: null, skills: [], deadline: null, appliedOn: statuses.length > 1 ? dayFromNow(1 - daysAgo) : null, status: statuses.at(-1)!,
-    statusHistory: statuses.map((status, i) => ({ status, changedAt: atFromNow(i * 2 - daysAgo, 9) })), notes: [], events: [],
+    statusHistory: statuses.map((status, i) => ({ status, changedAt: atFromNow(i * 2 - daysAgo, 9) })), notes: [], events: [], coverLetter: null,
     createdAt: atFromNow(-daysAgo, 9), updatedAt: atFromNow(-daysAgo, 9), ...more,
   });
   return [
@@ -190,8 +190,8 @@ function trackedOffers(candidateId: string): MockDb['tracked'] {
       description: 'Au sein de l’équipe Encaissement, vous développez des services Java et Spring Boot, échangez des événements avec Kafka et suivez leur mise en production.\n\nVotre profil : 3 ans d’expérience, une bonne maîtrise de PostgreSQL et le goût du travail en équipe.',
       notes: [{ id: id(6), text: 'Sonia (RH) rappelle après l’entretien.\nDemander la taille de l’équipe et le rythme des astreintes.', createdAt: atFromNow(-5, 14), updatedAt: atFromNow(-5, 14) }],
       events: [
-        { id: id(7), type: 'INTERVIEW', title: 'Entretien technique', startsAt: atFromNow(3, 9), durationMinutes: 60, location: 'https://meet.example.com/paiements' },
-        { id: id(8), type: 'FOLLOW_UP', title: 'Relancer Sonia', startsAt: atFromNow(8, 8), durationMinutes: 15, location: null },
+        { id: id(7), type: 'INTERVIEW', title: 'Entretien technique', startsAt: atFromNow(3, 9), durationMinutes: 60, location: 'https://meet.example.com/paiements', remindBefore: 1440 },
+        { id: id(8), type: 'FOLLOW_UP', title: 'Relancer Sonia', startsAt: atFromNow(8, 8), durationMinutes: 15, location: null, remindBefore: 0 },
       ],
     }),
     offer(2, 6, ['TO_APPLY', 'APPLIED'], { title: 'Ingénieur backend', company: 'Atlas Santé', source: 'Keejob', location: 'Sousse', skills: ['Java', 'Docker'] }),

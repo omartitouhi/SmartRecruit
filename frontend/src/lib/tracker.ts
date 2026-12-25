@@ -23,11 +23,20 @@ export const BOARD: { id: string; label: string; statuses: TrackedStatus[] }[] =
 
 export const isOver = (status: TrackedStatus) => BOARD.at(-1)!.statuses.includes(status);
 
-export const EVENT_TYPE: Record<TrackedEventType, { label: string; title: string }> = {
-  INTERVIEW: { label: 'Entretien', title: 'Entretien' },
-  FOLLOW_UP: { label: 'Relance', title: 'Relancer le recruteur' },
-  OTHER: { label: 'Autre date', title: '' },
+export const EVENT_TYPE: Record<TrackedEventType, { label: string; title: string; remindBefore: number }> = {
+  INTERVIEW: { label: 'Entretien', title: 'Entretien', remindBefore: 1440 },
+  FOLLOW_UP: { label: 'Relance', title: 'Relancer le recruteur', remindBefore: 0 },
+  OTHER: { label: 'Autre date', title: '', remindBefore: 1440 },
 };
+
+/** Rappels proposés, en minutes avant le début ; '' : aucun. */
+export const REMINDERS = [
+  { value: '', label: 'Ne pas me prévenir' },
+  { value: '0', label: 'À l’heure prévue' },
+  { value: '60', label: '1 heure avant' },
+  { value: '1440', label: 'La veille' },
+  { value: '2880', label: '2 jours avant' },
+];
 
 /** Élément du calendrier : une date du candidat, une date limite, ou un entretien confirmé sur la plateforme. */
 export interface CalendarEntry {

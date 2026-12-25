@@ -4,7 +4,7 @@ import { downloadBlob } from '../../lib/download';
 import { toUiError } from '../../lib/errors';
 import { formatDateTimeLong, formatDuration } from '../../lib/format';
 import { buildIcs } from '../../lib/ics';
-import { aboutOf, EVENT_TYPE, isWebAddress, toLocalInput } from '../../lib/tracker';
+import { aboutOf, EVENT_TYPE, isWebAddress, REMINDERS, toLocalInput } from '../../lib/tracker';
 import { Button } from '../ui/Button';
 import { SelectField, TextField } from '../ui/Field';
 import { Alert } from '../ui/States';
@@ -53,7 +53,7 @@ export function TrackedEvents({ tracked, onChange }: { tracked: Tracked; onChang
         {!form && (
           <Button
             variant="quiet"
-            onClick={() => setForm({ id: null, event: { type: 'INTERVIEW', title: EVENT_TYPE.INTERVIEW.title, startsAt: tomorrow(), durationMinutes: 60, location: null } })}
+            onClick={() => setForm({ id: null, event: { type: 'INTERVIEW', title: EVENT_TYPE.INTERVIEW.title, startsAt: tomorrow(), durationMinutes: 60, location: null, remindBefore: EVENT_TYPE.INTERVIEW.remindBefore } })}
           >
             Ajouter une date
           </Button>
@@ -126,14 +126,18 @@ function EventForm({ initial, saving, onSubmit, onCancel }: {
   const [when, setWhen] = useState(toLocalInput(initial.startsAt));
   const [duration, setDuration] = useState(initial.durationMinutes);
   const [location, setLocation] = useState(initial.location ?? '');
+  const [remind, setRemind] = useState(initial.remindBefore === null ? '' : String(initial.remindBefore));
   const [problems, setProblems] = useState<{ title?: string; when?: string }>({});
+
+  const late = remind !== '' && when !== '' && new Date(when).getTime() - Number(remind) * 60_000 < new Date().getTime();
 
   function submit(e: FormEvent) {
     e.preventDefault();
     const found = { title: title.trim() ? undefined : 'Donnez un titre à cette date.', when: when ? undefined : 'Indiquez le jour et l’heure.' };
     setProblems(found);
     if (found.title || found.when) return;
-    onSubmit({ type, title: title.trim(), startsAt: new Date(when).toISOString(), durationMinutes: duration, location: location.trim() || null });
+    onSubmit({ type, title: title.trim(), startsAt: new Date(when).toISOString(), durationMinutes: duration, location: location.trim() || null,
+      remindBefore: remind ? Number(remind) : null });
   }
 
   return (
@@ -146,6 +150,7 @@ function EventForm({ initial, saving, onSubmit, onCancel }: {
           const next = e.target.value as TrackedEventType;
           // A title the candidate wrote is kept.
           if (!title.trim() || title === EVENT_TYPE[type].title) setTitle(EVENT_TYPE[next].title);
+          if (remind === String(EVENT_TYPE[type].remindBefore)) setRemind(String(EVENT_TYPE[next].remindBefore));
           setType(next);
         }}
       />
@@ -157,6 +162,8 @@ function EventForm({ initial, saving, onSubmit, onCancel }: {
         value={String(duration)}
         onChange={(e) => setDuration(Number(e.target.value))}
       />
+      <SelectField label="Rappel" hint={late ? 'Ce moment est déjà passé : choisissez un rappel plus proche.' : 'Dans l’application et par e-mail.'}
+        options={REMINDERS} value={remind} onChange={(e) => setRemind(e.target.value)} />
       <TextField label="Lieu ou lien de l’appel" maxLength={500} value={location} onChange={(e) => setLocation(e.target.value)} />
       <div className="detail-actions">
         <Button type="submit" loading={saving}>

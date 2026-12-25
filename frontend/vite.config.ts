@@ -2,13 +2,14 @@ import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { extensionZip } from './extension-zip.ts'
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   return {
     // FE-UI-01: src/i18n/jsx-runtime.ts wraps React's to translate the displayed texts.
-    plugins: [react({ jsxImportSource: '~i18n' })],
+    plugins: [react({ jsxImportSource: '~i18n' }), extensionZip()],
     resolve: { alias: { '~i18n': fileURLToPath(new URL('./src/i18n', import.meta.url)) } },
     server: {
       // The gateway has no CORS config: the browser talks to Vite, which forwards /api to it.

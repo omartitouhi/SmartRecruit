@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { trackerApi, type TrackedInput, type TrackedOffer } from '../../api/tracker';
 import { TrackedOfferForm } from '../../components/domain/TrackedOfferForm';
@@ -7,6 +7,7 @@ import { TextAreaField, TextField } from '../../components/ui/Field';
 import { Alert } from '../../components/ui/States';
 import { useToast } from '../../components/ui/toast';
 import { toUiError } from '../../lib/errors';
+import { forgetSharedOffer, sharedOffer } from '../../lib/sharedOffer';
 import { EMPTY_OFFER, isWebAddress } from '../../lib/tracker';
 import { useDocumentTitle } from '../../lib/useAsync';
 
@@ -18,14 +19,23 @@ export function TrackerNewPage() {
   const navigate = useNavigate();
   const notify = useToast();
   const [offer, setOffer] = useState<{ found: TrackedOffer; read: boolean } | null>(null);
-  const [url, setUrl] = useState('');
-  const [text, setText] = useState('');
+  /** Offre envoyée par l'extension : lue sans autre clic. */
+  const [shared] = useState(sharedOffer);
+  const [url, setUrl] = useState(shared?.url ?? '');
+  const [text, setText] = useState(shared?.text ?? '');
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
+  const started = useRef(false);
 
-  async function read(e: FormEvent) {
-    e.preventDefault();
+  useEffect(() => {
+    if (!shared || started.current) return;
+    started.current = true;
+    forgetSharedOffer();
+    void read();
+  });
+
+  async function read() {
     const link = url.trim();
     const pasted = text.trim();
     if (link && !isWebAddress(link)) return setError('Le lien doit commencer par https:// ou http://.');
@@ -77,7 +87,10 @@ export function TrackerNewPage() {
           />
         </div>
       ) : (
-        <form className="panel form" ref={form} onSubmit={(e) => void read(e)} noValidate>
+        <form className="panel form" ref={form} onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            void read();
+          }} noValidate>
           <TextField label="Lien de l’offre" type="url" inputMode="url" maxLength={2000} value={url} readOnly={reading} onChange={(e) => setUrl(e.target.value)} />
           <TextAreaField
             label="Texte de l’offre"
@@ -97,6 +110,9 @@ export function TrackerNewPage() {
               Remplir moi-même
             </Button>
           </div>
+          <p className="muted">
+            <Link to="/candidate/tracker/extension">Enregistrer une offre en un clic avec l’extension</Link>
+          </p>
         </form>
       )}
     </div>

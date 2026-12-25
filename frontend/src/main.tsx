@@ -7,9 +7,11 @@ import { AuthProvider } from './auth/AuthProvider'
 import { ToastProvider } from './components/ui/ToastProvider'
 import { currentLang } from './i18n/lang'
 import { startEnglish } from './i18n/translate'
+import { catchSharedOffer } from './lib/sharedOffer'
 import { applyTheme } from './lib/theme'
 
 applyTheme()
+catchSharedOffer()
 // FE-UI-01: the dictionary is only downloaded in English; without it the interface stays in French.
 if (currentLang() === 'en') await startEnglish().catch(() => undefined)
 

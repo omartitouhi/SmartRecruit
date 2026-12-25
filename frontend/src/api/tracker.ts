@@ -1,4 +1,5 @@
-import type { ContractType, WorkMode } from '../types';
+import type { ContractType, MatchScore, WorkMode } from '../types';
+import type { CoverLetterDraft } from './applications';
 import { apiClient, isMocked } from './client';
 import { mockTrackerApi } from './mock/tracker';
 
@@ -36,6 +37,8 @@ export interface TrackedEventInput {
   startsAt: string;
   durationMinutes: number;
   location: string | null;
+  /** Minutes avant le début où prévenir le candidat (0 : au début) ; null : jamais. */
+  remindBefore: number | null;
 }
 
 export interface TrackedEvent extends TrackedEventInput {
@@ -58,6 +61,7 @@ export interface TrackedSummary extends Omit<TrackedOffer, 'description' | 'skil
   notesCount: number;
   /** Dans l'ordre des dates. */
   events: TrackedEvent[];
+  statusHistory: { status: TrackedStatus; changedAt: string }[];
   createdAt: string;
   updatedAt: string;
 }
@@ -65,8 +69,15 @@ export interface TrackedSummary extends Omit<TrackedOffer, 'description' | 'skil
 export interface Tracked extends Omit<TrackedSummary, 'notesCount'> {
   description: string | null;
   skills: string[];
-  statusHistory: { status: TrackedStatus; changedAt: string }[];
   notes: TrackedNote[];
+  coverLetter: string | null;
+}
+
+/** Compatibilité du CV avec l'offre (AI-TRACK-03). */
+export interface TrackedMatch {
+  match: MatchScore;
+  /** Compétences de l'offre absentes du CV. */
+  missingSkills: string[];
 }
 
 export interface TrackerApi {
@@ -78,6 +89,12 @@ export interface TrackerApi {
   update(id: string, input: TrackedInput): Promise<Tracked>;
   move(id: string, status: TrackedStatus): Promise<Tracked>;
   remove(id: string): Promise<void>;
+  /** 422 sans CV analysé. Rien n'est enregistré. */
+  match(id: string): Promise<TrackedMatch>;
+  /** Brouillon de lettre (AI-TRACK-04), à relire ; 422 sans CV analysé. */
+  draftLetter(id: string): Promise<CoverLetterDraft>;
+  /** Garde la lettre avec l'offre ; un texte vide l'efface. */
+  saveLetter(id: string, text: string): Promise<Tracked>;
   addNote(id: string, text: string): Promise<Tracked>;
   editNote(id: string, noteId: string, text: string): Promise<Tracked>;
   deleteNote(id: string, noteId: string): Promise<Tracked>;
@@ -109,6 +126,15 @@ export const httpTrackerApi: TrackerApi = {
   },
   async remove(id) {
     await apiClient.delete(`${BASE}/${id}`);
+  },
+  async match(id) {
+    return (await apiClient.post<TrackedMatch>(`/ai/external-jobs/${id}/match`)).data;
+  },
+  async draftLetter(id) {
+    return (await apiClient.post<CoverLetterDraft>(`/ai/external-jobs/${id}/cover-letter`)).data;
+  },
+  async saveLetter(id, text) {
+    return (await apiClient.put<Tracked>(`${BASE}/${id}/cover-letter`, { text })).data;
   },
   async addNote(id, text) {
     return (await apiClient.post<Tracked>(`${BASE}/${id}/notes`, { text })).data;

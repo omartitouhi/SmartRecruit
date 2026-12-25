@@ -84,6 +84,11 @@ public class TrackerService {
     }
 
     @Transactional
+    public TrackedResponse keepLetter(UUID candidateId, UUID id, String letter) {
+        return change(candidateId, id, application -> application.setCoverLetter(text(letter)));
+    }
+
+    @Transactional
     public void delete(UUID candidateId, UUID id) {
         tracked.delete(find(candidateId, id));
     }
@@ -149,6 +154,7 @@ public class TrackerService {
 
     private TrackedResponse save(TrackedApplication application) {
         application.setUpdatedAt(clock.instant());
+        application.setNextReminderAt(TrackerReminders.next(application, clock.instant()));
         return TrackedResponse.of(tracked.save(application));
     }
 
@@ -176,7 +182,8 @@ public class TrackerService {
     }
 
     private static Event event(UUID id, EventRequest request) {
-        return new Event(id, request.type(), request.title().strip(), request.startsAt(), request.durationMinutes(), text(request.location()));
+        return new Event(id, request.type(), request.title().strip(), request.startsAt(), request.durationMinutes(), text(request.location()),
+                request.remindBefore());
     }
 
     private static List<Event> sorted(List<Event> events) {

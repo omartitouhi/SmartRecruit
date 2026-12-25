@@ -23,7 +23,9 @@ import java.util.UUID;
 
 /** Offer of another site the candidate follows by themselves (BE-TRACK-01). No company or recruiter ever reads it. */
 @Entity
-@Table(name = "tracked_applications", indexes = @Index(name = "ix_tracked_applications_candidate", columnList = "candidateId"))
+@Table(name = "tracked_applications", indexes = {
+        @Index(name = "ix_tracked_applications_candidate", columnList = "candidateId"),
+        @Index(name = "ix_tracked_applications_reminder", columnList = "nextReminderAt")})
 @Getter
 @Setter
 @NoArgsConstructor
@@ -46,8 +48,13 @@ public class TrackedApplication {
     public record Note(UUID id, String text, Instant createdAt, Instant updatedAt) {
     }
 
-    /** Date of the calendar: an interview, a reminder to follow up, or anything else. */
-    public record Event(UUID id, EventType type, String title, Instant startsAt, int durationMinutes, String location) {
+    /**
+     * Date of the calendar: an interview, a reminder to follow up, or anything else.
+     *
+     * @param remindBefore minutes before the start (0: at the start) when the candidate is reminded; null: never
+     */
+    public record Event(UUID id, EventType type, String title, Instant startsAt, int durationMinutes, String location,
+                        Integer remindBefore) {
     }
 
     @Id
@@ -114,6 +121,12 @@ public class TrackedApplication {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false)
     private List<Event> events;
+
+    /** Next message to the candidate (BE-TRACK-04), worked out again at each change. */
+    private Instant nextReminderAt;
+
+    @Column(columnDefinition = "text")
+    private String coverLetter;
 
     @Column(nullable = false)
     private Instant createdAt;

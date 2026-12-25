@@ -35,6 +35,9 @@ class TrackerIntegrationTest extends ApiTestSupport {
     @Autowired
     private TrackedApplicationRepository tracked;
 
+    @Autowired
+    private TrackerReminders reminders;
+
     private final UUID candidate = UUID.randomUUID();
     private final UUID other = UUID.randomUUID();
 
@@ -54,7 +57,7 @@ class TrackerIntegrationTest extends ApiTestSupport {
                 .status(TrackedApplication.Status.TO_APPLY).statusHistory(List.of())
                 .notes(IntStream.range(0, notes).mapToObj(i -> new TrackedApplication.Note(UUID.randomUUID(), "n", now, now)).toList())
                 .events(IntStream.range(0, events).mapToObj(i -> new TrackedApplication.Event(UUID.randomUUID(),
-                        TrackedApplication.EventType.OTHER, "d", now, 30, null)).toList())
+                        TrackedApplication.EventType.OTHER, "d", now, 30, null, null)).toList())
                 .createdAt(now).updatedAt(now).build();
     }
 
@@ -126,6 +129,46 @@ class TrackerIntegrationTest extends ApiTestSupport {
                 .andExpect(status().isBadRequest());
         call(get(URL), candidate, "CANDIDATE", null).andExpect(jsonPath("$[0].events.length()").value(2));
         call(delete(events + "/" + interview), candidate, "CANDIDATE", null).andExpect(jsonPath("$.events.length()").value(1));
+    }
+
+    @Test
+    void aLetterIsKeptWithTheOffer() throws Exception {
+        String letter = URL + "/" + create("") + "/cover-letter";
+        call(put(letter), candidate, "CANDIDATE", "{\"text\":\"Madame, Monsieur,\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.coverLetter").value("Madame, Monsieur,"));
+        call(put(letter), candidate, "CANDIDATE", "{\"text\":\" \"}").andExpect(jsonPath("$.coverLetter").value(nullValue()));
+        call(put(letter), other, "CANDIDATE", "{\"text\":\"x\"}").andExpect(status().isNotFound());
+        call(put(letter), candidate, "CANDIDATE", "{\"text\":\"" + "x".repeat(5001) + "\"}").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aDateRemindsTheCandidateOnce() throws Exception {
+        Instant soon = Instant.now().plusSeconds(3600);
+        String id = create("");
+        call(post(URL + "/" + id + "/events"), candidate, "CANDIDATE", """
+                {"type":"INTERVIEW","title":"Entretien RH","startsAt":"%s","durationMinutes":45,"remindBefore":30}""".formatted(soon))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.events[0].remindBefore").value(30));
+        TrackedApplication kept = tracked.findById(UUID.fromString(id)).orElseThrow();
+        assertThat(kept.getNextReminderAt()).isBetween(soon.minusSeconds(1801), soon.minusSeconds(1800));
+        reminders.send();
+        assertThat(notifications.findAll()).isEmpty();
+        // Half an hour later, seen from the database.
+        Instant due = Instant.now().minusSeconds(60);
+        kept.setEvents(List.of(new TrackedApplication.Event(UUID.randomUUID(), TrackedApplication.EventType.INTERVIEW, "Entretien RH",
+                due.plusSeconds(1800), 45, null, 30)));
+        kept.setNextReminderAt(due.minusSeconds(1));
+        tracked.save(kept);
+        reminders.send();
+        reminders.send();
+        assertThat(notifications.findAll()).singleElement().satisfies(sent -> {
+            assertThat(sent.getUserId()).isEqualTo(candidate);
+            assertThat(sent.getType()).isEqualTo("TRACKED_REMINDER");
+            assertThat(sent.getMessage()).startsWith("Entretien RH, ").endsWith("pour l'offre « Développeur Java » chez Vermeg");
+            assertThat(sent.getLink()).isEqualTo("/candidate/tracker/" + id);
+        });
+        call(post(URL + "/" + id + "/events"), candidate, "CANDIDATE",
+                "{\"type\":\"OTHER\",\"title\":\"x\",\"startsAt\":\"2027-01-04T09:00:00Z\",\"durationMinutes\":30,\"remindBefore\":-1}")
+                .andExpect(status().isBadRequest());
     }
 
     @Test

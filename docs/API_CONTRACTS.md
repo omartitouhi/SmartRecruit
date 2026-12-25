@@ -986,7 +986,7 @@ référence, `[C-1a2b3c4d]`, que l'interface remplace par `label`.
 - **Recherche par le sens** : vecteurs calculés par `OPENROUTER_EMBEDDING_MODEL`, gardés dans `ai_db.cv_embeddings` et effacés avec les données du candidat. Sans clé : mots,
   synonymes du catalogue de compétences et métiers voisins. `score` compare les profils d'une même recherche ; ce n'est pas un score de compatibilité.
 
-### 7.20 Suivi des candidatures faites sur d'autres sites — application-service, ai-service (`BE-TRACK-01` à `03`, `AI-TRACK-01`, `AI-TRACK-02`, `FE-TRACK-01` à `04`)
+### 7.20 Suivi des candidatures faites sur d'autres sites — application-service, ai-service (`BE-TRACK-01` à `05`, `AI-TRACK-01` à `04`, `FE-TRACK-01` à `09`)
 
 Réservé au candidat (CANDIDATE) ; l'offre d'un autre candidat répond 404. Aucun recruteur ni administrateur ne lit ces données.
 
@@ -998,11 +998,14 @@ Réservé au candidat (CANDIDATE) ; l'offre d'un autre candidat répond 404. Auc
 | `GET`, `PUT`, `DELETE /api/v1/applications/tracked/{id}` | `Tracked` ; `PUT` prend `TrackedRequest` et ignore `status` |
 | `PATCH /api/v1/applications/tracked/{id}/status` | `{status}` → `Tracked` |
 | `POST …/{id}/notes`, `PUT` et `DELETE …/{id}/notes/{noteId}` | `{text (≤ 5000)}` → `Tracked` ; 100 notes au plus |
-| `POST …/{id}/events`, `PUT` et `DELETE …/{id}/events/{eventId}` | `{type: INTERVIEW\|FOLLOW_UP\|OTHER, title, startsAt, durationMinutes (5 à 1440), location?}` → `Tracked` ; 50 dates au plus |
+| `POST …/{id}/events`, `PUT` et `DELETE …/{id}/events/{eventId}` | `{type: INTERVIEW\|FOLLOW_UP\|OTHER, title, startsAt, durationMinutes (5 à 1440), location?, remindBefore? (minutes, 0 à 10080)}` → `Tracked` ; 50 dates au plus |
+| `PUT /api/v1/applications/tracked/{id}/cover-letter` | `{text (≤ 5000)}` → `Tracked` ; un texte vide efface la lettre |
+| `POST /api/v1/ai/external-jobs/{id}/match` | `{match: MatchScore, missingSkills[]}` : CV du candidat face à l'offre. 422 sans CV. Rien n'est enregistré |
+| `POST /api/v1/ai/external-jobs/{id}/cover-letter` | `{letter, matchedSkills[], engine}` : brouillon à relire. 422 sans CV. Rien n'est enregistré |
 
 `TrackedRequest` = `{title, company?, location?, contractType?, workMode?, salary?, source?, url? (http ou https), description? (≤ 20 000), skills[≤ 50], deadline?, appliedOn?, status?}`.
-`Tracked` = la demande, plus `{id, statusHistory[]: {status, changedAt}, notes[], events[], createdAt, updatedAt}`. `TrackedSummary` : sans `description`, `skills`,
-`statusHistory` ni le texte des notes (`notesCount`).
+`Tracked` = la demande, plus `{id, statusHistory[]: {status, changedAt}, notes[], events[], coverLetter, createdAt, updatedAt}`. `TrackedSummary` : sans `description`, `skills`,
+`coverLetter` ni le texte des notes (`notesCount`).
 `status` : `TO_APPLY`, `APPLIED`, `INTERVIEW`, `OFFER`, `ACCEPTED`, `REJECTED`, `WITHDRAWN`, dans l'ordre que veut le candidat. `appliedOn` vaut aujourd'hui
 quand la candidature part sans date.
 
@@ -1010,5 +1013,10 @@ quand la candidature part sans date.
   qui demande une connexion (LinkedIn, par exemple) n'est pas contourné, le candidat colle le texte. Les données `JobPosting` de la page passent avant le reste.
 - **Moteur** : `rules`, ou `llm` avec `AI_ENGINE=llm` et une clé ; ce que le LLM ajoute sans que l'offre le dise est retiré.
 - **Calendrier** : dates du candidat, dates limites des offres `TO_APPLY`, et entretiens confirmés sur la plateforme (`/applications/me`).
+- **Rappels** : notification `TRACKED_REMINDER` et e-mail, `remindBefore` minutes avant la date, ou la veille à 9 h (Tunis) de la date limite d'une offre
+  `TO_APPLY`. Aucun pour une offre `REJECTED` ou `WITHDRAWN`. Un rappel part une fois au plus ; un rappel dont l'heure est passée à l'enregistrement ne part pas.
+- **Statistiques** : calculées dans la page à partir de `statusHistory`. Un statut remplacé en moins de quelques minutes est tenu pour une erreur de clic.
+- **Extension de navigateur** (`frontend/extension`, Chrome et Edge, servie en `/smartrecruit-extension.zip`) : au clic, lit la page ouverte et ouvre
+  `/candidate/tracker/new#offre={url, text}` ; ce qui suit `#` ne passe par aucun serveur. Droits : `activeTab`, `scripting`, `storage`.
 - **Simulation d'entretien** : `external: true` (§7, simulation adaptative).
 - Exporté et supprimé avec les données du candidat.

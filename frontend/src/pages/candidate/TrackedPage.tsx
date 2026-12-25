@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { trackerApi, type Tracked, type TrackedStatus } from '../../api/tracker';
 import { TrackedEvents } from '../../components/domain/TrackedEvents';
+import { TrackedLetter } from '../../components/domain/TrackedLetter';
+import { TrackedMatchPanel } from '../../components/domain/TrackedMatchPanel';
 import { TrackedNotes } from '../../components/domain/TrackedNotes';
 import { TrackedOfferForm } from '../../components/domain/TrackedOfferForm';
 import { Button, ButtonLink } from '../../components/ui/Button';
@@ -142,6 +144,9 @@ function TrackedView({ tracked, onChange }: { tracked: Tracked; onChange: (track
               )}
             </section>
           )}
+          {/* A score of the offer as it was would mislead after a change. */}
+          <TrackedMatchPanel key={[title, tracked.description, ...tracked.skills].join()} id={id} />
+          <TrackedLetter tracked={tracked} onChange={onChange} />
           <TrackedNotes tracked={tracked} onChange={onChange} />
         </div>
         <div className="stack">
