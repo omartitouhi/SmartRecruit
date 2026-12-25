@@ -52,6 +52,8 @@ jobs:
         # JaCoCo (couverture, ISO 25010 maintenabilité) appelé en ligne de commande : aucun pom à modifier.
         run: |
           chmod +x mvnw
+          # Maven Central refuse parfois le téléchargement de Maven (429, six services en parallèle) : essais espacés, sans relancer les tests.
+          for i in 1 2 3 4 5; do ./mvnw -B -v && break; echo "Maven non téléchargé (essai $i/5)"; sleep $((i * 20)); done
           ./mvnw -B -ntp org.jacoco:jacoco-maven-plugin:0.8.14:prepare-agent verify org.jacoco:jacoco-maven-plugin:0.8.14:report
       # BE-OPS-12 : le CI échoue sous 85 % des lignes ou 75 % des branches.
       - name: Seuils de couverture JaCoCo
