@@ -16,7 +16,8 @@ import { SaveJobButton } from '../../components/domain/SaveJobButton';
 import { ButtonLink } from '../../components/ui/Button';
 import { EmptyState, ErrorState, PageSkeleton } from '../../components/ui/States';
 import { Tag } from '../../components/ui/Tag';
-import { companyPath, jobPath, loginPath, type Audience } from '../../lib/audience';
+import { companyPath, jobPath, jobsPath, loginPath, type Audience } from '../../lib/audience';
+import { applyPath } from '../../lib/careers';
 import {
   CATEGORY_LABEL,
   CONTRACT_LABEL,
@@ -49,7 +50,7 @@ export function JobDetailPage({ audience = 'candidate' }: { audience?: Audience 
     return (
       <div className="page page--doc">
         {job.error.status === 404 ? (
-          <EmptyState title="Offre introuvable" action={<ButtonLink to={audience === 'candidate' ? '/candidate/jobs' : '/'}>{audience === 'candidate' ? 'Retour aux offres' : 'Page d’accueil'}</ButtonLink>}>
+          <EmptyState title="Offre introuvable" action={<ButtonLink to={jobsPath(audience)}>Retour aux offres</ButtonLink>}>
             Cette offre a peut-être été clôturée ou retirée par l’entreprise.
           </EmptyState>
         ) : (
@@ -73,12 +74,8 @@ export function JobDetailPage({ audience = 'candidate' }: { audience?: Audience 
   return (
     <article className="page page--doc">
       <nav className="crumbs" aria-label="Fil d’Ariane">
-        {audience === 'candidate' && (
-          <>
-            <Link to="/candidate/jobs">Offres</Link>
-            <span aria-hidden="true">/</span>
-          </>
-        )}
+        <Link to={jobsPath(audience)}>Offres</Link>
+        <span aria-hidden="true">/</span>
         <Link to={companyTo}>{offer.companyName ?? 'Entreprise'}</Link>
         <span aria-hidden="true">/</span>
         <span aria-current="page">{offer.title}</span>
@@ -87,7 +84,7 @@ export function JobDetailPage({ audience = 'candidate' }: { audience?: Audience 
       <JobCover job={offer} bannerUrl={company.data?.bannerUrl} />
 
       <h1 className="page-head__title reveal">{offer.title}</h1>
-      <JobTags tags={offer.tags} />
+      <JobTags tags={offer.tags} audience={audience} />
 
       <dl className="props props--two reveal" style={{ margin: 'var(--space-5) 0', '--i': 1 } as CSSProperties}>
         <dt>Entreprise</dt>
@@ -139,7 +136,14 @@ export function JobDetailPage({ audience = 'candidate' }: { audience?: Audience 
 
       <div className="detail-actions" style={{ marginBottom: 'var(--space-6)' }}>
         {audience === 'candidate' && <ApplyButton jobId={offer.id} questions={offer.screeningQuestions} onStatus={setApplied} />}
-        {audience === 'visitor' && <ButtonLink to={loginPath(jobPath(offer.id))}>Postuler</ButtonLink>}
+        {audience === 'visitor' && (
+          <>
+            <ButtonLink to={applyPath(offer.id)}>Postuler</ButtonLink>
+            <Link className="text-link" to={loginPath(jobPath(offer.id))}>
+              J’ai déjà un compte
+            </Link>
+          </>
+        )}
         {offer.saved !== null && offer.saved !== undefined && (
           <SaveJobButton jobId={offer.id} saved={offer.saved} onChange={(saved) => job.setData({ ...offer, saved })} />
         )}
@@ -190,7 +194,7 @@ export function JobDetailPage({ audience = 'candidate' }: { audience?: Audience 
           <p className="muted">{company.data.sector}</p>
           {company.data.description && <p>{company.data.description}</p>}
           <Link className="text-link" to={companyTo}>
-            {audience === 'visitor' ? `Découvrir ${company.data.name}` : `Voir toutes les offres de ${company.data.name}`}
+            {`Voir toutes les offres de ${company.data.name}`}
           </Link>
         </section>
       )}

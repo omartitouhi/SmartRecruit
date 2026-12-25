@@ -4,12 +4,14 @@ import { applicationsApi } from '../../api/applications';
 import { useAuth } from '../../auth/context';
 import { toUiError } from '../../lib/errors';
 import { formatInt } from '../../lib/format';
+import { toReplies, unansweredQuestion, type Answers } from '../../lib/screening';
 import { useAsync } from '../../lib/useAsync';
 import type { ApplicationStatus, ScreeningQuestion } from '../../types';
 import { Button } from '../ui/Button';
-import { SelectField, TextAreaField } from '../ui/Field';
+import { TextAreaField } from '../ui/Field';
 import { ApplicationStatusTag } from '../ui/Tag';
 import { useToast } from '../ui/toast';
+import { ScreeningFields } from './ScreeningFields';
 
 export const COVER_LETTER_MAX = 5000;
 
@@ -32,7 +34,7 @@ export function ApplyButton({ jobId, questions = [], onStatus }: {
   const [writing, setWriting] = useState(false);
   const [letter, setLetter] = useState('');
   const [answering, setAnswering] = useState(false);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [answers, setAnswers] = useState<Answers>({});
   const [generating, setGenerating] = useState(false);
   const { account } = useAuth();
   const existing = mine.data?.find((a) => a.jobId === jobId && a.status !== 'WITHDRAWN');
@@ -61,7 +63,7 @@ export function ApplyButton({ jobId, questions = [], onStatus }: {
       setAnswering(true);
       return;
     }
-    const unanswered = questions.find((q) => q.required && !answers[q.id]?.trim());
+    const unanswered = unansweredQuestion(questions, answers);
     if (unanswered) {
       setError(`Répondez à la question : ${unanswered.text}`);
       return;
@@ -70,7 +72,7 @@ export function ApplyButton({ jobId, questions = [], onStatus }: {
     setError(null);
     try {
       const text = letter.trim();
-      const replies = questions.flatMap((q) => (answers[q.id]?.trim() ? [{ questionId: q.id, answer: answers[q.id].trim() }] : []));
+      const replies = toReplies(questions, answers);
       const created = replies.length
         ? await applicationsApi.apply(jobId, text || undefined, replies)
         : text
@@ -112,23 +114,7 @@ export function ApplyButton({ jobId, questions = [], onStatus }: {
     <span className="applied apply-box">
       {answering && (
         <span className="apply-box__letter form">
-          {questions.map((q) => {
-            const label = q.required ? q.text : `${q.text} (facultatif)`;
-            const common = { value: answers[q.id] ?? '', required: q.required };
-            const set = (answer: string) => setAnswers((a) => ({ ...a, [q.id]: answer }));
-            return q.type === 'TEXT' ? (
-              <TextAreaField key={q.id} label={label} rows={2} maxLength={1000} {...common} onChange={(e) => set(e.target.value)} />
-            ) : (
-              <SelectField
-                key={q.id}
-                label={label}
-                placeholder="Choisir"
-                {...common}
-                onChange={(e) => set(e.target.value)}
-                options={q.type === 'YES_NO' ? [{ value: 'YES', label: 'Oui' }, { value: 'NO', label: 'Non' }] : q.options.map((o) => ({ value: o, label: o }))}
-              />
-            );
-          })}
+          <ScreeningFields questions={questions} answers={answers} onChange={setAnswers} />
         </span>
       )}
       {writing && (

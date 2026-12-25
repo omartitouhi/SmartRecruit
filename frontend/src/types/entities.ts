@@ -359,6 +359,14 @@ export interface Company {
   /** BE-SUB-01 — absent = offre gratuite. */
   plan?: SubscriptionPlan;
   planSince?: string | null;
+  /** BE-COMP-17 — adresse du site carrières, `/careers/<slug>`. */
+  slug?: string;
+}
+
+/** Candidature d'un compte dont l'email n'est pas encore vérifié : elle part à la vérification (BE-APP-11). */
+export interface PendingApplication {
+  jobId: string;
+  createdAt: string;
 }
 
 export type SubscriptionPlan = 'FREE' | 'PREMIUM';

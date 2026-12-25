@@ -5,6 +5,8 @@
 export type Audience = 'candidate' | 'visitor' | 'member';
 
 export const jobPath = (id: string, audience: Audience = 'visitor') => `${audience === 'candidate' ? '/candidate' : ''}/jobs/${id}`;
+/** Recherche d'offres : le portail public, ou celle de l'espace candidat. */
+export const jobsPath = (audience: Audience = 'visitor') => (audience === 'candidate' ? '/candidate/jobs' : '/jobs');
 export const companyPath = (id: string, audience: Audience = 'visitor') =>
   `${audience === 'candidate' ? '/candidate' : ''}/companies/${id}`;
 

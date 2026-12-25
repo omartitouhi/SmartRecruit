@@ -34,6 +34,7 @@ import type {
   SupportRequest,
   Webhook,
 } from '../../types';
+import type { ScreeningReply } from '../applications';
 import bannerImage from '../../assets/tunis-avenue-habib-bourguiba.jpg';
 import coverImage from '../../assets/demo-cover.jpg';
 import { siteLocation } from '../../lib/companyPage';
@@ -59,6 +60,8 @@ export interface MockDb {
   companies: Company[];
   jobs: Job[];
   applications: Application[];
+  /** BE-APP-11 */
+  pendingApplications: { jobId: string; candidateId: string; coverLetter?: string; answers?: ScreeningReply[]; createdAt: string }[];
   audit: AuditLogEntry[];
   /** Nom du fichier CV par candidat (le contenu reste en mémoire pendant la session). */
   cvFiles: Record<string, string>;
@@ -129,7 +132,7 @@ export interface MockAttempt {
   score: number | null;
 }
 
-export const DB_VERSION = 21;
+export const DB_VERSION = 22;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -403,6 +406,7 @@ export function createSeed(): MockDb {
     {
       id: '6c307511-b2b9-437a-a8df-6ec4ce4a2bbd',
       name: 'Carthage Fret',
+      slug: 'carthage-fret',
       plan: 'PREMIUM',
       planSince: '2026-09-01T09:00:00Z',
       sector: 'Transport et logistique',
@@ -440,6 +444,7 @@ export function createSeed(): MockDb {
     {
       id: '371ecd7b-27cd-4130-8722-9389571aa876',
       name: 'Kerkennah Data',
+      slug: 'kerkennah-data',
       sector: 'Données et IA',
       description: 'Cabinet de data engineering à Sfax, au service des industriels du Sahel.',
       logoUrl: null,
@@ -454,6 +459,7 @@ export function createSeed(): MockDb {
     {
       id: '1a2a73ed-562b-4f79-8374-59eef50bea63',
       name: 'Sahel Énergie',
+      slug: 'sahel-energie',
       sector: 'Énergie',
       description: 'Exploitation de centrales solaires dans le Sahel tunisien.',
       logoUrl: null,
@@ -462,6 +468,7 @@ export function createSeed(): MockDb {
     {
       id: '5be6128e-18c2-4797-a142-ea7d17be3111',
       name: 'Atlas Mobile',
+      slug: 'atlas-mobile',
       sector: 'Applications mobiles',
       description: 'Studio d’applications mobiles pour la banque et l’assurance.',
       logoUrl: null,
@@ -724,6 +731,7 @@ export function createSeed(): MockDb {
     version: DB_VERSION,
     accounts,
     emailVerifications: [],
+    pendingApplications: [],
     profiles,
     deletedCandidates: [deletedId],
     companies,

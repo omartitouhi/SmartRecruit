@@ -6,13 +6,14 @@ import { EVALUATION_CRITERIA, isEvaluable, OPINION_MAX, summarizeEvaluations } f
 import { interviewState, STATUS_MESSAGE_MAX, validateInterview, validateProposal } from '../../lib/interview';
 import {
   APPLICATION_STATUS_TRANSITIONS,
+  type Account,
   type Application,
   type ApplicationNote,
   type Interview,
   type InterviewRequest,
   type UpcomingInterview,
 } from '../../types';
-import type { ApplicationsApi, NoteRequest } from '../applications';
+import type { ApplicationsApi, NoteRequest, ScreeningReply } from '../applications';
 import { generateInterviewQuestions } from './interviewQuestions';
 import { computeMatch, missingSkills } from './scoring';
 import {
@@ -112,63 +113,106 @@ function canReadNotes(applicationId: string) {
   return { account, application };
 }
 
+/** BE-APP-01: the checks of an application, in the contract order. */
+function checkApplication(account: Account, jobId: string, coverLetter: string | undefined, answers: ScreeningReply[]) {
+  closeExpiredJobs();
+  const job = findJob(jobId);
+  if (job.status !== 'PUBLISHED') throw new HttpError(409, 'Cette offre n’accepte plus de candidatures.');
+  if (deadlinePassed(job.applicationDeadline)) throw new HttpError(409, 'La date limite de candidature est dépassée.');
+  const profile = findProfile(account.id);
+  if (!profile || !profile.cvUrl) {
+    throw new HttpError(422, 'Complétez votre profil et déposez votre CV avant de postuler.');
+  }
+  if (db.applications.some((a) => a.jobId === jobId && a.candidateId === account.id && a.status !== 'WITHDRAWN')) {
+    throw new HttpError(409, 'Vous avez déjà postulé à cette offre.');
+  }
+  const letter = coverLetter?.trim() || null;
+  if (letter && letter.length > COVER_LETTER_MAX) {
+    throw new HttpError(400, 'Requête invalide', { coverLetter: `${COVER_LETTER_MAX} caractères maximum` });
+  }
+  // BE-JOB-09: same checks as application-service.
+  const screeningAnswers = (job.screeningQuestions ?? []).map((q) => {
+    const answer = answers.find((a) => a.questionId === q.id)?.answer.trim() || null;
+    if (!answer && q.required) throw new HttpError(400, `Réponse obligatoire : ${q.text}`);
+    const choices = q.type === 'YES_NO' ? ['YES', 'NO'] : q.options;
+    if (answer && q.type !== 'TEXT' && !choices.includes(answer)) throw new HttpError(400, `Réponse non proposée : ${q.text}`);
+    return { questionId: q.id, question: q.text, answer, matches: q.expectedAnswer ? q.expectedAnswer === answer : null };
+  });
+  return { job, profile, letter, screeningAnswers };
+}
+
+function send(account: Account, jobId: string, coverLetter?: string, answers: ScreeningReply[] = []) {
+  const { job, profile, letter, screeningAnswers } = checkApplication(account, jobId, coverLetter, answers);
+  const referral = db.referrals.find((r) => r.jobId === jobId && r.email === account.email.toLowerCase());
+  const stamp = now();
+  const application: Application = {
+    id: uuid(),
+    jobId,
+    candidateId: account.id,
+    status: 'RECEIVED',
+    matchScore: null,
+    appliedAt: stamp,
+    statusHistory: [{ status: 'RECEIVED', changedAt: stamp, changedBy: account.id, message: null }],
+    coverLetter: letter,
+    interview: null,
+    notesCount: null,
+    averageRating: null,
+    anonymous: Boolean(job.anonymous),
+    screeningAnswers,
+    outOfCriteria: screeningAnswers.some((a) => a.matches === false),
+    referredBy: referral?.referrerId ?? null,
+  };
+  db.applications.push(application);
+  save();
+  setTimeout(() => {
+    const stored = db.applications.find((a) => a.id === application.id);
+    if (stored && !stored.matchScore) {
+      stored.matchScore = computeMatch(profile, job);
+      save();
+    }
+  }, SCORE_DELAY_MS);
+  return forCandidate(application);
+}
+
+/** BE-APP-11: what waited for the email to be verified; an application refused in the meantime is dropped. */
+function sendPending(account: Account) {
+  const waiting = db.pendingApplications.filter((p) => p.candidateId === account.id);
+  if (!waiting.length) return;
+  db.pendingApplications = db.pendingApplications.filter((p) => p.candidateId !== account.id);
+  for (const { jobId, coverLetter, answers } of waiting) {
+    try {
+      send(account, jobId, coverLetter, answers);
+    } catch {
+      // The real service tells the candidate with a notification.
+    }
+  }
+  save();
+}
+
 export const mockApplicationsApi: ApplicationsApi = {
-  async apply(jobId, coverLetter, answers = []) {
+  async apply(jobId, coverLetter, answers) {
     await delay(500);
     const account = requireRole('CANDIDATE');
     requireVerifiedEmail(account);
-    closeExpiredJobs();
-    const job = findJob(jobId);
-    if (job.status !== 'PUBLISHED') throw new HttpError(409, 'Cette offre n’accepte plus de candidatures.');
-    if (deadlinePassed(job.applicationDeadline)) throw new HttpError(409, 'La date limite de candidature est dépassée.');
-    const profile = findProfile(account.id);
-    if (!profile || !profile.cvUrl) {
-      throw new HttpError(422, 'Complétez votre profil et déposez votre CV avant de postuler.');
-    }
-    if (db.applications.some((a) => a.jobId === jobId && a.candidateId === account.id && a.status !== 'WITHDRAWN')) {
-      throw new HttpError(409, 'Vous avez déjà postulé à cette offre.');
-    }
-    const letter = coverLetter?.trim() || null;
-    if (letter && letter.length > COVER_LETTER_MAX) {
-      throw new HttpError(400, 'Requête invalide', { coverLetter: `${COVER_LETTER_MAX} caractères maximum` });
-    }
-    // BE-JOB-09: same checks as application-service.
-    const screeningAnswers = (job.screeningQuestions ?? []).map((q) => {
-      const answer = answers.find((a) => a.questionId === q.id)?.answer.trim() || null;
-      if (!answer && q.required) throw new HttpError(400, `Réponse obligatoire : ${q.text}`);
-      const choices = q.type === 'YES_NO' ? ['YES', 'NO'] : q.options;
-      if (answer && q.type !== 'TEXT' && !choices.includes(answer)) throw new HttpError(400, `Réponse non proposée : ${q.text}`);
-      return { questionId: q.id, question: q.text, answer, matches: q.expectedAnswer ? q.expectedAnswer === answer : null };
-    });
-    const referral = db.referrals.find((r) => r.jobId === jobId && r.email === account.email.toLowerCase());
-    const stamp = now();
-    const application: Application = {
-      id: uuid(),
-      jobId,
-      candidateId: account.id,
-      status: 'RECEIVED',
-      matchScore: null,
-      appliedAt: stamp,
-      statusHistory: [{ status: 'RECEIVED', changedAt: stamp, changedBy: account.id, message: null }],
-      coverLetter: letter,
-      interview: null,
-      notesCount: null,
-      averageRating: null,
-      anonymous: Boolean(job.anonymous),
-      screeningAnswers,
-      outOfCriteria: screeningAnswers.some((a) => a.matches === false),
-      referredBy: referral?.referrerId ?? null,
-    };
-    db.applications.push(application);
+    return send(account, jobId, coverLetter, answers);
+  },
+
+  async applyPending(jobId, coverLetter, answers) {
+    await delay();
+    const account = requireRole('CANDIDATE');
+    if (account.emailVerified !== false) throw new HttpError(409, 'Votre adresse e-mail est vérifiée : postulez directement.');
+    checkApplication(account, jobId, coverLetter, answers ?? []);
+    const createdAt = now();
+    db.pendingApplications = db.pendingApplications.filter((p) => p.candidateId !== account.id || p.jobId !== jobId);
+    db.pendingApplications.push({ jobId, candidateId: account.id, coverLetter, answers, createdAt });
     save();
-    setTimeout(() => {
-      const stored = db.applications.find((a) => a.id === application.id);
-      if (stored && !stored.matchScore) {
-        stored.matchScore = computeMatch(profile, job);
-        save();
-      }
-    }, SCORE_DELAY_MS);
-    return forCandidate(application);
+    return { jobId, createdAt };
+  },
+
+  async pending() {
+    await delay();
+    const account = requireRole('CANDIDATE');
+    return db.pendingApplications.filter((p) => p.candidateId === account.id).map(({ jobId, createdAt }) => ({ jobId, createdAt }));
   },
 
   async exportCsv(jobId) {
@@ -256,6 +300,7 @@ export const mockApplicationsApi: ApplicationsApi = {
   async mine() {
     await delay();
     const account = requireRole('CANDIDATE');
+    if (account.emailVerified !== false) sendPending(account);
     return db.applications
       .filter((a) => a.candidateId === account.id)
       .sort((a, b) => b.appliedAt.localeCompare(a.appliedAt))

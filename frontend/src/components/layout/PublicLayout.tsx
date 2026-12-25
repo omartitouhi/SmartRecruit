@@ -17,6 +17,9 @@ export function PublicLayout() {
         <div className="bar__in">
           <Brand />
           <nav className="nav nav--public" aria-label="Navigation principale">
+            <NavLink className="nav__link" to="/jobs">
+              Offres
+            </NavLink>
             <a className="nav__link" href="/#candidats">
               Candidats
             </a>

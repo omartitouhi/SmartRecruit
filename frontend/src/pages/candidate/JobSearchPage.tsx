@@ -2,14 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { jobsApi, type Facet } from '../../api/jobs';
 import { CreateAlertButton } from '../../components/domain/JobAlerts';
-import { JobMeta } from '../../components/domain/JobMeta';
-import { JobTags } from '../../components/domain/JobTags';
-import { SaveJobButton } from '../../components/domain/SaveJobButton';
+import { JobList } from '../../components/domain/JobList';
 import { Button } from '../../components/ui/Button';
 import { SelectField, TextField } from '../../components/ui/Field';
 import { EmptyState, ErrorState, SkeletonRows } from '../../components/ui/States';
-import { Tag } from '../../components/ui/Tag';
-import { CATEGORY_LABEL, CONTRACT_LABEL, deadlineLabel, formatDateShort, LEVEL_LABEL, pluralize, WORK_MODE_LABEL } from '../../lib/format';
+import type { Audience } from '../../lib/audience';
+import { CATEGORY_LABEL, CONTRACT_LABEL, LEVEL_LABEL, pluralize, WORK_MODE_LABEL } from '../../lib/format';
 import { BENEFIT_MAX, BENEFIT_SUGGESTIONS, TAG_MAX } from '../../lib/offerLists';
 import { COMMON_LANGUAGES } from '../../lib/skills';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
@@ -73,8 +71,9 @@ const Suggestions = ({ id, items }: { id: string; items: string[] }) => (
   </datalist>
 );
 
-export function JobSearchPage() {
-  useDocumentTitle('Offres');
+/** Recherche d'offres : dans l'espace candidat, ou sur le portail public ouvert à tous (FE-JOB-25). */
+export function JobSearchPage({ audience = 'candidate' }: { audience?: Audience }) {
+  useDocumentTitle(audience === 'candidate' ? 'Offres' : 'Offres d’emploi');
   const [params, setParams] = useSearchParams();
   const filters: Filters = {
     keyword: params.get('keyword') ?? '',
@@ -134,26 +133,30 @@ export function JobSearchPage() {
     <div className="page">
       <header className="page-head">
         <div>
-          <h1 className="page-head__title">Offres</h1>
+          <h1 className="page-head__title">{audience === 'candidate' ? 'Offres' : 'Offres d’emploi'}</h1>
           <p className="page-head__text">
-            Parcourez les offres publiées. Ouvrez-en une pour lire le détail, voir votre score et postuler.
+            {audience === 'candidate'
+              ? 'Parcourez les offres publiées. Ouvrez-en une pour lire le détail, voir votre score et postuler.'
+              : 'Parcourez les offres publiées et postulez en quelques minutes, sans créer de compte avant.'}
           </p>
         </div>
-        <div className="detail-actions">
-          <CreateAlertButton
-            search={{
-              keyword: filters.keyword,
-              location: filters.location,
-              skills: splitSkills(filters.skills),
-              contractType: filters.contractType || null,
-              experienceLevel: filters.experienceLevel || null,
-            }}
-            ignored={Boolean(filters.workMode || filters.minSalary || extras)}
-          />
-          <Link className="text-link" to="/candidate/recommendations">
-            Voir mes recommandations
-          </Link>
-        </div>
+        {audience === 'candidate' && (
+          <div className="detail-actions">
+            <CreateAlertButton
+              search={{
+                keyword: filters.keyword,
+                location: filters.location,
+                skills: splitSkills(filters.skills),
+                contractType: filters.contractType || null,
+                experienceLevel: filters.experienceLevel || null,
+              }}
+              ignored={Boolean(filters.workMode || filters.minSalary || extras)}
+            />
+            <Link className="text-link" to="/candidate/recommendations">
+              Voir mes recommandations
+            </Link>
+          </div>
+        )}
       </header>
 
       <section className="stack" aria-labelledby="all-title">
@@ -299,39 +302,7 @@ export function JobSearchPage() {
             <p className="muted" aria-live="polite">
               {pluralize(results.data.totalElements, 'offre')}
             </p>
-            <ul className="job-list panel panel--flush">
-              {results.data.content.map((job) => {
-                const deadline = deadlineLabel(job.applicationDeadline);
-                return (
-                  <li key={job.id} className="job-list__item">
-                    <Link to={`/candidate/jobs/${job.id}`} className="job-row">
-                      <span className="job-row__main">
-                        <span className="job-row__title">{job.title}</span>
-                        <JobMeta
-                          companyName={job.companyName}
-                          location={job.location}
-                          contractType={job.contractType}
-                          experienceLevel={job.experienceLevel}
-                          workMode={job.workMode}
-                          salaryMin={job.salaryMin}
-                          salaryMax={job.salaryMax}
-                          category={job.category}
-                        />
-                      </span>
-                      <span className="job-row__side">
-                        <span className="muted">Publiée le {formatDateShort(job.publishedAt)}</span>
-                        {deadline && deadline.tone !== 'grey' && <Tag tone={deadline.tone}>{deadline.label}</Tag>}
-                        <span className="job-row__cta">Voir l’offre</span>
-                      </span>
-                    </Link>
-                    {job.saved !== null && job.saved !== undefined && (
-                      <SaveJobButton jobId={job.id} saved={job.saved} title={job.title} compact />
-                    )}
-                    <JobTags tags={job.tags} search={params} />
-                  </li>
-                );
-              })}
-            </ul>
+            <JobList jobs={results.data.content} audience={audience} search={params} />
             {results.data.totalPages > 1 && (
               <nav className="pager" aria-label="Pagination">
                 <Button variant="ghost" disabled={page === 0} onClick={() => apply(filters, page - 1)}>
