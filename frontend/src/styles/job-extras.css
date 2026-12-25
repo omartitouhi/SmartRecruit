@@ -623,12 +623,20 @@
 }
 
 /* Recruiter copilot (FE-COPILOT-01): answers with sources and actions to confirm. */
-.chat--copilot {
+.chat--copilot:not([hidden]) {
+  display: flex;
+  flex-direction: column;
   width: min(480px, calc(100vw - 2 * var(--space-4)));
+  max-height: calc(100dvh - 2 * var(--space-4));
 }
 
 .chat--copilot .chat__log {
   max-height: min(56vh, 620px);
+  min-height: 0;
+}
+
+.chat--copilot .chat__head {
+  flex-wrap: wrap;
 }
 
 .chat__examples,
