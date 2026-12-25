@@ -125,6 +125,8 @@ Internes :
 - `GET /internal/v1/candidates/{id}/readiness` → `{profileComplete, hasCv, cvAnalysisStatus, cvParsedAt|null, skills[CandidateSkill], languages[{language, level|null}]}` ;
   `profileComplete` = prénom, nom, email renseignés ; `skills` = compétences du profil avec niveau (AI-MATCH-05) et `languages` = langues
   avec niveau CECRL (AI-MATCH-06), lues par application-service pour le score ; 404 si pas de profil.
+- `POST /internal/v1/candidates/groups` `[candidateId]` (1000 au plus, 400 au-delà) → `{"<id>": {education|null, location|null, experience|null}}`
+  (BE-FAIR-02) : tranches seulement (`BAC`…`BAC_8`, ville, `UNDER_2|FROM_2_TO_5|FROM_5_TO_8|OVER_8`) ; un compte supprimé est absent.
 - `GET /internal/v1/candidates/{id}/preferences` → `CandidatePreferences` (BE-USER-13), lu par job-service pour les recommandations
   (AI-REC-05) ; 404 si pas de profil.
 - `POST /internal/v1/candidates/{id}/inactivity-purge` → 204 (BE-SEC-06) : appelé par le job de purge RGPD d'auth-service pour
@@ -199,7 +201,7 @@ requises, sinon 3 (50/30/20, résultat inchangé). `minEducation` fixe le diplô
 Internes :
 - `GET /internal/v1/applications/counts?jobIds=a,b` → `{ "<jobId>": n }` (hors `WITHDRAWN`).
 - `GET /internal/v1/applications/stats?companyId=` (optionnel) → `{total, byStatus{...}, averageMatchScore|null, accepted, decided, acceptanceRate|null}` (`decided` = `ACCEPTED`+`REJECTED`).
-- `GET /internal/v1/candidates/{candidateId}/export` (BE-USER-05) → `{applications, messages, interviews, notifications}` du candidat
+- `GET /internal/v1/candidates/{candidateId}/export` (BE-USER-05) → `{applications, messages, interviews, notifications, …, humanReviews}` du candidat
   (forme ci-dessus, §1 ; listes vides sans donnée), candidatures et notifications les plus récentes d'abord.
 - Audit : changement de statut → événement `audit.recorded` sur RabbitMQ, ou `POST {dashboard}/internal/v1/audit-events` sans RabbitMQ
   (BE-OPS-13, voir `docs/DEVOPS.md`) ; analyse d'offre et score de candidature passent de même par la file `ai-service.jobs`.
@@ -250,7 +252,7 @@ Interne : `POST /internal/v1/audit-events` `{actorId, action, resourceType, reso
 Actions : `CV_VIEWED`, `PROFILE_VIEWED`, `APPLICATION_STATUS_CHANGED`, `USER_STATUS_CHANGED`, `JOB_MODERATED`,
 `PERSONAL_DATA_EXPORTED` (BE-USER-05, `resourceType` `CANDIDATE`), `ACCOUNT_PURGED_INACTIVE` (BE-SEC-06, acteur SYSTEM =
 UUID nul, `resourceType` `CANDIDATE`), `COMPANY_REVIEW_PUBLISHED` et `COMPANY_REVIEW_HIDDEN` (`BE-COMP-06`, `resourceType`
-`COMPANY_REVIEW`).
+`COMPANY_REVIEW`), `HUMAN_REVIEW_REQUESTED` et `HUMAN_REVIEW_ANSWERED` (`BE-FAIR-03`, `resourceType` `APPLICATION`).
 Un module source d'une statistique indisponible ne casse pas la réponse : la valeur concernée est `null` (compteurs : 0 documenté).
 
 ## 6. Frontend
@@ -850,3 +852,27 @@ par `public/widget.js`, seule page que d'autres sites peuvent afficher dans un c
 ```html
 <script src="https://<domaine>/widget.js" data-company="<slug>" async></script>
 ```
+
+### 7.16 Centre d'équité de l'IA — application-service (`BE-FAIR-01` à `03`, `FE-FAIR-01` à `03`)
+
+| Méthode et chemin | Rôle | Corps / réponse |
+|---|---|---|
+| `GET /api/v1/applications/fairness?jobId=&from=&to=` | RECRUITER (son entreprise), ADMIN (toutes) | rapport ci-dessous ; `from`/`to` : jours inclus de dépôt ; 403 sans entreprise, 503 si user-service ne répond pas |
+| `POST /api/v1/applications/{id}/human-review` | CANDIDATE propriétaire | `{reason?(≤1000)}` → 201 `{id, applicationId, reason, requestedAt, answeredAt, outcome, message}` ; **409** sans score ni refus, candidature acceptée ou retirée, demande en attente, ou déjà traitée (sauf nouveau refus depuis) |
+| `GET /api/v1/applications/human-reviews/me` | CANDIDATE | ses demandes, la plus récente d'abord, sans l'identité du recruteur |
+| `GET /api/v1/applications/human-reviews?jobId=` | RECRUITER | demandes de son entreprise, en attente d'abord ; ajoute `jobId, candidateId, anonymous, applicationStatus, score, decidedBy, answeredBy` |
+| `PATCH /api/v1/applications/human-reviews/{id}` | RECRUITER de l'entreprise | `{outcome: CONFIRMED\|SCORE_SET_ASIDE\|REOPENED, message(req ≤2000)}` ; 409 si déjà traitée ou retirée |
+
+Rapport : `{applications, scored, averageScore|null, minGroupSize, dimensions: [{key: EDUCATION|LOCATION|EXPERIENCE, usedByScore,
+groups: [{key, applications, candidates, averageScore|null, interviewRate|null, acceptanceRate|null}], hiddenApplications, unknownApplications,
+gaps: [{measure: SCORE|INTERVIEW|ACCEPTANCE, group, value, reference, referenceValue, level: ALERT|WATCH}]}], engines: [{engine|null, model|null,
+scores, averageScore, firstAt|null, lastAt|null}], humanReviews: {pending, answered, changed, averageAnswerDays|null}}`.
+
+- Candidatures retirées exclues. Un groupe de moins de 5 candidats n'est pas montré (compté dans `hiddenApplications`), une mesure qui repose
+  sur moins de 5 candidats vaut `null`.
+- Écart signalé : taux inférieur à 80 % de celui du meilleur groupe (règle des quatre cinquièmes), ou score moyen inférieur d'au moins 10 points.
+  `ALERT` si les deux groupes ont au moins 20 candidats et que la différence est significative à 5 %, sinon `WATCH`.
+- Le genre et l'origine ne sont ni collectés ni déduits. Un écart n'est pas une preuve de discrimination.
+- `REOPENED` : seulement sur une candidature `REJECTED`, qui repasse `IN_REVIEW` (seule sortie de `REJECTED`), avec le webhook et l'audit d'un
+  changement de statut. `SCORE_SET_ASIDE` signale le score comme écarté dans le classement, sans le modifier.
+- Les recruteurs sont notifiés de la demande, le candidat de la réponse (application et e-mail). Audit : `HUMAN_REVIEW_REQUESTED`, `HUMAN_REVIEW_ANSWERED`.

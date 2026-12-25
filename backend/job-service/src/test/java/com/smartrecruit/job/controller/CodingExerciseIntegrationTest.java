@@ -212,6 +212,8 @@ class CodingExerciseIntegrationTest extends JobApiTest {
                 .andExpect(jsonPath("$[0].cases[1].output").value("ZeroDivisionError"))
                 .andExpect(jsonPath("$[0].cases[0].expected").value("42-secret"));
         assertThat(badges.count()).isEqualTo(1);
+        // BE-PIPE-04: the pipeline hears of it once the code is graded.
+        assertThat(BACKENDS.awaitCallsTo("/internal/v1/applications/test-passed", 1)).hasSize(1);
         review(rival).andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/jobs/" + jobId + "/test/results/" + UUID.randomUUID()).with(as(recruiter, "RECRUITER")))
                 .andExpect(status().isNotFound());

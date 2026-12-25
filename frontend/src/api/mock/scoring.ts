@@ -192,7 +192,8 @@ export function computeMatch(profile: CandidateProfile, job: Job): MatchScore {
 
   const score = Math.min(100, round1(criteria.reduce((sum, c) => sum + c.contribution, 0)));
   const mandatory = missingMandatorySkills(profile, job);
-  if (!mandatory.length) return { score, criteria };
+  const traced = { engine: 'rules' as const, computedAt: new Date().toISOString() };
+  if (!mandatory.length) return { score, criteria, ...traced };
   // AI-MATCH-05: a missing mandatory skill caps the global score.
-  return { score: Math.min(score, MANDATORY_CAP), criteria, uncappedScore: score, cappedAt: MANDATORY_CAP, missingMandatorySkills: mandatory };
+  return { score: Math.min(score, MANDATORY_CAP), criteria, uncappedScore: score, cappedAt: MANDATORY_CAP, missingMandatorySkills: mandatory, ...traced };
 }

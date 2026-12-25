@@ -145,6 +145,8 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   ACCOUNT_PURGED_INACTIVE: 'Compte supprimé pour inactivité',
   COMPANY_REVIEW_PUBLISHED: 'Avis publié',
   COMPANY_REVIEW_HIDDEN: 'Avis masqué',
+  HUMAN_REVIEW_REQUESTED: 'Revue humaine demandée',
+  HUMAN_REVIEW_ANSWERED: 'Revue humaine répondue',
   JOB_REPORTS_DISMISSED: 'Signalements d’offre rejetés',
   SUPPORT_REQUEST_HANDLED: 'Demande au support traitée',
   APPLICATIONS_EXPORTED: 'Candidatures exportées',

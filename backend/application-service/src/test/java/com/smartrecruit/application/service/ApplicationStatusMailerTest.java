@@ -1,5 +1,6 @@
 package com.smartrecruit.application.service;
 
+import com.smartrecruit.application.fairness.HumanReview.Outcome;
 import com.smartrecruit.application.mail.MailDeliveryProperties;
 import com.smartrecruit.application.model.ApplicationStatus;
 import org.junit.jupiter.api.Test;
@@ -38,5 +39,14 @@ class ApplicationStatusMailerTest {
         assertThat(mailer.interviewConfirmedBody("Data Engineer", jobId, at, java.time.ZoneId.of("Europe/Paris"))).contains("l'offre « Data Engineer »",
                 "jeudi 4 mars 2027 à 10:30 (heure de Paris)", "https://app.test/recruiter/jobs/" + jobId + "/candidates");
         assertThat(mailer.interviewConfirmedBody(null, jobId, at, java.time.ZoneId.of("Europe/Paris"))).contains("une offre");
+    }
+
+    @Test
+    void humanReviewBodySaysWhatChangesAndWhy() {
+        assertThat(mailer.humanReviewBody("Data Engineer", Outcome.REOPENED, "Votre dossier mérite un entretien"))
+                .contains("l'offre « Data Engineer » : elle est de nouveau à l'étude", "Votre dossier mérite un entretien",
+                        "https://app.test/candidate/applications");
+        assertThat(mailer.humanReviewBody(null, Outcome.CONFIRMED, "Vu")).contains("une offre : rien ne change");
+        assertThat(mailer.humanReviewBody(null, Outcome.SCORE_SET_ASIDE, "Vu")).contains("votre score ne sera plus pris en compte");
     }
 }

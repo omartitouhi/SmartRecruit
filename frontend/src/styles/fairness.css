@@ -1,0 +1,111 @@
+/* FE-FAIR — fairness centre and human reviews */
+.fairness__gaps,
+.human-reviews {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fairness__gaps > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.fairness__table th[scope='row'] {
+  text-align: left;
+  white-space: nowrap;
+}
+
+.fairness__table tr:last-child > th[scope='row'] {
+  border-bottom: 0;
+}
+
+.fairness__note {
+  margin-top: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.fairness__note + .fairness__note {
+  margin-top: var(--space-1);
+}
+
+.fairness__tile-detail {
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.fairness__measure {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.fairness__track {
+  flex: 0 0 96px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--grey);
+}
+
+.fairness__bar {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 4px;
+  background: var(--meter);
+}
+
+.fairness__value {
+  color: var(--strong);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fairness__method {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding-left: var(--space-5);
+  max-width: 75ch;
+}
+
+details.panel > summary {
+  cursor: pointer;
+}
+
+.human-reviews > li {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line); /* taste-skill-ignore: option D (minimalist-ui) separates with 1px #EAEAEA dividers */
+}
+
+.human-review__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.human-review__text {
+  max-width: 75ch;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.score-engine {
+  margin-top: var(--space-3);
+  font-size: var(--text-xs);
+}
+
+@media (max-width: 640px) {
+  .fairness__track {
+    flex-basis: 48px;
+  }
+}

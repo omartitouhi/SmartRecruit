@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { applicationsApi, type StatusChangeOptions } from '../../api/applications';
 import { candidatesApi } from '../../api/candidates';
 import { pipelinesApi } from '../../api/pipelines';
+import { fairnessApi } from '../../api/fairness';
 import { jobsApi } from '../../api/jobs';
 import { ApplicationSummaryCard } from '../../components/domain/ApplicationSummaryCard';
 import { AvailableTag } from '../../components/domain/AvailableTag';
@@ -51,7 +52,7 @@ import { canJoinRoom, draftErrors, draftToRequest, interviewDraft, interviewStat
 import { destinations, mainMoves, placeOf, placesOf, standardPipeline, type Place } from '../../lib/pipeline';
 import { REJECTION_OPTIONS } from '../../lib/rejection';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
-import { type Application, type ApplicationStatus, type CandidateView, type RejectionReason, type TestResult } from '../../types';
+import { type Application, type ApplicationStatus, type CandidateView, type RejectionReason, type TeamHumanReview, type TestResult } from '../../types';
 import { buildRankingCsv, rowName, type RankingRow } from './rankingCsv';
 
 type Row = RankingRow;
@@ -79,14 +80,18 @@ const FILTERS: { id: Filter; label: string; match: (s: ApplicationStatus) => boo
 ];
 
 /** « Hors critères » (BE-JOB-09), « Cooptée par … » (FE-APP-10) et note du test (FE-JOB-12). */
-function ApplicationBadges({ application, test }: { application: Application; test?: TestResult }) {
+function ApplicationBadges({ application, test, review }: { application: Application; test?: TestResult; review?: TeamHumanReview }) {
   const referrer = useAsync(
     () => (application.referredBy ? recruitersApi.get(application.referredBy).then(recruiterName, () => 'un collègue') : Promise.resolve(null)),
     [application.referredBy],
   ).data;
-  if (!application.outOfCriteria && !application.referredBy && !test) return null;
+  const setAside = review?.outcome === 'SCORE_SET_ASIDE';
+  const waiting = review && !review.answeredAt;
+  if (!application.outOfCriteria && !application.referredBy && !test && !setAside && !waiting) return null;
   return (
     <span className="job-meta__tags">
+      {waiting && <Tag tone="yellow">Revue humaine demandée</Tag>}
+      {setAside && <Tag tone="yellow">Score écarté</Tag>}
       {application.outOfCriteria && <Tag tone="yellow">Hors critères</Tag>}
       {application.referredBy && <Tag tone="blue">Cooptée par {referrer ?? '…'}</Tag>}
       {test && (
@@ -142,6 +147,8 @@ export function CandidateRankingPage() {
   const places = placesOf(pipeline.data ?? standardPipeline());
   // Scores of the technical test, a bonus next to the matching score (FE-JOB-12).
   const tests = useAsync(() => testsApi.results(jobId).catch(() => []), [jobId]).data ?? [];
+  // Human reviews asked by the candidates, a bonus as well (FE-FAIR-03).
+  const reviews = useAsync(() => fairnessApi.reviews(jobId).catch(() => []), [jobId]).data ?? [];
   const [checked, setChecked] = useState<string[]>([]);
   const [comparing, setComparing] = useState(false);
   const [compareIssue, setCompareIssue] = useState<string | null>(null);
@@ -363,7 +370,11 @@ export function CandidateRankingPage() {
                   <ScoreChip score={application.matchScore?.score} />
                   <TeamRating application={application} />
                 </span>
-                <ApplicationBadges application={application} test={tests.find((t) => t.candidateId === application.candidateId)} />
+                <ApplicationBadges
+                  application={application}
+                  test={tests.find((t) => t.candidateId === application.candidateId)}
+                  review={reviews.find((r) => r.applicationId === application.id)}
+                />
               </>
             )}
           />
@@ -422,7 +433,11 @@ export function CandidateRankingPage() {
                             <Headline candidate={candidate} />
                           </span>
                         </span>
-                        <ApplicationBadges application={application} test={tests.find((t) => t.candidateId === application.candidateId)} />
+                        <ApplicationBadges
+                          application={application}
+                          test={tests.find((t) => t.candidateId === application.candidateId)}
+                          review={reviews.find((r) => r.applicationId === application.id)}
+                        />
                         <ApplicationSummaryCard candidateId={application.candidateId} jobId={application.jobId} />
                       </td>
                       <td>

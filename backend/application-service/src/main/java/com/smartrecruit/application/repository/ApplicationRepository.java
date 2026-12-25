@@ -56,6 +56,21 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID> 
 
     List<Application> findByCompanyIdAndJobIdAndStatusNot(UUID companyId, UUID jobId, ApplicationStatus excluded);
 
+    /**
+     * BE-FAIR-02: rows of {@code [id, candidateId, status, matchScore]} of the applications other than {@code excluded} made in
+     * {@code [from, to)}; {@code company} or {@code job} equal to {@code any} is no filter.
+     */
+    @Query("select a.id, a.candidateId, a.status, a.matchScore from Application a where a.status <> :excluded "
+            + "and (:company = :any or a.companyId = :company) and (:job = :any or a.jobId = :job) "
+            + "and a.appliedAt >= :from and a.appliedAt < :to")
+    List<Object[]> fairnessRows(UUID company, UUID job, UUID any, ApplicationStatus excluded, Instant from, Instant to);
+
+    /** Same scope: the applications that went through one of {@code reached}, whatever came next. */
+    @Query("select distinct a.id from Application a join a.statusHistory h where h.status in :reached "
+            + "and (:company = :any or a.companyId = :company) and (:job = :any or a.jobId = :job) "
+            + "and a.appliedAt >= :from and a.appliedAt < :to")
+    List<UUID> fairnessReached(UUID company, UUID job, UUID any, Collection<ApplicationStatus> reached, Instant from, Instant to);
+
     /** Interviews of a company from {@code from} on, soonest first (EXT-APP-02). */
     @Query("select a from Application a where a.companyId = :companyId and a.status = :status "
             + "and a.interview.scheduledAt >= :from order by a.interview.scheduledAt asc, a.id asc")

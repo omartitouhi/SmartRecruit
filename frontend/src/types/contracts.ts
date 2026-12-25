@@ -22,6 +22,10 @@ export interface MatchScore {
   uncappedScore?: number;
   cappedAt?: number;
   missingMandatorySkills?: string[];
+  /** BE-FAIR-01 — ce qui a calculé le score (`model` : seulement avec `llm`) ; absents des scores plus anciens. */
+  engine?: 'rules' | 'llm';
+  model?: string;
+  computedAt?: string;
 }
 
 export interface ParsedExperience {
