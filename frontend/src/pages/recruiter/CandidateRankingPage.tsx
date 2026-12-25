@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { applicationsApi, type StatusChangeOptions } from '../../api/applications';
 import { candidatesApi } from '../../api/candidates';
 import { pipelinesApi } from '../../api/pipelines';
+import { firstInterviewsApi } from '../../api/firstInterviews';
 import { fairnessApi } from '../../api/fairness';
 import { jobsApi } from '../../api/jobs';
 import { ApplicationSummaryCard } from '../../components/domain/ApplicationSummaryCard';
@@ -11,6 +12,7 @@ import { BulkActions } from '../../components/domain/BulkActions';
 import { CandidateAvatar } from '../../components/domain/CandidateAvatar';
 import { CandidateComparison } from '../../components/domain/CandidateComparison';
 import { CandidateCareer, CandidateExtras, CandidateFacts } from '../../components/domain/CandidateSummary';
+import { FirstInterviewPanel, type InviteToFirstInterview } from '../../components/domain/FirstInterviewPanel';
 import { InterviewEvaluationPanel } from '../../components/domain/InterviewEvaluationPanel';
 import { testsApi } from '../../api/jobExtras';
 import { recruiterName, recruitersApi } from '../../api/recruiters';
@@ -37,6 +39,7 @@ import { ApplicationStatusTag, InterviewStatusTag, JobStatusTag, ScoreBandTag, T
 import { useToast } from '../../components/ui/toast';
 import { downloadBlob, downloadCsv, openBlob, slugify } from '../../lib/csv';
 import { toUiError } from '../../lib/errors';
+import { summaryTag } from '../../lib/firstInterview';
 import { isEvaluable } from '../../lib/evaluation';
 import {
   APPLICATION_STATUS,
@@ -53,7 +56,7 @@ import { destinations, mainMoves, placeOf, placesOf, standardPipeline, type Plac
 import { REJECTION_OPTIONS } from '../../lib/rejection';
 import { APPLICATIONS_CHANGED_EVENT } from '../../lib/copilot';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
-import { type Application, type ApplicationStatus, type CandidateView, type RejectionReason, type TeamHumanReview, type TestResult } from '../../types';
+import { type Application, type ApplicationStatus, type CandidateView, type FirstInterviewSummary, type RejectionReason, type TeamHumanReview, type TestResult } from '../../types';
 import { buildRankingCsv, rowName, type RankingRow } from './rankingCsv';
 
 type Row = RankingRow;
@@ -81,16 +84,22 @@ const FILTERS: { id: Filter; label: string; match: (s: ApplicationStatus) => boo
 ];
 
 /** « Hors critères » (BE-JOB-09), « Cooptée par … » (FE-APP-10) et note du test (FE-JOB-12). */
-function ApplicationBadges({ application, test, review }: { application: Application; test?: TestResult; review?: TeamHumanReview }) {
+function ApplicationBadges({ application, test, review, firstInterview }: {
+  application: Application;
+  test?: TestResult;
+  review?: TeamHumanReview;
+  firstInterview?: FirstInterviewSummary;
+}) {
   const referrer = useAsync(
     () => (application.referredBy ? recruitersApi.get(application.referredBy).then(recruiterName, () => 'un collègue') : Promise.resolve(null)),
     [application.referredBy],
   ).data;
   const setAside = review?.outcome === 'SCORE_SET_ASIDE';
   const waiting = review && !review.answeredAt;
-  if (!application.outOfCriteria && !application.referredBy && !test && !setAside && !waiting) return null;
+  if (!application.outOfCriteria && !application.referredBy && !test && !setAside && !waiting && !firstInterview) return null;
   return (
     <span className="job-meta__tags">
+      {firstInterview && <Tag tone={summaryTag(firstInterview).tone}>{summaryTag(firstInterview).label}</Tag>}
       {waiting && <Tag tone="yellow">Revue humaine demandée</Tag>}
       {setAside && <Tag tone="yellow">Score écarté</Tag>}
       {application.outOfCriteria && <Tag tone="yellow">Hors critères</Tag>}
@@ -155,6 +164,10 @@ export function CandidateRankingPage() {
   const tests = useAsync(() => testsApi.results(jobId).catch(() => []), [jobId]).data ?? [];
   // Human reviews asked by the candidates, a bonus as well (FE-FAIR-03).
   const reviews = useAsync(() => fairnessApi.reviews(jobId).catch(() => []), [jobId]).data ?? [];
+  // First interviews led by the AI, a bonus too (FE-AIINT-03).
+  const firstInterviews = useAsync(() => firstInterviewsApi.ofJob(jobId).catch(() => []), [jobId]);
+  const canInvite = useAsync(() => firstInterviewsApi.announcement(jobId).then((a) => a.enabled, () => false), [jobId]).data ?? false;
+  const firstInterviewOf = (applicationId: string) => firstInterviews.data?.find((i) => i.applicationId === applicationId);
   const [checked, setChecked] = useState<string[]>([]);
   const [comparing, setComparing] = useState(false);
   const [compareIssue, setCompareIssue] = useState<string | null>(null);
@@ -189,6 +202,13 @@ export function CandidateRankingPage() {
     );
     // BE-APP-09: the profile was read without identity, it can now be read in full.
     if (revealed) rows.reload();
+  }
+
+  async function inviteToFirstInterview(applicationIds: string[]) {
+    const { invited, failed } = await firstInterviewsApi.invite(jobId, applicationIds);
+    const ids = invited.map((i) => i.applicationId);
+    firstInterviews.setData((list) => [...(list ?? []).filter((i) => !ids.includes(i.applicationId)), ...invited]);
+    return { done: ids, failed: failed.map((f) => ({ id: f.applicationId, error: f.error })) };
   }
 
   function toggleChecked(id: string) {
@@ -231,6 +251,8 @@ export function CandidateRankingPage() {
       jobTitle={job.data.title}
       places={places}
       requested={requested?.id === selected.application.id ? requested.place : null}
+      firstInterview={firstInterviewOf(selected.application.id)}
+      onInvite={canInvite ? inviteToFirstInterview : undefined}
       onUpdated={(updated) => replaceApplications([updated])}
     />
   );
@@ -260,6 +282,9 @@ export function CandidateRankingPage() {
           {job.data.status === 'PUBLISHED' && <ReferralForm jobId={jobId} />}
           <ButtonLink variant="ghost" to={`/recruiter/jobs/${jobId}/pipeline`}>
             Modifier les étapes
+          </ButtonLink>
+          <ButtonLink variant="ghost" to={`/recruiter/jobs/${jobId}/first-interview`}>
+            Régler le premier entretien
           </ButtonLink>
           <Button variant="ghost" disabled={!active.length} onClick={exportCsv}>
             Exporter en CSV
@@ -332,6 +357,7 @@ export function CandidateRankingPage() {
           places={places}
           jobTitle={job.data.title}
           onMoved={replaceApplications}
+          onInvite={canInvite ? inviteToFirstInterview : undefined}
           onClear={(ids) => setChecked((current) => current.filter((id) => !ids.includes(id)))}
         />
       )}
@@ -380,6 +406,7 @@ export function CandidateRankingPage() {
                   application={application}
                   test={tests.find((t) => t.candidateId === application.candidateId)}
                   review={reviews.find((r) => r.applicationId === application.id)}
+                  firstInterview={firstInterviewOf(application.id)}
                 />
               </>
             )}
@@ -443,6 +470,7 @@ export function CandidateRankingPage() {
                           application={application}
                           test={tests.find((t) => t.candidateId === application.candidateId)}
                           review={reviews.find((r) => r.applicationId === application.id)}
+                          firstInterview={firstInterviewOf(application.id)}
                         />
                         <ApplicationSummaryCard candidateId={application.candidateId} jobId={application.jobId} />
                       </td>
@@ -480,11 +508,14 @@ function StageName({ application, places }: { application: Application; places: 
   return <span className="stage-name muted">{place.label}</span>;
 }
 
-function CandidateDetail({ row, jobTitle, places, requested, onUpdated }: {
+function CandidateDetail({ row, jobTitle, places, requested, firstInterview, onInvite, onUpdated }: {
   row: Row;
   jobTitle: string;
   places: Place[];
   requested: Place | null;
+  firstInterview?: FirstInterviewSummary;
+  /** Absent si l'offre n'a pas de premier entretien. */
+  onInvite?: InviteToFirstInterview;
   onUpdated: (a: Application) => void;
 }) {
   const notify = useToast();
@@ -686,6 +717,8 @@ function CandidateDetail({ row, jobTitle, places, requested, onUpdated }: {
           <p className="cover-letter__text">{application.coverLetter}</p>
         </details>
       )}
+
+      <FirstInterviewPanel application={application} interview={firstInterview} onInvite={onInvite} />
 
       {application.status === 'INTERVIEW' && (
         <>

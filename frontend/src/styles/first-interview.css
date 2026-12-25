@@ -1,0 +1,47 @@
+/* Premier entretien mené par l'IA (FE-AIINT-01 à 03). */
+.first-interview__question {
+  max-width: 60ch;
+  margin: 0;
+  font-size: var(--text-lg);
+  line-height: 1.45;
+  color: var(--strong);
+}
+
+.first-interview__answer {
+  max-width: 75ch;
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.first-interview__answers {
+  display: grid;
+  gap: var(--space-5);
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.first-interview__answers > li > * + *,
+.first-interview__exchange > * + * {
+  margin-top: var(--space-2);
+}
+
+.first-interview__note {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  font-size: var(--text-sm);
+}
+
+.first-interview__note p {
+  margin: 0;
+}
+
+.first-interview__audio {
+  width: min(100%, 420px);
+}
+
+.first-interview__notice {
+  margin-bottom: var(--space-5);
+}

@@ -125,6 +125,17 @@ class AiAccessIntegrationTest {
         return "{\"cvId\": \"" + cvId + "\", \"jobId\": \"" + jobId + "\"}";
     }
 
+    /** AI-INT-05: only application-service, which checks who answers and for which company, asks the AI. */
+    @Test
+    void theFirstInterviewOfACompanyIsNotReachableFromOutside() throws Exception {
+        for (String role : List.of("CANDIDATE", "RECRUITER", "ADMIN")) {
+            for (String path : List.of("follow-up", "notes")) {
+                assertThat(call("POST", "/api/v1/ai/interview/first/" + path, bearer(candidate, role), "{}").statusCode()).isEqualTo(403);
+            }
+        }
+        assertThat(HITS.get()).isZero();
+    }
+
     @Test
     void videoPracticeIsForCandidatesOnly() throws Exception {
         String base = "/api/v1/ai/interview/practice/video";

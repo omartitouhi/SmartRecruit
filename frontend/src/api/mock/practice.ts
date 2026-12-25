@@ -42,6 +42,24 @@ function byQuestion<T extends NextQuestion & { answer: string }>(exchanges: T[])
   return questions;
 }
 
+function firstGap(question: string, checks: NonNullable<ReturnType<typeof answerChecks>>, asked: string[], challenges: string[] = []) {
+  if (!checks.relevant) return null;
+  const story = !NOT_A_STORY.test(question);
+  const options = [
+    ...(story && !checks.example ? ['Pouvez-vous me donner un exemple précis : où était-ce, et qu’avez-vous fait vous-même ?'] : []),
+    ...(story && !checks.result ? ['Et quel a été le résultat ? Donnez-moi un chiffre si vous en avez un.'] : []),
+    ...(checks.long ? [] : [LONGER]),
+    ...(story ? challenges : []),
+  ];
+  return options.find((text) => !asked.includes(text)) ?? null;
+}
+
+/** Follow-up of the first interview of a company (AI-INT-05). */
+export function followUpFor(question: string, answer: string, asked: string[]) {
+  const checks = answerChecks({ question, skills: [], answer });
+  return checks && firstGap(question, checks, asked);
+}
+
 export function nextMockQuestion(plan: PracticeQuestion[], { difficulty }: PracticeOptions, exchanges: (NextQuestion & { answer: string })[]): NextQuestion | null {
   const last = exchanges.at(-1);
   if (!last) return { ...plan[0], followUp: false };
@@ -49,15 +67,8 @@ export function nextMockQuestion(plan: PracticeQuestion[], { difficulty }: Pract
   const inARow = exchanges.length - 1 - exchanges.findLastIndex((e) => !e.followUp);
   const main = byQuestion(exchanges).at(-1)!.item;
   const checks = last.answer.trim() ? answerChecks(main) : null;
-  if (checks?.relevant && exchanges.length - asked < FOLLOW_UPS[difficulty] && inARow < IN_A_ROW[difficulty]) {
-    const story = !NOT_A_STORY.test(main.question);
-    const options = [
-      ...(story && !checks.example ? ['Pouvez-vous me donner un exemple précis : où était-ce, et qu’avez-vous fait vous-même ?'] : []),
-      ...(story && !checks.result ? ['Et quel a été le résultat ? Donnez-moi un chiffre si vous en avez un.'] : []),
-      ...(checks.long ? [] : [LONGER]),
-      ...(difficulty === 'HARD' && story ? CHALLENGES : []),
-    ];
-    const question = options.find((text) => !exchanges.some((e) => e.question === text));
+  if (checks && exchanges.length - asked < FOLLOW_UPS[difficulty] && inARow < IN_A_ROW[difficulty]) {
+    const question = firstGap(main.question, checks, exchanges.map((e) => e.question), difficulty === 'HARD' ? CHALLENGES : []);
     if (question) return { category: last.category, question, skills: last.skills, followUp: true };
   }
   const planned = plan[asked];

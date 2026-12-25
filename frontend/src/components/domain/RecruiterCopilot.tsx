@@ -25,8 +25,9 @@ export function RecruiterCopilot() {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<CopilotStatus | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [conversation, setConversation] = useState(0);
   // Une nouvelle conversation ignore la réponse encore attendue par la précédente.
-  const conversation = useRef(0);
+  const current = useRef(0);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const lastQuestion = useRef<HTMLParagraphElement>(null);
@@ -50,7 +51,8 @@ export function RecruiterCopilot() {
   }
 
   function restart() {
-    conversation.current += 1;
+    current.current += 1;
+    setConversation(current.current);
     setEntries([]);
     setBusy(false);
     input.current?.focus();
@@ -58,7 +60,7 @@ export function RecruiterCopilot() {
 
   async function ask(message: string) {
     if (!message || busy) return;
-    const asked = conversation.current;
+    const asked = current.current;
     const history = entries
       .filter((e) => e.from !== 'error')
       .map((e) => (e.from === 'me' ? { role: 'user' as const, text: e.text } : { role: 'assistant' as const, text: e.answer.reply }))
@@ -75,7 +77,7 @@ export function RecruiterCopilot() {
     } catch (err) {
       entry = { from: 'error', text: toUiError(err).message };
     }
-    if (asked !== conversation.current) return;
+    if (asked !== current.current) return;
     setEntries((list) => [...list, entry]);
     setBusy(false);
   }
@@ -120,9 +122,9 @@ export function RecruiterCopilot() {
           )}
           {entries.map((entry, i) =>
             entry.from === 'copilot' ? (
-              <Answer key={`${conversation.current}-${i}`} answer={entry.answer} general={status?.limitation ?? null} />
+              <Answer key={`${conversation}-${i}`} answer={entry.answer} general={status?.limitation ?? null} />
             ) : (
-              <p key={`${conversation.current}-${i}`} ref={entry.from === 'me' ? lastQuestion : undefined} className={entry.from === 'me' ? 'chat__msg chat__msg--me' : 'chat__msg'}>
+              <p key={`${conversation}-${i}`} ref={entry.from === 'me' ? lastQuestion : undefined} className={entry.from === 'me' ? 'chat__msg chat__msg--me' : 'chat__msg'}>
                 {entry.text}
               </p>
             ),

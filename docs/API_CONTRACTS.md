@@ -253,7 +253,8 @@ Actions : `CV_VIEWED`, `PROFILE_VIEWED`, `APPLICATION_STATUS_CHANGED`, `USER_STA
 `PERSONAL_DATA_EXPORTED` (BE-USER-05, `resourceType` `CANDIDATE`), `ACCOUNT_PURGED_INACTIVE` (BE-SEC-06, acteur SYSTEM =
 UUID nul, `resourceType` `CANDIDATE`), `COMPANY_REVIEW_PUBLISHED` et `COMPANY_REVIEW_HIDDEN` (`BE-COMP-06`, `resourceType`
 `COMPANY_REVIEW`), `HUMAN_REVIEW_REQUESTED` et `HUMAN_REVIEW_ANSWERED` (`BE-FAIR-03`, `resourceType` `APPLICATION`),
-`OFFER_LETTER_SENT`, `_NEGOTIATED`, `_ACCEPTED`, `_DECLINED`, `_WITHDRAWN`, `_SIGNED` et `HIRING_DOCUMENT_VIEWED` (`BE-OFFER-01` à `04`, `resourceType` `APPLICATION`).
+`OFFER_LETTER_SENT`, `_NEGOTIATED`, `_ACCEPTED`, `_DECLINED`, `_WITHDRAWN`, `_SIGNED` et `HIRING_DOCUMENT_VIEWED` (`BE-OFFER-01` à `04`, `resourceType` `APPLICATION`),
+`AI_INTERVIEW_CONFIGURED` (`JOB`), `_INVITED`, `_CONSENT_GIVEN`, `_REFUSED`, `_CONSENT_WITHDRAWN`, `_VIEWED`, `_RECORDING_PLAYED` et `_REVIEWED` (`BE-AIINT-01` à `05`, `APPLICATION`).
 Un module source d'une statistique indisponible ne casse pas la réponse : la valeur concernée est `null` (compteurs : 0 documenté).
 
 ## 6. Frontend
@@ -923,6 +924,37 @@ trialMonths|null, location, benefits|null, answerBy}`. Champs d'une lettre : `{c
 - La signature ouvre la liste d'arrivée : celle de l'entreprise, ou une liste standard. Une tâche sans personne désignée revient à l'auteur de la proposition.
 - Le statut de la candidature ne change pas (`ACCEPTED`). Lettres, documents et listes sont exportés et supprimés avec les données du candidat : l'entreprise
   télécharge et archive la lettre signée.
+
+### 7.18 Premier entretien mené par l'IA — application-service, ai-service (`BE-AIINT-01` à `05`, `AI-INT-05`, `FE-AIINT-01` à `03`)
+
+Un entretien annoncé, que l'entreprise attache à une offre. Le candidat répond quand il veut, avec l'IA ou sur un formulaire sans IA ; un recruteur lit et décide.
+À ne pas confondre avec la simulation (§7.11), que l'entreprise ne voit jamais. Préfixe : `/api/v1/applications/ai-interviews`.
+RECRUITER : membre de l'entreprise de l'offre, sinon 403.
+
+| Méthode et chemin | Rôle | Corps / réponse |
+|---|---|---|
+| `GET /jobs/{jobId}/announcement` | public | `{enabled, questions, daysToAnswer, retentionDays}` : le nombre de questions, jamais leur texte |
+| `GET/PUT /jobs/{jobId}/setup` | RECRUITER | `{enabled, autoInvite, questions: [{criterion(≤60), text(≤500)}] (1 à 8, un critère différent chacune), followUps(0..2), daysToAnswer(2..30), retentionDays(30..365)}` ; réponse : plus `jobId` et `saved` (`false` : questions proposées) |
+| `POST /jobs/{jobId}/invitations` | RECRUITER | `{applicationIds(≤100)}` → `{invited: [résumé], failed: [{applicationId, error}]}` ; 409 si l'entretien n'est pas activé. Réinviter après le délai garde les réponses |
+| `GET /jobs/{jobId}` | RECRUITER | résumés : `{applicationId, status, mode, expired, expiresAt, completedAt, reviewed}` |
+| `GET /{applicationId}` | RECRUITER | `{…, questions, exchanges, notes, notesPending, review}` ; `exchanges` est vide tant que l'entretien n'est pas terminé |
+| `PUT /{applicationId}/review` | RECRUITER | `{ratings: {critère: 1..5} (tous les critères), comment(≤2000)}` |
+| `GET /{applicationId}/recordings/{step}` | CANDIDATE, RECRUITER | le son déchiffré ; 403 pour l'entreprise avant la fin de l'entretien ou tant que l'identité est masquée |
+| `GET /me`, `GET /me/{applicationId}` | CANDIDATE | `{status, mode, open, expired, expiresAt, questions, current, form, exchanges, notes, consentAt, withoutAiOnly, deleteAfter, …}` ; jamais l'avis de l'entreprise |
+| `POST /me/{applicationId}/start` | CANDIDATE | `{mode: AI\|WITHOUT_AI, consent, voice}` ; 400 pour `AI` sans `consent: true` |
+| `POST /me/{applicationId}/answers` | CANDIDATE | multipart `step`, `answer` (≤ 3000), `audio` facultatif (3 Mo au plus, 403 sans accord pour la voix) ; 409 si `step` n'est plus le bon |
+| `POST /me/{applicationId}/form` | CANDIDATE | `{answers: [une par question]}` : termine l'entretien sans IA |
+| `DELETE /me/{applicationId}/consent` | CANDIDATE | efface réponses, enregistrements et notes ; seul le formulaire sans IA reste proposé |
+
+`status` : `INVITED | IN_PROGRESS | COMPLETED | ERASED`. `notes` : `{criteria: [{criterion, level: SOLID|PARTIAL|WEAK|TO_CHECK|NONE, evidence: [{quote, shows}], missing}], engine, preparedAt}`.
+
+- Mêmes questions, même ordre pour tous. L'invitation garde les réglages du moment : un changement ne vaut que pour les invitations suivantes.
+- L'IA relance sur une réponse incomplète et cite des passages mot pour mot. Le niveau suit des règles fixes. Ni score global, ni recommandation, ni changement de
+  statut. Voix, émotion, personnalité et apparence ne sont jamais évaluées. Seul le modèle local de la plateforme est utilisé, jamais un service extérieur.
+- Son seulement, jamais de vidéo, et seulement avec un accord séparé. Sans transcription installée (`docker-compose.interview-ai.yml`), le candidat répond par écrit.
+  Les enregistrements sont chiffrés en base (AES-256-GCM, `CV_ENCRYPTION_KEY`).
+- Tout est effacé `retentionDays` jours après la fin (ou après la date limite), et avec les données du candidat ; ses réponses et les notes figurent dans son export.
+- ai-service : `POST /api/v1/ai/interview/first/follow-up` et `/notes`, appelés par application-service. Le gateway ne les expose pas.
 
 ### 7.19 Copilote des recruteurs et recherche par le sens — ai-service, user-service, application-service (`AI-COPILOT-01`, `AI-SEARCH-01`, `FE-COPILOT-01`)
 

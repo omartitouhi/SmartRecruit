@@ -266,6 +266,14 @@ assigneeId|null (null : le candidat), dueOn, status: TODO | SUBMITTED | DONE, co
 Modèles de l'entreprise : `offer_templates`, `onboarding_templates`. `hiring_documents` garde le PDF signé et les documents reçus, chiffrés AES-256-GCM
 (`CV_ENCRYPTION_KEY`). Tout est exporté et supprimé avec les données du candidat. Contrat : `API_CONTRACTS.md` §7.17.
 
+**AiInterviewSetup** (`BE-AIINT-01`, table `ai_interview_setups`, une par offre) : `{jobId, companyId, enabled, autoInvite, questions[] (JSON : criterion, text),
+followUps, daysToAnswer, retentionDays, updatedBy|null, updatedAt|null}`.
+**AiInterview** (`BE-AIINT-02`, table `ai_interviews`, une par candidature) : `{applicationId, jobId, companyId, candidateId, jobTitle|null,
+status: INVITED | IN_PROGRESS | COMPLETED | ERASED, mode: AI | WITHOUT_AI | null, questions[], followUps, daysToAnswer, retentionDays (copiés du réglage à
+l'invitation), invitedAt, invitedBy|null, expiresAt, consentAt|null, voiceConsent, withoutAiOnly, exchanges[] (JSON), pendingFollowUp|null, completedAt|null,
+deleteAfter, notes|null (JSON), review|null (JSON)}`. `ai_interview_recordings` garde la voix, chiffrée AES-256-GCM (`CV_ENCRYPTION_KEY`), jamais d'image.
+Effacé à `deleteAfter`, au retrait du consentement et avec les données du candidat ; exporté sans l'avis de l'entreprise. Contrat : `API_CONTRACTS.md` §7.18.
+
 **Salle de visio** (`BE-INT-05`, stockage interne, effacé après 24 h et avec les données du candidat) : `interview_room_peers`
 (participants présents, état du micro et de la caméra) et `interview_room_messages` (mise en relation WebRTC et discussion). L'image et
 le son ne sont jamais stockés. Contrat : `API_CONTRACTS.md` §7.3.

@@ -712,6 +712,45 @@ for peer, headers in ((peer_c, HC1), (peer_r, H1)):
 c.put(f"{GW}/applications/{app_x.get('id')}/interview", headers=H1, json={**interview, "mode": "ON_SITE", "location": "Siege, Tunis"})
 check("le candidat voit son entretien et le message", (mine_x.get("interview") or {}).get("mode") == "ON_SITE" and any(h.get("message") for h in mine_x.get("statusHistory", [])), mine_x)
 
+section("Premier entretien par l'IA (BE-AIINT-01..05)")
+first = f"{GW}/applications/ai-interviews"
+setup = {"enabled": True, "autoInvite": False, "followUps": 1, "daysToAnswer": 7, "retentionDays": 90,
+         "questions": [{"criterion": "Spring Boot", "text": "Racontez un projet Spring Boot que vous avez mene."},
+                       {"criterion": "Motivation", "text": "Pourquoi ce poste vous interesse-t-il ?"}]}
+check("reglage refuse a une autre entreprise (403)", c.put(f"{first}/jobs/{job3_id}/setup", headers=H2, json=setup).status_code == 403)
+r = c.put(f"{first}/jobs/{job3_id}/setup", headers=H1, json=setup)
+check("premier entretien ajoute a l'offre (200)", r.status_code == 200 and r.json()["enabled"], r.text[:200])
+r = c.get(f"{first}/jobs/{job3_id}/announcement")
+check("annonce lisible sans compte (200)", r.status_code == 200 and r.json()["questions"] == 2, r.text[:200])
+r = c.post(f"{first}/jobs/{job3_id}/invitations", headers=H1, json={"applicationIds": [app_x.get("id")]})
+check("candidat invite (200)", r.status_code == 200 and len(r.json()["invited"]) == 1, r.text[:200])
+my_first = f"{first}/me/{app_x.get('id')}"
+check("pas d'entretien par l'IA sans consentement (400)",
+      c.post(f"{my_first}/start", headers=HC1, json={"mode": "AI", "consent": False, "voice": False}).status_code == 400)
+r = c.post(f"{my_first}/start", headers=HC1, json={"mode": "AI", "consent": True, "voice": False})
+check("entretien commence avec le consentement (200)", r.status_code == 200 and r.json()["status"] == "IN_PROGRESS", r.text[:200])
+exchanges = 0
+while r.status_code == 200 and r.json()["status"] == "IN_PROGRESS" and exchanges < 6:
+    answer = "Chez Acme, j'ai ecrit une API Spring Boot pour 200 clients et reduit le temps de reponse de 40 %."
+    r = c.post(f"{my_first}/answers", headers=HC1, files={"step": (None, str(exchanges)), "answer": (None, answer)})
+    exchanges += 1
+check("entretien termine, une relance au plus par question", r.status_code == 200 and r.json()["status"] == "COMPLETED" and 2 <= exchanges <= 4, r.text[:200])
+for _ in range(20):
+    r = c.get(f"{first}/{app_x.get('id')}", headers=H1)
+    if r.status_code != 200 or r.json().get("notes"):
+        break
+    time.sleep(1)
+check("le recruteur lit les reponses et une note par critere", r.status_code == 200 and [n["criterion"] for n in (r.json().get("notes") or {}).get("criteria", [])]
+      == ["Spring Boot", "Motivation"], r.text[:300])
+check("reponses refusees a une autre entreprise (403)", c.get(f"{first}/{app_x.get('id')}", headers=H2).status_code == 403)
+check("l'entretien ne change pas le statut de la candidature", any(a["id"] == app_x.get("id") and a["status"] == "INTERVIEW" for a in c.get(f"{GW}/applications/me", headers=HC1).json()))
+r = c.delete(f"{my_first}/consent", headers=HC1)
+check("consentement retire : reponses effacees, formulaire propose", r.status_code == 200 and r.json()["status"] == "INVITED", r.text[:200])
+check("reponse sans IA choisie (200)",
+      c.post(f"{my_first}/start", headers=HC1, json={"mode": "WITHOUT_AI", "consent": False, "voice": False}).status_code == 200)
+r = c.post(f"{my_first}/form", headers=HC1, json={"answers": ["Une API de paiement.", "Le secteur me plait."]})
+check("formulaire sans IA envoye (200)", r.status_code == 200 and r.json()["status"] == "COMPLETED", r.text[:200])
+
 section("Tests de code (BE-CODE-01..03)")
 quiz = f"{GW}/jobs/{job3_id}/test"
 cases = [{"input": "1 2", "expected": "3", "hidden": False}, {"input": "20 22", "expected": "42", "hidden": True}, {"input": "-5 1", "expected": "-4", "hidden": True}]

@@ -113,6 +113,8 @@ tests/
 - `POST /api/v1/ai/interview/questions` — AI-INT-01 : `{ "candidateId", "jobId" }` -> 8 à 10 questions
   d'entretien groupées par catégorie, au moins une par compétence manquante (`DATA_MODEL.md` §4.9).
   `422` sans CV analysé, `404` offre non analysée. Réservé aux recruteurs (filtre du gateway).
+- `POST /api/v1/ai/interview/first/follow-up` et `/notes` — AI-INT-05 : relance et passages cités du premier entretien, sans score.
+  Appelés par application-service seulement (non exposés par le gateway), modèle local uniquement.
 
 Les erreurs suivent le format commun aux 3 composants (`DATA_MODEL.md` §1) :
 `{ "timestamp", "status", "error", "message", "path" }`.
