@@ -1,9 +1,11 @@
 package com.smartrecruit.application.room;
 
+import com.smartrecruit.application.client.CodeRunnerClient;
 import com.smartrecruit.application.room.RoomDtos.ChatRequest;
 import com.smartrecruit.application.room.RoomDtos.JoinResponse;
 import com.smartrecruit.application.room.RoomDtos.MediaState;
 import com.smartrecruit.application.room.RoomDtos.RoomInfo;
+import com.smartrecruit.application.room.RoomDtos.RunRequest;
 import com.smartrecruit.application.room.RoomDtos.SignalRequest;
 import com.smartrecruit.application.room.RoomDtos.SyncRequest;
 import com.smartrecruit.application.room.RoomDtos.SyncResponse;
@@ -35,6 +37,7 @@ import java.util.UUID;
 public class InterviewRoomController {
 
     private final InterviewRoomService rooms;
+    private final RoomCodeService code;
 
     @GetMapping
     public RoomInfo info(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) {
@@ -67,6 +70,13 @@ public class InterviewRoomController {
     public void chat(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id, @PathVariable UUID peerId,
                      @Valid @RequestBody ChatRequest request) {
         rooms.chat(user, id, peerId, request.content());
+    }
+
+    /** The shared editor (BE-CODE-04): its text goes from browser to browser, only a run comes through here. */
+    @PostMapping("/peers/{peerId}/run")
+    public CodeRunnerClient.Result run(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
+                                       @PathVariable UUID peerId, @Valid @RequestBody RunRequest request) {
+        return code.run(user, id, peerId, request);
     }
 
     @DeleteMapping("/peers/{peerId}")

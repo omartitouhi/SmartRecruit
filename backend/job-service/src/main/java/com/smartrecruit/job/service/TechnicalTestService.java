@@ -107,7 +107,8 @@ public class TechnicalTestService {
         TechnicalTest test = tests.findById(jobId).orElse(null);
         return test == null ? List.of() : attempts.findByJobId(jobId).stream()
                 .map(attempt -> new TestResult(attempt.getCandidateId(), stateOf(attempt), attempt.getScore(),
-                        attempt.getScore() != null && attempt.getScore() >= test.getPassScore(), attempt.getSubmittedAt()))
+                        attempt.getScore() != null && attempt.getScore() >= test.getPassScore(), attempt.getSubmittedAt(),
+                        !attempt.getSubmissions().isEmpty()))
                 .toList();
     }
 

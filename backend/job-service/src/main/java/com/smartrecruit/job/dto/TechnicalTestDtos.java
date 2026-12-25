@@ -104,6 +104,7 @@ public final class TechnicalTestDtos {
     }
 
     /** Result shown to the hiring team; {@code score} null when the time ran out without an answer. */
-    public record TestResult(UUID candidateId, TestState state, Integer score, boolean passed, Instant submittedAt) {
+    public record TestResult(UUID candidateId, TestState state, Integer score, boolean passed, Instant submittedAt,
+                             boolean hasCode) {
     }
 }

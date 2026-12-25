@@ -20,6 +20,7 @@ services:
   ai-service-uri: http://localhost:1
   dashboard-service-uri: http://localhost:1
   auth-service-uri: http://localhost:1
+  code-runner-uri: http://localhost:1
 
 # No spring.mail.host in tests: no JavaMailSender, emails are logged (EmailSenderTest covers the SMTP path).
 mail-delivery:
