@@ -871,8 +871,15 @@ check("offre publiee lisible sans jeton (BE-JOB-08)", r.status_code == 200 and r
 r = c.get(CO)
 check("entreprise lisible sans jeton, sans ses membres", r.status_code == 200 and "members" not in r.json() and len(r.json().get("photos", [])) == 2, r.text[:200])
 check("photo lisible sans jeton", c.get(f"{CO}/photos/{order[0] if order else ''}").status_code == 200)
+r = c.get(f"{GW}/jobs", params={"companyId": co1.get("id")})
+check("recherche sans jeton : offres publiees seulement (BE-JOB-25)", r.status_code == 200 and r.json()["content"] and all(j["status"] == "PUBLISHED" for j in r.json()["content"]), r.text[:200])
+r = c.get(f"{GW}/jobs/{pub.get('id')}/page-head")
+check("balisage JobPosting de l'offre", r.status_code == 200 and '"JobPosting"' in r.text, r.text[:200])
+check("flux XML et plan du site", all(pub.get("id", "?") in c.get(f"{GW}/jobs/{path}").text for path in ("feed.xml", "sitemap.xml")))
+r = c.get(f"{GW}/users/companies/by-slug/{c.get(CO).json().get('slug')}")
+check("site carrieres lisible par son adresse (BE-COMP-17)", r.status_code == 200 and r.json().get("id") == co1.get("id"), r.text[:200])
 check("autres routes sans jeton (401)", all(c.get(f"{GW}{path}").status_code == 401 for path in
-      ("/jobs", "/users/companies/me", f"/applications/reviews?companyId={co1.get('id')}", f"/jobs/{pub.get('id')}/candidates")))
+      ("/jobs?companyId=me", "/jobs/saved", "/users/companies/me", f"/applications/reviews?companyId={co1.get('id')}", f"/jobs/{pub.get('id')}/candidates")))
 c.patch(f"{GW}/jobs/{pub.get('id')}/status", headers=H1, json={"status": "CLOSED"})
 check("offre cloturee sans jeton (404)", c.get(f"{GW}/jobs/{pub.get('id')}").status_code == 404)
 check("site supprime une fois l'offre cloturee (204)", c.delete(f"{CO}/sites/{site.get('id')}", headers=H1).status_code == 204)
@@ -929,7 +936,7 @@ check("duree de conservation refusee a un candidat (403)", c.get(f"{GW}/auth/adm
 # ---------------------------------------------------------------- securite
 section("Securite et acces")
 check("endpoints internes non exposes par le gateway", c.get(f"{GW.replace('/api/v1','')}/internal/v1/accounts/stats", headers=HA).status_code in (401, 403, 404))
-check("sans token (401)", c.get(f"{GW}/jobs").status_code == 401)
+check("sans token (401)", c.get(f"{GW}/applications/me").status_code == 401)
 check("via nginx du frontend : recherche d'offres (200)", c.get(f"{WEB}/jobs", headers=HC1).status_code == 200)
 check("IA : lecture du CV d'un autre candidat (403)", c.get(f"{GW}/ai/cv-parsing/candidates/{c3_id}", headers=HC1).status_code == 403)
 

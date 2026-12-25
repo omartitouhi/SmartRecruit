@@ -148,6 +148,7 @@ Supprimé immédiatement avec le compte (`DELETE /api/v1/users/recruiters/me?con
 |---|---|---|
 | id | UUID | |
 | name, sector, description | string | |
+| slug | string | adresse du site carrières `/careers/<slug>`, unique, 3 à 40 caractères (`BE-COMP-17`) |
 | logoUrl | string \| null | |
 | bannerUrl | string \| null | URL http(s) ≤ 500, affichée aussi sur les offres sans couverture (`BE-COMP-14`) |
 | benefits | string[] | avantages, 20 au plus, table `company_benefits` ; hérités par les offres qui n'en ont pas (`BE-COMP-14`) |
@@ -266,6 +267,7 @@ Vue API : `CalendarConnection` = `{provider: "google"|"outlook", label, configur
 
 **Ajouts V2**
 - **Application** : `anonymous`, `screeningAnswers[]`, `outOfCriteria`, `referredBy` ; **StatusHistoryEntry** : `rejectionReason`, `missingSkills[]`.
+- **PendingApplication** (`BE-APP-11`) : `id, candidateId, jobId, coverLetter, answers, createdAt` ; une par candidat et par offre, supprimée à la vérification de l'e-mail.
 - **ApplicationMessage** : `id, applicationId, senderId, fromCandidate, content, sentAt` ; **MessageTemplate** : `id, companyId, name, content, updatedAt`.
 - **Referral** : `id, jobId, companyId, email, message, referrerId, createdAt, applicationId`.
 - **RecruitmentEvent** : `id, companyId, companyName, title, description, startsAt, location, onlineUrl, capacity, jobIds[], createdAt, cancelledAt` ; **EventRegistration** : `id, eventId, candidateId, registeredAt` (au-delà de `capacity`, liste d'attente par ordre d'arrivée).
