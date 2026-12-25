@@ -147,7 +147,9 @@ describe('interview practice (FE-INT-05)', () => {
     };
     replies[REPORTS] = { data: report() };
     click('Terminer et voir mon bilan');
-    expect(await screen.findByRole('heading', { name: 'Votre bilan' })).toHaveFocus();
+    // The focus moves in an effect, which may run just after the title is found.
+    const title = await screen.findByRole('heading', { name: 'Votre bilan' });
+    await waitFor(() => expect(title).toHaveFocus());
     expect(sentBody(sent('post', '/ai/interview/practice/reports')[0])).toEqual({
       jobId: 'job-1', type: 'HR', difficulty: 'HARD', mode: 'WRITTEN', save: false, exchanges: report().exchanges,
     });
