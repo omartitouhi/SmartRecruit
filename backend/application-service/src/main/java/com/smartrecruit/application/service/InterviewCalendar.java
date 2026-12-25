@@ -23,7 +23,7 @@ public final class InterviewCalendar {
     private static final Pattern WEB_LINK = Pattern.compile("^https?://\\S+$", Pattern.CASE_INSENSITIVE);
 
     /** What the event is made of; {@code location} is an address or a video-call link, {@code jobTitle} may be null. */
-    public record Event(UUID applicationId, Instant startsAt, int durationMinutes, InterviewMode mode, String location,
+    public record Event(UUID applicationId, int round, Instant startsAt, int durationMinutes, InterviewMode mode, String location,
                         String jobTitle, Instant stampedAt) {
     }
 
@@ -43,7 +43,7 @@ public final class InterviewCalendar {
         lines.add("CALSCALE:GREGORIAN");
         lines.add("METHOD:PUBLISH");
         lines.add("BEGIN:VEVENT");
-        lines.add("UID:interview-" + event.applicationId() + "@smartrecruit");
+        lines.add("UID:interview-" + event.applicationId() + (event.round() > 1 ? "-" + event.round() : "") + "@smartrecruit");
         lines.add("DTSTAMP:" + UTC.format(event.stampedAt()));
         lines.add("DTSTART:" + UTC.format(event.startsAt()));
         lines.add("DTEND:" + UTC.format(event.startsAt().plusSeconds(event.durationMinutes() * 60L)));

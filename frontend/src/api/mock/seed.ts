@@ -20,6 +20,7 @@ import type {
   MessageTemplate,
   MyReview,
   ApiKey,
+  Pipeline,
   Portfolio,
   RecruitmentEventInput,
   RecruiterProfile,
@@ -74,8 +75,10 @@ export interface MockDb {
   photos: Record<string, string>;
   /** Notes d'équipe sur les candidatures (EXT-APP-03). */
   notes: ApplicationNote[];
-  /** Évaluations d'entretien de l'équipe (BE-INT-03), une par recruteur et candidature. */
+  /** Évaluations d'entretien de l'équipe (BE-INT-03), une par recruteur, candidature et tour. */
   evaluations: InterviewEvaluation[];
+  /** Pipelines enregistrés (BE-PIPE-01), par offre ou par entreprise. */
+  pipelines: Record<string, Pipeline>;
   /** Avis sur les entreprises (BE-COMP-06), un par candidature ; l'auteur reste côté « serveur ». */
   reviews: (MyReview & { candidateId: string; reportedAt: string | null; reportReason: string | null; moderatedAt: string | null })[];
   /** Profils personnels des recruteurs (BE-COMP-08). */
@@ -129,7 +132,7 @@ export interface MockAttempt {
   score: number | null;
 }
 
-export const DB_VERSION = 21;
+export const DB_VERSION = 22;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -807,6 +810,7 @@ export function createSeed(): MockDb {
     ],
     notes,
     // BE-INT-03: the confirmed interview of application 1 already has one evaluation.
+    pipelines: {},
     evaluations: [
       {
         id: '5f0d2c55-1a1e-4b52-9a3e-2c7b6c1d0b01',

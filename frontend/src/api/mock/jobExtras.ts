@@ -1,6 +1,7 @@
 import { HttpError } from '../../lib/errors';
 import type { MyTest, SkillBadge, TechnicalTest, TestState } from '../../types';
 import type { AlertsApi, BadgesApi, TemplatesApi, TestsApi } from '../jobExtras';
+import { applyRule } from './applications';
 import { scheduledOfferChanged } from './jobs';
 import { assertOwnsJob, clone, currentAccount, db, delay, findJob, now, recruiterCompany, requireRole, save, uuid } from './store';
 import type { MockTest, MockAttempt } from './seed';
@@ -220,6 +221,8 @@ export const mockTestsApi: TestsApi = {
     const right = test.questions.filter((q, i) => answers[String(i)] === q.correct).length;
     attempt.score = Math.round((100 * right) / test.questions.length);
     attempt.submittedAt = now();
+    const application = db.applications.find((a) => a.jobId === jobId && a.candidateId === id && a.status !== 'WITHDRAWN');
+    if (application && attempt.score >= test.passScore) applyRule(application, 'TEST_PASSED');
     save();
     return toMine(jobId, test, attempt);
   },

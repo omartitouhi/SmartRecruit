@@ -84,10 +84,16 @@ export type RejectionReason = 'SKILLS' | 'EXPERIENCE' | 'POSITION_FILLED' | 'OTH
 /** Statut de candidature qu'une étape de recrutement représente (BE-JOB-22). */
 export type RecruitmentStage = 'IN_REVIEW' | 'INTERVIEW' | 'ACCEPTED';
 
-// Transitions autorisées pour ApplicationStatus — DATA_MODEL.md §2 (BE-APP-04).
+/** Statut qu'une étape du pipeline détaille (BE-PIPE-01). */
+export type StagePhase = 'IN_REVIEW' | 'INTERVIEW';
+
+/** Événements qui font avancer une candidature d'eux-mêmes (BE-PIPE-04). */
+export type PipelineTrigger = 'SCREENING_PASSED' | 'TEST_PASSED';
+
+// Transitions autorisées pour ApplicationStatus — DATA_MODEL.md §2 (BE-APP-04, BE-PIPE-02).
 export const APPLICATION_STATUS_TRANSITIONS: Record<ApplicationStatus, ApplicationStatus[]> = {
-  RECEIVED: ['IN_REVIEW', 'WITHDRAWN'],
-  IN_REVIEW: ['INTERVIEW', 'WITHDRAWN'],
+  RECEIVED: ['IN_REVIEW', 'INTERVIEW', 'REJECTED', 'WITHDRAWN'],
+  IN_REVIEW: ['INTERVIEW', 'REJECTED', 'WITHDRAWN'],
   INTERVIEW: ['ACCEPTED', 'REJECTED'],
   ACCEPTED: [],
   REJECTED: [],

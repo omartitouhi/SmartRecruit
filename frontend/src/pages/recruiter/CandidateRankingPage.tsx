@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { applicationsApi, type StatusChangeOptions } from '../../api/applications';
 import { candidatesApi } from '../../api/candidates';
+import { pipelinesApi } from '../../api/pipelines';
 import { jobsApi } from '../../api/jobs';
 import { ApplicationSummaryCard } from '../../components/domain/ApplicationSummaryCard';
 import { AvailableTag } from '../../components/domain/AvailableTag';
+import { BulkActions } from '../../components/domain/BulkActions';
 import { CandidateAvatar } from '../../components/domain/CandidateAvatar';
 import { CandidateComparison } from '../../components/domain/CandidateComparison';
 import { CandidateCareer, CandidateExtras, CandidateFacts } from '../../components/domain/CandidateSummary';
@@ -23,6 +25,7 @@ import { InterviewPrepPanel } from '../../components/domain/InterviewPrepPanel';
 import { InterviewSummary } from '../../components/domain/InterviewSummary';
 import { KanbanBoard } from '../../components/domain/KanbanBoard';
 import { NotesPanel } from '../../components/domain/NotesPanel';
+import { PastInterviews } from '../../components/domain/PastInterviews';
 import { Stars } from '../../components/ui/Stars';
 import { StatusTimeline } from '../../components/domain/StatusTimeline';
 import { Button, ButtonLink } from '../../components/ui/Button';
@@ -42,13 +45,13 @@ import {
   isoDay,
   LEVEL_LABEL,
   pluralize,
-  STATUS_ACTION,
 } from '../../lib/format';
 import { icsFilename } from '../../lib/ics';
 import { canJoinRoom, draftErrors, draftToRequest, interviewDraft, interviewState, roomPath, STATUS_MESSAGE_MAX, type InterviewDraft } from '../../lib/interview';
+import { destinations, mainMoves, placeOf, placesOf, standardPipeline, type Place } from '../../lib/pipeline';
 import { REJECTION_OPTIONS } from '../../lib/rejection';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
-import { APPLICATION_STATUS_TRANSITIONS, type Application, type ApplicationStatus, type CandidateView, type RejectionReason, type TestResult } from '../../types';
+import { type Application, type ApplicationStatus, type CandidateView, type RejectionReason, type TestResult } from '../../types';
 import { buildRankingCsv, rowName, type RankingRow } from './rankingCsv';
 
 type Row = RankingRow;
@@ -122,7 +125,10 @@ export function CandidateRankingPage() {
   const job = useAsync(() => jobsApi.get(jobId), [jobId]);
   const rows = useAsync(() => loadRows(jobId), [jobId]);
   // A move asked from the Kanban board: the detail panel confirms it like any other status change.
-  const [requested, setRequested] = useState<{ id: string; status: ApplicationStatus; nonce: number } | null>(null);
+  const [requested, setRequested] = useState<{ id: string; place: Place; nonce: number } | null>(null);
+  // Without its pipeline the offer still shows its applications, by status.
+  const pipeline = useAsync(() => pipelinesApi.forJob(jobId).catch(() => standardPipeline()), [jobId]);
+  const places = placesOf(pipeline.data ?? standardPipeline());
   // Scores of the technical test, a bonus next to the matching score (FE-JOB-12).
   const tests = useAsync(() => testsApi.results(jobId).catch(() => []), [jobId]).data ?? [];
   const [checked, setChecked] = useState<string[]>([]);
@@ -138,6 +144,8 @@ export function CandidateRankingPage() {
   const visible = view === 'board' ? active : all.filter((r) => filter.match(r.application.status));
   const selectedId = params.get('id') ?? visible[0]?.application.id;
   const selected = all.find((r) => r.application.id === selectedId);
+  // What a filter hides is out of the selection: no action may reach a candidate who is not on screen.
+  const selection = visible.filter((r) => checked.includes(r.application.id));
   const rank = new Map(all.map((r, i) => [r.application.id, i + 1]));
 
   function update(next: Record<string, string>) {
@@ -146,12 +154,14 @@ export function CandidateRankingPage() {
     setParams(p, { replace: true });
   }
 
-  function replaceApplication(updated: Application) {
-    const revealed = all.find((r) => r.application.id === updated.id)?.application.anonymous && !updated.anonymous;
+  function replaceApplications(updated: Application[]) {
+    const byId = new Map(updated.map((a) => [a.id, a]));
+    const revealed = all.some((r) => r.application.anonymous && byId.has(r.application.id) && !byId.get(r.application.id)!.anonymous);
     rows.setData((list) =>
-      (list ?? []).map((r) =>
-        r.application.id === updated.id ? { ...r, application: updated, alias: updated.anonymous ? r.alias : undefined } : r,
-      ),
+      (list ?? []).map((r) => {
+        const application = byId.get(r.application.id);
+        return application ? { ...r, application, alias: application.anonymous ? r.alias : undefined } : r;
+      }),
     );
     // BE-APP-09: the profile was read without identity, it can now be read in full.
     if (revealed) rows.reload();
@@ -163,7 +173,7 @@ export function CandidateRankingPage() {
   }
 
   function compare() {
-    if (checked.length > MAX_COMPARED) {
+    if (selection.length > MAX_COMPARED) {
       setCompareIssue(`Réduisez votre sélection : ${MAX_COMPARED} candidats au plus peuvent être comparés.`);
       return;
     }
@@ -195,8 +205,9 @@ export function CandidateRankingPage() {
       key={`${selected.application.id}:${requested?.id === selected.application.id ? requested.nonce : 0}`}
       row={selected}
       jobTitle={job.data.title}
-      requestedStatus={requested?.id === selected.application.id ? requested.status : null}
-      onUpdated={replaceApplication}
+      places={places}
+      requested={requested?.id === selected.application.id ? requested.place : null}
+      onUpdated={(updated) => replaceApplications([updated])}
     />
   );
 
@@ -218,11 +229,14 @@ export function CandidateRankingPage() {
         <div className="detail-actions">
           {rows.data && <p className="muted">{pluralize(active.length, 'candidature')}, triées par score</p>}
           {view === 'list' && (
-            <Button variant="ghost" disabled={checked.length < 2} onClick={compare}>
-              Comparer{checked.length ? ` (${checked.length})` : ''}
+            <Button variant="ghost" disabled={selection.length < 2} onClick={compare}>
+              Comparer{selection.length ? ` (${selection.length})` : ''}
             </Button>
           )}
           {job.data.status === 'PUBLISHED' && <ReferralForm jobId={jobId} />}
+          <ButtonLink variant="ghost" to={`/recruiter/jobs/${jobId}/pipeline`}>
+            Modifier les étapes
+          </ButtonLink>
           <Button variant="ghost" disabled={!active.length} onClick={exportCsv}>
             Exporter en CSV
           </Button>
@@ -252,7 +266,7 @@ export function CandidateRankingPage() {
         ) : (
           <p className="muted ranking-bar__hint">
             {view === 'board'
-              ? 'Glissez une carte vers la colonne suivante, ou utilisez ses boutons. Seules les étapes autorisées sont possibles.'
+              ? 'Glissez une carte vers une autre colonne, ou utilisez ses boutons. Seules les étapes autorisées sont possibles.'
               : 'Candidats de la CVthèque les plus compatibles avec l’offre. Le score aide à trier, il ne décide pas.'}
           </p>
         )}
@@ -280,15 +294,29 @@ export function CandidateRankingPage() {
       </div>
 
       {compareIssue && <Alert tone="error">{compareIssue}</Alert>}
-      {comparing && view === 'list' && checked.length >= 2 && checked.length <= MAX_COMPARED && (
-        <CandidateComparison rows={all.filter((r) => checked.includes(r.application.id))} onClose={() => setComparing(false)} />
+      {comparing && view === 'list' && selection.length >= 2 && selection.length <= MAX_COMPARED && (
+        <CandidateComparison rows={selection} onClose={() => setComparing(false)} />
+      )}
+
+      {view === 'list' && (
+        <BulkActions
+          rows={selection.map((r) => ({
+            application: r.application,
+            name: rowName(r),
+            firstName: r.candidate && !r.candidate.deleted && !r.candidate.anonymous ? r.candidate.firstName : null,
+          }))}
+          places={places}
+          jobTitle={job.data.title}
+          onMoved={replaceApplications}
+          onClear={(ids) => setChecked((current) => current.filter((id) => !ids.includes(id)))}
+        />
       )}
 
       {view === 'recommended' ? (
         <RecommendedCandidates job={job.data} />
       ) : rows.error ? (
         <ErrorState error={rows.error} onRetry={rows.reload} />
-      ) : rows.loading ? (
+      ) : rows.loading || pipeline.loading ? (
         <div className="panel">
           <SkeletonRows rows={5} />
         </div>
@@ -302,10 +330,11 @@ export function CandidateRankingPage() {
         <div className="split split--board">
           <KanbanBoard
             items={visible}
+            places={places}
             selectedId={selectedId}
             onSelect={(id) => update({ id })}
-            onMove={(id, status) => {
-              setRequested({ id, status, nonce: Date.now() });
+            onMove={(id, place) => {
+              setRequested({ id, place, nonce: Date.now() });
               update({ id });
             }}
             renderCard={({ application, candidate, alias }) => (
@@ -337,7 +366,15 @@ export function CandidateRankingPage() {
                 <thead>
                   <tr>
                     <th>
-                      <span className="visually-hidden">Comparer</span>
+                      <input
+                        type="checkbox"
+                        aria-label="Tout sélectionner"
+                        checked={selection.length === visible.length}
+                        ref={(box) => {
+                          if (box) box.indeterminate = selection.length > 0 && selection.length < visible.length;
+                        }}
+                        onChange={() => setChecked(selection.length === visible.length ? [] : visible.map((r) => r.application.id))}
+                      />
                     </th>
                     <th>#</th>
                     <th>Candidat·e</th>
@@ -359,7 +396,7 @@ export function CandidateRankingPage() {
                       <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
-                          aria-label={`Comparer ${rowName({ application, candidate, alias })}`}
+                          aria-label={`Sélectionner ${rowName({ application, candidate, alias })}`}
                           checked={checked.includes(application.id)}
                           onChange={() => toggleChecked(application.id)}
                         />
@@ -382,6 +419,7 @@ export function CandidateRankingPage() {
                       </td>
                       <td>
                         <ApplicationStatusTag status={application.status} />
+                        <StageName application={application} places={places} />
                         {application.status === 'INTERVIEW' && interviewState(application.interview) && (
                           <> <InterviewStatusTag status={interviewState(application.interview)!} /></>
                         )}
@@ -403,34 +441,45 @@ export function CandidateRankingPage() {
   );
 }
 
-function CandidateDetail({ row, jobTitle, requestedStatus, onUpdated }: {
+/** Étape de l'offre sous le statut, quand l'offre en a plus que les deux étapes standard (BE-PIPE-01). */
+function StageName({ application, places }: { application: Application; places: Place[] }) {
+  const place = placeOf(places, application);
+  if (!place?.stageId || place.label === APPLICATION_STATUS[place.status].label) return null;
+  return <span className="stage-name muted">{place.label}</span>;
+}
+
+function CandidateDetail({ row, jobTitle, places, requested, onUpdated }: {
   row: Row;
   jobTitle: string;
-  requestedStatus: ApplicationStatus | null;
+  places: Place[];
+  requested: Place | null;
   onUpdated: (a: Application) => void;
 }) {
   const notify = useToast();
   const { application, candidate } = row;
   const name = rowName(row);
-  const [busy, setBusy] = useState<ApplicationStatus | 'cv' | 'interview' | 'ics' | 'cancel' | null>(null);
+  const [busy, setBusy] = useState<'move' | 'cv' | 'interview' | 'ics' | 'cancel' | null>(null);
   // A status change is confirmed before it is sent: decisions cannot be undone.
-  const [pending, setPending] = useState<ApplicationStatus | null>(requestedStatus);
+  const [pending, setPending] = useState<Place | null>(requested);
   const [message, setMessage] = useState('');
   const [reason, setReason] = useState<RejectionReason | ''>('');
   const [reasonError, setReasonError] = useState<string>();
   const [planNow, setPlanNow] = useState(true);
-  const [draft, setDraft] = useState<InterviewDraft>(() => interviewDraft(application.interview));
+  const [draft, setDraft] = useState<InterviewDraft>(() => interviewDraft(null));
   const [draftIssues, setDraftIssues] = useState<Record<string, string>>({});
   const [rescheduling, setRescheduling] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const interview = interviewState(application.interview);
   const activeInterview = interview === 'PROPOSED' || interview === 'CONFIRMED';
   const [error, setError] = useState<string | null>(null);
-  // Recruiters move applications forward; only the candidate may withdraw.
-  const transitions = APPLICATION_STATUS_TRANSITIONS[application.status].filter((s) => s !== 'WITHDRAWN');
+  const moves = mainMoves(places, application);
+  // Any other stage: a step skipped, or a step back.
+  const others = destinations(places, application).filter((p) => !moves.includes(p));
 
-  function choose(status: ApplicationStatus | null) {
-    setPending(status);
+  function choose(place: Place | null) {
+    setPending(place);
+    // Another interview stage starts from new slots, not from those of the last interview.
+    if (place?.status === 'INTERVIEW') setDraft(interviewDraft(null));
     setMessage('');
     setReason('');
     setReasonError(undefined);
@@ -438,8 +487,8 @@ function CandidateDetail({ row, jobTitle, requestedStatus, onUpdated }: {
     setError(null);
   }
 
-  async function move(status: ApplicationStatus) {
-    const options: StatusChangeOptions = {};
+  async function move({ status, stageId, label }: Place) {
+    const options: StatusChangeOptions = stageId ? { stageId } : {};
     if (message.trim()) options.message = message.trim();
     if (status === 'REJECTED') {
       if (!reason) {
@@ -455,7 +504,7 @@ function CandidateDetail({ row, jobTitle, requestedStatus, onUpdated }: {
       setDraftIssues(issues);
       if (Object.keys(issues).length) return;
     }
-    setBusy(status);
+    setBusy('move');
     setError(null);
     let moved: Application | null = null;
     try {
@@ -468,8 +517,8 @@ function CandidateDetail({ row, jobTitle, requestedStatus, onUpdated }: {
       setMessage('');
       notify(
         proposeNow
-          ? 'Candidature passée à « Entretien » : les créneaux sont envoyés au candidat.'
-          : `Candidature passée à « ${APPLICATION_STATUS[status].label} ».`,
+          ? `Candidature passée à « ${label} » : les créneaux sont envoyés au candidat.`
+          : `Candidature passée à « ${label} ».`,
       );
     } catch (err) {
       // The status may have changed even if the proposal failed: show it, the slots can be proposed again.
@@ -549,7 +598,7 @@ function CandidateDetail({ row, jobTitle, requestedStatus, onUpdated }: {
 
   const live = candidate && !candidate.deleted ? candidate : null;
   const templateValues = { prenom: live && !live.anonymous ? live.firstName : null, offre: jobTitle };
-  const decision = pending === 'ACCEPTED' || pending === 'REJECTED';
+  const decision = pending?.status === 'ACCEPTED' || pending?.status === 'REJECTED';
 
   return (
     <aside className="panel sticky detail" aria-label="Détail du candidat">
@@ -561,7 +610,8 @@ function CandidateDetail({ row, jobTitle, requestedStatus, onUpdated }: {
             {live?.headline && <p className="panel__sub">{live.headline}</p>}
             <p className="panel__sub">
               {application.matchScore ? `Score ${formatScore(application.matchScore.score)} / 100 · ` : ''}
-              <ApplicationStatusTag status={application.status} /> <AvailableTag candidate={candidate} />
+              <ApplicationStatusTag status={application.status} /> <StageName application={application} places={places} />{' '}
+              <AvailableTag candidate={candidate} />
             </p>
           </div>
         </div>
@@ -671,19 +721,21 @@ function CandidateDetail({ row, jobTitle, requestedStatus, onUpdated }: {
         </>
       )}
 
+      <PastInterviews application={application} team />
+
       {live && <CandidateCareer candidate={live} />}
 
       {live && <SkillBadges candidateId={application.candidateId} />}
       {live && <CandidateExtras candidate={live} />}
 
       <h3 className="detail-sub">Historique</h3>
-      <StatusTimeline history={application.statusHistory} />
+      <StatusTimeline history={application.statusHistory} team />
 
       <div className="detail-actions">
         {pending ? (
           <div className="status-change">
-            <p className="cell-strong">Passer la candidature à « {APPLICATION_STATUS[pending].label} » ?</p>
-            {pending === 'INTERVIEW' && (
+            <p className="cell-strong">Passer la candidature à « {pending.label} » ?</p>
+            {pending.status === 'INTERVIEW' && (
               <>
                 <label className="check">
                   <input type="checkbox" checked={planNow} onChange={(e) => setPlanNow(e.target.checked)} />
@@ -692,7 +744,7 @@ function CandidateDetail({ row, jobTitle, requestedStatus, onUpdated }: {
                 {planNow && <InterviewFields value={draft} onChange={setDraft} errors={draftIssues} />}
               </>
             )}
-            {pending === 'REJECTED' && (
+            {pending.status === 'REJECTED' && (
               <SelectField
                 label="Motif du refus"
                 placeholder="Choisir un motif"
@@ -719,7 +771,7 @@ function CandidateDetail({ row, jobTitle, requestedStatus, onUpdated }: {
               }
             />
             <span className="confirm-inline">
-              <Button loading={busy === pending} onClick={() => move(pending)}>
+              <Button loading={busy === 'move'} onClick={() => move(pending)}>
                 Confirmer
               </Button>
               <Button variant="ghost" disabled={busy !== null} onClick={() => choose(null)}>
@@ -728,14 +780,14 @@ function CandidateDetail({ row, jobTitle, requestedStatus, onUpdated }: {
             </span>
           </div>
         ) : (
-          transitions.map((status, i) => (
+          moves.map((place, i) => (
             <Button
-              key={status}
-              variant={i === 0 && status !== 'REJECTED' ? 'primary' : 'ghost'}
+              key={place.id}
+              variant={i === 0 && place.status !== 'REJECTED' ? 'primary' : 'ghost'}
               disabled={busy !== null || rescheduling}
-              onClick={() => choose(status)}
+              onClick={() => choose(place)}
             >
-              {STATUS_ACTION[status]}
+              {place.action}
             </Button>
           ))
         )}
@@ -745,13 +797,23 @@ function CandidateDetail({ row, jobTitle, requestedStatus, onUpdated }: {
           </Button>
         )}
       </div>
-      {transitions.length === 0 && (
+      {others.length > 0 && !pending && (
+        <SelectField
+          label="Passer à une autre étape"
+          placeholder="Choisir une étape"
+          value=""
+          disabled={busy !== null || rescheduling}
+          onChange={(e) => choose(others.find((p) => p.id === e.target.value) ?? null)}
+          options={others.map((p) => ({ value: p.id, label: p.label }))}
+        />
+      )}
+      {moves.length === 0 && (
         <p className="field__hint">Décision prise : cette candidature ne peut plus changer de statut.</p>
       )}
       {error && <Alert tone="error">{error}</Alert>}
 
       {/* FE-INT-03 — grille d'évaluation et synthèse de l'équipe (BE-INT-03). */}
-      {interview && <InterviewEvaluationPanel applicationId={application.id} evaluable={isEvaluable(application.interview)} />}
+      {interview && <InterviewEvaluationPanel key={`${application.interviewRound ?? 1}:${application.stageId ?? ''}`} applicationId={application.id} evaluable={isEvaluable(application.interview)} />}
 
       <MessageThread applicationId={application.id} viewer="recruiter" other={name} templateValues={templateValues} />
 

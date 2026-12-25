@@ -3,6 +3,7 @@ package com.smartrecruit.application.dto;
 import com.smartrecruit.application.model.Application;
 import com.smartrecruit.application.model.ApplicationStatus;
 import com.smartrecruit.application.model.Interview;
+import com.smartrecruit.application.model.PastInterview;
 import com.smartrecruit.application.model.ScreeningAnswer;
 import com.smartrecruit.application.model.StatusHistoryEntry;
 import lombok.AllArgsConstructor;
@@ -34,6 +35,11 @@ public class ApplicationResponse {
     private List<StatusHistoryEntry> statusHistory;
     private String coverLetter;
     private Interview interview;
+    /** BE-PIPE-02, hiring team only: null for the first stage of the status. */
+    private UUID stageId;
+    /** BE-PIPE-03: round of {@code interview}, and those before it. */
+    private int interviewRound;
+    private List<PastInterview> pastInterviews;
     private Long notesCount;
     private Double averageRating;
     /** BE-APP-09: true while the identity of the candidate is hidden from the hiring team (cover letter included). */
@@ -48,6 +54,9 @@ public class ApplicationResponse {
     /** Candidate view: no team notes. */
     public static ApplicationResponse from(Application application) {
         return base(application)
+                .statusHistory(application.candidateHistory())
+                .pastInterviews(application.earlierInterviews().stream().map(past -> new PastInterview(past.round(), null,
+                        past.scheduledAt(), past.durationMinutes(), past.mode(), past.type())).toList())
                 .screeningAnswers(application.getScreeningAnswers() == null ? null
                         : application.getScreeningAnswers().stream().map(ScreeningAnswer::withoutVerdict).toList())
                 .build();
@@ -56,6 +65,7 @@ public class ApplicationResponse {
     /** Hiring team view (recruiters of the company, admins): with the notes summary. */
     public static ApplicationResponse forTeam(Application application, NoteSummary notes) {
         ApplicationResponseBuilder response = base(application).notesCount(notes.count()).averageRating(notes.averageRating())
+                .stageId(application.getStageId())
                 .screeningAnswers(application.getScreeningAnswers())
                 .outOfCriteria(Boolean.TRUE.equals(application.getOutOfCriteria()))
                 .referredBy(application.getReferredBy());
@@ -76,6 +86,8 @@ public class ApplicationResponse {
                 .appliedAt(application.getAppliedAt())
                 .statusHistory(application.getStatusHistory())
                 .coverLetter(application.getCoverLetter())
-                .interview(application.getInterview());
+                .interview(application.getInterview())
+                .interviewRound(application.round())
+                .pastInterviews(application.earlierInterviews());
     }
 }

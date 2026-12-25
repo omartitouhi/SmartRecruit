@@ -109,7 +109,7 @@ describe('mock application status', () => {
 
   it('answers 400 for a skipped step, a decided application or WITHDRAWN', async () => {
     loginAs(EMAIL.recruiter);
-    expect(await statusOf(applications.updateStatus(find('RECEIVED').id, 'INTERVIEW'))).toBe(400);
+    expect(await statusOf(applications.updateStatus(find('RECEIVED').id, 'ACCEPTED'))).toBe(400);
     expect(await statusOf(applications.updateStatus(find('ACCEPTED').id, 'REJECTED'))).toBe(400);
     expect(await statusOf(applications.updateStatus(find('RECEIVED').id, 'WITHDRAWN'))).toBe(400);
   });

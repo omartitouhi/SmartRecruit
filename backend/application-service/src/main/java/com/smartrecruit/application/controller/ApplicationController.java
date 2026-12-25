@@ -9,6 +9,8 @@ import com.smartrecruit.application.dto.MatchScoreDto;
 import com.smartrecruit.application.dto.NoteRequest;
 import com.smartrecruit.application.dto.NoteResponse;
 import com.smartrecruit.application.dto.NoteSummary;
+import com.smartrecruit.application.dto.PipelineDtos.BulkMoveRequest;
+import com.smartrecruit.application.dto.PipelineDtos.BulkMoveResponse;
 import com.smartrecruit.application.dto.StatusChangeRequest;
 import com.smartrecruit.application.dto.UpcomingInterviewResponse;
 import com.smartrecruit.application.model.Application;
@@ -111,9 +113,19 @@ public class ApplicationController {
     @PreAuthorize("hasRole('RECRUITER')")
     public ApplicationResponse changeStatus(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
                                             @Valid @RequestBody StatusChangeRequest request) {
-        Application changed = applicationService.changeStatus(user.id(), id, request.status(), request.message(),
+        Application changed = applicationService.changeStatus(user.id(), id, request.status(), request.stageId(), request.message(),
                 request.interview(), request.rejectionReason());
         return ApplicationResponse.forTeam(changed, noteService.summaryOf(changed.getId()));
+    }
+
+    /** BE-PIPE-05: the same move for up to 100 applications; those that cannot move are listed with the reason. */
+    @PostMapping("/bulk/moves")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public BulkMoveResponse moveAll(@AuthenticationPrincipal AuthenticatedUser user, @Valid @RequestBody BulkMoveRequest request) {
+        ApplicationService.BulkResult result = applicationService.moveAll(user.id(), request);
+        Map<UUID, NoteSummary> notes = noteService.summaries(result.moved().stream().map(Application::getId).toList());
+        return new BulkMoveResponse(result.moved().stream().map(application -> ApplicationResponse.forTeam(application,
+                notes.getOrDefault(application.getId(), NoteSummary.NONE))).toList(), result.failed());
     }
 
     /** EXT-APP-02 — plans or reschedules the interview of an application in INTERVIEW. */

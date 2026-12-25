@@ -51,7 +51,8 @@ Availability    = ACTIVE | OPEN | NOT_AVAILABLE            (BE-USER-13, backend 
 ```
 
 Transitions autorisées pour `ApplicationStatus` (cf. `BE-APP-04`) :
-`RECEIVED → IN_REVIEW → INTERVIEW → {ACCEPTED, REJECTED}`, et `RECEIVED/IN_REVIEW → WITHDRAWN` (par le candidat uniquement). Toute autre transition est rejetée (400).
+`RECEIVED → {IN_REVIEW, INTERVIEW, REJECTED}`, `IN_REVIEW → {INTERVIEW, REJECTED}`, `INTERVIEW → {ACCEPTED, REJECTED}`, et `RECEIVED/IN_REVIEW → WITHDRAWN` (par le candidat uniquement). Toute autre transition est rejetée (400).
+Les étapes d'un pipeline (`BE-PIPE-01`) détaillent `IN_REVIEW` et `INTERVIEW` ; on passe librement d'une étape à l'autre d'un même statut.
 
 ---
 
@@ -240,9 +241,9 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 
 **ApplicationNote** (`EXT-APP-03`) : `{id, applicationId, authorId, content, rating (1..5)|null, createdAt}`, jamais visible du candidat.
 
-**InterviewEvaluation** (`BE-INT-03`, table `interview_evaluations`, unique `(applicationId, authorId)`) :
-`{id, applicationId, authorId, scores: {TECHNICAL_SKILLS, COMMUNICATION, MOTIVATION, CULTURE_FIT} (1..5, JSON), opinion (≤ 2000),
-recommendation: FAVORABLE | RESERVE | DEFAVORABLE, createdAt, updatedAt}` — une par recruteur et candidature, jamais visible du candidat,
+**InterviewEvaluation** (`BE-INT-03`, table `interview_evaluations`, unique `(applicationId, authorId, round)`) :
+`{id, applicationId, authorId, round (tour d'entretiens, 1 par défaut), scores: critères de l'étape, ou {TECHNICAL_SKILLS, COMMUNICATION, MOTIVATION, CULTURE_FIT} (1..5, JSON), opinion (≤ 2000),
+recommendation: FAVORABLE | RESERVE | DEFAVORABLE, createdAt, updatedAt}` — une par recruteur, candidature et tour, jamais visible du candidat,
 supprimée avec ses données (droit à l'oubli). Contrat : `API_CONTRACTS.md` §7.7.
 
 **CompanyReview** (`BE-COMP-06`, table `company_reviews`, unique `applicationId`) :
@@ -266,6 +267,8 @@ Vue API : `CalendarConnection` = `{provider: "google"|"outlook", label, configur
 
 **Ajouts V2**
 - **Application** : `anonymous`, `screeningAnswers[]`, `outOfCriteria`, `referredBy` ; **StatusHistoryEntry** : `rejectionReason`, `missingSkills[]`.
+- **Pipeline** (`BE-PIPE-01`, table `pipelines`) : `id` (celui de l'offre ou de l'entreprise), `companyId, jobId|null, stages[], rules[], updatedBy, updatedAt` ; **PipelineStage** : `id, name, phase (IN_REVIEW|INTERVIEW), criteria[], interviewers[]` ; **PipelineRule** : `trigger (SCREENING_PASSED|TEST_PASSED), targetStageId, message|null`.
+- **Application** : `stageId|null` (null : première étape du statut), `interviewRound`, `pastInterviews[]` (`round, stageName, scheduledAt, durationMinutes, mode, type`) ; **StatusHistoryEntry** : `stageName|null`, `changedBy` null pour une règle.
 - **ApplicationMessage** : `id, applicationId, senderId, fromCandidate, content, sentAt` ; **MessageTemplate** : `id, companyId, name, content, updatedAt`.
 - **Referral** : `id, jobId, companyId, email, message, referrerId, createdAt, applicationId`.
 - **RecruitmentEvent** : `id, companyId, companyName, title, description, startsAt, location, onlineUrl, capacity, jobIds[], createdAt, cancelledAt` ; **EventRegistration** : `id, eventId, candidateId, registeredAt` (au-delà de `capacity`, liste d'attente par ordre d'arrivée).

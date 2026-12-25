@@ -4,6 +4,7 @@ import { applicationsApi } from '../../api/applications';
 import { reviewsApi } from '../../api/reviews';
 import { jobsApi, type JobSummary } from '../../api/jobs';
 import { InterviewSummary } from '../../components/domain/InterviewSummary';
+import { PastInterviews } from '../../components/domain/PastInterviews';
 import { RecruitmentTimeline } from '../../components/domain/RecruitmentTimeline';
 import { RejectionNotice } from '../../components/domain/RejectionNotice';
 import { ReviewPanel } from '../../components/domain/ReviewPanel';
@@ -292,6 +293,8 @@ export function ApplicationsPage() {
                   )}
                 </>
               )}
+
+              <PastInterviews application={selected.application} />
 
               {selected.job?.recruitmentSteps && selected.job.recruitmentSteps.length > 0 && (
                 <>

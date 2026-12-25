@@ -19,10 +19,12 @@ import type {
   JobCategory,
   JobStatus,
   LanguageLevel,
+  PipelineTrigger,
   RecruitmentStage,
   RejectionReason,
   Role,
   SkillLevel,
+  StagePhase,
   WorkMode,
 } from './enums';
 import type { MatchScore } from './contracts';
@@ -595,7 +597,10 @@ export interface TestResult {
 export interface StatusHistoryEntry {
   status: ApplicationStatus;
   changedAt: string;
-  changedBy: string;
+  /** null quand une règle du pipeline a déplacé la candidature (BE-PIPE-04). */
+  changedBy: string | null;
+  /** Étape du pipeline (BE-PIPE-02), pour l'entreprise seulement. */
+  stageName?: string | null;
   /** Explication adressée au candidat par le recruteur (EXT-APP-01). */
   message?: string | null;
   /** BE-APP-08 — seulement sur une entrée REJECTED. */
@@ -667,14 +672,15 @@ export interface ApplicationNote {
   createdAt: string;
 }
 
-/** Critères de la grille d'évaluation d'entretien (BE-INT-03), notés de 1 à 5. */
+/** Critères de la grille d'évaluation par défaut (BE-INT-03), notés de 1 à 5 ; une étape peut avoir les siens (BE-PIPE-03). */
 export type InterviewCriterion = 'TECHNICAL_SKILLS' | 'COMMUNICATION' | 'MOTIVATION' | 'CULTURE_FIT';
 
 export type EvaluationRecommendation = 'FAVORABLE' | 'RESERVE' | 'DEFAVORABLE';
 
 /** Corps de PUT /applications/{id}/evaluations/me : chaque critère noté, avis (1..2000) et recommandation. */
 export interface EvaluationRequest {
-  scores: Record<InterviewCriterion, number>;
+  /** Par critère de l'étape : clé de la grille par défaut, ou libellé d'un critère propre à l'étape. */
+  scores: Record<string, number>;
   opinion: string;
   recommendation: EvaluationRecommendation;
 }
@@ -684,6 +690,8 @@ export interface InterviewEvaluation extends EvaluationRequest {
   id: string;
   applicationId: string;
   authorId: string;
+  /** Tour d'entretiens évalué (BE-PIPE-03), 1 par défaut. */
+  round?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -692,7 +700,9 @@ export interface InterviewEvaluation extends EvaluationRequest {
 export interface EvaluationSummary {
   applicationId: string;
   count: number;
-  criteria: { key: InterviewCriterion; label: string; average: number | null }[];
+  round?: number;
+  /** `current` faux : critère noté avant un changement de la grille, ou lors d'un tour précédent. */
+  criteria: { key: string; label: string; average: number | null; current?: boolean }[];
   overallAverage: number | null;
   recommendations: Record<EvaluationRecommendation, number>;
   /** De la plus ancienne à la plus récente. */
@@ -721,6 +731,49 @@ export interface Application {
   outOfCriteria?: boolean | null;
   /** BE-APP-10 — vue entreprise : recruteur qui a coopté le candidat. */
   referredBy?: string | null;
+  /** BE-PIPE-02 — étape du pipeline, vue entreprise ; null : la première de son statut. */
+  stageId?: string | null;
+  /** BE-PIPE-03 — tour d'entretiens en cours, à partir de 1. */
+  interviewRound?: number;
+  pastInterviews?: PastInterview[];
+}
+
+/** Entretien d'un tour précédent (BE-PIPE-03) ; `stageName` n'est donné qu'à l'entreprise. */
+export interface PastInterview {
+  round: number;
+  stageName: string | null;
+  scheduledAt: string;
+  durationMinutes: number | null;
+  mode: InterviewMode;
+  type: InterviewType | null;
+}
+
+/** Étape du pipeline d'une offre (BE-PIPE-01) : elle détaille le statut IN_REVIEW ou INTERVIEW. */
+export interface PipelineStage {
+  id: string;
+  name: string;
+  phase: StagePhase;
+  /** Grille d'évaluation de l'étape, 8 au plus ; vide : la grille par défaut. */
+  criteria: string[];
+  /** Membres de l'entreprise prévenus quand une candidature arrive, 10 au plus. */
+  interviewers: string[];
+}
+
+/** Règle du pipeline (BE-PIPE-04) : elle ne fait qu'avancer vers une étape, jamais accepter ni refuser. */
+export interface PipelineRule {
+  trigger: PipelineTrigger;
+  targetStageId: string;
+  /** Envoyé au candidat ; `{prenom}` et `{offre}` sont remplacés. */
+  message: string | null;
+}
+
+/** GET /applications/pipelines/… ; `source` : l'offre elle-même, l'entreprise, ou les deux étapes standard. */
+export interface Pipeline {
+  companyId: string;
+  jobId: string | null;
+  source: 'JOB' | 'COMPANY' | 'STANDARD';
+  stages: PipelineStage[];
+  rules: PipelineRule[];
 }
 
 export interface ScreeningAnswer {
@@ -775,6 +828,9 @@ export const AUDIT_ACTIONS = [
   'SUPPORT_REQUEST_HANDLED',
   'COMPANY_MEMBER_ROLE_CHANGED',
   'COMPANY_MEMBER_REMOVED',
+  'PIPELINE_UPDATED',
+  'APPLICATION_STAGE_CHANGED',
+  'APPLICATION_MOVED_BY_RULE',
 ] as const;
 
 /** Candidatures par statut, hors retirées : l'entonnoir (EXT-DASH-01). */

@@ -168,11 +168,11 @@ class StatusChangeIntegrationTest extends ApiTestSupport {
     }
 
     @Test
-    void missingStatusGets400WithFieldErrors() throws Exception {
+    void withoutStatusNorStageGets400() throws Exception {
         Application application = save(ApplicationStatus.RECEIVED);
 
         change(recruiterId, "RECRUITER", application.getId(), "{}").andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors.status").exists());
+                .andExpect(jsonPath("$.message").value("Indiquez un statut ou une étape"));
     }
 
     @Test

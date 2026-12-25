@@ -2,7 +2,10 @@ import { createEvent, fireEvent, render, screen, within } from '@testing-library
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { makeApplication } from '../../test/fixtures';
+import { placesOf, standardPipeline } from '../../lib/pipeline';
 import { KanbanBoard } from './KanbanBoard';
+
+const places = placesOf(standardPipeline());
 
 const items = [
   { application: makeApplication({ id: 'r', status: 'RECEIVED' }), name: 'Rania' },
@@ -14,7 +17,7 @@ const items = [
 function show() {
   const onMove = vi.fn();
   const onSelect = vi.fn();
-  render(<KanbanBoard items={items} onMove={onMove} onSelect={onSelect} renderCard={(item) => item.name} />);
+  render(<KanbanBoard items={items} places={places} onMove={onMove} onSelect={onSelect} renderCard={(item) => item.name} />);
   return { onMove, onSelect };
 }
 
@@ -44,7 +47,7 @@ describe('Kanban pipeline', () => {
     expect(within(column(/^En revue/)).getByText('Aucune candidature')).toBeInTheDocument();
   });
 
-  it('offers only the allowed moves as buttons, and nothing once decided', async () => {
+  it('offers only the usual moves as buttons, and nothing once decided', async () => {
     const user = userEvent.setup();
     const { onMove } = show();
     const received = within(column(/^Reçue/));
@@ -55,7 +58,7 @@ describe('Kanban pipeline', () => {
     expect(interview.getByRole('button', { name: 'Ne pas retenir' })).toBeInTheDocument();
     expect(within(column(/^Acceptée/)).queryAllByRole('button')).toHaveLength(1); // the card itself
     await user.click(interview.getByRole('button', { name: 'Ne pas retenir' }));
-    expect(onMove).toHaveBeenCalledWith('i', 'REJECTED');
+    expect(onMove).toHaveBeenCalledWith('i', expect.objectContaining({ status: 'REJECTED' }));
   });
 
   it('accepts a drop on an allowed column and explains why a forbidden one is refused', () => {
@@ -69,13 +72,24 @@ describe('Kanban pipeline', () => {
     drop(column(/^Acceptée/), transfer);
     expect(onMove).not.toHaveBeenCalled();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Une candidature « Reçue » ne peut pas passer à « Acceptée ». Étapes possibles : « En revue ».',
+      'Une candidature « Reçue » ne peut pas passer à « Acceptée ». Étapes possibles : « En revue », « Entretien », « Non retenue ».',
     );
 
     fireEvent(card, start);
     drop(column(/^En revue/), transfer);
-    expect(onMove).toHaveBeenCalledWith('r', 'IN_REVIEW');
+    expect(onMove).toHaveBeenCalledWith('r', expect.objectContaining({ status: 'IN_REVIEW' }));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('has one column per stage of the offer, and moves between stages of the same status', async () => {
+    const user = userEvent.setup();
+    const onMove = vi.fn();
+    const stage = (id: string, name: string, phase: 'IN_REVIEW' | 'INTERVIEW') => ({ id, name, phase, criteria: [], interviewers: [] });
+    const custom = placesOf({ source: 'JOB', stages: [stage('s1', 'Tri', 'IN_REVIEW'), stage('s2', 'Technique', 'INTERVIEW'), stage('s3', 'Direction', 'INTERVIEW')] });
+    render(<KanbanBoard items={items} places={custom} onMove={onMove} onSelect={vi.fn()} renderCard={(item) => item.name} />);
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(['Reçue1', 'Tri0', 'Technique1', 'Direction0', 'Acceptée1', 'Non retenue0']);
+    await user.click(within(column(/^Technique/)).getByRole('button', { name: 'Passer à « Direction »' }));
+    expect(onMove).toHaveBeenCalledWith('i', expect.objectContaining({ status: 'INTERVIEW', stageId: 's3' }));
   });
 
   it('opens a card on click', async () => {

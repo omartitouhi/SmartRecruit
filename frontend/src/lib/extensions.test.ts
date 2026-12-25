@@ -5,9 +5,7 @@ import { CSV_BOM, toCsv } from './csv';
 import { deadlineLabel, formatDays, formatDuration, formatSalary, isoDay } from './format';
 import { draftErrors, draftToRequest, interviewDraft, interviewState, isLink, nextSlot, validateInterview, validateProposal } from './interview';
 import { EMPTY_JOB, skillOf, toFormState, validateJobForm } from './jobForm';
-import { boardColumns, canMove, movesFrom } from './kanban';
 import { noteStats } from './notes';
-import type { ApplicationStatus } from '../types';
 
 const NOW = new Date('2026-11-08T10:00:00Z');
 
@@ -126,27 +124,6 @@ describe('EXT-APP-02 interview rules', () => {
   it('tells a visio link from an address', () => {
     expect(isLink('https://meet.demo.tn/a')).toBe(true);
     expect(isLink('Les Berges du Lac, 3e étage')).toBe(false);
-  });
-});
-
-describe('Kanban moves', () => {
-  it('only allows the forward transitions, never a withdrawal', () => {
-    expect(canMove('RECEIVED', 'IN_REVIEW')).toBe(true);
-    expect(canMove('RECEIVED', 'INTERVIEW')).toBe(false);
-    expect(canMove('RECEIVED', 'WITHDRAWN')).toBe(false);
-    expect(canMove('INTERVIEW', 'ACCEPTED')).toBe(true);
-    expect(canMove('INTERVIEW', 'REJECTED')).toBe(true);
-    expect(canMove('ACCEPTED', 'REJECTED')).toBe(false);
-    expect(movesFrom('IN_REVIEW')).toEqual(['INTERVIEW']);
-    expect(movesFrom('REJECTED')).toEqual([]);
-  });
-
-  it('groups cards by status in their ranking order, withdrawn ones left out', () => {
-    const item = (id: string, status: ApplicationStatus) => ({ application: makeApplication({ id, status }) });
-    const columns = boardColumns([item('a', 'RECEIVED'), item('b', 'WITHDRAWN'), item('c', 'RECEIVED'), item('d', 'ACCEPTED')]);
-    expect(columns.RECEIVED.map((i) => i.application.id)).toEqual(['a', 'c']);
-    expect(columns.ACCEPTED.map((i) => i.application.id)).toEqual(['d']);
-    expect(Object.keys(columns)).toEqual(['RECEIVED', 'IN_REVIEW', 'INTERVIEW', 'ACCEPTED', 'REJECTED']);
   });
 });
 

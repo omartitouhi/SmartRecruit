@@ -314,4 +314,18 @@ class TechnicalTestIntegrationTest extends JobApiTest {
                         .param("jobIds", IntStream.range(0, 101).mapToObj(i -> UUID.randomUUID().toString()).toArray(String[]::new)))
                 .andExpect(status().isBadRequest());
     }
+
+    /** BE-PIPE-04: only a passed test is reported, and a failing application-service does not lose the score. */
+    @Test
+    void aPassedTestIsReportedToThePipeline() throws Exception {
+        define(recruiter, TEST).andExpect(status().isOk());
+        UUID failing = UUID.randomUUID();
+        start(failing).andExpect(status().isOk());
+        submit(failing, "{}").andExpect(status().isOk());
+        start(candidate).andExpect(status().isOk());
+        submit(candidate, answers(0, 1, 1)).andExpect(status().isOk()).andExpect(jsonPath("$.score").value(100));
+
+        assertThat(BACKENDS.awaitCallsTo("/internal/v1/applications/test-passed", 1)).singleElement()
+                .satisfies(call -> assertThat(call.body()).contains(candidate.toString(), jobId.toString()));
+    }
 }

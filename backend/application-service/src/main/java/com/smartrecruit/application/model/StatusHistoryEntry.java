@@ -49,11 +49,15 @@ public class StatusHistoryEntry {
     @JdbcTypeCode(SqlTypes.JSON)
     private List<String> missingSkills;
 
+    /** Stage of the pipeline entered with this change (BE-PIPE-02), hiring team only; null outside the stages. */
+    @Column(length = 60)
+    private String stageName;
+
     public StatusHistoryEntry(ApplicationStatus status, Instant changedAt, UUID changedBy, String message) {
-        this(status, changedAt, changedBy, message, null, null);
+        this(status, changedAt, changedBy, message, null, null, null);
     }
 
     public StatusHistoryEntry(ApplicationStatus status, Instant changedAt, UUID changedBy) {
-        this(status, changedAt, changedBy, null, null, null);
+        this(status, changedAt, changedBy, null, null, null, null);
     }
 }

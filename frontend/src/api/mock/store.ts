@@ -202,7 +202,11 @@ export function closeExpiredJobs() {
 
 /** BE-APP-09: the hiring team learns who the candidate is from the interview on. */
 export const identityHidden = (application: Application) =>
-  Boolean(application.anonymous) && !['INTERVIEW', 'ACCEPTED', 'REJECTED'].includes(application.status);
+  Boolean(application.anonymous) &&
+  application.status !== 'INTERVIEW' &&
+  application.status !== 'ACCEPTED' &&
+  // Refused before any interview: the team never learns who it was.
+  !(application.status === 'REJECTED' && application.statusHistory.some((h) => h.status === 'INTERVIEW'));
 
 /** Hidden from a company by one application, unless another one already made the candidate known. */
 export function hiddenFromCompany(companyId: string, candidateId: string) {

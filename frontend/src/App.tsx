@@ -45,6 +45,7 @@ import { NewJobPage } from "./pages/recruiter/NewJobPage";
 import { RecruiterDashboardPage } from "./pages/recruiter/RecruiterDashboardPage";
 import { RecruiterEventsPage } from "./pages/recruiter/RecruiterEventsPage";
 import { RecruiterJobsPage } from "./pages/recruiter/RecruiterJobsPage";
+import { PipelinePage } from "./pages/recruiter/PipelinePage";
 import { PortfolioPage } from "./pages/public/PortfolioPage";
 import { SharedCompanyPage, SharedJobPage } from "./pages/public/SharedPages";
 import { RecruiterProfilePage } from "./pages/recruiter/RecruiterProfilePage";
@@ -124,6 +125,8 @@ function App() {
           <Route path="recruiter/templates" element={<MessageTemplatesPage />} />
           <Route path="recruiter/approvals" element={<ApprovalsPage />} />
           <Route path="recruiter/jobs/:jobId/test" element={<JobTestPage />} />
+          <Route path="recruiter/pipeline" element={<PipelinePage />} />
+          <Route path="recruiter/jobs/:jobId/pipeline" element={<PipelinePage />} />
           <Route path="recruiter/jobs/:jobId/edit" element={<EditJobPage />} />
         </Route>
 
