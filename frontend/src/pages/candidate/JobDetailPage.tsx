@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { companiesApi } from '../../api/companies';
 import { jobsApi } from '../../api/jobs';
 import { ApplyButton } from '../../components/domain/ApplyButton';
+import { FirstInterviewAnnouncement } from '../../components/domain/FirstInterviewAnnouncement';
 import { JobDescription } from '../../components/domain/JobDescription';
 import { BenefitsList } from '../../components/domain/BenefitsList';
 import { ContactCard } from '../../components/domain/ContactCard';
@@ -183,6 +184,8 @@ export function JobDetailPage({ audience = 'candidate' }: { audience?: Audience 
           <RecruitmentTimeline steps={offer.recruitmentSteps} status={applied} />
         </section>
       )}
+
+      <FirstInterviewAnnouncement jobId={offer.id} />
 
       {offer.contactRecruiterId && audience !== 'visitor' && <ContactCard recruiterId={offer.contactRecruiterId} />}
 

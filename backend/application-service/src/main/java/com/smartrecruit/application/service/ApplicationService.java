@@ -1,5 +1,6 @@
 package com.smartrecruit.application.service;
 
+import com.smartrecruit.application.aiinterview.AiInterviewInvitations;
 import com.smartrecruit.application.calendar.CalendarEventLinkRepository;
 import com.smartrecruit.application.calendar.InterviewCalendarSync;
 import com.smartrecruit.application.client.AiMatchingClient;
@@ -87,6 +88,7 @@ public class ApplicationService {
     private final WebhookService webhooks;
     private final MailDeliveryProperties mail;
     private final PipelineService pipelines;
+    private final AiInterviewInvitations firstInterviews;
     private final CandidateNamesClient candidateNames;
     private final CalendarEventLinkRepository calendarLinks;
     private final RoomPeerRepository roomPeers;
@@ -145,6 +147,7 @@ public class ApplicationService {
         boolean eliminatory = answers.stream().anyMatch(answer -> answer.matches() != null);
         Application saved = eliminatory && !Boolean.TRUE.equals(received.getOutOfCriteria())
                 ? applyRule(received, PipelineRule.Trigger.SCREENING_PASSED) : received;
+        firstInterviews.applied(saved, job.title());
         // Without an analysed CV there is nothing to score; the application stays valid without a score.
         if (candidate.cvParsedAt() != null) {
             scoring.scoreInBackground(saved.getId(), candidateId, jobId, candidate.cvParsedAt(), job.updatedAt(),

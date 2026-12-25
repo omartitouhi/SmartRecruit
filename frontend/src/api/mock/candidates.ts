@@ -280,6 +280,7 @@ export const mockCandidatesApi: CandidatesApi = {
     forgetTalent(account.id);
     db.jobInvitations = db.jobInvitations.filter((i) => i.candidateId !== account.id);
     db.offerLetters = db.offerLetters.filter((l) => l.candidateId !== account.id);
+    db.firstInterviews = db.firstInterviews.filter((i) => i.candidateId !== account.id);
     const [mine, others] = [true, false].map((own) => db.onboardings.filter((o) => (o.candidateId === account.id) === own));
     mine.flatMap((o) => o.items).forEach((i) => delete db.hiringFiles[i.id]);
     db.onboardings = others;

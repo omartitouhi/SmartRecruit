@@ -5,6 +5,7 @@ import com.smartrecruit.application.security.SecurityErrorHandler;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -32,6 +33,8 @@ public class SecurityConfig {
                         .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'"))
                 )
                 .authorizeHttpRequests(auth -> auth
+                        // BE-AIINT-01: a visitor learns before applying that an AI may lead the first interview.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/applications/ai-interviews/jobs/*/announcement").permitAll()
                         .requestMatchers("/api/v1/ping", "/actuator/**", "/error").permitAll()
                         .anyRequest().authenticated()
                 )

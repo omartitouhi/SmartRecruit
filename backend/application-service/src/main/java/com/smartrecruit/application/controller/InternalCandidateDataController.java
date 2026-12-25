@@ -1,5 +1,7 @@
 package com.smartrecruit.application.controller;
 
+import com.smartrecruit.application.aiinterview.AiInterviewRecordingRepository;
+import com.smartrecruit.application.aiinterview.AiInterviewRepository;
 import com.smartrecruit.application.fairness.HumanReviewRepository;
 import com.smartrecruit.application.model.Application;
 import com.smartrecruit.application.offer.HiringDocumentRepository;
@@ -58,6 +60,8 @@ public class InternalCandidateDataController {
     private final OnboardingRepository onboardings;
     private final OfferLetterRepository offerLetters;
     private final RecruitmentEventService events;
+    private final AiInterviewRepository firstInterviews;
+    private final AiInterviewRecordingRepository recordings;
     private final PendingApplicationRepository pendingApplications;
 
     @DeleteMapping("/{candidateId}/data")
@@ -72,6 +76,7 @@ public class InternalCandidateDataController {
             referrals.deleteByApplicationIdIn(ids);
             roomPeers.deleteByApplicationIds(ids);
             roomMessages.deleteByApplicationIds(ids);
+            recordings.deleteByApplicationIds(ids);
         }
         applications.clearCoverLetters(candidateId);
         notifications.deleteByUserId(candidateId);
@@ -79,6 +84,7 @@ public class InternalCandidateDataController {
         reviews.deleteByCandidateId(candidateId);
         pendingApplications.deleteByCandidateId(candidateId);
         humanReviews.deleteByCandidateId(candidateId);
+        firstInterviews.deleteByCandidateId(candidateId);
         // BE-OFFER-03: the signed letter included, the company downloads its copy.
         hiringDocuments.deleteByCandidateId(candidateId);
         onboardingItems.deleteByCandidateId(candidateId);

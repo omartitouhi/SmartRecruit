@@ -22,6 +22,7 @@ async function loadApis() {
     ['applications', (await import('./calendar')).calendarApi, (await import('./calendar')).httpCalendarApi],
     ['applications', (await import('./coaching')).coachingApi, (await import('./coaching')).httpCoachingApi],
     ['applications', (await import('./events')).eventsApi, (await import('./events')).httpEventsApi],
+    ['applications', (await import('./firstInterviews')).firstInterviewsApi, (await import('./firstInterviews')).httpFirstInterviewsApi],
     ['applications', (await import('./offers')).offersApi, (await import('./offers')).httpOffersApi],
     ['applications', (await import('./fairness')).fairnessApi, (await import('./fairness')).httpFairnessApi],
     ['applications', (await import('./messages')).messagesApi, (await import('./messages')).httpMessagesApi],

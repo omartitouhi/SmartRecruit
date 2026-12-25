@@ -291,7 +291,7 @@ public class OnboardingService {
     private void tellCandidate(Onboarding onboarding, String news) {
         String link = "/candidate/offers/" + onboarding.getApplicationId();
         notifications.notify(onboarding.getCandidateId(), TYPE, news, link);
-        mailer.offerNews(onboarding.getCandidateId(), "Préparation de votre arrivée", news, link);
+        mailer.news(onboarding.getCandidateId(), "Préparation de votre arrivée", news, link);
     }
 
     private void tellTeam(UUID recruiterId, String news, UUID applicationId) {

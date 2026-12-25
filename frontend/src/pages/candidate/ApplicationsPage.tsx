@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { applicationsApi } from '../../api/applications';
 import { fairnessApi } from '../../api/fairness';
+import { firstInterviewsApi } from '../../api/firstInterviews';
 import { offersApi } from '../../api/offers';
 import { reviewsApi } from '../../api/reviews';
 import { jobsApi, type JobSummary } from '../../api/jobs';
+import { MyFirstInterviewNotice } from '../../components/domain/MyFirstInterviewNotice';
 import { MyOfferNotice } from '../../components/domain/MyOfferNotice';
 import { HumanReviewPanel } from '../../components/domain/HumanReviewPanel';
 import { InterviewSummary } from '../../components/domain/InterviewSummary';
@@ -58,6 +60,8 @@ export function ApplicationsPage() {
   // Only an accepted candidate can have received one.
   const accepted = (rows.data ?? []).some((r) => r.application.status === 'ACCEPTED');
   const offers = useAsync(async () => (accepted ? offersApi.mine() : []), [accepted]);
+  // A bonus as well: the page stays usable without them.
+  const firstInterviews = useAsync(() => firstInterviewsApi.mine().catch(() => []), []);
   const [withdrawing, setWithdrawing] = useState(false);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -242,6 +246,10 @@ export function ApplicationsPage() {
               <RejectionNotice application={selected.application} />
 
               {selected.application.status === 'ACCEPTED' && <MyOfferNotice applicationId={selected.application.id} letters={offers.data ?? []} />}
+
+              {selected.application.status !== 'WITHDRAWN' && (
+                <MyFirstInterviewNotice applicationId={selected.application.id} interviews={firstInterviews.data ?? []} />
+              )}
 
               {selected.application.matchScore ? (
                 <>

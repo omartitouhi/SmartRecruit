@@ -43,6 +43,7 @@ import type {
   Webhook,
 } from '../../types';
 import type { PracticeReport } from '../coaching';
+import type { StoredFirstInterview, StoredSetup } from './firstInterviews';
 import type { ScreeningReply } from '../applications';
 import bannerImage from '../../assets/tunis-avenue-habib-bourguiba.jpg';
 import coverImage from '../../assets/demo-cover.jpg';
@@ -102,6 +103,9 @@ export interface MockDb {
   onboardings: (Omit<Onboarding, 'canReadDocuments'> & { companyId: string })[];
   /** Documents reçus, en URL `data:`, par élément de la liste d'arrivée. */
   hiringFiles: Record<string, string>;
+  /** Premiers entretiens menés par l'IA (BE-AIINT-01 à 05), et leur réglage par offre. */
+  firstInterviewSetups: Record<string, StoredSetup>;
+  firstInterviews: StoredFirstInterview[];
   /** Profils personnels des recruteurs (BE-COMP-08). */
   recruiterProfiles: RecruiterProfile[];
   /** Alertes emploi (BE-JOB-07), modèles d'offres (BE-JOB-13), tests techniques par offre et passages (BE-JOB-11). */
@@ -156,7 +160,7 @@ export interface MockAttempt {
   code?: CodeAnswer[];
 }
 
-export const DB_VERSION = 24;
+export const DB_VERSION = 25;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -261,6 +265,59 @@ function profile(
     createdAt: T(since),
     updatedAt: T(since),
     deleted: false,
+  };
+}
+
+const FIRST_INTERVIEW: StoredSetup = {
+  enabled: true,
+  autoInvite: false,
+  questions: [
+    { criterion: 'Motivation', text: 'Qu’est-ce qui vous attire dans ce poste, et pourquoi maintenant ?' },
+    { criterion: 'Expérience', text: 'Racontez un projet proche de ce poste : qu’avez-vous fait vous-même, et avec quel résultat ?' },
+    { criterion: 'Travail en équipe', text: 'Racontez un désaccord dans une équipe : comment avez-vous avancé ensemble ?' },
+  ],
+  followUps: 1,
+  daysToAnswer: 7,
+  retentionDays: 180,
+};
+
+/** BE-AIINT-02: an invitation not answered yet. */
+function firstInterview(application: Application, job: Job): StoredFirstInterview {
+  const { questions, followUps, daysToAnswer, retentionDays } = FIRST_INTERVIEW;
+  return {
+    applicationId: application.id, jobId: job.id, companyId: job.companyId, candidateId: application.candidateId, jobTitle: job.title,
+    status: 'INVITED', mode: null, questions, followUps, daysToAnswer, retentionDays,
+    expiresAt: `${dayFromNow(6)}T17:00:00.000Z`, deleteAfter: `${dayFromNow(186)}T17:00:00.000Z`,
+    withoutAiOnly: false, consentAt: null, completedAt: null, pendingFollowUp: null, exchanges: [], notes: null, review: null,
+  };
+}
+
+/** BE-AIINT-05: an interview the company has not read yet. */
+function answeredInterview(application: Application, job: Job): StoredFirstInterview {
+  const invitation = firstInterview(application, job);
+  const at = `${dayFromNow(-1)}T18:20:00.000Z`;
+  const [motivation, experience, team] = invitation.questions;
+  const given = { followUp: false, answeredAt: at };
+  const result = 'Le temps de préparation des livraisons est passé de 40 à 25 minutes, et l’entrepôt utilise encore l’outil.';
+  const action = 'J’ai écrit l’API en Spring Boot et les tests, puis j’ai déployé avec Docker.';
+  return {
+    ...invitation,
+    status: 'COMPLETED', mode: 'AI', consentAt: at, completedAt: at, deleteAfter: `${dayFromNow(179)}T18:20:00.000Z`,
+    exchanges: [
+      { ...given, question: 0, text: motivation.text, answer: 'Le suivi de conteneurs en temps réel m’attire : c’est le type de produit que j’ai envie de construire.' },
+      { ...given, question: 1, text: experience.text, answer: `Pour mon projet de fin d’études chez un transporteur, j’étais seul développeur. ${action}` },
+      { ...given, followUp: true, question: 1, text: 'Et quel a été le résultat ? Donnez-moi un chiffre si vous en avez un.', answer: result },
+      { ...given, question: 2, text: team.text, answer: '' },
+    ],
+    notes: {
+      engine: 'rules',
+      preparedAt: at,
+      criteria: [
+        { criterion: motivation.criterion, level: 'PARTIAL', evidence: [], missing: ['DETAIL'] },
+        { criterion: experience.criterion, level: 'SOLID', evidence: [{ quote: result, shows: 'RESULT' }, { quote: action, shows: 'ACTION' }], missing: [] },
+        { criterion: team.criterion, level: 'NONE', evidence: [], missing: [] },
+      ],
+    },
   };
 }
 
@@ -868,6 +925,8 @@ export function createSeed(): MockDb {
     onboardingTemplates: {},
     onboardings: [],
     hiringFiles: {},
+    firstInterviewSetups: { [backend.id]: FIRST_INTERVIEW, [devops.id]: FIRST_INTERVIEW },
+    firstInterviews: [answeredInterview(byNumber(3), backend), firstInterview(byNumber(10), devops)],
     jobReports: [],
     faq: [
       {
