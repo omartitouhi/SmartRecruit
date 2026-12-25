@@ -39,6 +39,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/ping", "/actuator/**", "/error").permitAll()
                         // BE-JOB-08: a published offer is readable without an account, the service answers 404 for the others.
                         .requestMatchers(HttpMethod.GET, PUBLIC_JOB, PUBLIC_JOB + "/cover").permitAll()
+                        // BE-JOB-25: job board, search engines and job boards; visitors only see published offers.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/jobs", "/api/v1/jobs/facets", PUBLIC_JOB + "/page-head",
+                                PUBLIC_JOB + "/page-content", "/api/v1/jobs/feed.xml", "/api/v1/jobs/sitemap.xml", "/api/v1/jobs/robots.txt").permitAll()
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(errors -> errors

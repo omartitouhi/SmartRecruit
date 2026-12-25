@@ -1,6 +1,7 @@
 import { HttpError } from '../../lib/errors';
 import { coverIssue, COVER_MAX_BYTES } from '../../lib/coverRules';
 import { companyPageIssues, MAX_PHOTOS, MAX_SITES, siteIssues } from '../../lib/companyPage';
+import { slugIssue } from '../../lib/careers';
 import { nameKey } from '../../lib/skills';
 import type { Company, Invitation } from '../../types';
 import { isOwner, type CompaniesApi, type CompanyRequest, type SiteRequest } from '../companies';
@@ -18,6 +19,8 @@ function validateCompany(request: Partial<CompanyRequest>) {
   if (bannerUrl && !isImageUrl(bannerUrl)) e.bannerUrl = 'L’URL de la bannière doit commencer par http ou https';
   const issue = benefits && listIssue(cleanList(benefits), MAX_BENEFITS, BENEFIT_MAX);
   if (issue) e.benefits = issue;
+  const address = request.slug !== undefined && slugIssue(request.slug);
+  if (address) e.slug = address;
   if (Object.keys(e).length) throw new HttpError(400, 'Requête invalide', e);
 }
 
@@ -45,6 +48,21 @@ function pageFields(request: Partial<CompanyRequest>): Partial<Company> {
   if (request.testimonials) fields.testimonials = clone(request.testimonials);
   if (request.technologies) fields.technologies = canonical(request.technologies);
   return fields;
+}
+
+/** BE-COMP-17 : l'adresse tirée du nom, avec un numéro si elle est prise. */
+function freeSlug(name: string) {
+  const base = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 36);
+  const slug = base.length < 3 ? 'entreprise' : base;
+  const taken = (s: string) => db.companies.some((c) => c.slug === s);
+  for (let n = 1; ; n++) if (!taken(n === 1 ? slug : `${slug}-${n}`)) return n === 1 ? slug : `${slug}-${n}`;
+}
+
+function publicView(company: Company | undefined) {
+  if (!company) throw new HttpError(404, 'Entreprise introuvable.');
+  const { members: _members, owners: _owners, jobApprovalRequired: _approval, ...view } = company;
+  void [_members, _owners, _approval];
+  return clone(view);
 }
 
 function checkSite(site: SiteRequest): SiteRequest {
@@ -97,6 +115,7 @@ export const mockCompaniesApi: CompaniesApi = {
       members: [account.id],
       owners: [account.id],
       jobApprovalRequired: false,
+      slug: freeSlug(request.name),
     };
     db.companies.push(company);
     save();
@@ -113,11 +132,12 @@ export const mockCompaniesApi: CompaniesApi = {
 
   async get(companyId) {
     await delay(120);
-    const company = db.companies.find((c) => c.id === companyId);
-    if (!company) throw new HttpError(404, 'Entreprise introuvable.');
-    const { members: _members, owners: _owners, jobApprovalRequired: _approval, ...publicView } = company;
-    void [_members, _owners, _approval];
-    return clone(publicView);
+    return publicView(db.companies.find((c) => c.id === companyId));
+  },
+
+  async getBySlug(slug) {
+    await delay(120);
+    return publicView(db.companies.find((c) => c.slug === slug));
   },
 
   async update(companyId, patch) {
@@ -128,6 +148,10 @@ export const mockCompaniesApi: CompaniesApi = {
       throw new HttpError(403, 'Réservé aux propriétaires de l’entreprise.');
     }
     validateCompany(patch);
+    if (patch.slug && db.companies.some((c) => c.slug === patch.slug && c.id !== companyId)) {
+      throw new HttpError(409, 'Cette adresse est déjà prise.', { slug: 'Cette adresse est déjà prise.' });
+    }
+    if (patch.slug) company.slug = patch.slug;
     for (const key of ['name', 'sector', 'description'] as const) if (patch[key] !== undefined) company[key] = patch[key];
     Object.assign(company, pageFields(patch));
     if (patch.jobApprovalRequired !== undefined) company.jobApprovalRequired = patch.jobApprovalRequired;

@@ -9,6 +9,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.OrderColumn;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -42,6 +43,10 @@ public class Company {
 
     @Column(length = 150)
     private String name;
+
+    /** Address of the career site, {@code /careers/<slug>} (BE-COMP-17). */
+    @Column(length = 40, unique = true, nullable = false)
+    private String slug;
 
     @Column(length = 100)
     private String sector;
@@ -158,6 +163,14 @@ public class Company {
     private String plan;
 
     private Instant planSince;
+
+    /** The service gives an address made from the name; this one only guarantees that there is always one. */
+    @PrePersist
+    void ensureSlug() {
+        if (slug == null) {
+            slug = "entreprise-" + id.toString().substring(0, 8);
+        }
+    }
 
     public static final String FREE = "FREE";
 

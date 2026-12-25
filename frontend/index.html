@@ -3,12 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- FE-JOB-25: nginx.conf replaces what follows, up to "endblock", on the pages of an offer and of a career site. -->
+    <!--# block name="default_head" -->
     <title>SmartRecruit</title>
     <meta name="description" content="SmartRecruit compare les CV aux offres et explique chaque score de compatibilité, critère par critère, aux candidats comme aux recruteurs." />
-    <meta name="theme-color" content="#f9f9ff" />
     <meta property="og:title" content="SmartRecruit — des scores qui se justifient" />
     <meta property="og:description" content="Plateforme de recrutement : chaque score de compatibilité arrive avec ses raisons." />
     <meta property="og:type" content="website" />
+    <!--# endblock -->
+    <!--# include virtual="$page_head" stub="default_head" -->
+    <meta name="theme-color" content="#f9f9ff" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -21,6 +25,7 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript><!--# block name="empty" --><!--# endblock --><!--# include virtual="$page_content" stub="empty" --></noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

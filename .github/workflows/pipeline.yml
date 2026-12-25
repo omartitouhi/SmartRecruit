@@ -179,7 +179,7 @@ jobs:
           }
           for port in 8081 8082 8083 8084 8085; do wait_http "http://localhost:$port/actuator/health" 200; done
           wait_http http://localhost:8000/api/v1/ai/ready 200
-          wait_http http://localhost:8080/api/v1/jobs 401
+          wait_http http://localhost:8080/api/v1/jobs 200
           wait_http http://localhost:5173/ 200
           # BE-NOTIF-02 / BE-AUTH-08 : les scripts lisent les liens des e-mails dans MailHog (comptes à vérifier).
           wait_http http://localhost:8025/api/v2/messages 200
@@ -474,11 +474,11 @@ jobs:
       - name: Interface (frontend via l'Ingress)
         run: curl -fsS --retry 10 --retry-delay 15 --retry-all-errors -o /dev/null "http://$DOMAIN/"
       - name: API (gateway via l'Ingress)
-        # 401 attendu sans jeton : le gateway répond, la chaîne Ingress -> gateway fonctionne.
+        # Recherche ouverte sans compte : le gateway et job-service répondent, la chaîne Ingress -> gateway fonctionne.
         run: |
           code=$(curl -s -o /dev/null -w '%{http_code}' "http://$DOMAIN/api/v1/jobs")
           echo "GET /api/v1/jobs -> $code"
-          [ "$code" = "200" ] || [ "$code" = "401" ]
+          [ "$code" = "200" ]
       - name: Grafana
         run: curl -fsS --retry 5 --retry-delay 10 --retry-all-errors "http://grafana.$DOMAIN/api/health"
       - name: Kibana

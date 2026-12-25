@@ -94,12 +94,15 @@ public class ApplicationService {
     private final TransactionTemplate transaction;
     private final Clock clock;
 
+    /** What the checks of an application had to read. */
+    record Eligible(JobSummary job, Readiness candidate, List<ScreeningAnswer> answers) {
+    }
+
     /**
      * BE-APP-01: checks, in the contract order: job exists (404), is published (409), deadline not passed (409,
-     * EXT-JOB-01), candidate ready (422), no duplicate (409), questions answered (400, BE-JOB-09). The optional cover letter is kept (EXT-APP-01). The
-     * score is computed afterwards in the background (BE-MATCH-01).
+     * EXT-JOB-01), candidate ready (422), no duplicate (409), questions answered (400, BE-JOB-09).
      */
-    public Application apply(UUID candidateId, ApplyRequest request) {
+    Eligible check(UUID candidateId, ApplyRequest request) {
         UUID jobId = request.jobId();
         JobSummary job = jobs.find(jobId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Offre introuvable"));
         if (!"PUBLISHED".equals(job.status())) {
@@ -116,7 +119,16 @@ public class ApplicationService {
         if (applications.existsByJobIdAndCandidateIdAndStatusNot(jobId, candidateId, ApplicationStatus.WITHDRAWN)) {
             throw new ApiException(HttpStatus.CONFLICT, "Vous avez déjà postulé à cette offre");
         }
-        List<ScreeningAnswer> answers = ScreeningAnswers.check(job.screeningQuestions(), request.answers());
+        return new Eligible(job, candidate, ScreeningAnswers.check(job.screeningQuestions(), request.answers()));
+    }
+
+    /** BE-APP-01, after {@link #check}: the optional cover letter is kept (EXT-APP-01), the score computed in the background (BE-MATCH-01). */
+    public Application apply(UUID candidateId, ApplyRequest request) {
+        Eligible eligible = check(candidateId, request);
+        JobSummary job = eligible.job();
+        Readiness candidate = eligible.candidate();
+        List<ScreeningAnswer> answers = eligible.answers();
+        UUID jobId = request.jobId();
         Instant now = clock.instant();
         Application application = Application.builder()
                 .id(UUID.randomUUID()).jobId(jobId).candidateId(candidateId).companyId(job.companyId())

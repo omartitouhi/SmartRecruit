@@ -154,8 +154,8 @@ Internes :
 | Méthode et chemin | Rôle | Corps / réponse |
 |---|---|---|
 | `POST /api/v1/jobs` | RECRUITER | `{title(req ≤255), missions(req 20..20000), profile?, offer?, requiredSkills(req, 1..50, au moins une obligatoire), experienceLevel, contractType, location(req ≤255)}` — pas de `companyId` (déduit de l'entreprise du recruteur via user-service ; **403** s'il n'en a pas) → 201 `JobResponse` `PUBLISHED`, `publishedAt` = maintenant ; 400 + `fieldErrors` ; après commit, analyse IA asynchrone best effort (`POST /api/v1/ai/job-analysis/analyze`, voir « Analyse et recommandations » ci-dessous) |
-| `GET /api/v1/jobs` | tout connecté | paramètres `keyword` (titre/description), `location`, `skills` (liste séparée par virgules, au moins une), `contractType`, `experienceLevel`, `companyId` (UUID ou `me`), `status` (admin / `me`), `page=0`, `size=20` (≤50). Candidats et défaut : **seulement `PUBLISHED`** ; `companyId=me` (RECRUITER) : toutes les offres de son entreprise + `applicationsCount` (appel interne, 0 si indisponible) ; ADMIN : tous statuts. Tri `publishedAt` décroissant → `Page<JobSummary>` |
-| `GET /api/v1/jobs/facets` | tous (connecté) | Mêmes filtres que la recherche → `{locations, contractTypes, experienceLevels}`, listes de `{value, count}` ; le filtre sur un champ est ignoré pour ses propres nombres ; 10 villes au plus (BE-OPS-15) |
+| `GET /api/v1/jobs` | **public** (`BE-JOB-25`) | paramètres `keyword` (titre/description), `location`, `skills` (liste séparée par virgules, au moins une), `contractType`, `experienceLevel`, `companyId` (UUID ou `me`), `status` (admin / `me`), `page=0`, `size=20` (≤50). Candidats et défaut : **seulement `PUBLISHED`** ; `companyId=me` (RECRUITER) : toutes les offres de son entreprise + `applicationsCount` (appel interne, 0 si indisponible) ; ADMIN : tous statuts. Tri `publishedAt` décroissant → `Page<JobSummary>` |
+| `GET /api/v1/jobs/facets` | **public** (`BE-JOB-25`) | Mêmes filtres que la recherche → `{locations, contractTypes, experienceLevels}`, listes de `{value, count}` ; le filtre sur un champ est ignoré pour ses propres nombres ; 10 villes au plus (BE-OPS-15) |
 | `GET /api/v1/jobs/{id}` | **public** (`BE-JOB-08`) | `JobSummary` ; un visiteur ou un candidat ne voit que `PUBLISHED` (sinon 404), sans `applicationsCount` ni `moderationReason` ; propriétaire/admin tout |
 | `PATCH /api/v1/jobs/{id}` | RECRUITER propriétaire | merge patch (title, missions, profile, offer, requiredSkills, experienceLevel, contractType, location ; `description` seule = nouvelles missions) → `JobResponse`, `updatedAt` mis à jour, nouvelle analyse IA si titre/sections/compétences (poids compris) ou faits comparés aux préférences (contrat, mode de travail, ville, salaire) changent ; **403** autre entreprise ; **409** si `CLOSED`/`MODERATED` |
 | `PATCH /api/v1/jobs/{id}/status` | RECRUITER propriétaire | `{status}` transitions `DRAFT→PUBLISHED`, `PUBLISHED→CLOSED`, `CLOSED→PUBLISHED` ; autre transition → 400 ; offre `MODERATED` → 403 ; une offre clôturée disparaît de la recherche candidat |
@@ -496,7 +496,7 @@ nom inconnu rendu tel quel). Best effort : IA indisponible → noms gardés comm
 entreprise → 400 `fieldErrors.siteId`. Changer `location` seul, ou envoyer `siteId: null`, détache l'offre du site.
 
 **Lecture sans compte (`BE-JOB-08`).** Le gateway laisse passer sans jeton les seuls `GET` de `security.public-reads` : une offre et sa couverture,
-une entreprise et ses photos. Tout le reste répond 401, y compris la recherche `GET /jobs` et les avis. Une offre `DRAFT`, `CLOSED` ou `MODERATED` → 404.
+une entreprise et ses photos, la recherche d'offres et les adresses de §7.15. Tout le reste répond 401, y compris les avis. Une offre `DRAFT`, `CLOSED` ou `MODERATED` → 404.
 
 **Avis sur les entreprises (`BE-COMP-06`)** — application-service. Critères notés de 1 à 5, tous obligatoires : `PROCESS`, `COMMUNICATION`,
 `TRANSPARENCY`, `WELCOME`. Statuts : `PENDING` → `PUBLISHED` ou `HIDDEN`. Aucune réponse ne contient l'auteur, pas même son identifiant.
@@ -512,8 +512,8 @@ une entreprise et ses photos. Tout le reste répond 401, y compris la recherche 
 
 Les avis d'un candidat figurent dans son export et sont effacés avec son compte.
 
-**Frontend.** `/jobs/:jobId` et `/companies/:companyId` s'ouvrent sans compte ; « Postuler » mène à `/login?next=/jobs/{id}`, `next` n'accepte
-qu'un chemin interne. La couleur de marque est ajustée côté client pour garder un contraste de 4,5:1 (WCAG AA) dans les deux thèmes.
+**Frontend.** `/jobs/:jobId` et `/companies/:companyId` s'ouvrent sans compte ; « Postuler » mène au formulaire court (§7.15), « J'ai déjà un
+compte » à `/login?next=/jobs/{id}` ; `next` n'accepte qu'un chemin interne. La couleur de marque est ajustée côté client pour garder un contraste de 4,5:1 (WCAG AA) dans les deux thèmes.
 La vidéo est intégrée par `youtube-nocookie.com` ou `player.vimeo.com` (seuls hôtes admis par `frame-src`), sans lecture automatique.
 
 ### 7.9 Pipeline recruteur : motif de refus, recrutement anonyme, résumé IA (`BE-APP-08`, `BE-APP-09`, `AI-APP-02`)
@@ -798,3 +798,40 @@ et `REJECTED` restent fixes. Une offre suit son propre pipeline, sinon celui de 
 - Le nom des étapes ne quitte pas l'entreprise : le candidat ne voit ni `stageId`, ni `stageName`, ni un déplacement sans message au sein d'un statut.
 - Une candidature anonyme refusée avant tout entretien reste anonyme.
 - Notification `STAGE_ENTERED` aux intervenants de l'étape ; audit `PIPELINE_UPDATED`, `APPLICATION_STAGE_CHANGED`, `APPLICATION_MOVED_BY_RULE`.
+
+### 7.15 Sites carrières et diffusion des offres (`BE-JOB-25`, `BE-COMP-17`, `BE-APP-11`, `FE-JOB-25`, `FE-COMP-17`)
+
+**Lectures publiques**, sans jeton (`security.public-reads` du gateway) :
+
+| Méthode et chemin | Réponse |
+|---|---|
+| `GET /api/v1/jobs`, `GET /api/v1/jobs/facets` | recherche de §2 : offres `PUBLISHED` seulement ; `companyId=me` → 401 |
+| `GET /api/v1/jobs/{id}/page-head` | fragment HTML : titre, description, aperçu de partage et balisage `JobPosting` lu par Google ; 200 avec `noindex` et sans balisage si l'offre n'est pas en ligne |
+| `GET /api/v1/jobs/{id}/page-content` | fragment HTML : texte de l'offre |
+| `GET /api/v1/jobs/feed.xml?companyId=` | flux XML des offres, format Indeed ; toutes les entreprises sans `companyId` |
+| `GET /api/v1/jobs/sitemap.xml`, `GET /api/v1/jobs/robots.txt` | plan du site et règles des moteurs de recherche |
+| `GET /api/v1/users/companies/by-slug/{slug}` | `CompanyPublic` ou 404 |
+| `GET /api/v1/users/companies/by-slug/{slug}/head` | fragment HTML du site carrières |
+
+`slug` (`CompanyPublic`) : adresse du site carrières, 3 à 40 lettres minuscules sans accent, chiffres ou tirets. Tirée du nom à la création,
+modifiable par `PATCH /users/companies/{id}` : 400 si elle est invalide, **409** si elle est prise. L'ancienne adresse n'est pas redirigée.
+
+**Candidature avant vérification de l'e-mail** :
+
+| Méthode et chemin | Rôle | Comportement |
+|---|---|---|
+| `POST /api/v1/applications/pending` | CANDIDATE non vérifié | corps et contrôles de `POST /applications` → 202 `{jobId, createdAt}` ; remplace la demande en attente pour la même offre ; **409** si l'e-mail est vérifié |
+| `GET /api/v1/applications/pending` | CANDIDATE | `[{jobId, createdAt}]` |
+| `POST /internal/v1/candidates/{id}/pending-applications/submission` | SERVICE | 204 ; appelé par auth-service à la vérification de l'e-mail |
+
+Le recruteur ne voit rien avant la vérification. À la vérification, chaque demande devient une candidature. Une demande refusée entre-temps (offre
+clôturée, par exemple) est retirée et le candidat est notifié. En cas de panne, la demande reste et repart quand le candidat ouvre ses candidatures.
+Les demandes en attente figurent dans l'export du candidat et sont effacées avec son compte.
+
+**Pages.** `/jobs` (portail d'offres), `/careers/:slug` (site carrières), `/jobs/:jobId/apply` (candidature courte), `/embed/:slug` (liste intégrée
+par `public/widget.js`, seule page que d'autres sites peuvent afficher dans un cadre). nginx insère les fragments HTML dans `index.html` (SSI) et sert
+`/sitemap.xml`, `/robots.txt`, `/feeds/jobs.xml` et `/feeds/{companyId}.xml`. Avec `npm run dev`, sans nginx, ces adresses n'existent pas.
+
+```html
+<script src="https://<domaine>/widget.js" data-company="<slug>" async></script>
+```

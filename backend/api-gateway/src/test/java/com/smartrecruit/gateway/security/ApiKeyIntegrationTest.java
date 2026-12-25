@@ -180,7 +180,7 @@ class ApiKeyIntegrationTest {
 
     @Test
     void aKeyOpensNothingElseThanThePublicPaths() throws Exception {
-        for (String path : List.of("/api/v1/jobs", JOBS + "/" + UUID.randomUUID(), "/api/public/v1/users")) {
+        for (String path : List.of("/api/v1/jobs/saved", JOBS + "/" + UUID.randomUUID(), "/api/public/v1/users")) {
             assertThat(call("GET", path, Map.of("X-Api-Key", KEY)).statusCode()).as(path).isEqualTo(401);
         }
         assertThat(PROXIED).isEmpty();

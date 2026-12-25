@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { companiesApi, type CompanyRequest } from '../../api/companies';
 import { BenefitsEditor } from '../../components/domain/BenefitsEditor';
 import { BrandColorField } from '../../components/domain/BrandColorField';
+import { CareerSitePanel } from '../../components/domain/CareerSitePanel';
 import { FormSection, OptionalSection } from '../../components/domain/FormSection';
 import { PhotoManager } from '../../components/domain/PhotoManager';
 import { SitesManager } from '../../components/domain/SitesManager';
@@ -71,6 +72,7 @@ export function CompanyProfilePage() {
         <CompanyForm initial={existing} onSaved={company.setData} />
         {existing && (
           <>
+            <CareerSitePanel company={existing} onSaved={company.setData} />
             <PhotoManager
               companyId={existing.id}
               photos={existing.photos ?? []}

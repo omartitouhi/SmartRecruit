@@ -79,6 +79,10 @@ public record CompanyPatchRequest(
         /** BE-JOB-15, reserved to the owners. */
         Boolean jobApprovalRequired,
 
+        /** BE-COMP-17 */
+        @Pattern(regexp = SLUG, message = "L'adresse doit contenir entre 3 et 40 caractères : lettres minuscules, chiffres et tirets")
+        String slug,
+
         Set<String> presentFields
 ) {
 
@@ -88,6 +92,7 @@ public record CompanyPatchRequest(
     /** Pages the frontend can embed (BE-COMP-15): YouTube watch, short, embed and youtu.be links, Vimeo videos. */
     public static final String VIDEO = "^https://(((www\\.|m\\.)?youtube\\.com/(watch\\?(\\S*&)?v=|embed/|shorts/)|youtu\\.be/)"
             + "[\\w-]{11}([?&#/]\\S*)?|(www\\.)?vimeo\\.com/\\d+([?#/]\\S*)?|player\\.vimeo\\.com/video/\\d+([?#/]\\S*)?)$";
+    public static final String SLUG = "^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$";
     /** Networks a company can link to (BE-COMP-12). */
     public static final Set<String> NETWORKS = Set.of("linkedin", "facebook", "instagram", "x", "youtube", "github");
 
@@ -107,11 +112,11 @@ public record CompanyPatchRequest(
 
     public CompanyPatchRequest withPresentFields(Set<String> fields) {
         return new CompanyPatchRequest(name, sector, description, logoUrl, bannerUrl, benefits, tagline, brandColor,
-                size, foundedYear, website, socialLinks, videoUrl, values, testimonials, technologies, jobApprovalRequired, Set.copyOf(fields));
+                size, foundedYear, website, socialLinks, videoUrl, values, testimonials, technologies, jobApprovalRequired, slug, Set.copyOf(fields));
     }
 
     public CompanyPatchRequest withTechnologies(List<String> names) {
         return new CompanyPatchRequest(name, sector, description, logoUrl, bannerUrl, benefits, tagline, brandColor,
-                size, foundedYear, website, socialLinks, videoUrl, values, testimonials, names, jobApprovalRequired, presentFields);
+                size, foundedYear, website, socialLinks, videoUrl, values, testimonials, names, jobApprovalRequired, slug, presentFields);
     }
 }

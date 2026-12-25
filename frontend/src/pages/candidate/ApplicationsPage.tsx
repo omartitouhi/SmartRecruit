@@ -5,6 +5,7 @@ import { reviewsApi } from '../../api/reviews';
 import { jobsApi, type JobSummary } from '../../api/jobs';
 import { InterviewSummary } from '../../components/domain/InterviewSummary';
 import { PastInterviews } from '../../components/domain/PastInterviews';
+import { PendingApplications } from '../../components/domain/PendingApplications';
 import { RecruitmentTimeline } from '../../components/domain/RecruitmentTimeline';
 import { RejectionNotice } from '../../components/domain/RejectionNotice';
 import { ReviewPanel } from '../../components/domain/ReviewPanel';
@@ -149,6 +150,8 @@ export function ApplicationsPage() {
           <p className="page-head__text">Où en est chaque candidature, et ce qui a compté dans votre score.</p>
         </div>
       </header>
+
+      <PendingApplications />
 
       {rows.error ? (
         <ErrorState error={rows.error} onRetry={rows.reload} />

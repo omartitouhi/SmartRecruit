@@ -92,7 +92,8 @@ describe('mock company page (BE-COMP-11 to 16)', () => {
     expect(await jobs.get(offer.id)).toMatchObject({ id: offer.id, applicationsCount: null, moderationReason: null, saved: null });
     expect((await companies.get(offer.companyId)).id).toBe(offer.companyId);
     expect(await statusOf(jobs.get(db.jobs.find((j) => j.status === 'DRAFT')!.id))).toBe(404);
-    expect(await statusOf(jobs.search({}))).toBe(401);
+    expect((await jobs.search({ status: 'DRAFT' })).content.every((j) => j.status === 'PUBLISHED')).toBe(true);
+    expect(await statusOf(jobs.search({ companyId: 'me' }))).toBe(401);
     expect(await statusOf(reviews.ofCompany(offer.companyId))).toBe(401);
   });
 });

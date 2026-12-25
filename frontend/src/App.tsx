@@ -48,7 +48,10 @@ import { RecruiterEventsPage } from "./pages/recruiter/RecruiterEventsPage";
 import { RecruiterJobsPage } from "./pages/recruiter/RecruiterJobsPage";
 import { PipelinePage } from "./pages/recruiter/PipelinePage";
 import { PortfolioPage } from "./pages/public/PortfolioPage";
-import { SharedCompanyPage, SharedJobPage } from "./pages/public/SharedPages";
+import { QuickApplyPage } from "./pages/public/QuickApplyPage";
+import { CareerSitePage } from "./pages/public/CareerSitePage";
+import { EmbeddedJobsPage } from "./pages/public/EmbeddedJobsPage";
+import { JobBoardPage, SharedCompanyPage, SharedJobPage } from "./pages/public/SharedPages";
 import { RecruiterProfilePage } from "./pages/recruiter/RecruiterProfilePage";
 import { CalendarCallbackPage } from "./pages/recruiter/CalendarCallbackPage";
 import { SubscriptionPage } from "./pages/recruiter/SubscriptionPage";
@@ -87,11 +90,16 @@ function App() {
           <Route path="verify-email" element={<VerifyEmailPage />} />
           <Route path="oauth/callback/:provider" element={<OAuthCallbackPage />} />
           <Route path="forbidden" element={<ForbiddenPage />} />
+          <Route path="jobs" element={<JobBoardPage />} />
           <Route path="jobs/:jobId" element={<SharedJobPage />} />
+          <Route path="jobs/:jobId/apply" element={<QuickApplyPage />} />
           <Route path="p/:slug" element={<PortfolioPage />} />
           <Route path="companies/:companyId" element={<SharedCompanyPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
+
+        <Route path="careers/:slug" element={<CareerSitePage />} />
+        <Route path="embed/:slug" element={<EmbeddedJobsPage />} />
 
         <Route element={<RequireRole roles={["CANDIDATE"]}><AppLayout /></RequireRole>}>
           <Route path="candidate" element={<CandidateDashboardPage />} />

@@ -58,21 +58,23 @@ describe('shared links (FE-JOB-06)', () => {
   const showCompany = (account: ReturnType<typeof loginAs> | null = null) =>
     renderAt(<SharedCompanyPage />, { route: `/companies/${fret().id}`, path: '/companies/:companyId', account });
 
-  it('shows the offer to a visitor, who logs in to apply and comes back to it', async () => {
+  it('shows the offer to a visitor, who applies there or logs in and comes back to it', async () => {
     showJob();
     expect(await screen.findByRole('heading', { level: 1, name: offer().title })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Postuler' })).toHaveAttribute('href', `/login?next=${encodeURIComponent(`/jobs/${offer().id}`)}`);
+    expect(screen.getByRole('link', { name: 'Postuler' })).toHaveAttribute('href', `/jobs/${offer().id}/apply`);
+    expect(screen.getByRole('link', { name: 'J’ai déjà un compte' })).toHaveAttribute('href', `/login?next=${encodeURIComponent(`/jobs/${offer().id}`)}`);
     expect(await screen.findByRole('heading', { name: 'À propos de Carthage Fret' })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Carthage Fret' })[0]).toHaveAttribute('href', `/companies/${fret().id}`);
     expect(screen.queryByText('Voir mon score expliqué')).not.toBeInTheDocument();
     expect(screen.queryByText(/Vous :/)).not.toBeInTheDocument();
   });
 
-  it('shows the company to a visitor, with an invitation to log in for reviews and offers', async () => {
+  it('shows the company and its offers to a visitor, with an invitation to log in for the reviews', async () => {
     showCompany();
     expect(await screen.findByRole('heading', { level: 1, name: 'Carthage Fret' })).toBeInTheDocument();
     expect(screen.getByText('Le fret, suivi de bout en bout.')).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'Se connecter' })).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: 'Se connecter' })).toHaveLength(1);
+    expect(await screen.findByRole('link', { name: new RegExp(offer().title) })).toHaveAttribute('href', `/jobs/${offer().id}`);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 

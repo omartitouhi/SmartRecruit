@@ -55,6 +55,8 @@ services:
       EMAIL_VERIFICATION_REQUIRED: ${EMAIL_VERIFICATION_REQUIRED:-true}
       # BE-SEC-06 : purge RGPD des candidats inactifs (effacement via user-service).
       USER_SERVICE_URI: http://user-service:8082
+      # BE-APP-11 : candidatures en attente, envoyées une fois l'e-mail vérifié.
+      APPLICATION_SERVICE_URI: http://application-service:8084
       GDPR_RETENTION_MONTHS: ${GDPR_RETENTION_MONTHS:-24}
       GDPR_PURGE_CRON: ${GDPR_PURGE_CRON:-0 30 3 * * *}
       GDPR_PURGE_ENABLED: ${GDPR_PURGE_ENABLED:-true}
@@ -180,6 +182,9 @@ services:
       USER_SERVICE_URI: http://user-service:8082
       APPLICATION_SERVICE_URI: http://application-service:8084
       SEARCH_URL: ${SEARCH_URL-http://opensearch:9200}
+      # BE-JOB-25 : adresse publique du site dans le plan du site, le flux XML et le balisage des offres.
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:5173}
+      JOBS_DEFAULT_COUNTRY: ${JOBS_DEFAULT_COUNTRY:-TN}
     depends_on:
       postgres:
         condition: service_healthy

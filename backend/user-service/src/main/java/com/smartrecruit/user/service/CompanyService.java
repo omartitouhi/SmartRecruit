@@ -16,9 +16,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -44,6 +46,9 @@ public class CompanyService {
         Company company = Company.builder().id(UUID.randomUUID()).members(new ArrayList<>(List.of(accountId)))
                 .owners(new HashSet<>(Set.of(accountId))).build();
         apply(company, request);
+        if (company.getSlug() == null) {
+            company.setSlug(freeSlug(company));
+        }
         try {
             return CompanyResponse.from(companyRepository.saveAndFlush(company));
         } catch (DataIntegrityViolationException e) {
@@ -68,7 +73,14 @@ public class CompanyService {
             requireOwner(accountId, company);
         }
         apply(company, request);
-        return CompanyResponse.from(companyRepository.saveAndFlush(company));
+        try {
+            return CompanyResponse.from(companyRepository.saveAndFlush(company));
+        } catch (DataIntegrityViolationException e) {
+            if (!request.has("slug")) {
+                throw e;
+            }
+            throw slugTaken();
+        }
     }
 
     /** BE-COMP-05: an owner makes another member OWNER or MEMBER; 409 for the last owner. */
@@ -121,7 +133,26 @@ public class CompanyService {
         }
     }
 
-    private static void apply(Company company, CompanyPatchRequest request) {
+    /** BE-COMP-17: from the name, followed by the start of the id when another company already uses it. */
+    private String freeSlug(Company company) {
+        String name = Normalizer.normalize(company.getName(), Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                .toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-", "");
+        String slug = (name.length() > 31 ? name.substring(0, 31) : name).replaceAll("-$", "");
+        return slug.matches(CompanyPatchRequest.SLUG) && !companyRepository.existsBySlug(slug) ? slug
+                : (slug + "-" + company.getId().toString().substring(0, 8)).replaceAll("^-", "");
+    }
+
+    private static ApiException slugTaken() {
+        return new ApiException(HttpStatus.CONFLICT, "Cette adresse est déjà prise, choisissez-en une autre");
+    }
+
+    private void apply(Company company, CompanyPatchRequest request) {
+        if (request.has("slug") && !request.slug().equals(company.getSlug())) {
+            if (companyRepository.existsBySlug(request.slug())) {
+                throw slugTaken();
+            }
+            company.setSlug(request.slug());
+        }
         if (request.has("name")) {
             company.setName(request.name().trim());
         }
@@ -206,6 +237,13 @@ public class CompanyService {
             throw new ApiException(HttpStatus.FORBIDDEN, "Vous n'êtes pas membre de cette entreprise");
         }
         return company;
+    }
+
+    /** BE-COMP-17. */
+    @Transactional(readOnly = true)
+    public CompanyPublicResponse getBySlug(String slug) {
+        return companyRepository.findBySlug(slug).map(CompanyPublicResponse::from)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Entreprise introuvable"));
     }
 
     @Transactional(readOnly = true)

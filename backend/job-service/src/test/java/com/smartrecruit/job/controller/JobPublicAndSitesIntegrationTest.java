@@ -51,7 +51,6 @@ class JobPublicAndSitesIntegrationTest extends JobApiTest {
             mockMvc.perform(get("/api/v1/jobs/" + job.getId() + "/cover")).andExpect(status().isNotFound());
         }
         mockMvc.perform(get("/api/v1/jobs/" + UUID.randomUUID())).andExpect(status().isNotFound());
-        mockMvc.perform(get("/api/v1/jobs")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/jobs/saved")).andExpect(status().isUnauthorized());
         mockMvc.perform(patch("/api/v1/jobs/" + published.getId()).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isUnauthorized());

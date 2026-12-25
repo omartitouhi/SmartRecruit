@@ -104,7 +104,7 @@ pour ouvrir les liens de vérification ; le job CI « e2e » attend aussi cette 
 | `SMTP_AUTH` / `SMTP_STARTTLS` | idem | `false` / `false` | Authentification et STARTTLS |
 | `MAIL_ENABLED` | idem | `true` | `false` : l'e-mail est écrit dans les logs au lieu d'être envoyé |
 | `MAIL_FROM` | idem | `SmartRecruit <no-reply@smartrecruit.local>` | Expéditeur |
-| `FRONTEND_BASE_URL` | idem | `http://localhost:5173` | Adresse publique du frontend, base des liens des e-mails |
+| `FRONTEND_BASE_URL` | idem, job | `http://localhost:5173` | Adresse publique du frontend, base des liens des e-mails et des offres publiées |
 | `EMAIL_VERIFICATION_REQUIRED` | auth | `true` | `false` : comptes créés déjà vérifiés (pas de SMTP) |
 | `AUTH_SERVICE_URI` | application | `http://localhost:8081` | Lecture de l'e-mail du candidat à prévenir |
 | `GDPR_RETENTION_MONTHS` | auth | `24` | BE-SEC-06 : mois sans connexion avant l'effacement d'un candidat (avertissement un mois avant ; minimum 2) |
@@ -287,6 +287,23 @@ de ce qui est visible et applique les autres filtres.
 Les synonymes et l'analyse du français sont dans `backend/job-service/src/main/resources/search/jobs-index.json` ; après une modification,
 le nouvel index se construit seul au démarrage. Les nombres par ville, contrat et niveau (`GET /api/v1/jobs/facets`) viennent de la base et
 restent donc justes sans OpenSearch.
+
+## Référencement et diffusion des offres (BE-JOB-25)
+
+Google n'indexe que des pages accessibles depuis Internet : il faut un domaine public en HTTPS et `FRONTEND_BASE_URL` réglé sur ce domaine.
+
+| Variable | Service | Défaut | Rôle |
+|---|---|---|---|
+| `FRONTEND_BASE_URL` | job, user | `http://localhost:5173` | Base des liens du plan du site, du flux XML et du balisage des offres |
+| `JOBS_DEFAULT_COUNTRY` | job | `TN` | Code pays des lieux qui n'en nomment pas |
+
+Une fois en ligne :
+1. Vérifier une offre avec https://search.google.com/test/rich-results.
+2. Déclarer le domaine dans la Google Search Console et lui donner `https://<domaine>/sitemap.xml`.
+3. Donner `https://<domaine>/feeds/jobs.xml` aux sites d'emploi. Indeed demande un compte partenaire, et peut demander un e-mail et une région par
+   offre, absents du flux.
+
+Dans Kubernetes, ajouter ces variables à la ConfigMap : elles n'y sont pas par défaut.
 
 ## Déployer sur une VM cloud (Azure for Students)
 

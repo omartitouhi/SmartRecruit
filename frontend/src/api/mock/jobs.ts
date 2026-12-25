@@ -18,7 +18,6 @@ import {
   dataUrlToBlob,
   clone,
   closeExpiredJobs,
-  currentAccount,
   db,
   deadlinePassed,
   delay,
@@ -238,12 +237,12 @@ function checkQuota(companyId: string) {
 
 /** Offers of a search, newest first (BE-JOB-04). */
 function matchingJobs({ keyword, location, skills, contractType, experienceLevel, companyId, status, workMode, minSalary, category, tag, language, benefit }: JobSearchParams) {
-  const account = currentAccount();
-  const own = account.role === 'RECRUITER' ? recruiterCompany(account.id) : undefined;
+  const account = viewer(); // a visitor reads published offers only (BE-JOB-25)
+  const own = account?.role === 'RECRUITER' ? recruiterCompany(account.id) : undefined;
   const mine = companyId === 'me';
-  if (mine && account.role !== 'RECRUITER') throw new HttpError(403);
+  if (mine && account?.role !== 'RECRUITER') throw new HttpError(account ? 403 : 401);
   // Candidates and the default view only see PUBLISHED offers; `me` and admins see every status.
-  const seesAll = account.role === 'ADMIN' || mine;
+  const seesAll = account?.role === 'ADMIN' || mine;
   const term = keyword?.trim().toLowerCase();
   const wanted = (skills ?? []).map(normalize).filter(Boolean);
   const salaryFloor = minSalary === '' || minSalary === undefined ? null : Number(minSalary);

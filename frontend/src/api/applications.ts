@@ -10,6 +10,7 @@ import type {
   InterviewQuestionsResult,
   InterviewRequest,
   MatchScore,
+  PendingApplication,
   Referral,
   RejectionReason,
   SkillGapResult,
@@ -66,6 +67,9 @@ export interface CoverLetterDraft {
 export interface ApplicationsApi {
   /** Lettre de motivation facultative (5000 caractères) ; 409 si la date limite de l'offre est passée. */
   apply(jobId: string, coverLetter?: string, answers?: ScreeningReply[]): Promise<Application>;
+  /** BE-APP-11 — mêmes contrôles que `apply` pour un compte à l'email non vérifié ; remplace une demande à la même offre. */
+  applyPending(jobId: string, coverLetter?: string, answers?: ScreeningReply[]): Promise<PendingApplication>;
+  pending(): Promise<PendingApplication[]>;
   /** AI-APP-01 — brouillon de lettre pour le candidat connecté ; 422 sans CV analysé. */
   coverLetter(candidateId: string, jobId: string): Promise<CoverLetterDraft>;
   /** BE-APP-10 — invite une personne à postuler par email ; 409 si elle est déjà cooptée pour l'offre. */
@@ -116,15 +120,22 @@ export interface ApplicationsApi {
   saveEvaluation(applicationId: string, evaluation: EvaluationRequest): Promise<InterviewEvaluation>;
 }
 
+const applyBody = (jobId: string, coverLetter?: string, answers?: ScreeningReply[]) => ({
+  jobId,
+  ...(coverLetter?.trim() ? { coverLetter: coverLetter.trim() } : {}),
+  ...(answers?.length ? { answers } : {}),
+});
+
 // application-service — API_CONTRACTS.md §3.
 export const httpApplicationsApi: ApplicationsApi = {
   async apply(jobId, coverLetter, answers) {
-    const body = {
-      jobId,
-      ...(coverLetter?.trim() ? { coverLetter: coverLetter.trim() } : {}),
-      ...(answers?.length ? { answers } : {}),
-    };
-    return (await apiClient.post<Application>('/applications', body)).data;
+    return (await apiClient.post<Application>('/applications', applyBody(jobId, coverLetter, answers))).data;
+  },
+  async applyPending(jobId, coverLetter, answers) {
+    return (await apiClient.post<PendingApplication>('/applications/pending', applyBody(jobId, coverLetter, answers))).data;
+  },
+  async pending() {
+    return (await apiClient.get<PendingApplication[]>('/applications/pending')).data;
   },
   async coverLetter(candidateId, jobId) {
     return (await apiClient.post<CoverLetterDraft>('/ai/cover-letter', { candidateId, jobId })).data;

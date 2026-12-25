@@ -21,7 +21,7 @@ install)  # Portabilité : installation reproductible depuis le dépôt
   step "Installation (docker compose) + données de démo"
   [ -f .env ] || cp .env.example .env
   run docker compose up -d --build
-  wait_http http://localhost:8080/api/v1/jobs 401; wait_http http://localhost:5173/ 200
+  wait_http http://localhost:8080/api/v1/jobs 200; wait_http http://localhost:5173/ 200
   run $PY -m pip install -q -r backend/e2e/requirements.txt
   run $PY backend/seed/seed_demo.py ;;
 unit)  # Aptitude fonctionnelle + maintenabilité : tests unitaires/intégration et couverture
@@ -42,10 +42,10 @@ api)  # Aptitude fonctionnelle + compatibilité : contrat d'API de bout en bout
   step "Tests API de bout en bout (gateway + nginx)"
   mkdir -p $R/api
   # La campagne crée ~15 comptes : la limite anti-force brute (10 / 5 min / IP) est relevée le temps du test, puis rétablie.
-  RATE_LIMIT_MAX_REQUESTS=1000 docker compose up -d api-gateway; wait_http http://localhost:8080/api/v1/jobs 401
+  RATE_LIMIT_MAX_REQUESTS=1000 docker compose up -d api-gateway; wait_http http://localhost:8080/api/v1/jobs 200
   PYTHONIOENCODING=utf-8 $PY backend/e2e/e2e_full.py > $R/api/e2e-console.txt 2>&1 || status=1
   tail -2 $R/api/e2e-console.txt
-  docker compose up -d api-gateway; wait_http http://localhost:8080/api/v1/jobs 401 ;;
+  docker compose up -d api-gateway; wait_http http://localhost:8080/api/v1/jobs 200 ;;
 ui)  # Aptitude fonctionnelle, facilité d'utilisation (axe), compatibilité (navigateurs)
   step "Tests E2E de l'interface (Playwright)"
   (cd quality/e2e-ui && npm ci --no-audit --no-fund && npx playwright install chromium webkit && npx playwright test) || status=1 ;;

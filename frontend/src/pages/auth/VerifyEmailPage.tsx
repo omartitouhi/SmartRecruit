@@ -81,7 +81,8 @@ export function VerifyEmailPage() {
       <AuthShell title="Adresse e-mail confirmée">
         <div className="form">
           <Alert tone="success" title="Merci !">
-            Votre adresse est confirmée : vous pouvez désormais postuler et publier des offres.
+            Votre adresse est confirmée : vous pouvez désormais postuler et publier des offres. Si vous aviez préparé une
+            candidature en créant votre compte, elle est envoyée.
           </Alert>
           {account ? (
             <ButtonLink to={HOME_BY_ROLE[account.role]} size="lg" block>

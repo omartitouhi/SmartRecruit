@@ -254,9 +254,4 @@ class JobSearchIntegrationTest extends JobApiTest {
                 .andExpect(status().isOk());
         candidateSearch("?keyword=java").andExpect(jsonPath("$.totalElements").value(1));
     }
-
-    @Test
-    void anonymousCallersGet401() throws Exception {
-        mockMvc.perform(get("/api/v1/jobs")).andExpect(status().isUnauthorized());
-    }
 }
