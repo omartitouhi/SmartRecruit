@@ -299,21 +299,21 @@ def match_criteria_rules(
     return criteria
 
 
-def rules_score(
+def rules_scores(
     cv: CVParsingResult, job: AnalyzedJob, candidate_skills: list[CandidateSkill] | None = None,
     criteria: dict[str, tuple[float | None, str]] | None = None,
-) -> float | None:
-    """Score global par règles, plafonné à MANDATORY_CAP si une compétence obligatoire manque.
+) -> tuple[float, float] | None:
+    """Score global par règles et le même avant plafonnement à MANDATORY_CAP (compétence obligatoire manquante).
 
     Mêmes poids que le matching ; None si seul le critère des langues est évaluable, ou aucun."""
     criteria = criteria or match_criteria_rules(cv, job, candidate_skills)
     sub_scores = {c: s for c, (s, _) in criteria.items() if s is not None}
     if not sub_scores.keys() & CRITERIA_WEIGHTS.keys():
         return None
-    score = compute_global_score(sub_scores, criteria_weights(with_languages="languages" in criteria))
+    uncapped = compute_global_score(sub_scores, criteria_weights(with_languages="languages" in criteria))
     if criteria["skills"][0] is not None and missing_mandatory_skills(cv, job, candidate_skills):
-        score = min(score, MANDATORY_CAP)
-    return score
+        return min(uncapped, MANDATORY_CAP), uncapped
+    return uncapped, uncapped
 
 
 def recommend_rules(
@@ -322,35 +322,39 @@ def recommend_rules(
     """Offres ayant au moins une compétence requise en commun, classées par le même score que le matching.
 
     AI-REC-05 : `preferences` ajuste chaque score (pénalités) et ajoute ses raisons avant le classement.
+    À score égal (souvent MANDATORY_CAP), le score avant plafonnement départage.
     """
     owned = cv_skill_keys(cv)
     ranked = []
     for job in jobs:
         if not any(skill_key(s) in owned for s in job.analysis.required_skills):
             continue
-        recommendation = Recommendation(job_id=job.job_id, score=rules_score(cv, job))
-        ranked.append(preferences.adjust(recommendation, job) if preferences else recommendation)
-    ranked.sort(key=lambda r: r.score, reverse=True)
-    return RecommendationResult(recommendations=ranked[:MAX_RECOMMENDATIONS])
+        score, uncapped = rules_scores(cv, job)
+        recommendation = Recommendation(job_id=job.job_id, score=score)
+        ranked.append((preferences.adjust(recommendation, job) if preferences else recommendation, uncapped))
+    ranked.sort(key=lambda item: (item[0].score, item[1]), reverse=True)
+    return RecommendationResult(recommendations=[r for r, _ in ranked[:MAX_RECOMMENDATIONS]])
 
 
 def recommend_candidates_rules(job: AnalyzedJob, cvs: dict) -> CandidateRecommendationResult:
     """Candidats classés pour une offre (AI-REC-04) avec le même score que le matching par règles.
 
     `cvs` associe l'identifiant du candidat à son CV analysé ; les candidats sans CV analysé n'y
-    figurent pas et sont donc ignorés. 20 candidats au plus, score décroissant.
+    figurent pas et sont donc ignorés. 20 candidats au plus, score décroissant. À score égal (souvent
+    MANDATORY_CAP), le score avant plafonnement départage : sinon les 20 seraient pris au hasard des identifiants.
     """
     ranked = []
     for candidate_id, cv in cvs.items():
         criteria = match_criteria_rules(cv, job)
-        score = rules_score(cv, job, criteria=criteria)
-        if score is None:
+        scores = rules_scores(cv, job, criteria=criteria)
+        if scores is None:
             continue
+        score, uncapped = scores
         owned = cv_skill_keys(cv)
         matched = [s for s in job.analysis.required_skills if skill_key(s) in owned]
         explanation = " ".join(text[0].upper() + text[1:] for _, text in criteria.values())
-        ranked.append(CandidateRecommendation(
+        ranked.append((CandidateRecommendation(
             candidate_id=candidate_id, score=score, matched_skills=matched, explanation=explanation,
-        ))
-    ranked.sort(key=lambda r: (-r.score, str(r.candidate_id)))
-    return CandidateRecommendationResult(recommendations=ranked[:MAX_CANDIDATE_RECOMMENDATIONS])
+        ), uncapped))
+    ranked.sort(key=lambda item: (-item[0].score, -item[1], str(item[0].candidate_id)))
+    return CandidateRecommendationResult(recommendations=[r for r, _ in ranked[:MAX_CANDIDATE_RECOMMENDATIONS]])

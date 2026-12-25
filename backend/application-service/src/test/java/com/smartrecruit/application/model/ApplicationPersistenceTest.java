@@ -6,6 +6,7 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
@@ -52,6 +53,23 @@ class ApplicationPersistenceTest {
             assertThat(criterion.getContribution()).isEqualTo(49.5);
             assertThat(criterion.getExplanation()).isEqualTo("5 of 6 skills");
         });
+    }
+
+    @Test
+    void aScoreSavedDuringAStatusChangeKeepsBoth() {
+        UUID id = save(null).getId();
+        TransactionTemplate other = new TransactionTemplate(transaction.getTransactionManager());
+        other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        transaction.executeWithoutResult(scoring -> {
+            Application read = entityManager.find(Application.class, id);
+            other.executeWithoutResult(recruiter -> entityManager.find(Application.class, id).setStatus(ApplicationStatus.IN_REVIEW));
+            read.setMatchScore(new MatchScoreDto(82.5, List.of()));
+        });
+
+        Application loaded = reload(id);
+        assertThat(loaded.getStatus()).isEqualTo(ApplicationStatus.IN_REVIEW);
+        assertThat(loaded.getMatchScore().getScore()).isEqualTo(82.5);
     }
 
     @Test

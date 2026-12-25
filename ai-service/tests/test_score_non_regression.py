@@ -1,4 +1,6 @@
-"""AI-MATCH-06 : sans langue requise ni diplôme minimum, résultats identiques à ceux d'avant le ticket."""
+"""AI-MATCH-06 : sans langue requise ni diplôme minimum, résultats identiques à ceux d'avant le ticket.
+
+Seul l'ordre des candidats à égalité au plafond a changé depuis (départage par le score avant plafonnement)."""
 
 import json
 from pathlib import Path

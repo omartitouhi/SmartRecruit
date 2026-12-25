@@ -107,8 +107,12 @@ test('inscription, recherche et candidature au clavier seul', async ({ page }, i
 
   await tabTo(page, 'textbox', /Ville/);
   await page.keyboard.type('Tunis');
+  // L'adresse change avant la liste : attendre les offres filtrées, sinon le titre lu est celui d'une offre qui disparaît.
+  const filtered = page.waitForResponse((r) => r.url().includes('/api/v1/jobs?') && r.url().includes('Tunis'));
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/Tunis/);
+  await filtered;
+  await expect(page.locator('main a[href^="/candidate/jobs/"]').first()).toContainText('Tunis');
   const offer = page.locator('main a[href^="/candidate/jobs/"]').first();
   const title = (await offer.innerText()).split('\n')[0].trim();
   await tabTo(page, 'link', new RegExp(title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
