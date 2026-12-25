@@ -322,3 +322,9 @@ def test_repetitive_text_is_read_quickly(piece):
     started = time.perf_counter()
     read_rules("Développeur\n" + piece * (20_000 // len(piece)))
     assert time.perf_counter() - started < 1.5
+
+
+@pytest.mark.parametrize("path", ["/tracked/../me", "/tracked/a?b=1", "/tracked/a#b", "/tracked/%2e%2e", "@evil.test"])
+def test_an_identifier_never_reaches_another_endpoint(path):
+    with pytest.raises(ValueError, match="Chemin refusé"):
+        asyncio.run(PlatformClient({}).applications(path))
