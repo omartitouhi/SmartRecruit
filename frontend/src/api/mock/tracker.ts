@@ -39,7 +39,7 @@ function dateTheApplication(tracked: Tracked) {
 }
 
 /** Files stay in memory: they are gone after a reload. */
-const files = new Map<string, File>();
+const files = new Map<string, Blob>();
 
 // Two of the rules of ai-service, enough to show an alert in the demo.
 const DOUBTS: [RegExp, Omit<OfferWarning, 'quote'>][] = [
@@ -259,7 +259,8 @@ export const mockTrackerApi: TrackerApi = {
     const tracked = mine(id);
     if (!['application/pdf', 'image/png', 'image/jpeg'].includes(file.type)) throw new HttpError(400, 'Envoyez un fichier PDF, JPG ou PNG');
     const document: SentDocument = { id: uuid(), type, name: file.name, contentType: file.type, text: null, addedAt: now() };
-    files.set(document.id, file);
+    // Comme le serveur : les octets et le type vérifié, pas l'objet choisi dans la page.
+    files.set(document.id, new Blob([await file.arrayBuffer()], { type: document.contentType }));
     tracked.documents = [...tracked.documents, document];
     return saved(tracked);
   },
