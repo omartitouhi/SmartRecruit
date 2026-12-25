@@ -727,7 +727,8 @@ check("reponses refusees a une autre entreprise (403)", c.get(f"{first}/{app_x.g
 check("l'entretien ne change pas le statut de la candidature", any(a["id"] == app_x.get("id") and a["status"] == "INTERVIEW" for a in c.get(f"{GW}/applications/me", headers=HC1).json()))
 r = c.delete(f"{my_first}/consent", headers=HC1)
 check("consentement retire : reponses effacees, formulaire propose", r.status_code == 200 and r.json()["status"] == "INVITED", r.text[:200])
-r = c.post(f"{my_first}/start", headers=HC1, json={"mode": "WITHOUT_AI", "consent": False, "voice": False})
+check("reponse sans IA choisie (200)",
+      c.post(f"{my_first}/start", headers=HC1, json={"mode": "WITHOUT_AI", "consent": False, "voice": False}).status_code == 200)
 r = c.post(f"{my_first}/form", headers=HC1, json={"answers": ["Une API de paiement.", "Le secteur me plait."]})
 check("formulaire sans IA envoye (200)", r.status_code == 200 and r.json()["status"] == "COMPLETED", r.text[:200])
 
