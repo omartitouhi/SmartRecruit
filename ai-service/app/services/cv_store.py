@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
-from app.models import ParsedCV
+from app.models import ParsedCV, PracticeReportRow
 from app.schemas.common import CVParsingResult
 
 
@@ -18,15 +18,17 @@ def find_parsed_cv(session: Session, candidate_id: uuid.UUID) -> CVParsingResult
 
 
 def export_candidate_data(session: Session, candidate_id: uuid.UUID) -> dict:
-    """Données IA du candidat pour l'export RGPD (BE-USER-05) : CV analysé et date d'analyse.
+    """Données IA du candidat pour l'export RGPD (BE-USER-05) : CV analysé, date d'analyse et bilans de simulation.
 
     Le fichier lui-même n'est jamais conservé ici (seule son empreinte, non exportée).
     """
+    reports = session.query(PracticeReportRow).filter(PracticeReportRow.candidate_id == candidate_id)
+    practice = [{"id": str(row.id), **row.report} for row in reports.order_by(PracticeReportRow.created_at.desc())]
     stored = session.get(ParsedCV, candidate_id)
     if stored is None:
-        return {"parsedCv": None, "parsedAt": None}
+        return {"parsedCv": None, "parsedAt": None, "practiceReports": practice}
     parsed = CVParsingResult.model_validate(stored.result).model_dump(mode="json", by_alias=True)
-    return {"parsedCv": parsed, "parsedAt": stored.parsed_at.isoformat()}
+    return {"parsedCv": parsed, "parsedAt": stored.parsed_at.isoformat(), "practiceReports": practice}
 
 
 def find_parsed_cvs(session: Session, candidate_ids: list[uuid.UUID]) -> dict[uuid.UUID, CVParsingResult]:
@@ -61,4 +63,5 @@ def save_parsed_cv(
 def delete_candidate_data(session: Session, candidate_id: uuid.UUID) -> None:
     """Effacement RGPD (DATA_MODEL.md §4.6) — idempotent."""
     session.query(ParsedCV).filter(ParsedCV.candidate_id == candidate_id).delete()
+    session.query(PracticeReportRow).filter(PracticeReportRow.candidate_id == candidate_id).delete()
     session.commit()

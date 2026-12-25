@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Presence } from '../api/coaching';
+import type { PracticeExchange, Presence } from '../api/coaching';
 import { captureFrame, encodeWav, record } from './recorder';
 import { frenchVoiceKind, speak } from './speak';
-import { framingAdvice, overallScore, speakingPace, type Exchange } from './videoPractice';
+import { framingAdvice, speakingPace } from './videoPractice';
 import { FakeStream, FakeTrack } from '../test/media';
 
 const bytes = (blob: Blob) =>
@@ -13,32 +13,27 @@ const bytes = (blob: Blob) =>
   });
 
 const good: Presence = { faceVisible: true, centered: true, lookingAtCamera: true, lighting: 'GOOD', tidyBackground: true };
-const exchange = (score: number, presence: Presence | null = null, answer = 'mot '.repeat(50), seconds: number | null = 20): Exchange => ({
-  answer, seconds, feedback: { question: 'Q', score, strengths: [], improvements: [], followUp: null, presence, engine: 'rules' },
+const exchange = (presence: Presence | null = null, answer = 'mot '.repeat(50), seconds: number | null = 20): PracticeExchange => ({
+  category: 'TECHNIQUE', question: 'Q', skills: [], followUp: false, answer, seconds, score: 50, strengths: [], improvements: [], presence,
 });
 
 describe('simulation report (AI-INT-03)', () => {
-  it('averages the answers', () => {
-    expect(overallScore([])).toBe(0);
-    expect(overallScore([exchange(80), exchange(45)])).toBe(63);
-  });
-
   it('only keeps framing advice seen on most images', () => {
-    expect(framingAdvice([exchange(50)])).toBeNull();
-    expect(framingAdvice([exchange(50, good)])).toEqual([]);
+    expect(framingAdvice([exchange()])).toBeNull();
+    expect(framingAdvice([exchange(good)])).toEqual([]);
     const dark = { ...good, lighting: 'DARK' as const };
-    expect(framingAdvice([exchange(50, dark), exchange(50, good)])).toEqual([]);
-    expect(framingAdvice([exchange(50, dark), exchange(50, dark), exchange(50, good)])).toEqual([expect.stringContaining('sombre')]);
+    expect(framingAdvice([exchange(dark), exchange(good)])).toEqual([]);
+    expect(framingAdvice([exchange(dark), exchange(dark), exchange(good)])).toEqual([expect.stringContaining('sombre')]);
     // An invisible face says nothing about where it looks.
-    expect(framingAdvice([exchange(50, { ...good, faceVisible: false, centered: false, lookingAtCamera: false })])).toHaveLength(1);
+    expect(framingAdvice([exchange({ ...good, faceVisible: false, centered: false, lookingAtCamera: false })])).toHaveLength(1);
   });
 
   it('measures the pace on spoken answers only', () => {
-    expect(speakingPace([exchange(50, null, 'court', 5)])).toBeNull();
-    expect(speakingPace([exchange(50, null, 'écrit', null)])).toBeNull();
-    expect(speakingPace([exchange(50)])).toMatchObject({ wordsPerMinute: 150, advice: expect.stringContaining('facile') });
-    expect(speakingPace([exchange(50, null, 'mot '.repeat(100))])?.advice).toContain('vite');
-    expect(speakingPace([exchange(50, null, 'mot '.repeat(10))])?.advice).toContain('silences');
+    expect(speakingPace([exchange(null, 'court', 5)])).toBeNull();
+    expect(speakingPace([exchange(null, 'écrit', null)])).toBeNull();
+    expect(speakingPace([exchange()])).toMatchObject({ wordsPerMinute: 150, advice: expect.stringContaining('facile') });
+    expect(speakingPace([exchange(null, 'mot '.repeat(100))])?.advice).toContain('vite');
+    expect(speakingPace([exchange(null, 'mot '.repeat(10))])?.advice).toContain('silences');
   });
 });
 

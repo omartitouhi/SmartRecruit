@@ -386,3 +386,72 @@
     animation: none !important;
   }
 }
+
+/* Simulation: choices and report (FE-INT-08) */
+.practice-modes .panel,
+.practice-setup .choice {
+  align-content: start;
+}
+
+.practice-plan {
+  display: grid;
+  gap: var(--space-5);
+  margin: var(--space-4) 0 0;
+  padding-left: var(--space-5);
+}
+
+.practice-plan p {
+  margin: var(--space-2) 0 0;
+}
+
+.practice-plan__title {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 500;
+  color: var(--strong);
+}
+
+.practice-meter {
+  flex: 0 1 180px;
+  min-width: 60px;
+  border-radius: var(--radius-pill);
+  background: var(--line);
+}
+
+.practice-meter .hbars__bar {
+  display: block;
+}
+
+.hbars--practice .hbars__row {
+  grid-template-columns: minmax(0, 220px) 1fr;
+}
+
+.hbars--practice .hbars__track {
+  flex-wrap: wrap;
+}
+
+.practice-history {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.practice-history p {
+  margin: var(--space-2) 0 0;
+}
+
+.practice-history__head {
+  display: flex;
+  gap: var(--space-3);
+  align-items: start;
+  justify-content: space-between;
+}
+
+@media (max-width: 560px) {
+  .hbars--practice .hbars__row {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
+}

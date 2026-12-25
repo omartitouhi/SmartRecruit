@@ -35,6 +35,7 @@ import type {
   SupportRequest,
   Webhook,
 } from '../../types';
+import type { PracticeReport } from '../coaching';
 import bannerImage from '../../assets/tunis-avenue-habib-bourguiba.jpg';
 import coverImage from '../../assets/demo-cover.jpg';
 import { siteLocation } from '../../lib/companyPage';
@@ -95,6 +96,8 @@ export interface MockDb {
   jobReports: { jobId: string; candidateId: string; reason: ReportReason; comment: string | null; createdAt: string; closed: boolean }[];
   faq: FaqArticle[];
   supportRequests: SupportRequest[];
+  /** Bilans de simulation gardés par les candidats (AI-INT-04). Absent des bases créées avant. */
+  practiceReports?: (PracticeReport & { id: string; candidateId: string })[];
   /** Événements de recrutement (BE-EVT-01), inscriptions dans l'ordre d'arrivée. */
   events: MockEvent[];
   /** Double authentification (BE-AUTH-09), par compte. */

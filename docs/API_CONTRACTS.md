@@ -101,6 +101,7 @@ que le candidat voit déjà sont exportées : ni notes ni évaluations d'équipe
   "profile": {"…": "CandidateProfileResponse complet : skills et languages avec niveaux, experiences, education, preferences"},
   "cv": {"uploaded": true, "analysisStatus": "DONE", "analysedAt": "2026-09-03T08:00:00Z",
          "extractedData": {"skills": ["Java"], "experiences": [], "education": [], "languages": ["Anglais"]}},
+  "practiceReports": [{"id": "…", "jobTitle": "Développeur Java", "score": 74, "exchanges": ["…"]}],
   "applications": [{"id": "…", "jobId": "…", "status": "INTERVIEW", "appliedAt": "…", "coverLetter": "…|null",
                     "matchScore": {"score": 72.5, "criteria": []}, "statusHistory": [{"status": "RECEIVED", "changedAt": "…", "message": null}]}],
   "messages": [{"applicationId": "…", "status": "INTERVIEW", "sentAt": "…", "message": "Votre profil nous intéresse"}],
@@ -113,7 +114,7 @@ que le candidat voit déjà sont exportées : ni notes ni évaluations d'équipe
 ```
 
 `cv.extractedData` vaut `null` sans CV analysé, `{"unavailable": true}` si ai-service ne répond pas. Un service indisponible
-marque toutes ses sections (`applications`, `messages`, `interviews`, `notifications` pour application-service ; `savedJobs`,
+marque toutes ses sections (`practiceReports` pour ai-service ; `applications`, `messages`, `interviews`, `notifications` pour application-service ; `savedJobs`,
 `skillBadges` pour job-service ; `account` pour auth-service).
 
 Internes :
@@ -722,16 +723,37 @@ Publier au-delà de **3 offres actives** avec l'offre gratuite → **402**.
 résumé de candidature et lettre de motivation (`routers/applications.py`).
 
 **Simulation d'entretien en vidéo** (`AI-INT-03`, `FE-INT-07`, préfixe `/api/v1/ai/interview/practice/video`, CANDIDATE, 20 appels par
-minute). Les questions viennent de `interview/practice`.
+minute). Les questions viennent de `interview/practice` et `interview/practice/next` (ci-dessous).
 
 | Endpoint | Réponse |
 |---|---|
 | `GET /status` | `{interviewer, speech}` : modèles installés. Sans eux, les réponses sont écrites et notées par règles |
 | `POST /transcribe`, corps WAV PCM 16 bits mono 16 kHz, 3 min au plus | `{text, durationSeconds}` ; 413 trop long, 422 illisible, 502 / 503 transcription injoignable / non installée |
-| `POST /answer` `{jobId, question, skills, answer ≤ 3000, frame\|null (JPEG base64), followUpAllowed}` | `{question, score, strengths[], improvements[], followUp\|null, presence\|null, engine: lfm3-vl \| rules}` |
+| `POST /answer` `{jobId, question, skills, followUp, answer ≤ 3000, frame\|null (JPEG base64)}` | `{question, score, strengths[], improvements[], presence\|null, engine: lfm3-vl \| rules}` |
 
 `presence` = `{faceVisible, centered, lookingAtCamera, lighting: GOOD \| DARK \| BACKLIT, tidyBackground}` : cadrage seulement, sans effet
-sur `score` (moyenne du modèle et des règles). Ni émotion, ni personnalité, ni apparence. Rien n'est conservé ni montré au recruteur.
+sur `score` (moyenne du modèle et des règles). Ni émotion, ni personnalité, ni apparence. Le son et l'image ne sont jamais conservés, et rien n'est montré au recruteur.
+
+**Simulation adaptative et bilans** (`AI-INT-04`, `FE-INT-08`, préfixe `/api/v1/ai/interview/practice`, CANDIDATE ; l'identité vient de
+la passerelle, jamais du corps).
+
+| Endpoint | Réponse |
+|---|---|
+| `POST /` `{jobId, type?: MIXED \| HR \| TECHNICAL, difficulty?: EASY \| STANDARD \| HARD}` (défaut `MIXED`, `STANDARD`) | `{questions[5]: {category, question, skills[]}}` : le programme. Le client pose la première question ; 422 sans CV analysé |
+| `POST /next` `{jobId, type, difficulty, exchanges[≤ 10]: {category, question, skills[], followUp, answer}}` | `{question: {category, question, skills[], followUp}\|null}` ; `null` : entretien fini. 429 au-delà de 20 par minute |
+| `POST /reports` `{jobId, type, difficulty, mode: VIDEO \| WRITTEN, save, exchanges[1..10]: … + {score, strengths[], improvements[], seconds\|null, presence\|null}}` | `PracticeReport` ; `id: null` si `save` est faux |
+| `GET /reports`, `GET /reports/{id}`, `DELETE /reports/{id}` | résumés du plus récent au plus ancien ; bilan (404 s'il est à un autre candidat) ; 204, idempotent |
+
+- **Question suivante** : 1, 3 ou 5 relances au plus selon la difficulté, et deux d'affilée seulement en `HARD`. Les règles décident s'il
+  faut relancer et sur quoi. Un modèle (le local, sinon OpenRouter si `AI_ENGINE=llm`) formule la relance ou choisit, mot pour mot, un passage
+  à rappeler avant la question suivante. Une relance déjà posée, sans lien avec la réponse, sur la vie privée, ou citant une technologie ou un
+  chiffre dont le candidat n'a pas parlé est remplacée par celle des règles.
+- **`PracticeReport`** : l'envoi, plus `{id, jobTitle, createdAt, score, previousScore\|null, criteria[]: {criterion, met, total, previousMet\|null,
+  previousTotal\|null}, priorities[≤ 3]: {criterion, exchange (rang de la question à refaire), recurring}, skillsToReview[]}`. `criterion` :
+  `RELEVANCE`, `EXAMPLE`, `RESULT`, `OWNERSHIP`, `SKILLS`, `DEVELOPMENT`, comptés par règles et par question (relances comprises) pour rester
+  comparables. `previous*` : dernier bilan enregistré de même type et de même difficulté.
+- **Confidentialité** : un bilan n'est enregistré que si le candidat le demande (`save`), avec le texte de ses réponses. Lui seul le lit et le
+  supprime ; il figure dans son export et part avec son compte. Les 50 derniers sont gardés.
 
 ### 7.12 API publique et webhooks (toutes les offres)
 

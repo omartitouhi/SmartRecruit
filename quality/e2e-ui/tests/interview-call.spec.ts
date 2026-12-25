@@ -152,5 +152,11 @@ test('le candidat passe une simulation en vidéo et reçoit son bilan', async ({
   }
   await page.getByRole('button', { name: 'Terminer et voir mon bilan' }).click();
   await expect(page.getByRole('heading', { name: 'Votre bilan' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'À corriger en priorité' })).toBeVisible();
   await page.screenshot({ path: info.outputPath('bilan.png'), fullPage: true });
+
+  await page.getByRole('button', { name: 'Enregistrer mon bilan' }).click();
+  await page.getByRole('link', { name: 'Voir mes bilans' }).click();
+  await page.getByRole('link', { name: jobs.content[0].title }).first().click();
+  await expect(page.getByRole('heading', { name: 'Votre bilan' })).toBeVisible();
 });

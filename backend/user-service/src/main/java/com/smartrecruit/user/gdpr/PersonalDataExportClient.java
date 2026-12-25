@@ -46,7 +46,7 @@ public class PersonalDataExportClient {
         return get(authService, "/internal/v1/accounts/{id}", accountId);
     }
 
-    /** {@code {parsedCv, parsedAt}} of ai-service (analysed CV, never the file). */
+    /** {@code {parsedCv, parsedAt, practiceReports}} of ai-service (analysed CV, never the file; saved interview practice reports). */
     public JsonNode aiData(UUID candidateId) {
         return get(aiService, "/api/v1/ai/candidates/{id}/data", candidateId);
     }

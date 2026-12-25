@@ -24,7 +24,7 @@ MAX_WAV_BYTES = MAX_AUDIO_SECONDS * SAMPLE_RATE * 2 + 1024
 
 
 class VideoStatus(CamelModel):
-    # interviewer : le modèle juge les réponses et relance ; speech : les réponses orales sont transcrites.
+    # interviewer : le modèle juge les réponses ; speech : les réponses orales sont transcrites.
     interviewer: bool
     speech: bool
 
@@ -76,7 +76,7 @@ async def answer(
     vlm: VisionClient = Depends(get_vision_client),
     session: Session = Depends(get_session),
 ):
-    """Retour sur une réponse ; `followUp` est la relance du recruteur, à poser avant la question suivante."""
+    """Retour sur une réponse. La question suivante vient de `POST /interview/practice/next`, demandée en même temps."""
     _limit("video", candidate_id)
     if payload.frame:
         try:

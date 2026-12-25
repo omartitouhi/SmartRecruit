@@ -36,3 +36,17 @@ class JobAnalysis(Base):
     description: Mapped[str] = mapped_column(Text)
     result: Mapped[dict] = mapped_column(_JSON)
     analyzed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PracticeReportRow(Base):
+    """Bilan d'une simulation d'entretien que le candidat a choisi de garder (AI-INT-04).
+
+    Lisible par lui seul. Supprimé par lui, ou avec toutes ses données sur demande RGPD.
+    """
+
+    __tablename__ = "practice_reports"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    candidate_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    report: Mapped[dict] = mapped_column(_JSON)

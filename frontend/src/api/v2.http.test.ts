@@ -436,13 +436,31 @@ describe('dashboard-service calls', () => {
 describe('ai-service calls', () => {
   it('unwraps the practice questions and the learning goals (AI-INT-02, AI-REC-03)', async () => {
     const calls = mockHttp(() => ({ data: { questions: ['q'], goals: ['g'] } }));
-    expect(await httpCoachingApi.practice('j1')).toEqual(['q']);
+    expect(await httpCoachingApi.practice('j1', { type: 'HR', difficulty: 'EASY' })).toEqual(['q']);
     expect(await httpCoachingApi.plan('c1', 'j1')).toEqual(['g']);
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['post /ai/interview/practice', 'get /ai/skill-gap/candidates/c1/jobs/j1/plan']);
-    expect(sentBody(calls[0])).toEqual({ jobId: 'j1' });
+    expect(sentBody(calls[0])).toEqual({ jobId: 'j1', type: 'HR', difficulty: 'EASY' });
   });
 
-  const answers = [{ question: 'Q', skills: [], answer: 'A' }];
+  it('asks the next question and handles the reports (AI-INT-04)', async () => {
+    const calls = mockHttp(() => ({ data: { question: null } }));
+    const options = { type: 'HR', difficulty: 'EASY' } as const;
+    const said = { category: 'EXPERIENCE', question: 'Q', skills: [], followUp: false, answer: 'A' } as const;
+    const exchange = { ...said, skills: [], score: 1, strengths: [], improvements: [], seconds: null, presence: null };
+    expect(await httpCoachingApi.nextQuestion('j1', options, [exchange])).toBeNull();
+    // Only the dialogue is sent, not the marks.
+    expect(sentBody(calls[0])).toEqual({ jobId: 'j1', ...options, exchanges: [said] });
+    const session = { ...options, jobId: 'j1', mode: 'WRITTEN' as const, exchanges: [exchange] };
+    await httpCoachingApi.practiceReport(session, true);
+    expect(sentBody(calls[1])).toEqual({ ...session, save: true });
+    await httpCoachingApi.savedReports();
+    await httpCoachingApi.savedReport('r1');
+    await httpCoachingApi.deleteReport('r1');
+    const reports = '/ai/interview/practice/reports';
+    expect(calls.slice(1).map((c) => `${c.method} ${c.url}`)).toEqual([`post ${reports}`, `get ${reports}`, `get ${reports}/r1`, `delete ${reports}/r1`]);
+  });
+
+  const answers = [{ question: 'Q', skills: [], followUp: false, answer: 'A' }];
   const draft = { title: 'Dev', skills: ['Java'], experienceLevel: 'JUNIOR' as const, contractType: 'CDI' as const };
   const salary = { skills: ['Java'], city: 'Tunis', experienceLevel: 'JUNIOR' as const };
   it(

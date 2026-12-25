@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { coachingApi, type VideoAnswerFeedback } from '../../api/coaching';
+import { coachingApi, type NextQuestion, type VideoAnswerFeedback } from '../../api/coaching';
 import { HttpError } from '../../lib/errors';
 import { PracticePage } from '../../pages/candidate/PracticePage';
 import { stubMedia } from '../../test/media';
@@ -16,11 +16,13 @@ vi.mock('../../lib/recorder', async (original) => ({
 
 const presence = { faceVisible: true, centered: true, lookingAtCamera: false, lighting: 'GOOD', tidyBackground: true } as const;
 const feedback = (question: string, change: Partial<VideoAnswerFeedback> = {}): VideoAnswerFeedback => ({
-  question, score: 60, strengths: ['Exemple précis.'], improvements: ['Donnez un résultat.'], followUp: null, presence, engine: 'lfm3-vl', ...change,
+  question, score: 60, strengths: ['Exemple précis.'], improvements: ['Donnez un résultat.'], presence, engine: 'lfm3-vl', ...change,
 });
 const status = vi.spyOn(coachingApi, 'videoStatus');
 const transcribe = vi.spyOn(coachingApi, 'transcribe');
 const answer = vi.spyOn(coachingApi, 'videoAnswer');
+const next = vi.spyOn(coachingApi, 'nextQuestion');
+const PROJECT: NextQuestion = { category: 'EXPERIENCE', question: 'Un projet marquant ?', skills: [], followUp: false };
 
 describe('video simulation (FE-INT-07)', () => {
   beforeEach(() => {
@@ -30,6 +32,10 @@ describe('video simulation (FE-INT-07)', () => {
       { category: 'TECHNIQUE', question: 'Parlez-moi de Java.', skills: ['Java'] },
       { category: 'EXPERIENCE', question: 'Un projet marquant ?', skills: [] },
     ]);
+    vi.spyOn(coachingApi, 'practiceReport').mockImplementation(async (session) => ({
+      ...session, id: null, jobTitle: 'Dev', createdAt: '2026-12-24T10:00:00Z', score: 60, previousScore: null, criteria: [], priorities: [], skillsToReview: [],
+    }));
+    next.mockReset().mockImplementation(async (_job, _options, said) => (said.some((e) => e.question === PROJECT.question) ? null : PROJECT));
     status.mockResolvedValue({ interviewer: true, speech: true });
     transcribe.mockResolvedValue({ text: 'J’ai migré un service.', durationSeconds: 30 });
   });
@@ -50,27 +56,32 @@ describe('video simulation (FE-INT-07)', () => {
 
   it('listens, asks the follow-up, then gives the report', async () => {
     answer
-      .mockResolvedValueOnce(feedback('Parlez-moi de Java.', { followUp: 'Quel était votre rôle ?' }))
+      .mockResolvedValueOnce(feedback('Parlez-moi de Java.'))
       .mockResolvedValueOnce(feedback('Quel était votre rôle ?', { score: 40 }))
       .mockResolvedValueOnce(feedback('Un projet marquant ?', { score: 80 }));
+    next.mockResolvedValueOnce({ category: 'TECHNIQUE', question: 'Quel était votre rôle ?', skills: ['Java'], followUp: true });
     const user = await start();
     expect(await screen.findByText('Parlez-moi de Java.')).toBeInTheDocument();
     await done(user);
     expect(await screen.findByText('Quel était votre rôle ?')).toBeInTheDocument();
     expect(answer).toHaveBeenCalledWith('job', {
-      question: 'Parlez-moi de Java.', skills: ['Java'], answer: 'J’ai migré un service.', frame: 'jpeg', followUpAllowed: true,
+      question: 'Parlez-moi de Java.', skills: ['Java'], followUp: false, answer: 'J’ai migré un service.', frame: 'jpeg',
     });
+    expect(screen.getByText('· relance', { exact: false }).closest('p')).toHaveTextContent('Question 1 sur 2 · relance');
     await done(user);
     await screen.findByText('Un projet marquant ?');
-    // No follow-up on a follow-up.
-    expect(answer.mock.calls[1][1].followUpAllowed).toBe(false);
+    // Each question is chosen from the whole interview.
+    expect(next.mock.calls[1][2].map((e) => [e.question, e.answer, e.followUp])).toEqual([
+      ['Parlez-moi de Java.', 'J’ai migré un service.', false],
+      ['Quel était votre rôle ?', 'J’ai migré un service.', true],
+    ]);
     await done(user);
     expect(await screen.findByRole('heading', { name: 'Votre bilan' })).toHaveFocus();
     expect(screen.getByText('60', { selector: '.serif' })).toBeInTheDocument();
     expect(screen.getByText(/Regardez la caméra plutôt que l’écran/)).toBeInTheDocument();
     expect(screen.getByText(/mots par minute/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Recommencer' }));
-    expect(await screen.findByRole('button', { name: 'Commencer l’entretien' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Préparer l’appel' })).toBeInTheDocument();
   });
 
   it('says when nothing was heard, then goes on in writing when speech is down', async () => {
@@ -88,6 +99,18 @@ describe('video simulation (FE-INT-07)', () => {
     expect(answer.mock.calls[0][1].answer).toBe('Dix ans de Java.');
     await user.click(screen.getByRole('button', { name: 'Terminer et voir mon bilan' }));
     expect(await screen.findByRole('heading', { name: 'Votre bilan' })).toBeInTheDocument();
+  });
+
+  it('keeps what was said when the next question fails, and has no report without an answer', async () => {
+    next.mockRejectedValueOnce(new HttpError(503, 'Indisponible'));
+    answer.mockResolvedValue(feedback('Parlez-moi de Java.'));
+    const user = await start();
+    await done(user);
+    expect(await screen.findByText('Indisponible')).toBeInTheDocument();
+    expect(screen.getByLabelText('Votre réponse')).toHaveValue('J’ai migré un service.');
+    await user.click(screen.getByRole('button', { name: 'Quitter l’appel' }));
+    expect(await screen.findByText(/Vous avez quitté l’appel avant de répondre/)).toBeInTheDocument();
+    expect(coachingApi.practiceReport).not.toHaveBeenCalled();
   });
 
   it('works without the models: typed answers, no image sent, and questions can be skipped', async () => {

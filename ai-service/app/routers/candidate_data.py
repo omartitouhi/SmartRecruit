@@ -23,6 +23,6 @@ def erase_candidate_data(candidate_id: uuid.UUID, session: Session = Depends(get
 def get_candidate_data(candidate_id: uuid.UUID, session: Session = Depends(get_session)) -> dict:
     """Données IA du candidat pour l'export RGPD (BE-USER-05), appelé par user-service.
 
-    200 même sans CV analysé : `{"parsedCv": null, "parsedAt": null}`.
+    200 même sans CV analysé : `{"parsedCv": null, "parsedAt": null, "practiceReports": []}`.
     """
     return export_candidate_data(session, candidate_id)

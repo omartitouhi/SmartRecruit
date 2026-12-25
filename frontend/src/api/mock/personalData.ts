@@ -27,6 +27,7 @@ export function buildPersonalDataArchive(candidateId: string, extractedData: CVP
       analysedAt: profile?.cvParsedAt ?? null,
       extractedData,
     },
+    practiceReports: (db.practiceReports ?? []).filter((r) => r.candidateId === candidateId).map(({ candidateId: _candidate, ...report }) => clone(report)),
     applications: applications.map((a) => ({
       id: a.id,
       jobId: a.jobId,
