@@ -55,7 +55,7 @@ public record CandidateGroup(String education, String location, String experienc
     private static int years(String degree) {
         Matcher explicit = EXPLICIT_YEARS.matcher(degree);
         if (explicit.find()) {
-            return Math.max(1, Integer.parseInt(explicit.group(1)));
+            return Math.max(1, Character.digit(explicit.group(1).charAt(0), 10));
         }
         return DEGREES.stream().filter(known -> known.pattern().matcher(degree).find()).mapToInt(Degree::years).findFirst().orElse(0);
     }
