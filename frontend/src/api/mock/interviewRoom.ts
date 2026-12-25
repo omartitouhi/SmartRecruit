@@ -70,5 +70,8 @@ export const mockInterviewRoomApi: InterviewRoomApi = {
     chat.push({ id: chat.length + 1, from: peerId, author: account.email, content: content.trim(), sentAt: new Date().toISOString() });
     chats.set(applicationId, chat);
   },
+  async run() {
+    throw new HttpError(503, 'Le code ne s’exécute pas en mode démonstration.');
+  },
   async leave() {},
 };

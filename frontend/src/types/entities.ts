@@ -560,15 +560,72 @@ export interface TechnicalTest {
   /** Compétence prouvée par le test (BE-JOB-12). */
   skill: string | null;
   questions: { text: string; options: string[]; correct: number }[];
+  /** BE-CODE-02 ; absents d'un test sans code. */
+  exercises?: ExerciseDefinition[];
 }
 
-export type TestState = 'NOT_STARTED' | 'IN_PROGRESS' | 'SUBMITTED' | 'EXPIRED';
+export type CodeLanguage = 'PYTHON' | 'JAVASCRIPT' | 'PHP' | 'SQL';
+
+/** Exercice de code écrit par l'entreprise ; seuls les cas cachés comptent dans la note. */
+export interface ExerciseDefinition {
+  title: string;
+  statement: string;
+  points: number;
+  languages: CodeLanguage[];
+  starters: Partial<Record<CodeLanguage, string>>;
+  cases: { input: string; expected: string; hidden: boolean }[];
+}
+
+/** Le même exercice, tel que le candidat le reçoit. */
+export interface OpenExercise {
+  id: string;
+  title: string;
+  statement: string;
+  points: number;
+  languages: CodeLanguage[];
+  starters: Partial<Record<CodeLanguage, string>>;
+  examples: { input: string; expected: string }[];
+  hiddenCount: number;
+}
+
+export interface CodeAnswer {
+  exerciseId: string;
+  language: CodeLanguage;
+  code: string;
+}
+
+export type RunStatus = 'OK' | 'ERROR' | 'TIMEOUT' | 'MEMORY_LIMIT' | 'OUTPUT_LIMIT';
+
+export interface RunResult {
+  status: RunStatus;
+  stdout: string;
+  stderr: string;
+  durationMs: number;
+}
+
+/** `passed` null : aucun résultat attendu auquel comparer. */
+export interface RunOutcome extends RunResult {
+  passed: boolean | null;
+}
+
+/** Code rendu par un candidat (BE-CODE-03) ; `language` et `code` null quand il a laissé l'exercice. */
+export interface ReviewedExercise {
+  exerciseId: string;
+  title: string;
+  points: number;
+  language: CodeLanguage | null;
+  code: string | null;
+  cases: { input: string; expected: string; verdict: 'PASSED' | 'WRONG' | Exclude<RunStatus, 'OK'>; output: string; durationMs: number }[];
+}
+
+export type TestState = 'NOT_STARTED' | 'IN_PROGRESS' | 'GRADING' | 'SUBMITTED' | 'EXPIRED';
 
 /** Le test d'une offre, côté candidat. */
 export interface MyTest {
   jobId: string;
   durationMinutes: number;
   questionCount: number;
+  exerciseCount?: number;
   passScore: number;
   state: TestState;
   expiresAt: string | null;
@@ -580,6 +637,7 @@ export interface RunningTest {
   jobId: string;
   expiresAt: string;
   questions: { id: string; text: string; options: string[] }[];
+  exercises?: OpenExercise[];
 }
 
 /** Résultat d'un candidat, pour l'entreprise. */
@@ -589,6 +647,8 @@ export interface TestResult {
   score: number | null;
   passed: boolean;
   submittedAt: string | null;
+  /** Du code a été rendu : à lire avec `testsApi.submissions`. */
+  hasCode?: boolean;
 }
 
 // 3.4 application-service

@@ -1,4 +1,4 @@
-import type { InterviewType } from '../types';
+import type { CodeLanguage, InterviewType, RunResult } from '../types';
 import { apiClient, isMocked } from './client';
 import { mockInterviewRoomApi } from './mock/interviewRoom';
 
@@ -52,6 +52,8 @@ export interface InterviewRoomApi {
   sync(applicationId: string, peerId: string, body: { media: MediaState; received: number[]; chatCount: number }): Promise<RoomSync>;
   signal(applicationId: string, peerId: string, to: string, data: string): Promise<void>;
   chat(applicationId: string, peerId: string, content: string): Promise<void>;
+  /** Lance le code de l'éditeur partagé (BE-CODE-04). */
+  run(applicationId: string, peerId: string, language: CodeLanguage, code: string, input: string): Promise<RunResult>;
   leave(applicationId: string, peerId: string): Promise<void>;
 }
 
@@ -72,6 +74,9 @@ export const httpInterviewRoomApi: InterviewRoomApi = {
   },
   async chat(applicationId, peerId, content) {
     await apiClient.post(`${base(applicationId)}/peers/${peerId}/chat`, { content });
+  },
+  async run(applicationId, peerId, language, code, input) {
+    return (await apiClient.post<RunResult>(`${base(applicationId)}/peers/${peerId}/run`, { language, code, input }, { timeout: 60_000 })).data;
   },
   async leave(applicationId, peerId) {
     await apiClient.delete(`${base(applicationId)}/peers/${peerId}`);

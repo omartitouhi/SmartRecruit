@@ -88,8 +88,13 @@ function ApplicationBadges({ application, test }: { application: Application; te
       {application.referredBy && <Tag tone="blue">Cooptée par {referrer ?? '…'}</Tag>}
       {test && (
         <Tag tone={test.passed ? 'green' : 'grey'}>
-          Test : {test.score !== null ? `${test.score} %` : test.state === 'EXPIRED' ? 'non rendu' : 'en cours'}
+          Test : {test.score !== null ? `${test.score} %` : test.state === 'EXPIRED' ? 'non rendu' : test.state === 'GRADING' ? 'en correction' : 'en cours'}
         </Tag>
+      )}
+      {test?.hasCode && (
+        <Link className="text-link" to={`/recruiter/jobs/${application.jobId}/test/${application.candidateId}`}>
+          Voir le code
+        </Link>
       )}
     </span>
   );

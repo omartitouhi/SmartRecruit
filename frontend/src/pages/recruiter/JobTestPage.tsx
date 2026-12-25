@@ -7,10 +7,13 @@ import { SelectField, TextField } from '../../components/ui/Field';
 import { Alert, ErrorState, PageSkeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/toast';
 import { toUiError } from '../../lib/errors';
+import { exerciseIssue, newExercise } from '../../lib/exercises';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 import type { Job, TechnicalTest } from '../../types';
+import { ExerciseEditor } from './ExerciseEditor';
 
 const MAX_QUESTIONS = 30;
+const MAX_EXERCISES = 10;
 const EMPTY_QUESTION = { text: '', options: ['', ''], correct: 0 };
 
 /** FE-JOB-12 : le test technique d'une offre, figé dès qu'un candidat le commence. */
@@ -47,6 +50,7 @@ function TestForm({ job, test, taken }: { job: Job; test: TechnicalTest | null; 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const locked = taken > 0;
+  const exercises = form.exercises ?? [];
 
   const setQuestion = (index: number, patch: Partial<TechnicalTest['questions'][number]>) =>
     setForm((f) => ({ ...f, questions: f.questions.map((q, i) => (i === index ? { ...q, ...patch } : q)) }));
@@ -56,7 +60,11 @@ function TestForm({ job, test, taken }: { job: Job; test: TechnicalTest | null; 
     if (!Number.isInteger(form.passScore) || form.passScore < 0 || form.passScore > 100) return 'La note minimale va de 0 à 100.';
     const bad = form.questions.findIndex((q) => !q.text.trim() || q.options.some((o) => !o.trim()));
     if (bad >= 0) return `Question ${bad + 1} : complétez la question et toutes ses réponses.`;
-    return form.questions.length ? null : 'Ajoutez au moins une question.';
+    for (const [i, exercise] of exercises.entries()) {
+      const missing = exerciseIssue(exercise);
+      if (missing) return `Exercice ${i + 1} : ${missing}`;
+    }
+    return form.questions.length || exercises.length ? null : 'Ajoutez au moins une question ou un exercice de code.';
   }
 
   async function run(action: () => Promise<void>) {
@@ -77,7 +85,7 @@ function TestForm({ job, test, taken }: { job: Job; test: TechnicalTest | null; 
     setError(found);
     if (found) return;
     void run(async () => {
-      setForm(await testsApi.save(job.id, form));
+      setForm(await testsApi.save(job.id, { ...form, exercises: exercises.length ? exercises : undefined }));
       setExists(true);
       notify('Test enregistré.');
     });
@@ -152,7 +160,7 @@ function TestForm({ job, test, taken }: { job: Job; test: TechnicalTest | null; 
                     Retirer la dernière réponse
                   </Button>
                 )}
-                {form.questions.length > 1 && (
+                {(form.questions.length > 1 || exercises.length > 0) && (
                   <Button variant="quiet" onClick={() => setForm({ ...form, questions: form.questions.filter((_, at) => at !== i) })}>
                     Retirer la question
                   </Button>
@@ -164,6 +172,23 @@ function TestForm({ job, test, taken }: { job: Job; test: TechnicalTest | null; 
             <span>
               <Button variant="ghost" onClick={() => setForm({ ...form, questions: [...form.questions, EMPTY_QUESTION] })}>
                 Ajouter une question
+              </Button>
+            </span>
+          )}
+          {exercises.map((e, i) => (
+            <ExerciseEditor
+              key={i}
+              number={i + 1}
+              exercise={e}
+              locked={locked}
+              onChange={(next) => setForm((f) => ({ ...f, exercises: (f.exercises ?? []).map((x, at) => (at === i ? next : x)) }))}
+              onRemove={() => setForm((f) => ({ ...f, exercises: (f.exercises ?? []).filter((_, at) => at !== i) }))}
+            />
+          ))}
+          {exercises.length < MAX_EXERCISES && (
+            <span>
+              <Button variant="ghost" onClick={() => setForm({ ...form, exercises: [...exercises, newExercise()] })}>
+                Ajouter un exercice de code
               </Button>
             </span>
           )}

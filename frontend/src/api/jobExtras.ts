@@ -1,4 +1,4 @@
-import type { ContractType, ExperienceLevel, JobAlert, JobTemplate, MyTest, RunningTest, SkillBadge, TechnicalTest, TestResult } from '../types';
+import type { CodeAnswer, CodeLanguage, ContractType, ExperienceLevel, JobAlert, JobTemplate, MyTest, ReviewedExercise, RunningTest, RunOutcome, SkillBadge, TechnicalTest, TestResult } from '../types';
 import { apiClient, isMocked } from './client';
 import { mockAlertsApi, mockBadgesApi, mockTemplatesApi, mockTestsApi } from './mock/jobExtras';
 
@@ -38,8 +38,14 @@ export interface TestsApi {
   mine(jobIds: string[]): Promise<MyTest[]>;
   /** Lance le chronomètre, ou reprend le test en cours ; 403 sans candidature, 409 une fois passé. */
   start(jobId: string): Promise<RunningTest>;
-  /** `answers` : index de la réponse par id de question ; 409 après le temps imparti. */
-  submit(jobId: string, answers: Record<string, number>): Promise<MyTest>;
+  /** `answers` : index de la réponse par id de question ; 409 après le temps imparti. Avec du code, la note arrive plus tard. */
+  submit(jobId: string, answers: Record<string, number>, code?: CodeAnswer[]): Promise<MyTest>;
+  /** Candidat : lance son code sur les exemples visibles, ou sur sa propre entrée (BE-CODE-02). */
+  run(jobId: string, answer: CodeAnswer, input?: string): Promise<RunOutcome[]>;
+  /** Entreprise : lance sa solution, une fois par entrée. */
+  tryOut(language: CodeLanguage, code: string, inputs: string[]): Promise<RunOutcome[]>;
+  /** Entreprise : code rendu par un candidat et résultat de chaque cas caché. */
+  submissions(jobId: string, candidateId: string): Promise<ReviewedExercise[]>;
 }
 
 export const httpAlertsApi: AlertsApi = {
@@ -66,6 +72,9 @@ export const httpTemplatesApi: TemplatesApi = {
   },
 };
 
+/** Des programmes qui atteignent tous la limite de temps, quelques-uns à la fois. */
+const RUN_TIMEOUT_MS = 120_000;
+
 export const httpTestsApi: TestsApi = {
   async get(jobId) {
     const response = await apiClient.get<TechnicalTest>(`/jobs/${jobId}/test`, { validateStatus: (s) => s === 404 || (s >= 200 && s < 300) });
@@ -87,8 +96,17 @@ export const httpTestsApi: TestsApi = {
   async start(jobId) {
     return (await apiClient.post<RunningTest>(`/jobs/${jobId}/test/start`)).data;
   },
-  async submit(jobId, answers) {
-    return (await apiClient.post<MyTest>(`/jobs/${jobId}/test/submit`, { answers })).data;
+  async submit(jobId, answers, code) {
+    return (await apiClient.post<MyTest>(`/jobs/${jobId}/test/submit`, { answers, code })).data;
+  },
+  async run(jobId, answer, input) {
+    return (await apiClient.post<RunOutcome[]>(`/jobs/${jobId}/test/run`, { answer, input }, { timeout: RUN_TIMEOUT_MS })).data;
+  },
+  async tryOut(language, code, inputs) {
+    return (await apiClient.post<RunOutcome[]>('/jobs/tests/try', { language, code, inputs }, { timeout: RUN_TIMEOUT_MS })).data;
+  },
+  async submissions(jobId, candidateId) {
+    return (await apiClient.get<ReviewedExercise[]>(`/jobs/${jobId}/test/results/${candidateId}`)).data;
   },
 };
 

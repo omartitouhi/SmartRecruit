@@ -81,6 +81,8 @@ export const mockTemplatesApi: TemplatesApi = {
   },
 };
 
+const NO_RUNNER = 'Le code ne s’exécute pas en mode démonstration.';
+
 const stateOf = (a: MockAttempt): TestState => (a.submittedAt ? 'SUBMITTED' : a.expiresAt < now() ? 'EXPIRED' : 'IN_PROGRESS');
 const attemptOf = (jobId: string, candidateId: string) =>
   db.testAttempts.find((a) => a.jobId === jobId && a.candidateId === candidateId);
@@ -98,12 +100,20 @@ function assertNotStarted(jobId: string) {
 }
 
 /** Same limits as TestDefinition in job-service. */
-function assertValid({ durationMinutes, passScore, skill, questions }: TechnicalTest) {
+function assertValid({ durationMinutes, passScore, skill, questions, exercises = [] }: TechnicalTest) {
   const within = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
   if (!within(durationMinutes, 1, 180)) throw new HttpError(400, 'La durée va de 1 à 180 minutes');
   if (!within(passScore, 0, 100)) throw new HttpError(400, 'La note minimale va de 0 à 100');
   if ((skill?.length ?? 0) > 100) throw new HttpError(400, 'La compétence ne doit pas dépasser 100 caractères');
-  if (!within(questions.length, 1, 30)) throw new HttpError(400, 'Entre 1 et 30 questions');
+  if (questions.length > 30) throw new HttpError(400, '30 questions au plus');
+  if (exercises.length > 10) throw new HttpError(400, '10 exercices de code au plus');
+  if (!questions.length && !exercises.length) throw new HttpError(400, 'Ajoutez au moins une question ou un exercice de code');
+  for (const { title, statement, points, languages, cases } of exercises) {
+    if (!title.trim() || !statement.trim()) throw new HttpError(400, 'Le titre et l’énoncé sont obligatoires');
+    if (!within(points, 1, 20)) throw new HttpError(400, 'Un exercice vaut de 1 à 20 points');
+    if (!languages.length) throw new HttpError(400, 'Choisissez au moins un langage');
+    if (cases.length > 20 || !cases.some((c) => c.hidden)) throw new HttpError(400, 'Ajoutez au moins un cas caché : eux seuls comptent dans la note');
+  }
   for (const { text, options, correct } of questions) {
     if (!text.trim() || text.length > 500) throw new HttpError(400, 'Une question compte de 1 à 500 caractères');
     if (!within(options.length, 2, 6)) throw new HttpError(400, 'Entre 2 et 6 réponses par question');
@@ -116,6 +126,7 @@ const toMine = (jobId: string, test: MockTest, attempt?: MockAttempt): MyTest =>
   jobId,
   durationMinutes: test.durationMinutes,
   questionCount: test.questions.length,
+  exerciseCount: test.exercises?.length ?? 0,
   passScore: test.passScore,
   state: attempt ? stateOf(attempt) : 'NOT_STARTED',
   expiresAt: attempt?.expiresAt ?? null,
@@ -180,6 +191,7 @@ export const mockTestsApi: TestsApi = {
         score: a.score,
         passed: a.score !== null && a.score >= test.passScore,
         submittedAt: a.submittedAt,
+        hasCode: Boolean(a.code?.length),
       }));
   },
   async mine(jobIds) {
@@ -207,9 +219,15 @@ export const mockTestsApi: TestsApi = {
       expiresAt: attempt.expiresAt,
       // The position stands for the id: the questions cannot change once an attempt exists.
       questions: test.questions.map((q, i) => ({ id: String(i), text: q.text, options: [...q.options] })),
+      exercises: (test.exercises ?? []).map(({ cases, ...e }, i) => ({
+        ...clone(e),
+        id: String(i),
+        examples: cases.filter((c) => !c.hidden).map(({ input, expected }) => ({ input, expected })),
+        hiddenCount: cases.filter((c) => c.hidden).length,
+      })),
     };
   },
-  async submit(jobId, answers) {
+  async submit(jobId, answers, code) {
     await delay();
     const { id } = requireRole('CANDIDATE');
     const test = testOf(jobId);
@@ -218,9 +236,31 @@ export const mockTestsApi: TestsApi = {
     if (attempt.submittedAt) throw new HttpError(409, 'Vous avez déjà passé ce test.');
     if (Date.now() > Date.parse(attempt.expiresAt) + 5000) throw new HttpError(409, 'Le temps imparti est écoulé.');
     const right = test.questions.filter((q, i) => answers[String(i)] === q.correct).length;
-    attempt.score = Math.round((100 * right) / test.questions.length);
+    // The demo has no server to run code: only the questions count.
+    attempt.score = test.questions.length ? Math.round((100 * right) / test.questions.length) : 0;
+    attempt.code = code;
     attempt.submittedAt = now();
     save();
     return toMine(jobId, test, attempt);
+  },
+  async run() {
+    await delay();
+    requireRole('CANDIDATE');
+    throw new HttpError(503, NO_RUNNER);
+  },
+  async tryOut() {
+    await delay();
+    requireRole('RECRUITER');
+    throw new HttpError(503, NO_RUNNER);
+  },
+  async submissions(jobId, candidateId) {
+    await delay();
+    assertOwnsJob(requireRole('RECRUITER').id, jobId);
+    const attempt = attemptOf(jobId, candidateId);
+    if (!attempt) throw new HttpError(404, 'Ce candidat n’a pas passé le test.');
+    return (testOf(jobId).exercises ?? []).map((e, i) => {
+      const answer = attempt.code?.find((c) => c.exerciseId === String(i));
+      return { exerciseId: String(i), title: e.title, points: e.points, language: answer?.language ?? null, code: answer?.code ?? null, cases: [] };
+    });
   },
 };

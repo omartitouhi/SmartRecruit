@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { interviewRoomApi, type RoomInfo } from '../api/interviewRoom';
 import { useAuth } from '../auth/context';
 import { CallChat } from '../components/domain/CallChat';
-import { ChatIcon, HangUpIcon, NotesIcon, ScreenIcon } from '../components/domain/CallIcons';
+import { ChatIcon, CodeIcon, HangUpIcon, NotesIcon, ScreenIcon } from '../components/domain/CallIcons';
 import { InterviewEvaluationPanel } from '../components/domain/InterviewEvaluationPanel';
 import { InterviewPrepPanel } from '../components/domain/InterviewPrepPanel';
 import { CallButton, DeviceSettings, MicCamButtons } from '../components/domain/MediaControls';
@@ -17,6 +17,9 @@ import { useLocalMedia, type LocalMedia } from '../lib/useLocalMedia';
 import { useMeshCall } from '../lib/useMeshCall';
 import { useNow } from '../lib/useNow';
 import { useTracksStream } from '../lib/useTracksStream';
+
+/** Chargé à l'entrée dans l'appel seulement. */
+const PairEditor = lazy(() => import('../components/code/PairEditor'));
 
 type Ending = Pick<CallState, 'status' | 'error'>;
 
@@ -155,7 +158,7 @@ function Lobby({ room, recruiter, back, media, onJoin }: {
   );
 }
 
-type Side = 'chat' | 'notes';
+type Side = 'chat' | 'code' | 'notes';
 const LINK_NOTE = { connecting: 'Connexion…', connected: null, lost: 'Connexion interrompue, reprise en cours…' };
 /** Au-delà, la connexion directe est sans doute bloquée par le réseau : on le dit au lieu d'attendre sans fin. */
 const STUCK_AFTER_MS = 25_000;
@@ -166,9 +169,10 @@ function Call({ room, recruiter, media, onEnd }: {
   media: LocalMedia;
   onEnd: (ending: Ending) => void;
 }) {
-  const { state, screen, toggleSharing, say, leave } = useMeshCall(room.applicationId, media);
+  const { state, data, screen, toggleSharing, say, leave } = useMeshCall(room.applicationId, media);
   const [side, setSide] = useState<Side | null>(null);
   const [read, setRead] = useState(0);
+  const [codeWaiting, setCodeWaiting] = useState(false);
   const [startedAt] = useState(() => Date.now());
   const now = useNow(1000);
   const mine = useTracksStream(screen ?? media.video);
@@ -183,6 +187,10 @@ function Call({ room, recruiter, media, onEnd }: {
   useEffect(() => {
     if (side === 'chat') setRead(state.chat.length);
   }, [side, state.chat.length]);
+
+  useEffect(() => {
+    if (side === 'code') setCodeWaiting(false);
+  }, [side]);
 
   const connecting = state.peers.some((p) => p.link === 'connecting');
   const [stuck, setStuck] = useState(false);
@@ -216,7 +224,7 @@ function Call({ room, recruiter, media, onEnd }: {
         </Alert>
       )}
       {minutesLeft <= 5 && <Alert tone="info">La salle ferme à {formatTime(state.closesAt ?? room.closesAt)}.</Alert>}
-      <div className="call__body" data-side={side ? true : undefined}>
+      <div className="call__body" data-side={side ?? undefined}>
         <div className="call__stage" data-count={state.peers.length + 1} data-spotlight={spotlight ? true : undefined}>
           {state.peers.length === 0 && (
             <div className="tile tile--empty">
@@ -251,6 +259,22 @@ function Call({ room, recruiter, media, onEnd }: {
         <aside className="call__side panel" hidden={side !== 'chat'} aria-label="Discussion">
           <CallChat messages={state.chat} myPeerId={state.me?.peerId} onSend={say} />
         </aside>
+        <aside className="call__side panel" hidden={side !== 'code'} aria-label="Éditeur de code">
+          <Suspense fallback={null}>
+            <PairEditor
+              applicationId={room.applicationId}
+              peerId={state.me?.peerId}
+              name={state.me?.displayName ?? 'Vous'}
+              hub={data}
+              open={side === 'code'}
+              onStarted={() => {
+                // Never over a panel in use: a mark on the button is enough there.
+                if (side === null) setSide('code');
+                else if (side !== 'code') setCodeWaiting(true);
+              }}
+            />
+          </Suspense>
+        </aside>
         {recruiter && (
           <aside className="call__side panel" hidden={side !== 'notes'} aria-label="Questions et évaluation">
             <InterviewPrepPanel candidateId={room.candidateId} jobId={room.jobId} candidateName={room.candidateName ?? undefined} />
@@ -268,6 +292,9 @@ function Call({ room, recruiter, media, onEnd }: {
         )}
         <CallButton label="Discussion" pressed={side === 'chat'} badge={side === 'chat' ? 0 : state.chat.length - read} onClick={() => toggle('chat')}>
           <ChatIcon />
+        </CallButton>
+        <CallButton label="Éditeur de code" pressed={side === 'code'} badge={codeWaiting ? 1 : 0} onClick={() => toggle('code')}>
+          <CodeIcon />
         </CallButton>
         {recruiter && (
           <CallButton label="Questions et évaluation" pressed={side === 'notes'} onClick={() => toggle('notes')}>
