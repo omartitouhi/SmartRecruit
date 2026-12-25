@@ -76,6 +76,11 @@ jobs:
     enabled: ${JOBS_EXPIRY_ENABLED:true}
     interval: ${JOBS_EXPIRY_INTERVAL:5m}
 
+site:
+  # BE-JOB-25: addresses given to search engines and job boards; country (ISO code) of the offers whose location names none.
+  public-url: ${FRONTEND_BASE_URL:http://localhost:5173}
+  default-country: ${JOBS_DEFAULT_COUNTRY:TN}
+
 search:
   # BE-OPS-15: OpenSearch, compared with the published offers every sync-interval; empty url = keyword search in the database.
   url: ${SEARCH_URL:}

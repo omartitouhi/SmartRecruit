@@ -17,6 +17,10 @@ public interface CompanyRepository extends JpaRepository<Company, UUID> {
     @Query("select c from Company c join c.members m where m = :accountId")
     Optional<Company> findByMember(@Param("accountId") UUID accountId);
 
+    Optional<Company> findBySlug(String slug);
+
+    boolean existsBySlug(String slug);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from Company c where c.id = :id")
     Optional<Company> findLockedById(@Param("id") UUID id);

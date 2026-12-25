@@ -25,13 +25,13 @@ public class CompanyDirectoryClient {
 
     /**
      * {@code role} (OWNER or MEMBER, BE-COMP-05) and {@code jobApprovalRequired} (BE-JOB-15) only come with the
-     * company of a recruiter.
+     * company of a recruiter; {@code slug} (address of the career site) and {@code website} only with a batch.
      */
     public record CompanySummary(UUID id, String name, String logoUrl, String role, Boolean jobApprovalRequired,
-                                 String plan) {
+                                 String plan, String slug, String website) {
 
         public CompanySummary(UUID id, String name, String logoUrl) {
-            this(id, name, logoUrl, null, null, null);
+            this(id, name, logoUrl, null, null, null, null, null);
         }
 
         /** BE-SUB-01. */
