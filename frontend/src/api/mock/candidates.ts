@@ -6,6 +6,7 @@ import { CV_TYPES, exportFilename, type CandidatesApi } from '../candidates';
 import { certificationIssues, DEFAULT_VISIBILITY, isExpired, MAX_INTERESTS, MAX_SOFT_SKILLS, recruiterView } from '../../lib/profile';
 import { sameText } from '../../lib/offerLists';
 import { buildPersonalDataArchive } from './personalData';
+import { searchByWords } from './copilot';
 import { forgetTalent, searchResult } from './talents';
 import { db, cvBlobs, CV_PARSE_DELAY_MS, save, delay, now, uuid, clone, currentAccount, requireRole, audit, findProfile, hiddenFromCompany, recruiterCompany, PERSISTED_IMAGE_MAX, dataUrlToBlob, toDataUrl, paginate } from './store';
 
@@ -318,20 +319,22 @@ export const mockCandidatesApi: CandidatesApi = {
     };
   },
 
-  async search({ skills = [], minLevel = '', location = '', page, size }) {
+  async search({ q = '', skills = [], minLevel = '', location = '', page, size }) {
     await delay();
     const viewer = requireRole('RECRUITER', 'ADMIN');
     if (skills.length > 10) throw new HttpError(400, '10 compétences maximum par recherche');
     const highEnough = (level: SkillLevel | null) =>
       !minLevel || (level !== null && SKILL_LEVELS.indexOf(level) >= SKILL_LEVELS.indexOf(minLevel));
-    const found = db.profiles
+    const visible = db.profiles
       .filter((p) => p.visibility?.searchable && !hiddenFromViewer(viewer, p.id))
       .map((p) => recruiterView(p)) // a hidden city never matches
       .filter((p) => skills.every((name) => p.skills.some((s) => nameKey(s.name) === nameKey(name) && highEnough(s.level))))
       .filter((p) => !minLevel || p.skills.some((s) => highEnough(s.level)))
       .filter((p) => !location.trim() || nameKey(p.location ?? '').includes(nameKey(location)))
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .map(searchResult);
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const found = q.trim()
+      ? searchByWords(q, visible).map(({ profile, score, reason }) => ({ ...searchResult(profile), match: { score, reason } }))
+      : visible.map(searchResult);
     return paginate(found, page, size);
   },
 

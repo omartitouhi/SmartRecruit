@@ -47,6 +47,8 @@ export const CV_TYPES = [
 
 /** Filtres de la CVthèque, cumulés : toutes les compétences, chacune au niveau minimum. */
 export interface CandidateSearchParams {
+  /** Description libre (AI-SEARCH-01), 2 à 300 caractères : les profils les plus proches d'abord. */
+  q?: string;
   skills?: string[];
   minLevel?: SkillLevel | '';
   location?: string;
@@ -141,8 +143,8 @@ export const httpCandidatesApi: CandidatesApi = {
     const header = response.headers?.['content-disposition'] as string | undefined;
     return { file: response.data, filename: filenameFromDisposition(header) ?? exportFilename() };
   },
-  async search({ skills = [], minLevel, location, page, size }) {
-    const params = { skills: skills.join(',') || undefined, minLevel: minLevel || undefined, location: location || undefined, page, size };
+  async search({ q, skills = [], minLevel, location, page, size }) {
+    const params = { q: q || undefined, skills: skills.join(',') || undefined, minLevel: minLevel || undefined, location: location || undefined, page, size };
     return (await apiClient.get<PaginatedResponse<CandidateSearchResult>>('/users/candidates/search', { params })).data;
   },
   async getCandidate(candidateId) {

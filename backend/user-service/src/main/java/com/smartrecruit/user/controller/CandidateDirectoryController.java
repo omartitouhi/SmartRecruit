@@ -38,14 +38,19 @@ public class CandidateDirectoryController {
     private final AnonymousHiringGuard anonymousHiring;
 
     /** Talent search among the candidates who opted in — BE-USER-06. Opening a profile is what gets audited.
-     *  Those an anonymous offer still hides from the company are left out (BE-APP-09). */
+     *  Those an anonymous offer still hides from the company are left out (BE-APP-09). With {@code q}, a free description,
+     *  the closest CVs come first (AI-SEARCH-01). */
     @GetMapping("/search")
     public PageResponse<CandidateSearchResult> search(@AuthenticationPrincipal AuthenticatedUser user,
+                                                      @RequestParam(defaultValue = "") String q,
                                                       @RequestParam(defaultValue = "") List<String> skills,
                                                       @RequestParam(required = false) SkillLevel minLevel,
                                                       @RequestParam(defaultValue = "") String location,
                                                       @RequestParam(defaultValue = "0") int page,
                                                       @RequestParam(defaultValue = "20") int size) {
+        if (!q.isBlank()) {
+            return searchService.searchByMeaning(q, skills, minLevel, location, anonymousHiring.hiddenFrom(user), page, size);
+        }
         return searchService.search(skills, minLevel, location, anonymousHiring.hiddenFrom(user), page, size);
     }
 

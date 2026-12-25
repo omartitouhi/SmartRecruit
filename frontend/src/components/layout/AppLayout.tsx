@@ -5,6 +5,7 @@ import { isEnabled, loadFeatureFlags } from '../../lib/featureFlags';
 import { initials, ROLE_LABEL } from '../../lib/format';
 import type { Role } from '../../types';
 import { AssistantChat } from '../domain/AssistantChat';
+import { RecruiterCopilot } from '../domain/RecruiterCopilot';
 import { Brand, DemoBanner } from './Brand';
 import { EmailVerificationBanner } from './EmailVerificationBanner';
 import { NotificationBell } from './NotificationBell';
@@ -207,6 +208,7 @@ export function AppLayout() {
         <Outlet />
       </main>
       {account.role === 'CANDIDATE' && <AssistantChat />}
+      {account.role === 'RECRUITER' && <RecruiterCopilot />}
     </>
   );
 }

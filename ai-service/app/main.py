@@ -12,7 +12,7 @@ from app.core.database import get_session, init_db
 from app.core.errors import register_error_handlers
 from app.core.tracing import TraceMiddleware, configure_logging
 from app.messaging import start_consumer
-from app.routers import applications, candidate_data, coaching, cv_parsing, interview, job_analysis, job_assistant, matching, recommendation, skill_gap, skills, video_practice
+from app.routers import applications, candidate_data, coaching, copilot, cv_parsing, interview, job_analysis, job_assistant, matching, recommendation, skill_gap, skills, talent_search, video_practice
 
 
 configure_logging()
@@ -48,6 +48,8 @@ app.include_router(job_assistant.router, prefix=API_PREFIX)
 app.include_router(coaching.router, prefix=API_PREFIX)
 app.include_router(skills.router, prefix=API_PREFIX)
 app.include_router(video_practice.router, prefix=API_PREFIX)
+app.include_router(copilot.router, prefix=API_PREFIX)
+app.include_router(talent_search.router, prefix=API_PREFIX)
 
 register_error_handlers(app)
 app.add_middleware(TraceMiddleware)

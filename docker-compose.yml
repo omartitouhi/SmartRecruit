@@ -319,6 +319,12 @@ services:
       AI_ENGINE: ${AI_ENGINE:-rules}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-anthropic/claude-haiku-5.5}
+      OPENROUTER_EMBEDDING_MODEL: ${OPENROUTER_EMBEDDING_MODEL:-baai/bge-m3}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      # AI-COPILOT-01 : le copilote lit les données avec les droits du recruteur qui l'interroge.
+      USER_SERVICE_URI: http://user-service:8082
+      JOB_SERVICE_URI: http://job-service:8083
+      APPLICATION_SERVICE_URI: http://application-service:8084
       # AI-INT-03 : simulation d'entretien en vidéo (vides = entraînement écrit seulement, voir docs/DEVOPS.md).
       VLM_BASE_URL: ${VLM_BASE_URL:-}
       STT_BASE_URL: ${STT_BASE_URL:-}

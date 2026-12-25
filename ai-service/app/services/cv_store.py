@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
-from app.models import ParsedCV, PracticeReportRow
+from app.models import CvEmbedding, ParsedCV, PracticeReportRow
 from app.schemas.common import CVParsingResult
 
 
@@ -63,5 +63,6 @@ def save_parsed_cv(
 def delete_candidate_data(session: Session, candidate_id: uuid.UUID) -> None:
     """Effacement RGPD (DATA_MODEL.md §4.6) — idempotent."""
     session.query(ParsedCV).filter(ParsedCV.candidate_id == candidate_id).delete()
+    session.query(CvEmbedding).filter(CvEmbedding.candidate_id == candidate_id).delete()
     session.query(PracticeReportRow).filter(PracticeReportRow.candidate_id == candidate_id).delete()
     session.commit()

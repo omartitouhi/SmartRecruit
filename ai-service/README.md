@@ -48,8 +48,11 @@ Limites du moteur à règles : compétences reconnues = celles du catalogue (`ap
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `OPENROUTER_API_KEY` | _(vide)_ | clé OpenRouter ; sans clé, les endpoints IA répondent `503` |
+| `OPENROUTER_API_KEY` | _(vide)_ | clé OpenRouter ; sans clé, les endpoints IA répondent `503`, sauf le copilote et la recherche de profils, qui passent par des règles |
 | `OPENROUTER_MODEL` | `anthropic/claude-haiku-5.5` | modèle utilisé pour toutes les tâches |
+| `OPENROUTER_EMBEDDING_MODEL` | `baai/bge-m3` | recherche par le sens dans les CV (`AI-SEARCH-01`) |
+| `COPILOT_TIMEOUT_SECONDS` | `25` | délai max d'un tour du copilote (`AI-COPILOT-01`), 50 s en tout |
+| `USER_SERVICE_URI`, `JOB_SERVICE_URI`, `APPLICATION_SERVICE_URI` | `http://localhost:8082`, `8083`, `8084` | lus par le copilote, avec l'identité du recruteur |
 | `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | |
 | `LLM_TIMEOUT_SECONDS` | `9` | délai max d'un appel LLM |
 | `MATCHING_TIMEOUT_SECONDS` | `14` | délai max de l'évaluation LLM du matching (réponse sous 15 s) |

@@ -25,6 +25,7 @@ const MAX_SKILLS = 10;
 const SKILLS_SHOWN = 4;
 
 interface Filters {
+  q: string;
   skills: string[];
   minLevel: SkillLevel | '';
   location: string;
@@ -35,6 +36,7 @@ export function TalentSearchPage() {
   useDocumentTitle('CVthèque');
   const [params, setParams] = useSearchParams();
   const filters: Filters = {
+    q: params.get('q') ?? '',
     skills: (params.get('skills') ?? '').split(',').filter(Boolean),
     minLevel: (params.get('minLevel') ?? '') as SkillLevel | '',
     location: params.get('location') ?? '',
@@ -43,10 +45,11 @@ export function TalentSearchPage() {
   const selectedId = params.get('id');
   const filterKey = JSON.stringify(filters);
   const results = useAsync(() => candidatesApi.search({ ...filters, page, size: PAGE_SIZE }), [filterKey, page]);
-  const hasFilters = filters.skills.length > 0 || Boolean(filters.minLevel || filters.location);
+  const hasFilters = Boolean(filters.q) || filters.skills.length > 0 || Boolean(filters.minLevel || filters.location);
 
   function search(next: Filters) {
     const p = new URLSearchParams();
+    if (next.q.trim()) p.set('q', next.q.trim());
     if (next.skills.length) p.set('skills', next.skills.join(','));
     if (next.minLevel) p.set('minLevel', next.minLevel);
     if (next.location.trim()) p.set('location', next.location.trim());
@@ -91,14 +94,14 @@ export function TalentSearchPage() {
             title={hasFilters ? 'Aucun candidat ne correspond' : 'Aucun candidat dans la CVthèque'}
             action={
               hasFilters && (
-                <Button variant="ghost" onClick={() => search({ skills: [], minLevel: '', location: '' })}>
+                <Button variant="ghost" onClick={() => search({ q: '', skills: [], minLevel: '', location: '' })}>
                   Effacer les filtres
                 </Button>
               )
             }
           >
             {hasFilters
-              ? 'Retirez une compétence ou baissez le niveau pour élargir la recherche.'
+              ? 'Décrivez le profil autrement, retirez une compétence ou baissez le niveau pour élargir la recherche.'
               : 'Les candidats apparaissent ici dès qu’ils rendent leur profil visible.'}
           </EmptyState>
         ) : (
@@ -140,6 +143,7 @@ export function TalentSearchPage() {
                                   {(c.headline || c.targetTitles.length > 0) && (
                                     <span className="candidate-cell__headline muted">{c.headline || c.targetTitles.join(', ')}</span>
                                   )}
+                                  {c.match && <span className="candidate-cell__match">{c.match.reason}</span>}
                                   <span className="candidate-cell__headline muted">
                                     {c.location} {availability && <Tag tone={availability.tone}>{availability.label}</Tag>}
                                   </span>
@@ -188,6 +192,15 @@ function SearchForm({ initial, onSearch }: { initial: Filters; onSearch: (filter
 
   return (
     <form className="toolbar panel" role="search" aria-label="Rechercher des candidats" onSubmit={onSubmit}>
+      <TextField
+        label="Profil recherché"
+        placeholder="Une personne qui a déjà géré la paie d’une PME"
+        hint="Décrivez-le avec vos mots : les profils les plus proches viennent en premier."
+        minLength={2}
+        maxLength={300}
+        value={draft.q}
+        onChange={(e) => setDraft((d) => ({ ...d, q: e.target.value }))}
+      />
       <TagInput
         label="Compétences"
         placeholder="Java, React"

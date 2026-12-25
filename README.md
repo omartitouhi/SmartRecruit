@@ -56,7 +56,8 @@ docker compose up --build
 
 Un compte administrateur de développement est créé au démarrage (`ADMIN_EMAIL` / `ADMIN_PASSWORD` dans `.env`). Par
 défaut le service IA utilise un moteur à règles ; renseigner `OPENROUTER_API_KEY` et `AI_ENGINE=llm` pour passer par
-un LLM. Données de démonstration : `python backend/seed/seed_demo.py` (voir [backend/README.md](backend/README.md)).
+un LLM. Le copilote des recruteurs a besoin des deux pour une vraie conversation : sans clé, il reconnaît seulement les
+demandes courantes et le dit. Données de démonstration : `python backend/seed/seed_demo.py` (voir [backend/README.md](backend/README.md)).
 
 ## Déployer
 

@@ -617,6 +617,87 @@
   background: var(--blue);
 }
 
+.chat[hidden],
+.chat-toggle[hidden] {
+  display: none;
+}
+
+/* Recruiter copilot (FE-COPILOT-01): answers with sources and actions to confirm. */
+.chat--copilot {
+  width: min(480px, calc(100vw - 2 * var(--space-4)));
+}
+
+.chat--copilot .chat__log {
+  max-height: min(56vh, 620px);
+}
+
+.chat__examples,
+.chat__answer,
+.copilot-action,
+.copilot-action__people {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.chat__examples .text-link {
+  text-align: left;
+  font-size: var(--text-sm);
+}
+
+.chat__answer {
+  justify-items: stretch;
+}
+
+.chat__answer .chat__msg {
+  max-width: 100%;
+}
+
+.chat__notice {
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--accent-ink);
+  font-size: var(--text-xs);
+}
+
+.chat__sources {
+  font-size: var(--text-xs);
+}
+
+.chat__sources ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat__evidence {
+  display: block;
+}
+
+.copilot-action {
+  justify-items: stretch;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--accent-ink);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+
+.copilot-action__people {
+  max-height: 160px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow-y: auto;
+}
+
+/* Why a profile matches a free description (AI-SEARCH-01). */
+.candidate-cell__match {
+  display: block;
+  font-size: var(--text-sm);
+}
+
 /* BE-PIPE-01 — stages of a hiring pipeline. */
 .stages,
 .stages-form,

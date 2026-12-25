@@ -275,6 +275,21 @@ class AiAccessIntegrationTest {
         assertThat(HITS.get()).isEqualTo(1);
     }
 
+    /** AI-COPILOT-01: the copilot reads the platform as the recruiter, with the identity signed here. */
+    @Test
+    void theCopilotIsForRecruitersOnly() throws Exception {
+        String recruiter = bearer(UUID.randomUUID(), "RECRUITER");
+        assertThat(call("GET", "/api/v1/ai/copilot/status", recruiter, null).statusCode()).isEqualTo(200);
+        assertThat(call("POST", "/api/v1/ai/copilot/chat", recruiter, "{\"message\": \"Bonjour\"}").statusCode()).isEqualTo(200);
+        assertThat(LAST_HEADERS).containsKeys("x-auth-user-id", "x-auth-user-role", "x-auth-timestamp", "x-auth-signature");
+        for (String role : List.of("CANDIDATE", "ADMIN")) {
+            assertThat(call("GET", "/api/v1/ai/copilot/status", bearer(candidate, role), null).statusCode()).isEqualTo(403);
+            assertThat(call("POST", "/api/v1/ai/copilot/chat", bearer(candidate, role), "{}").statusCode()).isEqualTo(403);
+        }
+        assertThat(call("POST", "/api/v1/ai/talent-search/rank", recruiter, "{}").statusCode()).isEqualTo(403);
+        assertThat(HITS.get()).isEqualTo(2);
+    }
+
     @Test
     void internalEndpointsAreForbiddenEvenForAdmin() throws Exception {
         List<String> tokens = List.of(bearer(candidate, "CANDIDATE"), bearer(UUID.randomUUID(), "ADMIN"));
