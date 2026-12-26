@@ -126,7 +126,8 @@ def test_contact_can_be_corrected_and_the_profile_deleted(platform):
     client.delete(one)
     platform.company = mine
     assert len(client.get(URL).json()) == 1
-    assert client.delete(one).status_code == 204
+    deleted = client.delete(one)
+    assert deleted.status_code == 204
     assert client.get(URL).json() == []
 
 
