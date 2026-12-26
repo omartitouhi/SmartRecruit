@@ -649,3 +649,65 @@
     display: none;
   }
 }
+
+/* FE-CAREER-01 — career path */
+.career-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-5);
+  margin-top: var(--space-4);
+}
+
+.career-summary > div:last-child {
+  display: grid;
+  flex: 1 1 280px;
+  gap: var(--space-2);
+}
+
+.career-targets,
+.career-skills,
+.career-skills__steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.career-targets {
+  margin-top: var(--space-4);
+}
+
+.career-targets li,
+.career-skills__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.career-targets li > span {
+  display: grid;
+}
+
+.career-skills__steps {
+  margin-top: var(--space-3);
+}
+
+.career-skills__steps label {
+  display: flex;
+  align-items: start;
+  gap: var(--space-3);
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.career-skills__steps input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}

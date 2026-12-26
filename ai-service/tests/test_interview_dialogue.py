@@ -298,7 +298,7 @@ def test_reports_are_exported_and_erased_with_the_account(me, job_id):
     assert [r["id"] for r in exported["practiceReports"]] == [report["id"]] and exported["parsedCv"]
     deleted = client.delete(data)
     assert deleted.status_code == 204
-    assert client.get(data).json() == {"parsedCv": None, "parsedAt": None, "practiceReports": []}
+    assert client.get(data).json() == {"parsedCv": None, "parsedAt": None, "practiceReports": [], "careerPath": None}
 
 
 def test_a_follow_up_is_judged_on_what_it_adds(me, job_id):

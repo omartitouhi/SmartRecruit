@@ -115,7 +115,7 @@ que le candidat voit déjà sont exportées : ni notes ni évaluations d'équipe
 ```
 
 `cv.extractedData` vaut `null` sans CV analysé, `{"unavailable": true}` si ai-service ne répond pas. Un service indisponible
-marque toutes ses sections (`practiceReports` pour ai-service ; `applications`, `messages`, `interviews`, `notifications`, `trackedApplications` pour application-service ; `savedJobs`,
+marque toutes ses sections (`practiceReports` et `careerPath` pour ai-service ; `applications`, `messages`, `interviews`, `notifications`, `trackedApplications` pour application-service ; `savedJobs`,
 `skillBadges` pour job-service ; `account` pour auth-service).
 
 Internes :
@@ -1056,3 +1056,22 @@ sources[]: {source|null, received, interviews, hired, averageScore|null}}`.
   `INVITATION`, `SHARED_LINK`). `REFERRAL` n'est jamais pris de la demande : le service le pose quand l'adresse est cooptée (`BE-APP-10`).
   `null` : candidature d'avant la migration V10. L'origine n'apparaît que dans ces totaux, pas sur la candidature.
 - **Page** : `?src=careers|widget|feed|alert|invitation|share` dans l'adresse de l'offre, gardé dans l'onglet jusqu'à l'envoi.
+
+### 7.22 Parcours de carrière — ai-service (`AI-CAREER-01`, `FE-CAREER-01`)
+
+Préfixe `/api/v1/ai/career-path`, CANDIDATE seulement ; l'identité vient de la passerelle. Rien n'est montré au recruteur.
+
+| Méthode et chemin | Réponse |
+|---|---|
+| `GET /` | `{path: CareerPath\|null}` |
+| `GET /targets` | `[{title, offers, match}]` : 8 métiers au plus, les plus proches du CV ; vide sans CV analysé |
+| `PUT /` `{title}` | `CareerPath` ; 404 si aucune offre n'a tous les mots de l'intitulé. Rejoué, relit les offres et garde les étapes faites |
+| `PUT /steps` `{skill, step: 0..2, done}` | `CareerPath` ; 404 si la compétence n'est pas dans le parcours |
+| `DELETE /` | 204, idempotent |
+
+`CareerPath` = `{title, offers, readiness, updatedAt, skills[≤ 12]: {name, offers, priority, inCv, steps[3], done[3]}}`.
+
+- **Sans LLM** : les 12 compétences les plus demandées par les offres analysées de ce métier (en ligne ou closes). `priority` : `HIGH` à partir de la moitié
+  des offres, `MEDIUM` d'un quart. Le genre et le niveau (« Senior », « Stage »…) sont ignorés dans l'intitulé.
+- **`readiness`** (0 à 100) : part des demandes couvertes par le CV, relu à chaque lecture, ou par une compétence dont les trois étapes sont faites.
+- Exporté (`careerPath`) et supprimé avec les données du candidat.

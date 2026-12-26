@@ -25,6 +25,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: '/candidate/tracker', label: 'Mon suivi' },
     { to: '/candidate/profile', label: 'Mon profil' },
     { to: '/candidate/practice', label: 'Entraînement', more: true },
+    { to: '/candidate/career', label: 'Parcours de carrière', more: true },
     { to: '/candidate/events', label: 'Événements', more: true },
     { to: '/candidate/market', label: 'Tendances', more: true },
     { to: '/help', label: 'Aide', more: true },

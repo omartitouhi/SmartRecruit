@@ -124,6 +124,8 @@ export interface MockDb {
   supportRequests: SupportRequest[];
   /** Bilans de simulation gardés par les candidats (AI-INT-04). Absent des bases créées avant. */
   practiceReports?: (PracticeReport & { id: string; candidateId: string })[];
+  /** Parcours de carrière (AI-CAREER-01), par candidat. Absent des bases créées avant. */
+  careerPaths?: Record<string, { title: string; offers: number; updatedAt: string; skills: { name: string; offers: number; done: boolean[] }[] }>;
   /** Candidatures faites sur d'autres sites (BE-TRACK-01), visibles par leur candidat seulement. */
   tracked: (Tracked & { candidateId: string })[];
   /** Événements de recrutement (BE-EVT-01), inscriptions dans l'ordre d'arrivée. */

@@ -61,6 +61,8 @@ public class AiAccessFilter extends OncePerRequestFilter {
             "/api/v1/ai/external-jobs/read");
     /** AI-INT-04: saved practice reports, private to the candidate, whom the ai-service reads from the identity header. */
     private static final Pattern PRACTICE_REPORTS = Pattern.compile("/api/v1/ai/interview/practice/reports(/" + UUID_RE + ")?");
+    /** AI-CAREER-01: career path of the candidate, whom the ai-service reads from the identity header. */
+    private static final Pattern CAREER_PATH = Pattern.compile("(?:GET /api/v1/ai/career-path(?:/targets)?|PUT /api/v1/ai/career-path(?:/steps)?|DELETE /api/v1/ai/career-path)");
     /** AI-TRACK-03 to 08: help with an offer the candidate tracks; its owner is checked by application-service. */
     private static final Pattern TRACKED_OFFER = Pattern.compile("/api/v1/ai/external-jobs/" + UUID_RE + "/(?:match|cover-letter|cv|message|warnings|negotiation)");
     /** AI-INT-03: tells a candidate whether the video practice is installed. */
@@ -89,7 +91,8 @@ public class AiAccessFilter extends OncePerRequestFilter {
         }
 
         Matcher report = PRACTICE_REPORTS.matcher(uri);
-        if (report.matches() && ("GET".equals(request.getMethod()) || "DELETE".equals(request.getMethod()) && report.group(1) != null)) {
+        if (report.matches() && ("GET".equals(request.getMethod()) || "DELETE".equals(request.getMethod()) && report.group(1) != null)
+                || CAREER_PATH.matcher(request.getMethod() + " " + uri).matches()) {
             if ("CANDIDATE".equals(role)) {
                 chain.doFilter(request, response);
             } else {
