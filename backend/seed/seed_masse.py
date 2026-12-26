@@ -1265,7 +1265,7 @@ def main():
     states = collections.Counter(a["status"] for a in applications)
     print(f"\n{len(companies)} entreprises, {len(recruiters)} recruteurs, {len(jobs)} offres (dont {sum(j['status'] == 'PUBLISHED' for j in jobs)} en ligne), {len(candidates)} candidats, "
           f"{len(applications)} candidatures ({states['ACCEPTED']} embauches, {states['INTERVIEW']} en entretien), {len(found)} premiers entretiens, {len(to_sign)} propositions signées, en {round(time.time() - started)} s")
-    print(f"Mot de passe de tous les comptes : {PASSWORD}")
+    print("Mot de passe de tous les comptes : celui de seed_demo.py, rappelé en tête de ce script")
     print(f"  recruteuse ou recruteur : {companies[4]['team'][0]['email']} ({companies[4]['name']}), {companies[7]['team'][0]['email']} ({companies[7]['name']})")
     active = collections.Counter(a["person"]["email"] for a in applications if (now - a["applied"]).days < 60)
     print(f"  candidate ou candidat : {', '.join(email for email, _ in active.most_common(2))}")
