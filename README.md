@@ -58,6 +58,7 @@ Un compte administrateur de développement est créé au démarrage (`ADMIN_EMAI
 défaut le service IA utilise un moteur à règles ; renseigner `OPENROUTER_API_KEY` et `AI_ENGINE=llm` pour passer par
 un LLM. Le copilote des recruteurs a besoin des deux pour une vraie conversation : sans clé, il reconnaît seulement les
 demandes courantes et le dit. Données de démonstration : `python backend/seed/seed_demo.py` (voir [backend/README.md](backend/README.md)).
+Pour une plateforme en activité (1 500 candidats, un an d'historique), ajouter ensuite `python backend/seed/seed_masse.py`.
 
 ## Déployer
 
