@@ -40,7 +40,8 @@ def docx(text: str) -> bytes:
     body = "".join(f"<w:p><w:r><w:t>{line}</w:t></w:r></w:p>" for line in text.splitlines())
     data = io.BytesIO()
     with zipfile.ZipFile(data, "w") as archive:
-        archive.writestr("word/document.xml",
+        # A fixed date (1980): otherwise the same text gives other bytes two seconds later.
+        archive.writestr(zipfile.ZipInfo("word/document.xml"),
                          f'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{body}</w:body></w:document>')
     return data.getvalue()
 
