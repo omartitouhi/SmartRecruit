@@ -1140,3 +1140,23 @@ Un recruteur devient mentor et ouvre des créneaux ; un candidat en réserve un,
 - **Notifications** : `MENTORING_BOOKED`, `MENTORING_CANCELLED`, `MENTORING_FEEDBACK`, et `MENTORING_REMINDER` aux deux dans l'heure qui précède.
 - **Compte supprimé** : les séances à venir redeviennent des créneaux libres, les passées sont effacées. Elles figurent dans l'export (`mentoringSessions`).
 - Un créneau que personne n'a réservé est effacé le lendemain.
+
+### 7.26 Vérification des références — application-service (`BE-REF-01` à `03`, `FE-REF-01` à `03`)
+
+L'entreprise demande des références à partir de l'entretien ; le candidat cite des personnes ; chacune répond sans compte.
+
+| Méthode et chemin (`/api/v1/applications`) | Rôle | Réponse |
+|---|---|---|
+| `GET /{id}/references` | RECRUITER de l'entreprise | `{wanted, requestedAt, references}`, chaque référence avec sa réponse |
+| `PUT /{id}/references/request` `{wanted: 1..3}` | RECRUITER de l'entreprise | le même objet ; 409 avant l'entretien |
+| `GET /references/me` | CANDIDATE | `[{applicationId, companyName, wanted, requestedAt, references}]`, sans les réponses |
+| `POST /{id}/references` `{name, email, relation, workedAt, consent}` | CANDIDATE | 201 ; `consent` doit être vrai ; 409 au-delà de cinq personnes ou pour un e-mail déjà cité |
+| `POST /{id}/references/{refId}/reminder` | CANDIDATE | la référence, avec un nouveau lien ; 409 moins de deux jours après le dernier e-mail |
+| `DELETE /{id}/references/{refId}` | CANDIDATE | 204 ; 409 si la personne a répondu |
+| `POST /references/form` `{token}` | public | `{refereeName, candidateName, companyName, jobTitle, relation, workedAt, expiresAt}` ; 404 si le lien ne vaut plus rien |
+| `POST /references/answer` `{token, ratings, strengths, improvements, workAgain}` | public | 204 ; une seule réponse |
+| `POST /references/refusal` `{token}` | public | 204 |
+
+- **Lien** : `/reference?token=…`, envoyé par e-mail, valable 14 jours. Le jeton voyage dans le corps des requêtes, et seule son empreinte est gardée. Les trois appels publics sont limités en débit par la gateway.
+- **Vie privée** : le candidat sait qui a répondu, jamais quoi. Il peut demander ses données : l'export (`references`) liste les personnes citées.
+- **Compte supprimé** : les demandes, les personnes citées et leurs réponses sont effacées.

@@ -4,9 +4,11 @@ import { applicationsApi } from '../../api/applications';
 import { fairnessApi } from '../../api/fairness';
 import { firstInterviewsApi } from '../../api/firstInterviews';
 import { offersApi } from '../../api/offers';
+import { referencesApi } from '../../api/references';
 import { reviewsApi } from '../../api/reviews';
 import { jobsApi, type JobSummary } from '../../api/jobs';
 import { MyFirstInterviewNotice } from '../../components/domain/MyFirstInterviewNotice';
+import { MyReferences } from '../../components/domain/MyReferences';
 import { MyOfferNotice } from '../../components/domain/MyOfferNotice';
 import { HumanReviewPanel } from '../../components/domain/HumanReviewPanel';
 import { InterviewSummary } from '../../components/domain/InterviewSummary';
@@ -59,6 +61,7 @@ export function ApplicationsPage() {
   const humanReviews = useAsync(() => fairnessApi.myReviews().catch(() => null), []);
   // Only an accepted candidate can have received one.
   const accepted = (rows.data ?? []).some((r) => r.application.status === 'ACCEPTED');
+  const references = useAsync(() => referencesApi.mine(), []);
   const offers = useAsync(async () => (accepted ? offersApi.mine() : []), [accepted]);
   // A bonus as well: the page stays usable without them.
   const firstInterviews = useAsync(() => firstInterviewsApi.mine().catch(() => []), []);
@@ -153,6 +156,7 @@ export function ApplicationsPage() {
   const jobIds = [...new Set(list.map((r) => r.application.jobId))];
   const tests = useAsync(() => testsApi.mine(jobIds).catch(() => []), [jobIds.join(',')]);
   const selectedTest = tests.data?.find((t) => t.jobId === selected?.application.jobId);
+  const selectedReferences = references.data?.find((r) => r.applicationId === selected?.application.id);
 
   return (
     <div className="page">
@@ -325,6 +329,15 @@ export function ApplicationsPage() {
                     <Alert tone="neutral">Le recruteur a annulé cet entretien. Il peut vous proposer de nouveaux créneaux.</Alert>
                   )}
                 </>
+              )}
+
+              {selectedReferences && (
+                <MyReferences
+                  key={`references-${selected.application.id}`}
+                  request={selectedReferences}
+                  open={selected.application.status === 'INTERVIEW' || selected.application.status === 'ACCEPTED'}
+                  onChange={(request) => references.setData((all) => (all ?? []).map((r) => (r.applicationId === request.applicationId ? request : r)))}
+                />
               )}
 
               <PastInterviews application={selected.application} />

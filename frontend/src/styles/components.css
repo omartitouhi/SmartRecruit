@@ -1035,3 +1035,42 @@ kbd {
 .mentor-free li + li {
   border-top: 1px solid var(--line);
 }
+
+/* FE-REF-01 to 03 — reference checks */
+.reference {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+.reference summary {
+  cursor: pointer;
+}
+
+.reference__who {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.reference__ratings {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+
+.reference__ratings > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+}
+
+.reference__ratings dd {
+  margin: 0;
+}
+
+.reference-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+}

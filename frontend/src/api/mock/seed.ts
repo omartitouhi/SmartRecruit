@@ -46,6 +46,7 @@ import type {
 } from '../../types';
 import type { Campaign, CampaignRecipient } from '../campaigns';
 import type { MentoringKind } from '../mentoring';
+import type { MyReferenceRequest, RefereeInput, ReferenceAnswer } from '../references';
 import type { PracticeReport } from '../coaching';
 import type { Tracked, TrackedStatus } from '../tracker';
 import type { StoredFirstInterview, StoredSetup } from './firstInterviews';
@@ -127,6 +128,9 @@ export interface MockDb {
   supportRequests: SupportRequest[];
   /** Bilans de simulation gardés par les candidats (AI-INT-04). Absent des bases créées avant. */
   practiceReports?: (PracticeReport & { id: string; candidateId: string })[];
+  /** Références demandées et données (BE-REF-01). Absentes des bases créées avant. */
+  referenceRequests?: (Omit<MyReferenceRequest, 'references'> & { candidateId: string })[];
+  references?: StoredReference[];
   /** Mentorat (BE-MENT-01) : mentors, créneaux et séances. Absents des bases créées avant. */
   mentors?: StoredMentor[];
   mentoringSessions?: StoredSession[];
@@ -187,7 +191,16 @@ export interface MockAttempt {
   code?: CodeAnswer[];
 }
 
-export const DB_VERSION = 31;
+export const DB_VERSION = 32;
+
+export interface StoredReference extends RefereeInput {
+  id: string;
+  applicationId: string;
+  sentAt: string;
+  answeredAt: string | null;
+  refused: boolean;
+  answer: ReferenceAnswer | null;
+}
 
 export interface StoredMentor {
   userId: string;
@@ -985,6 +998,26 @@ export function createSeed(): MockDb {
   return {
     version: DB_VERSION,
     importedCvs: [],
+    referenceRequests: [
+      { applicationId: APPLICATION_IDS[0], candidateId: skander, companyName: fret.name, wanted: 2, requestedAt: atFromNow(-5, 9) },
+      { applicationId: APPLICATION_IDS[8], candidateId: amira.id, companyName: kerkennah.name, wanted: 2, requestedAt: atFromNow(-1, 9) },
+    ],
+    references: [
+      {
+        id: '2b9d4e60-7c15-4a83-9f0e-0c5f4d2e0301', applicationId: APPLICATION_IDS[0], name: 'Hela Mansour', email: 'hela.mansour@demo.tn', relation: 'MANAGER',
+        workedAt: 'Sahel Logistique', sentAt: atFromNow(-4, 9), answeredAt: atFromNow(-3, 14), refused: false,
+        answer: {
+          ratings: { SKILLS: 5, RELIABILITY: 4, TEAMWORK: 5 },
+          strengths: 'Il a repris seul notre service de suivi des colis et l’a rendu stable en deux mois.',
+          improvements: 'Demander de l’aide plus tôt quand un sujet bloque.',
+          workAgain: 'YES',
+        },
+      },
+      {
+        id: '2b9d4e60-7c15-4a83-9f0e-0c5f4d2e0302', applicationId: APPLICATION_IDS[0], name: 'Karim Jlassi', email: 'karim.jlassi@demo.tn', relation: 'COLLEAGUE',
+        workedAt: 'Sahel Logistique', sentAt: atFromNow(-4, 9), answeredAt: null, refused: false, answer: null,
+      },
+    ],
     mentors: [
       {
         userId: recruiter.id,

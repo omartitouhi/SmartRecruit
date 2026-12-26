@@ -147,7 +147,7 @@ class PersonalDataExportIntegrationTest {
                  "messages": [{"applicationId": "a1", "message": "Bonjour"}],
                  "interviews": [], "notifications": [{"message": "Nouvelle étape"}],
                  "pendingApplications": [{"jobId": "j"}], "firstInterviews": [{"status": "SUBMITTED"}], "trackedApplications": [{"title": "Développeur Java"}],
-                 "mentoringSessions": [{"goal": "Changer de métier"}],
+                 "mentoringSessions": [{"goal": "Changer de métier"}], "references": [{"wanted": 2}],
                  "savedJobs": [{"jobId": "j1", "title": "Développeur Java"}], "skillBadges": []}
                 """);
     }
@@ -205,6 +205,7 @@ class PersonalDataExportIntegrationTest {
                 .andExpect(jsonPath("$.pendingApplications.length()").value(1)).andExpect(jsonPath("$.firstInterviews.length()").value(1))
                 .andExpect(jsonPath("$.trackedApplications[0].title").value("Développeur Java"))
                 .andExpect(jsonPath("$.mentoringSessions[0].goal").value("Changer de métier"))
+                .andExpect(jsonPath("$.references[0].wanted").value(2))
                 .andExpect(jsonPath("$.savedJobs[0].title").value("Développeur Java"))
                 .andExpect(jsonPath("$.skillBadges.length()").value(0))
                 .andExpect(content().string(not(containsString("cvStorageKey"))));

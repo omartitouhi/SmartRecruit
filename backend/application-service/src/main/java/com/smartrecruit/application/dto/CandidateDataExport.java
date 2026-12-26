@@ -18,6 +18,7 @@ import com.smartrecruit.application.model.RejectionReason;
 import com.smartrecruit.application.model.ScreeningAnswer;
 import com.smartrecruit.application.model.StatusHistoryEntry;
 import com.smartrecruit.application.offer.OfferDtos;
+import com.smartrecruit.application.reference.ReferenceDtos;
 import com.smartrecruit.application.tracker.TrackerDtos;
 
 import java.time.Instant;
@@ -39,7 +40,8 @@ public record CandidateDataExport(List<ExportedApplication> applications, List<E
                                   List<OfferDtos.MyLetter> offerLetters, List<ExportedOnboarding> onboardings,
                                   List<AiInterviewDtos.MyInterview> firstInterviews,
                                   List<TrackerDtos.TrackedResponse> trackedApplications,
-                                  List<MentoringDtos.Booking> mentoringSessions) {
+                                  List<MentoringDtos.Booking> mentoringSessions,
+                                  List<ReferenceDtos.MyRequest> references) {
 
     /** Application waiting for the candidate to verify their email (BE-APP-11). */
     public record ExportedPendingApplication(UUID jobId, Instant createdAt, String coverLetter, List<ApplyRequest.Answer> answers) {
@@ -81,7 +83,8 @@ public record CandidateDataExport(List<ExportedApplication> applications, List<E
                                          List<OfferDtos.MyLetter> offerLetters, List<OfferDtos.OnboardingResponse> onboardings,
                                          List<AiInterviewDtos.MyInterview> firstInterviews,
                                          List<TrackerDtos.TrackedResponse> trackedApplications,
-                                         List<MentoringDtos.Booking> mentoringSessions) {
+                                         List<MentoringDtos.Booking> mentoringSessions,
+                                         List<ReferenceDtos.MyRequest> references) {
         List<ExportedApplication> exported = applications.stream().map(CandidateDataExport::application).toList();
         List<ExportedMessage> messages = applications.stream()
                 .flatMap(application -> application.candidateHistory().stream()
@@ -105,7 +108,7 @@ public record CandidateDataExport(List<ExportedApplication> applications, List<E
                         waiting.getCoverLetter(), waiting.getAnswers())).toList(),
                 humanReviews, offerLetters,
                 onboardings.stream().map(arrival -> new ExportedOnboarding(arrival.applicationId(), arrival.jobTitle(),
-                        arrival.startDate(), arrival.items())).toList(), firstInterviews, trackedApplications, mentoringSessions);
+                        arrival.startDate(), arrival.items())).toList(), firstInterviews, trackedApplications, mentoringSessions, references);
     }
 
     private static ExportedApplication application(Application application) {

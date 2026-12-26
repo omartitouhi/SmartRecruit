@@ -11,6 +11,7 @@ import com.smartrecruit.application.offer.OnboardingItemRepository;
 import com.smartrecruit.application.offer.OnboardingRepository;
 import com.smartrecruit.application.repository.ApplicationMessageRepository;
 import com.smartrecruit.application.repository.ApplicationNoteRepository;
+import com.smartrecruit.application.reference.ReferenceService;
 import com.smartrecruit.application.repository.ApplicationRepository;
 import com.smartrecruit.application.repository.CompanyReviewRepository;
 import com.smartrecruit.application.repository.InterviewEvaluationRepository;
@@ -67,6 +68,7 @@ public class InternalCandidateDataController {
     private final PendingApplicationRepository pendingApplications;
     private final TrackedApplicationRepository trackedApplications;
     private final MentoringService mentoring;
+    private final ReferenceService references;
 
     @DeleteMapping("/{candidateId}/data")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -97,5 +99,6 @@ public class InternalCandidateDataController {
         offerLetters.deleteByCandidateId(candidateId);
         events.eraseCandidate(candidateId);
         mentoring.eraseCandidate(candidateId);
+        references.eraseCandidate(candidateId);
     }
 }
