@@ -152,3 +152,84 @@
     grid-row: 2;
   }
 }
+
+/* Notes de l'IA pendant un entretien (FE-NOTES-01 à 03). */
+.call-consent {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+}
+
+.call-consent__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 500;
+  color: var(--strong);
+}
+
+.call-consent ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+
+.transcript,
+.call-points {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.transcript {
+  padding: 0;
+  list-style: none;
+}
+
+.call-points {
+  padding-inline-start: var(--space-5);
+}
+
+.transcript li[data-side='candidate'] {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid var(--accent);
+}
+
+.transcript li[data-side='company'] {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid var(--line);
+}
+
+.transcript p,
+.call-points p,
+.call-criterion > * {
+  margin: 0;
+}
+
+.transcript__text {
+  max-width: 75ch;
+  overflow-wrap: anywhere;
+}
+
+.transcript [data-shown] {
+  background: var(--accent-soft);
+  outline: 4px solid var(--accent-soft);
+}
+
+.call-criterion {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.transcript__link {
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.call-points q:lang(fr),
+.career q:lang(fr) {
+  quotes: '«\00a0' '\00a0»';
+}

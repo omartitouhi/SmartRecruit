@@ -1,6 +1,7 @@
 package com.smartrecruit.application.controller;
 
 import com.smartrecruit.application.aiinterview.AiInterviewService;
+import com.smartrecruit.application.callnotes.CallNotesService;
 import com.smartrecruit.application.dto.CandidateDataExport;
 import com.smartrecruit.application.fairness.HumanReviewService;
 import com.smartrecruit.application.mentoring.MentoringService;
@@ -50,6 +51,7 @@ public class InternalCandidateExportController {
     private final TrackerService tracker;
     private final MentoringService mentoring;
     private final ReferenceService references;
+    private final CallNotesService callNotes;
 
     @GetMapping("/{candidateId}/export")
     @Transactional(readOnly = true)
@@ -63,6 +65,7 @@ public class InternalCandidateExportController {
                 pendingApplications.findByCandidateIdOrderByCreatedAtDesc(candidateId),
                 humanReviews.mine(candidateId),
                 offerLetters.mine(candidateId), onboardings.mine(candidateId), firstInterviews.mine(candidateId),
-                tracker.export(candidateId), mentoring.bookings(candidateId), references.mine(candidateId));
+                tracker.export(candidateId), mentoring.bookings(candidateId), references.mine(candidateId),
+                callNotes.mine(candidateId));
     }
 }

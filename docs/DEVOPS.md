@@ -188,6 +188,7 @@ docker run -d --network host coturn/coturn -n --use-auth-secret --static-auth-se
 Deux serveurs locaux, facultatifs : **LFM3-VL-2B** (Liquid AI, llama.cpp) joue le recruteur et regarde le cadrage ; **Whisper**
 (whisper.cpp) transcrit les réponses, car LFM3-VL n'accepte pas le son. Sans eux, le candidat écrit ses réponses, notées par règles.
 Le modèle formule aussi les relances d'après toutes les réponses (AI-INT-04) ; sans lui, elles viennent des règles.
+Les notes de l'IA pendant un entretien en visio (BE-NOTES-01) utilisent les deux mêmes serveurs ; sans Whisper, elles ne sont pas proposées.
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.interview-ai.yml up -d --build

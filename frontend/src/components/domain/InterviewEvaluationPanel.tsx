@@ -21,7 +21,7 @@ const toneOf = (id: EvaluationRecommendation) => RECOMMENDATIONS.find((r) => r.i
  * FE-INT-03 — grille d'évaluation d'entretien (BE-INT-03) : chaque recruteur note les critères de l'étape de 1 à 5, donne son
  * avis et une recommandation ; la synthèse de l'équipe montre les moyennes et les avis. Jamais visible du candidat.
  */
-export function InterviewEvaluationPanel({ applicationId, round, evaluable, readOnly }: {
+export function InterviewEvaluationPanel({ applicationId, round, evaluable, readOnly, suggestion }: {
   applicationId: string;
   /** Tour d'entretiens précédent (BE-PIPE-03) ; absent pour le tour en cours. */
   round?: number;
@@ -29,6 +29,8 @@ export function InterviewEvaluationPanel({ applicationId, round, evaluable, read
   evaluable: boolean;
   /** Admin : synthèse en lecture seule. */
   readOnly?: boolean;
+  /** Début d'avis tiré des notes de l'IA : le recruteur le corrige avant d'enregistrer. */
+  suggestion?: string;
 }) {
   const { account } = useAuth();
   const notify = useToast();
@@ -47,7 +49,7 @@ export function InterviewEvaluationPanel({ applicationId, round, evaluable, read
 
   function start(from: InterviewEvaluation | null) {
     setScores(Object.fromEntries(Object.entries(from?.scores ?? {}).filter(([key]) => criteria.some((c) => c.key === key))));
-    setOpinion(from?.opinion ?? '');
+    setOpinion(from?.opinion ?? suggestion ?? '');
     setRecommendation(from?.recommendation ?? null);
     setIssues({});
     setError(null);
@@ -174,9 +176,10 @@ export function InterviewEvaluationPanel({ applicationId, round, evaluable, read
               ))}
               {issues.scores && <p className="field__error" role="alert">{issues.scores}</p>}
             </div>
+            {suggestion && opinion === suggestion && !mine && <Alert tone="neutral">L’avis reprend le résumé de l’IA. Corrigez-le avec votre propre jugement.</Alert>}
             <TextAreaField
               label="Avis"
-              rows={3}
+              rows={suggestion ? 10 : 3}
               maxLength={OPINION_MAX}
               value={opinion}
               onChange={(e) => {

@@ -60,6 +60,7 @@ import { MessageTemplatesPage } from "./pages/recruiter/MessageTemplatesPage";
 import { ApprovalsPage } from "./pages/recruiter/ApprovalsPage";
 import { CodeReviewPage } from "./pages/recruiter/CodeReviewPage";
 import { JobTestPage } from "./pages/recruiter/JobTestPage";
+import { CallNotesPage } from "./pages/recruiter/CallNotesPage";
 import { FirstInterviewPage } from "./pages/recruiter/FirstInterviewPage";
 import { FirstInterviewSetupPage } from "./pages/recruiter/FirstInterviewSetupPage";
 import { OfferPage } from "./pages/recruiter/OfferPage";
@@ -190,6 +191,7 @@ function App() {
           <Route path="recruiter/jobs/:jobId/test" element={<JobTestPage />} />
           <Route path="recruiter/pipeline" element={<PipelinePage />} />
           <Route path="recruiter/jobs/:jobId/first-interview" element={<FirstInterviewSetupPage />} />
+          <Route path="recruiter/interview-notes/:applicationId" element={<CallNotesPage />} />
           <Route path="recruiter/first-interviews/:applicationId" element={<FirstInterviewPage />} />
           <Route path="recruiter/jobs/:jobId/pipeline" element={<PipelinePage />} />
           <Route path="recruiter/jobs/:jobId/test/:candidateId" element={<CodeReviewPage />} />

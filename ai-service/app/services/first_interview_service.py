@@ -110,7 +110,7 @@ def _in_french(text: str) -> bool:
     return len(words) < 8 or sum(w in _FRENCH for w in words) >= 0.12 * len(words)
 
 
-def _passages(answer: str) -> list[Evidence]:
+def telling_passages(answer: str) -> list[Evidence]:
     """Phrases de la réponse qui contiennent un résultat, une action ou une situation, une par aspect."""
     sentences = [s.strip() for s in re.split(r"(?<=[.!?…])\s+|\n+", answer) if len(s.split()) >= 4]
     found: list[Evidence] = []
@@ -151,7 +151,7 @@ async def _note(topic: Topic, title: str | None, vlm: VisionClient) -> tuple[Cri
         review = await review_content(item, title, vlm) if vlm.configured else None
         chosen = quoted_strengths(review.strengths, item.answer) if review else {}
         by_model = bool(chosen)
-        evidence = [Evidence(quote=quote, shows=Shown(aspect.value)) for aspect, quote in chosen.items()] or _passages(item.answer)
+        evidence = [Evidence(quote=quote, shows=Shown(aspect.value)) for aspect, quote in chosen.items()] or telling_passages(item.answer)
     return CriterionNote(criterion=topic.criterion, level=level, evidence=evidence[:MAX_EVIDENCE], missing=missing), by_model
 
 
