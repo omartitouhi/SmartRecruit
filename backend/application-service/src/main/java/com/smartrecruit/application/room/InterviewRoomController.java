@@ -36,26 +36,27 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class InterviewRoomController {
 
-    private final InterviewRoomService rooms;
+    private final InterviewRoomService interviews;
+    private final VideoRoomService rooms;
     private final RoomCodeService code;
 
     @GetMapping
     public RoomInfo info(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) {
-        return rooms.info(user, id);
+        return interviews.info(user, id);
     }
 
     @PostMapping("/peers")
     @ResponseStatus(HttpStatus.CREATED)
     public JoinResponse join(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
                              @Valid @RequestBody MediaState media) {
-        return rooms.join(user, id, media);
+        return interviews.join(user, id, media);
     }
 
     /** Called about every second by each participant: heartbeat, media state, and what arrived meanwhile. */
     @PostMapping("/peers/{peerId}/sync")
     public SyncResponse sync(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id, @PathVariable UUID peerId,
                              @Valid @RequestBody SyncRequest request) {
-        return rooms.sync(user, id, peerId, request);
+        return interviews.sync(user, id, peerId, request);
     }
 
     @PostMapping("/peers/{peerId}/signals")

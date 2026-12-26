@@ -4,13 +4,12 @@ import { toUiError } from '../../lib/errors';
 import { formatInt } from '../../lib/format';
 import { REVIEW_COMMENT_MAX, REVIEW_CRITERIA, REVIEW_STATUS } from '../../lib/reviews';
 import type { MyReview, ReviewCriterion, ReviewRatings } from '../../types';
+import { RatingField } from './RatingField';
 import { Button } from '../ui/Button';
 import { TextAreaField } from '../ui/Field';
 import { Alert } from '../ui/States';
 import { Tag } from '../ui/Tag';
 import { useToast } from '../ui/toast';
-
-const SCALE = [1, 2, 3, 4, 5];
 
 /** FE-COMP-06 — « Donner mon avis » sur une candidature terminée, puis l'état de cet avis. */
 export function ReviewPanel({ applicationId, companyName, review, onPosted }: {
@@ -88,23 +87,7 @@ export function ReviewPanel({ applicationId, companyName, review, onPosted }: {
         Votre avis sur {companyName}
       </h3>
       {REVIEW_CRITERIA.map(({ key, label }) => (
-        <fieldset key={key} className="fieldset rating" aria-describedby={errors[key] ? `rating-${key}` : undefined}>
-          <legend className="field__label">{label}</legend>
-          <div className="rating__scale">
-            {SCALE.map((n) => (
-              <label key={n} className="rating__star" data-on={n <= (ratings[key] ?? 0) || undefined}>
-                <input type="radio" name={`rating-${key}`} checked={ratings[key] === n} onChange={() => rate(key, n)} />
-                <span aria-hidden="true">★</span>
-                <span className="visually-hidden">{n} sur 5</span>
-              </label>
-            ))}
-          </div>
-          {errors[key] && (
-            <span className="field__error" id={`rating-${key}`} role="alert">
-              {errors[key]}
-            </span>
-          )}
-        </fieldset>
+        <RatingField key={key} name={key} label={label} value={ratings[key]} onChange={(n) => rate(key, n)} error={errors[key]} />
       ))}
       <TextAreaField
         label="Commentaire"

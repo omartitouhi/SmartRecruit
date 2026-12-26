@@ -985,3 +985,53 @@ kbd {
 .panel__sub + .prewrap {
   margin: var(--space-3) 0;
 }
+
+/* FE-MENT-01, FE-MENT-02 — mentoring */
+.mentors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  align-items: start;
+  gap: var(--space-5);
+}
+
+.mentor-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.mentor-slots {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.mentor-slots__day {
+  display: block;
+  margin-bottom: var(--space-2);
+  color: var(--muted);
+}
+
+.mentor-booking {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.mentor-free {
+  display: grid;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mentor-free li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) 0;
+}
+
+.mentor-free li + li {
+  border-top: 1px solid var(--line);
+}

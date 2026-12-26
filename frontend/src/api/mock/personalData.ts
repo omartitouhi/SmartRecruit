@@ -1,4 +1,5 @@
 import { messagesOf } from './campaigns';
+import { bookingsOf } from './mentoring';
 import type { CVParsingResult } from '../../types';
 import { badgesOf } from './jobExtras';
 import { arrivalsOf, toMine } from './offers';
@@ -65,6 +66,7 @@ export function buildPersonalDataArchive(candidateId: string, extractedData: CVP
         .map((e) => ({ company: db.companies.find((c) => c.id === list.companyId)?.name ?? null, addedAt: e.addedAt })),
     ),
     companyMessages: messagesOf(candidateId),
+    mentoringSessions: bookingsOf(candidateId),
     jobInvitations: db.jobInvitations.filter((i) => i.candidateId === candidateId).map(({ jobId, invitedAt }) => ({ jobId, invitedAt })),
     jobReports: db.jobReports.filter((r) => r.candidateId === candidateId).map(({ jobId, reason, comment, createdAt }) => ({ jobId, reason, comment, createdAt })),
     supportRequests: clone(db.supportRequests.filter((r) => r.authorId === candidateId)),

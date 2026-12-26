@@ -2,7 +2,7 @@ import { keymap } from '@codemirror/view';
 import { useEffect, useMemo, useState } from 'react';
 import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
 import * as Y from 'yjs';
-import { interviewRoomApi } from '../../api/interviewRoom';
+import type { RoomCallApi } from '../../api/interviewRoom';
 import { CODE_EXTENSION, CODE_LANGUAGE_LABEL, CODE_LANGUAGES, INPUT_HELP, RUN_STATUS_LABEL } from '../../lib/code';
 import type { DataHub } from '../../lib/dataHub';
 import { downloadBlob } from '../../lib/download';
@@ -17,7 +17,8 @@ import { CodeEditor } from './CodeEditor';
 import { CodeBlock } from './RunOutcomes';
 
 interface Props {
-  applicationId: string;
+  roomId: string;
+  api: RoomCallApi;
   peerId: string | undefined;
   name: string;
   hub: DataHub;
@@ -40,7 +41,7 @@ export default function PairEditor(props: Props) {
   return session && view && <Pair {...props} session={session} view={view} />;
 }
 
-function Pair({ applicationId, peerId, name, open, onStarted, session, view }: Props & { session: PairSession; view: PairView }) {
+function Pair({ roomId, api, peerId, name, open, onStarted, session, view }: Props & { session: PairSession; view: PairView }) {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { language, input, run, started } = view;
@@ -67,7 +68,7 @@ function Pair({ applicationId, peerId, name, open, onStarted, session, view }: P
     setRunning(true);
     setError(null);
     try {
-      session.setRun(await interviewRoomApi.run(applicationId, peerId, language, session.text.toString(), input), name);
+      session.setRun(await api.run(roomId, peerId, language, session.text.toString(), input), name);
     } catch (err) {
       setError(toUiError(err).message);
     } finally {

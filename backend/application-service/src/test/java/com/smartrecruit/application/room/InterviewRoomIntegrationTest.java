@@ -42,7 +42,7 @@ class InterviewRoomIntegrationTest extends ApiTestSupport {
     @Autowired
     private RoomMessageRepository messages;
     @Autowired
-    private InterviewRoomService rooms;
+    private VideoRoomService rooms;
 
     private final UUID recruiterId = UUID.randomUUID();
     private final UUID companyId = UUID.randomUUID();
@@ -198,7 +198,7 @@ class InterviewRoomIntegrationTest extends ApiTestSupport {
     @Test
     void aFullRoomRefusesAndAbsentPeopleFreeTheirPlace() throws Exception {
         Application application = now();
-        for (int i = 0; i < InterviewRoomService.MAX_PARTICIPANTS; i++) {
+        for (int i = 0; i < VideoRoomService.MAX_PARTICIPANTS; i++) {
             UUID colleague = UUID.randomUUID();
             stubCompanyOf(colleague, companyId);
             join(application, colleague, "RECRUITER");

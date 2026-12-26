@@ -28,6 +28,9 @@ import { MatchScorePage } from "./pages/candidate/MatchScorePage";
 import { RecommendationsPage } from "./pages/candidate/RecommendationsPage";
 import { MyFirstInterviewPage } from "./pages/candidate/MyFirstInterviewPage";
 import { MyOfferPage } from "./pages/candidate/MyOfferPage";
+import { MentoringPage } from "./pages/candidate/MentoringPage";
+import { MentorPage } from "./pages/recruiter/MentorPage";
+import { MentoringRoomPage } from "./pages/MentoringRoomPage";
 import { EventsPage } from "./pages/candidate/EventsPage";
 import { MarketPage } from "./pages/candidate/MarketPage";
 import { PracticePage } from "./pages/candidate/PracticePage";
@@ -145,6 +148,7 @@ function App() {
           <Route path="candidate/first-interview/:applicationId" element={<MyFirstInterviewPage />} />
           <Route path="candidate/offers/:applicationId" element={<MyOfferPage />} />
           <Route path="candidate/match/:jobId" element={<MatchScorePage />} />
+          <Route path="candidate/mentoring" element={<MentoringPage />} />
           <Route path="candidate/events" element={<EventsPage />} />
           <Route path="candidate/market" element={<MarketPage />} />
           <Route path="candidate/career" element={<CareerPathPage />} />
@@ -171,6 +175,7 @@ function App() {
           <Route path="accept-invitation" element={<AcceptInvitationPage />} />
           <Route path="recruiter/jobs/new" element={<NewJobPage />} />
           <Route path="recruiter/jobs/:jobId/candidates" element={<CandidateRankingPage />} />
+          <Route path="recruiter/mentoring" element={<MentorPage />} />
           <Route path="recruiter/events" element={<RecruiterEventsPage />} />
           <Route path="recruiter/offers" element={<OffersPage />} />
           <Route path="recruiter/offers/templates" element={<OfferTemplatesPage />} />
@@ -190,6 +195,7 @@ function App() {
 
         <Route element={<RequireRole roles={["CANDIDATE", "RECRUITER"]}><AppLayout /></RequireRole>}>
           <Route path="help" element={<HelpPage />} />
+          <Route path="mentoring/:sessionId" element={<MentoringRoomPage />} />
           <Route path="interviews/:applicationId" element={<InterviewRoomPage />} />
         </Route>
 

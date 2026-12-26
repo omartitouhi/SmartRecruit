@@ -141,7 +141,7 @@ describe('interview room (FE-INT-06)', () => {
     await user.click(screen.getByRole('button', { name: 'Quitter l’appel' }));
     expect(mesh.leave).toHaveBeenCalled();
     await send({ status: 'left' });
-    expect(screen.getByRole('heading', { name: 'Vous avez quitté l’entretien' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Vous avez quitté la salle' })).toBeInTheDocument();
     expect(screen.queryByText('Grille')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Revenir dans la salle' }));
     expect(await screen.findByRole('button', { name: 'Entrer dans la salle' })).toBeInTheDocument();

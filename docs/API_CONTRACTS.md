@@ -1115,3 +1115,28 @@ profils, personne d'autre ne les voit.
 - **Vie privée** : seuls les candidats visibles dans la CVthèque reçoivent le message ; `candidate` devient null dès qu'ils se masquent. Les messages reçus sont exportés
   (`companyMessages`) et effacés avec le compte.
 - **Notifications** : `COMPANY_MESSAGE` au candidat, `CAMPAIGN_REPLY` à l'auteur du message quand la réponse change.
+
+### 7.25 Mentorat — application-service (`BE-MENT-01` à `03`, `FE-MENT-01` à `03`)
+
+Un recruteur devient mentor et ouvre des créneaux ; un candidat en réserve un, pour un conseil ou un entretien blanc.
+
+| Méthode et chemin (`/api/v1/mentoring`) | Rôle | Réponse |
+|---|---|---|
+| `GET /me` | RECRUITER | `{name, company, headline, bio, topics, active, rating, sessions}`, 204 s'il n'est pas mentor |
+| `PUT /me` `{headline, bio, topics, active}` | RECRUITER | le même objet ; 403 sans entreprise, 409 sans nom dans son profil |
+| `GET /me/sessions` | RECRUITER | `MentorSession[]`, séances et créneaux libres (`kind` null) |
+| `POST /me/sessions` `{startsAt: Instant[], durationMinutes}` | RECRUITER | 201 `MentorSession[]` ; 409 si un créneau en chevauche un autre : rien n'est ajouté |
+| `DELETE /me/sessions/{id}` | RECRUITER | 204 ; retire un créneau libre, annule une séance réservée |
+| `PUT /me/sessions/{id}/feedback` `{feedback}` | RECRUITER | `MentorSession` ; 409 avant la séance |
+| `GET /mentors` | CANDIDATE | `[{id, name, companyId, company, headline, bio, topics, rating, sessions, slots}]`, le créneau le plus proche d'abord |
+| `GET /bookings` | CANDIDATE | `Booking[]` |
+| `PUT /sessions/{id}/booking` `{kind: ADVICE\|MOCK_INTERVIEW, goal}` | CANDIDATE | `Booking` ; 409 si le créneau est pris, si le candidat est déjà occupé ou a trois séances à venir |
+| `DELETE /sessions/{id}/booking` | CANDIDATE | 204 ; le créneau redevient libre |
+| `PUT /sessions/{id}/rating` `{rating: 1..5, comment}` | CANDIDATE | `Booking` ; 409 avant la séance |
+| `GET /sessions/{id}/room` | CANDIDATE, RECRUITER | `{id, kind, otherName, scheduledAt, durationMinutes, opensAt, closesAt, open}` |
+| `/sessions/{id}/room/peers[...]` | CANDIDATE, RECRUITER | les mêmes appels que la salle d'un entretien (§7.3) |
+
+- **Vie privée** : le mentor voit le nom du candidat et ce qu'il attend de la séance, ni son profil ni son CV. Le mot laissé avec la note n'est lu que par le mentor.
+- **Notifications** : `MENTORING_BOOKED`, `MENTORING_CANCELLED`, `MENTORING_FEEDBACK`, et `MENTORING_REMINDER` aux deux dans l'heure qui précède.
+- **Compte supprimé** : les séances à venir redeviennent des créneaux libres, les passées sont effacées. Elles figurent dans l'export (`mentoringSessions`).
+- Un créneau que personne n'a réservé est effacé le lendemain.
