@@ -21,6 +21,7 @@ import { toUiError } from '../../lib/errors';
 import { CONTRACT_LABEL, formatDate, formatDay, WORK_MODE_LABEL } from '../../lib/format';
 import { practicePath } from '../../lib/practice';
 import { inputOf, STATUS_OPTIONS, TRACKED_STATUS } from '../../lib/tracker';
+import { useFeatureFlag } from '../../lib/featureFlags';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 
 /** FE-TRACK-01 à 04 : une offre suivie, avec son statut, ses dates, ses notes et la simulation d'entretien. */
@@ -42,6 +43,7 @@ export function TrackedPage() {
 }
 
 function TrackedView({ tracked, onChange }: { tracked: Tracked; onChange: (tracked: Tracked) => void }) {
+  const practice = useFeatureFlag('ai-practice');
   const navigate = useNavigate();
   const notify = useToast();
   const [editing, setEditing] = useState(false);
@@ -96,7 +98,7 @@ function TrackedView({ tracked, onChange }: { tracked: Tracked; onChange: (track
           <p className="page-head__text">{[tracked.company, tracked.location].filter(Boolean).join(' · ') || 'Entreprise non précisée'}</p>
         </div>
         <div className="detail-actions">
-          <ButtonLink to={practicePath(id, true)}>M’entraîner à l’entretien</ButtonLink>
+          {practice && <ButtonLink to={practicePath(id, true)}>M’entraîner à l’entretien</ButtonLink>}
           {tracked.url && (
             <a className="btn btn--ghost" href={tracked.url} target="_blank" rel="noreferrer noopener">
               Ouvrir l’offre

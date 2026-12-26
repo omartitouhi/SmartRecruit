@@ -1,5 +1,6 @@
 // Demo data — fictitious companies and people. Shapes follow DATA_MODEL.md exactly.
 
+import type { AiFeature, AiUsageFigures, Announcement, FeatureKey } from '../control';
 import type {
   CVParsingResult,
   CodeAnswer,
@@ -128,6 +129,10 @@ export interface MockDb {
   supportRequests: SupportRequest[];
   /** Bilans de simulation gardés par les candidats (AI-INT-04). Absent des bases créées avant. */
   practiceReports?: (PracticeReport & { id: string; candidateId: string })[];
+  /** Centre de contrôle (BE-CTRL-01, 02, AI-USAGE-01). Absent des bases créées avant. */
+  featureSwitches?: Partial<Record<FeatureKey, { enabled: boolean; updatedAt: string }>>;
+  announcements?: Announcement[];
+  aiUsage?: (AiUsageFigures & { day: string; feature: AiFeature })[];
   /** Références demandées et données (BE-REF-01). Absentes des bases créées avant. */
   referenceRequests?: (Omit<MyReferenceRequest, 'references'> & { candidateId: string })[];
   references?: StoredReference[];
@@ -191,7 +196,7 @@ export interface MockAttempt {
   code?: CodeAnswer[];
 }
 
-export const DB_VERSION = 32;
+export const DB_VERSION = 33;
 
 export interface StoredReference extends RefereeInput {
   id: string;
@@ -233,6 +238,19 @@ export interface StoredCampaign extends Omit<Campaign, 'recipients' | 'read' | '
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 /** Instant à `days` jours d'ici, à l'heure ronde `hour` (UTC). */
+/** Trente jours d'appels à l'IA, moins nombreux le week-end. */
+function aiUsage() {
+  const weights: [AiFeature, number, number][] = [['MATCHING', 34, 0.0011], ['CV', 9, 0.0042], ['COPILOT', 6, 0.0065], ['PRACTICE', 5, 0.0038], ['OFFER_WRITING', 3, 0.0021], ['TRACKER', 2, 0.0034]];
+  return Array.from({ length: 30 }, (_, ago) => {
+    const day = dayFromNow(-ago);
+    const share = [0, 6].includes(new Date(day).getUTCDay()) ? 0.3 : 0.8 + ((ago * 7) % 5) / 10;
+    return weights.map(([feature, perDay, price]) => {
+      const calls = Math.round(perDay * share);
+      return { day, feature, calls, failures: feature === 'CV' && ago % 9 === 4 ? 1 : 0, prompt_tokens: calls * 1800, completion_tokens: calls * 320, cost: calls * price };
+    });
+  }).flat();
+}
+
 const atFromNow = (days: number, hour: number) => {
   const d = new Date(Date.now() + days * 86400000);
   d.setUTCHours(hour, 0, 0, 0);
@@ -998,6 +1016,9 @@ export function createSeed(): MockDb {
   return {
     version: DB_VERSION,
     importedCvs: [],
+    featureSwitches: {},
+    announcements: [],
+    aiUsage: aiUsage(),
     referenceRequests: [
       { applicationId: APPLICATION_IDS[0], candidateId: skander, companyName: fret.name, wanted: 2, requestedAt: atFromNow(-5, 9) },
       { applicationId: APPLICATION_IDS[8], candidateId: amira.id, companyName: kerkennah.name, wanted: 2, requestedAt: atFromNow(-1, 9) },

@@ -1160,3 +1160,22 @@ L'entreprise demande des références à partir de l'entretien ; le candidat cit
 - **Lien** : `/reference?token=…`, envoyé par e-mail, valable 14 jours. Le jeton voyage dans le corps des requêtes, et seule son empreinte est gardée. Les trois appels publics sont limités en débit par la gateway.
 - **Vie privée** : le candidat sait qui a répondu, jamais quoi. Il peut demander ses données : l'export (`references`) liste les personnes citées.
 - **Compte supprimé** : les demandes, les personnes citées et leurs réponses sont effacées.
+
+### 7.27 Centre de contrôle — dashboard-service, gateway, ai-service (`BE-CTRL-01`, `02`, `AI-USAGE-01`, `FE-CTRL-01` à `03`)
+
+| Méthode et chemin | Rôle | Réponse |
+|---|---|---|
+| `GET /api/v1/dashboard/admin/control/features` | ADMIN | `[{key, enabled, updatedAt}]` ; `enabled` null si personne n'y a touché : la configuration de la gateway s'applique |
+| `PUT /api/v1/dashboard/admin/control/features/{key}` `{enabled}` | ADMIN | la fonctionnalité ; 404 si la clé est inconnue |
+| `GET /api/v1/dashboard/admin/control/announcements` | ADMIN | `[{id, message, tone, audience, startsAt, endsAt}]`, y compris à venir et finies |
+| `POST /api/v1/dashboard/admin/control/announcements` `{message, tone: INFO\|WARNING, audience: ALL\|CANDIDATE\|RECRUITER, startsAt, endsAt}` | ADMIN | 201 ; 400 si la fin précède le début ; 409 au-delà de vingt annonces |
+| `DELETE /api/v1/dashboard/admin/control/announcements/{id}` | ADMIN | 204 |
+| `GET /api/v1/dashboard/announcements` | public | `[{id, message, tone}]` en cours pour la personne connectée, ou pour un visiteur |
+| `GET /api/v1/ai/usage?from&to` | ADMIN | `{llm, model, total, days, features}` ; chaque ligne porte `calls, failures, prompt_tokens, completion_tokens, cost` ; 30 jours par défaut, un an au plus |
+| `GET /internal/v1/features` | SERVICE | `{clé: true\|false}`, seulement ce qu'un administrateur a choisi |
+
+- **Clés** : `ai-recommendation`, `ai-skill-gap`, `ai-career-path`, `ai-practice`, `ai-assistant`, `ai-tracker`, `ai-copilot`, `ai-offer-writing`, `cv-import`, `campaigns`, `mentoring`, `events`. Les chemins gardés par chacune sont dans `features.paths` de la gateway.
+- **Priorité** : le choix fait à l'écran, puis le fichier `FEATURE_FLAGS_FILE`, puis la configuration. La gateway relit les choix toutes les dix secondes ; si dashboard-service ne répond pas, les derniers connus restent.
+- **Fonctionnalité coupée** : 404 à la gateway, et l'interface cache ses liens et ses pages (`GET /api/v1/flags`).
+- **Consommation** : une ligne par appel à OpenRouter, sans texte ni identifiant de personne. Le coût est celui de la réponse (`usage.cost`, en crédits, soit des dollars). Les modèles locaux ne comptent pas.
+- **Journal d'audit** : `FEATURE_ENABLED`, `FEATURE_DISABLED`, `ANNOUNCEMENT_PUBLISHED`, `ANNOUNCEMENT_REMOVED`.

@@ -6,6 +6,7 @@ import { AppLayout } from "./components/layout/AppLayout";
 import { PublicLayout } from "./components/layout/PublicLayout";
 import { rememberSource } from "./lib/applicationSource";
 import { AdminAuditPage } from "./pages/admin/AdminAuditPage";
+import { AdminControlPage } from "./pages/admin/AdminControlPage";
 import { AdminDashboardPage } from "./pages/admin/AdminDashboardPage";
 import { AdminFairnessPage } from "./pages/admin/AdminFairnessPage";
 import { AdminJobsPage } from "./pages/admin/AdminJobsPage";
@@ -146,18 +147,18 @@ function App() {
           <Route path="candidate/tracker/compare" element={<TrackerComparePage />} />
           <Route path="candidate/tracker/extension" element={<TrackerExtensionPage />} />
           <Route path="candidate/tracker/:trackedId" element={<TrackedPage />} />
-          <Route path="candidate/tracker/:jobId/practice" element={<PracticePage external />} />
+          <Route path="candidate/tracker/:jobId/practice" element={<FeatureGate flag="ai-practice"><PracticePage external /></FeatureGate>} />
           <Route path="candidate/first-interview/:applicationId" element={<MyFirstInterviewPage />} />
           <Route path="candidate/offers/:applicationId" element={<MyOfferPage />} />
           <Route path="candidate/match/:jobId" element={<MatchScorePage />} />
-          <Route path="candidate/mentoring" element={<MentoringPage />} />
-          <Route path="candidate/events" element={<EventsPage />} />
+          <Route path="candidate/mentoring" element={<FeatureGate flag="mentoring"><MentoringPage /></FeatureGate>} />
+          <Route path="candidate/events" element={<FeatureGate flag="events"><EventsPage /></FeatureGate>} />
           <Route path="candidate/market" element={<MarketPage />} />
-          <Route path="candidate/career" element={<CareerPathPage />} />
-          <Route path="candidate/company-messages" element={<CompanyMessagesPage />} />
-          <Route path="candidate/practice" element={<PracticeReportsPage />} />
-          <Route path="candidate/practice/reports/:reportId" element={<PracticeReportPage />} />
-          <Route path="candidate/practice/:jobId" element={<PracticePage />} />
+          <Route path="candidate/career" element={<FeatureGate flag="ai-career-path"><CareerPathPage /></FeatureGate>} />
+          <Route path="candidate/company-messages" element={<FeatureGate flag="campaigns"><CompanyMessagesPage /></FeatureGate>} />
+          <Route path="candidate/practice" element={<FeatureGate flag="ai-practice"><PracticeReportsPage /></FeatureGate>} />
+          <Route path="candidate/practice/reports/:reportId" element={<FeatureGate flag="ai-practice"><PracticeReportPage /></FeatureGate>} />
+          <Route path="candidate/practice/:jobId" element={<FeatureGate flag="ai-practice"><PracticePage /></FeatureGate>} />
           <Route path="candidate/tests/:jobId" element={<TakeTestPage />} />
           <Route path="candidate/saved" element={<SavedJobsPage />} />
           <Route path="candidate/companies/:companyId" element={<CompanyPage />} />
@@ -168,8 +169,8 @@ function App() {
           <Route path="recruiter/jobs" element={<RecruiterJobsPage />} />
           <Route path="recruiter/talents" element={<TalentSearchPage />} />
           <Route path="recruiter/talent-pool" element={<TalentPoolPage />} />
-          <Route path="recruiter/imports" element={<CvImportPage />} />
-          <Route path="recruiter/campaigns" element={<CampaignsPage />} />
+          <Route path="recruiter/imports" element={<FeatureGate flag="cv-import"><CvImportPage /></FeatureGate>} />
+          <Route path="recruiter/campaigns" element={<FeatureGate flag="campaigns"><CampaignsPage /></FeatureGate>} />
           <Route path="recruiter/company" element={<CompanyProfilePage />} />
           <Route path="recruiter/team" element={<TeamPage />} />
           <Route path="recruiter/profile" element={<RecruiterProfilePage />} />
@@ -177,8 +178,8 @@ function App() {
           <Route path="accept-invitation" element={<AcceptInvitationPage />} />
           <Route path="recruiter/jobs/new" element={<NewJobPage />} />
           <Route path="recruiter/jobs/:jobId/candidates" element={<CandidateRankingPage />} />
-          <Route path="recruiter/mentoring" element={<MentorPage />} />
-          <Route path="recruiter/events" element={<RecruiterEventsPage />} />
+          <Route path="recruiter/mentoring" element={<FeatureGate flag="mentoring"><MentorPage /></FeatureGate>} />
+          <Route path="recruiter/events" element={<FeatureGate flag="events"><RecruiterEventsPage /></FeatureGate>} />
           <Route path="recruiter/offers" element={<OffersPage />} />
           <Route path="recruiter/offers/templates" element={<OfferTemplatesPage />} />
           <Route path="recruiter/offers/:applicationId" element={<OfferPage />} />
@@ -197,7 +198,7 @@ function App() {
 
         <Route element={<RequireRole roles={["CANDIDATE", "RECRUITER"]}><AppLayout /></RequireRole>}>
           <Route path="help" element={<HelpPage />} />
-          <Route path="mentoring/:sessionId" element={<MentoringRoomPage />} />
+          <Route path="mentoring/:sessionId" element={<FeatureGate flag="mentoring"><MentoringRoomPage /></FeatureGate>} />
           <Route path="interviews/:applicationId" element={<InterviewRoomPage />} />
         </Route>
 
@@ -212,6 +213,7 @@ function App() {
           <Route path="admin/reviews" element={<AdminReviewsPage />} />
           <Route path="admin/fairness" element={<AdminFairnessPage />} />
           <Route path="admin/support" element={<AdminSupportPage />} />
+          <Route path="admin/control" element={<AdminControlPage />} />
           <Route path="admin/audit-log" element={<AdminAuditPage />} />
         </Route>
       </Routes>

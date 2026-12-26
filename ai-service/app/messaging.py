@@ -25,6 +25,7 @@ from app.core.tracing import header, trace
 from app.routers.job_analysis import JobAnalysisRequest, analyze_job
 from app.routers.matching import MatchRequest, compute_match_score
 from app.services.llm_client import get_llm_client
+from app.services.llm_usage import current_path
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,7 @@ RECONNECT_DELAY = 5
 def handle(event: str, body: dict, session: Session) -> dict | None:
     """Traite une demande ; renvoie l'événement `match.scored` à publier, s'il y en a un."""
     llm = get_llm_client()
+    current_path.set("/matching")
     if event == "job.analysis-requested":
         asyncio.run(analyze_job(JobAnalysisRequest.model_validate(body), llm, session))
         return None

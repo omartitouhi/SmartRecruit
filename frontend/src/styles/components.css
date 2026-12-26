@@ -1074,3 +1074,116 @@ kbd {
   align-items: end;
   gap: var(--space-3);
 }
+
+/* Control centre (FE-CTRL-01 to 03) */
+.announcements {
+  display: grid;
+  gap: var(--space-2);
+  max-width: var(--page-max);
+  margin: var(--space-5) auto 0;
+  padding: 0 var(--gutter);
+}
+
+.control {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.control > .panel {
+  min-width: 0;
+}
+
+.control__groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: var(--space-5);
+}
+
+.control__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.control__row {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+.control__row--announcement {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.control__usage {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.control__tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: var(--space-3);
+}
+
+.control form + .control__list,
+.control form + .muted {
+  margin-top: var(--space-5);
+}
+
+.control__fields {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--space-3);
+}
+
+.switch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.switch input {
+  flex: none;
+  appearance: none;
+  position: relative;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  border: 1px solid var(--muted);
+  border-radius: 13px;
+  background: transparent;
+  cursor: inherit;
+}
+
+.switch input::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-start: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.switch input:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.switch input:checked::before {
+  inset-inline-start: 21px;
+  background: #fff;
+}
+
+.switch input:disabled {
+  opacity: 0.6;
+}

@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 from collections.abc import Callable
@@ -8,6 +9,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.core.config import settings
 from app.core.metrics import LLM_CALLS_IN_PROGRESS
+from app.services.llm_usage import record_call
 
 T = TypeVar("T", bound=BaseModel)
 R = TypeVar("R")
@@ -40,12 +42,15 @@ class OpenRouterClient:
         base_url: str,
         timeout_seconds: float,
         transport: httpx.AsyncBaseTransport | None = None,
+        on_call: Callable[[str, dict | None], None] | None = None,
     ):
         self.api_key = api_key
         self.model = model
         self.base_url = base_url.rstrip("/")
         self.timeout_seconds = timeout_seconds
         self.transport = transport
+        # Reçoit le modèle et la consommation annoncée, `None` après un échec (AI-USAGE-01).
+        self.on_call = on_call
 
     async def complete_json(
         self, system: str, user: str, schema: type[T], timeout_seconds: float | None = None
@@ -93,19 +98,26 @@ class OpenRouterClient:
     async def _call(self, path: str, payload: dict, timeout_seconds: float | None, read: Callable[[dict], R]) -> R:
         if not self.api_key:
             raise LLMNotConfiguredError("Service LLM non configuré : définir OPENROUTER_API_KEY.")
+        usage: dict | None = None
         headers = {"Authorization": f"Bearer {self.api_key}", "X-Title": "SmartRecruit AI Service"}
         try:
             with LLM_CALLS_IN_PROGRESS.track_inprogress():
                 async with httpx.AsyncClient(transport=self.transport, timeout=timeout_seconds or self.timeout_seconds) as client:
                     response = await client.post(f"{self.base_url}/{path}", json=payload, headers=headers)
                     response.raise_for_status()
-                    return read(response.json())
+                    body = response.json()
+                    # Une réponse inexploitable a quand même été facturée.
+                    usage = body.get("usage") or {}
+                    return read(body)
         except httpx.TimeoutException as exc:
             raise LLMError("Le LLM n'a pas répondu dans le délai imparti.") from exc
         except httpx.HTTPStatusError as exc:
             raise LLMError(f"OpenRouter a répondu {exc.response.status_code}.") from exc
-        except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
+        except (httpx.HTTPError, AttributeError, KeyError, IndexError, TypeError, ValueError) as exc:
             raise LLMError("Réponse OpenRouter inexploitable.") from exc
+        finally:
+            if self.on_call:
+                await asyncio.to_thread(self.on_call, payload["model"], usage)
 
 
 def parse_llm_json(content: str | None, schema: type[T]) -> T:
@@ -131,4 +143,5 @@ def get_llm_client() -> OpenRouterClient:
         model=settings.openrouter_model,
         base_url=settings.openrouter_base_url,
         timeout_seconds=settings.llm_timeout_seconds,
+        on_call=record_call,
     )
