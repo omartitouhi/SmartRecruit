@@ -11,7 +11,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 @RequiredArgsConstructor
 public class RoomPurgeScheduler {
 
-    private final InterviewRoomService rooms;
+    private final VideoRoomService rooms;
 
     @Scheduled(initialDelayString = "5m", fixedDelayString = "1h")
     public void purge() {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { InterviewRoomApi, RoomSync } from '../api/interviewRoom';
+import type { RoomCallApi, RoomSync } from '../api/interviewRoom';
 import { FakeStream, FakeTrack } from '../test/media';
 import { HttpError } from './errors';
 import { MeshCall, type CallState } from './meshCall';
@@ -65,13 +65,13 @@ const person = (peerId: string, me = false) => ({ peerId, displayName: peerId, c
 describe('MeshCall (BE-INT-05)', () => {
   let reply: RoomSync;
   let state: CallState;
-  let api: { [K in keyof InterviewRoomApi]: ReturnType<typeof vi.fn> };
+  let api: { [K in keyof RoomCallApi]: ReturnType<typeof vi.fn> };
   const sent = () => api.signal.mock.calls.map(([, , to, data]) => ({ to, ...JSON.parse(data as string) }));
   const tick = (ms = 1000) => vi.advanceTimersByTimeAsync(ms);
 
   function call(peerId: string) {
     api.join.mockResolvedValue({ peerId, iceServers: [] });
-    return new MeshCall(api as unknown as InterviewRoomApi, 'app', media, (s) => (state = s));
+    return new MeshCall(api as unknown as RoomCallApi, 'app', media, (s) => (state = s));
   }
 
   beforeEach(() => {
@@ -81,7 +81,7 @@ describe('MeshCall (BE-INT-05)', () => {
     connections.length = 0;
     reply = { participants: [person('m', true)], signals: [], chat: null, closesAt: '2099-01-01T00:00:00Z' };
     api = {
-      info: vi.fn(), join: vi.fn(), sync: vi.fn(async () => {
+      join: vi.fn(), sync: vi.fn(async () => {
         const now = reply;
         // Acknowledged by the next call, as the server does.
         reply = { ...reply, signals: [] };

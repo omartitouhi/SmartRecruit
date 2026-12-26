@@ -20,15 +20,15 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequiredArgsConstructor
 public class RoomCodeService {
 
-    private final InterviewRoomService rooms;
+    private final VideoRoomService rooms;
     private final CodeRunnerClient runner;
 
     private final Set<UUID> running = ConcurrentHashMap.newKeySet();
 
     /** No transaction: a run may take several seconds. */
-    public CodeRunnerClient.Result run(AuthenticatedUser user, UUID applicationId, UUID peerId, RunRequest request) {
-        rooms.requirePeer(user, applicationId, peerId);
-        if (!running.add(applicationId)) {
+    public CodeRunnerClient.Result run(AuthenticatedUser user, UUID roomId, UUID peerId, RunRequest request) {
+        rooms.requirePeer(user, roomId, peerId);
+        if (!running.add(roomId)) {
             throw new ApiException(HttpStatus.CONFLICT, "Attendez la fin de l'exécution en cours");
         }
         try {
@@ -37,7 +37,7 @@ public class RoomCodeService {
             log.warn("code-runner unavailable: {}", e.getMessage());
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "L'exécution du code est momentanément indisponible. Réessayez dans un instant.");
         } finally {
-            running.remove(applicationId);
+            running.remove(roomId);
         }
     }
 }

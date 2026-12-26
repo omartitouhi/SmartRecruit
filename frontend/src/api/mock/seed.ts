@@ -45,6 +45,7 @@ import type {
   Webhook,
 } from '../../types';
 import type { Campaign, CampaignRecipient } from '../campaigns';
+import type { MentoringKind } from '../mentoring';
 import type { PracticeReport } from '../coaching';
 import type { Tracked, TrackedStatus } from '../tracker';
 import type { StoredFirstInterview, StoredSetup } from './firstInterviews';
@@ -126,6 +127,9 @@ export interface MockDb {
   supportRequests: SupportRequest[];
   /** Bilans de simulation gardés par les candidats (AI-INT-04). Absent des bases créées avant. */
   practiceReports?: (PracticeReport & { id: string; candidateId: string })[];
+  /** Mentorat (BE-MENT-01) : mentors, créneaux et séances. Absents des bases créées avant. */
+  mentors?: StoredMentor[];
+  mentoringSessions?: StoredSession[];
   /** Messages aux viviers (BE-CAMP-01). Absent des bases créées avant. */
   campaigns?: StoredCampaign[];
   /** CV importés par les entreprises (AI-IMPORT-01). Absent des bases créées avant. */
@@ -183,7 +187,30 @@ export interface MockAttempt {
   code?: CodeAnswer[];
 }
 
-export const DB_VERSION = 30;
+export const DB_VERSION = 31;
+
+export interface StoredMentor {
+  userId: string;
+  headline: string;
+  bio: string;
+  topics: string[];
+  active: boolean;
+}
+
+/** `candidateId` null : créneau libre. */
+export interface StoredSession {
+  id: string;
+  mentorId: string;
+  startsAt: string;
+  durationMinutes: number;
+  candidateId: string | null;
+  kind: MentoringKind | null;
+  goal: string | null;
+  cancelled: boolean;
+  feedback: string | null;
+  rating: number | null;
+  ratingComment: string | null;
+}
 
 export interface StoredCampaign extends Omit<Campaign, 'recipients' | 'read' | 'interested' | 'declined'> {
   companyId: string;
@@ -198,6 +225,27 @@ const atFromNow = (days: number, hour: number) => {
   d.setUTCHours(hour, 0, 0, 0);
   return d.toISOString();
 };
+
+/** Slots and sessions of the two demo mentors (BE-MENT-01). */
+function mentoringSessions(sami: string, rim: string, candidateId: string): StoredSession[] {
+  const session = (n: number, mentorId: string, startsAt: string, more: Partial<StoredSession> = {}): StoredSession => ({
+    id: `5e0b7c31-9d42-4f6a-8b17-0c5f4d2e${String(n).padStart(4, '0')}`, mentorId, startsAt, durationMinutes: 30, candidateId: null, kind: null,
+    goal: null, cancelled: false, feedback: null, rating: null, ratingComment: null, ...more,
+  });
+  return [
+    session(1, rim, atFromNow(-6, 16), {
+      candidateId, kind: 'MOCK_INTERVIEW', goal: 'M’entraîner à présenter mes projets avant un entretien technique.',
+      feedback: 'Vos projets sont solides. Commencez par le résultat obtenu, puis expliquez vos choix. Préparez aussi une question sur l’équipe.',
+      rating: 5, ratingComment: 'Des conseils concrets, merci !',
+    }),
+    session(2, sami, atFromNow(2, 9), { candidateId, kind: 'ADVICE', goal: 'Savoir si mon CV est assez clair pour un poste backend.' }),
+    session(3, sami, atFromNow(2, 10)),
+    session(4, sami, atFromNow(4, 13)),
+    session(5, rim, atFromNow(1, 16)),
+    session(6, rim, atFromNow(3, 15)),
+    session(7, rim, atFromNow(3, 16)),
+  ];
+}
 
 /** What the demo candidate follows on other sites (BE-TRACK-01). */
 function trackedOffers(candidateId: string): MockDb['tracked'] {
@@ -937,6 +985,23 @@ export function createSeed(): MockDb {
   return {
     version: DB_VERSION,
     importedCvs: [],
+    mentors: [
+      {
+        userId: recruiter.id,
+        headline: 'Responsable recrutement, profils tech',
+        bio: 'Je lis des CV tous les jours depuis dix ans. Je vous dis franchement ce qu’un recruteur retient du vôtre, et comment préparer la suite.',
+        topics: ['CV', 'Négociation', 'Reconversion'],
+        active: true,
+      },
+      {
+        userId: kerkennahRecruiter.id,
+        headline: 'Data engineer passée au recrutement',
+        bio: 'J’ai fait passer plus de cent entretiens techniques. Je peux jouer le recruteur et vous donner mon retour juste après.',
+        topics: ['Entretien technique', 'Data', 'Premier emploi'],
+        active: true,
+      },
+    ],
+    mentoringSessions: mentoringSessions(recruiter.id, kerkennahRecruiter.id, amira.id),
     campaigns: [
       {
         id: '6a1c0f7e-2f0b-4c0a-9a57-0c5f4d2e0101',

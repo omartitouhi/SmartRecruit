@@ -3,6 +3,7 @@ package com.smartrecruit.application.controller;
 import com.smartrecruit.application.aiinterview.AiInterviewRecordingRepository;
 import com.smartrecruit.application.aiinterview.AiInterviewRepository;
 import com.smartrecruit.application.fairness.HumanReviewRepository;
+import com.smartrecruit.application.mentoring.MentoringService;
 import com.smartrecruit.application.model.Application;
 import com.smartrecruit.application.offer.HiringDocumentRepository;
 import com.smartrecruit.application.offer.OfferLetterRepository;
@@ -65,6 +66,7 @@ public class InternalCandidateDataController {
     private final AiInterviewRecordingRepository recordings;
     private final PendingApplicationRepository pendingApplications;
     private final TrackedApplicationRepository trackedApplications;
+    private final MentoringService mentoring;
 
     @DeleteMapping("/{candidateId}/data")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -94,5 +96,6 @@ public class InternalCandidateDataController {
         onboardings.deleteByCandidateId(candidateId);
         offerLetters.deleteByCandidateId(candidateId);
         events.eraseCandidate(candidateId);
+        mentoring.eraseCandidate(candidateId);
     }
 }

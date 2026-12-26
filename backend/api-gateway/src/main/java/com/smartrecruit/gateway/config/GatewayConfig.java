@@ -82,7 +82,7 @@ public class GatewayConfig {
     public RouterFunction<ServerResponse> applicationRoute() {
         return route("application_service")
                 .route(path("/api/v1/applications/**").or(path("/api/v1/notifications/**"))
-                        .or(path("/api/v1/calendar/**")).or(path("/api/v1/events/**"))
+                        .or(path("/api/v1/calendar/**")).or(path("/api/v1/events/**")).or(path("/api/v1/mentoring/**"))
                         .or(path("/api/v1/webhooks/**")).or(path("/api/public/v1/applications")), http())
                 .before(uri(applicationServiceUri))
                 .build();

@@ -1,10 +1,17 @@
 import { HttpError } from '../../lib/errors';
 import { heldInApp, interviewState } from '../../lib/interview';
-import type { InterviewRoomApi, RoomChatMessage } from '../interviewRoom';
+import type { InterviewRoomApi, RoomCallApi, RoomChatMessage } from '../interviewRoom';
 import { findApplication } from './applications';
 import { assertOwnsJob, db, delay, findJob, findProfile, requireRole } from './store';
 
 const MINUTE = 60_000;
+/** Une salle ouvre un quart d'heure avant et ferme une heure après. */
+export const roomHours = (scheduledAt: string, minutes: number) => {
+  const start = Date.parse(scheduledAt);
+  const opensAt = start - 15 * MINUTE;
+  const closesAt = start + (minutes + 60) * MINUTE;
+  return { opensAt, closesAt, open: Date.now() >= opensAt && Date.now() < closesAt };
+};
 const chats = new Map<string, RoomChatMessage[]>();
 
 function room(applicationId: string) {
@@ -17,13 +24,56 @@ function room(applicationId: string) {
     throw new HttpError(409, 'Aucun entretien confirmé pour cette candidature');
   }
   if (!heldInApp(interview)) throw new HttpError(409, 'Cet entretien ne se déroule pas dans SmartRecruit');
-  const start = Date.parse(interview.scheduledAt);
-  const opensAt = start - 15 * MINUTE;
-  const closesAt = start + (interview.durationMinutes + 60) * MINUTE;
-  return { account, application, interview, opensAt, closesAt, open: Date.now() >= opensAt && Date.now() < closesAt };
+  return { account, application, interview, ...roomHours(interview.scheduledAt, interview.durationMinutes) };
+}
+
+interface Guest {
+  candidate: boolean;
+  displayName: string;
+  closesAt: number;
+  open: boolean;
 }
 
 /** Demo mode: one browser, so nobody else ever joins; the room, its hours and its chat behave like the real ones. */
+export const mockRoomCallApi = (guest: (roomId: string) => Guest): RoomCallApi => ({
+  async join(roomId) {
+    await delay();
+    if (!guest(roomId).open) throw new HttpError(409, 'La salle d’entretien n’est pas ouverte');
+    return { peerId: crypto.randomUUID(), iceServers: [] };
+  },
+  async sync(roomId, peerId, { media, chatCount }) {
+    const { candidate, displayName, closesAt, open } = guest(roomId);
+    if (!open) throw new HttpError(409, 'La salle d’entretien n’est pas ouverte');
+    const chat = chats.get(roomId) ?? [];
+    return {
+      participants: [{ peerId, displayName, candidate, me: true, ...media }],
+      signals: [],
+      chat: chat.length === chatCount ? null : [...chat],
+      closesAt: new Date(closesAt).toISOString(),
+    };
+  },
+  async signal() {},
+  async chat(roomId, peerId, content) {
+    const { displayName } = guest(roomId);
+    const chat = chats.get(roomId) ?? [];
+    chat.push({ id: chat.length + 1, from: peerId, author: displayName, content: content.trim(), sentAt: new Date().toISOString() });
+    chats.set(roomId, chat);
+  },
+  async run() {
+    throw new HttpError(503, 'Le code ne s’exécute pas en mode démonstration.');
+  },
+  async leave() {},
+});
+
+function guest(applicationId: string): Guest {
+  const { account, application, closesAt, open } = room(applicationId);
+  const candidate = account.role === 'CANDIDATE';
+  const profile = findProfile(application.candidateId);
+  const company = db.companies.find((c) => c.id === findJob(application.jobId).companyId);
+  const displayName = candidate ? `${profile?.firstName ?? 'Candidat'} ${profile?.lastName ?? ''}`.trim() : (company?.name ?? 'Recruteur');
+  return { candidate, displayName, closesAt, open };
+}
+
 export const mockInterviewRoomApi: InterviewRoomApi = {
   async info(applicationId) {
     await delay();
@@ -43,35 +93,5 @@ export const mockInterviewRoomApi: InterviewRoomApi = {
       open,
     };
   },
-  async join(applicationId) {
-    await delay();
-    if (!room(applicationId).open) throw new HttpError(409, 'La salle d’entretien n’est pas ouverte');
-    return { peerId: crypto.randomUUID(), iceServers: [] };
-  },
-  async sync(applicationId, peerId, { media, chatCount }) {
-    const { account, application, closesAt, open } = room(applicationId);
-    if (!open) throw new HttpError(409, 'La salle d’entretien n’est pas ouverte');
-    const candidate = account.role === 'CANDIDATE';
-    const profile = findProfile(application.candidateId);
-    const company = db.companies.find((c) => c.id === findJob(application.jobId).companyId);
-    const displayName = candidate ? `${profile?.firstName ?? 'Candidat'} ${profile?.lastName ?? ''}`.trim() : (company?.name ?? 'Recruteur');
-    const chat = chats.get(applicationId) ?? [];
-    return {
-      participants: [{ peerId, displayName, candidate, me: true, ...media }],
-      signals: [],
-      chat: chat.length === chatCount ? null : [...chat],
-      closesAt: new Date(closesAt).toISOString(),
-    };
-  },
-  async signal() {},
-  async chat(applicationId, peerId, content) {
-    const { account } = room(applicationId);
-    const chat = chats.get(applicationId) ?? [];
-    chat.push({ id: chat.length + 1, from: peerId, author: account.email, content: content.trim(), sentAt: new Date().toISOString() });
-    chats.set(applicationId, chat);
-  },
-  async run() {
-    throw new HttpError(503, 'Le code ne s’exécute pas en mode démonstration.');
-  },
-  async leave() {},
+  ...mockRoomCallApi(guest),
 };

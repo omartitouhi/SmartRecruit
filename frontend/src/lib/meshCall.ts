@@ -1,4 +1,4 @@
-import type { InterviewRoomApi, MediaState, RoomChatMessage, RoomParticipant } from '../api/interviewRoom';
+import type { RoomCallApi, MediaState, RoomChatMessage, RoomParticipant } from '../api/interviewRoom';
 import { DataHub } from './dataHub';
 import { toUiError } from './errors';
 
@@ -64,13 +64,13 @@ export class MeshCall {
   private stopped = false;
   private tracks: Record<Kind, MediaStreamTrack | null> = { audio: null, video: null };
 
-  private api: InterviewRoomApi;
+  private api: RoomCallApi;
   private applicationId: string;
   private media: MediaState;
   private onChange: (state: CallState) => void;
   private data: DataHub;
 
-  constructor(api: InterviewRoomApi, applicationId: string, media: MediaState, onChange: (state: CallState) => void, data = new DataHub()) {
+  constructor(api: RoomCallApi, applicationId: string, media: MediaState, onChange: (state: CallState) => void, data = new DataHub()) {
     this.api = api;
     this.applicationId = applicationId;
     this.media = media;
