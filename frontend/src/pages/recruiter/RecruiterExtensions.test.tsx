@@ -161,7 +161,7 @@ describe('recruiter dashboard pace (EXT-DASH-01)', () => {
     const tile = async (label: string) => (await screen.findByText(label)).closest('.tile') as HTMLElement;
     expect(within(await tile('Délai moyen de décision')).getByText('6,5 jours')).toBeInTheDocument();
     expect(within(await tile('Entretiens à venir')).getByText('1')).toBeInTheDocument();
-    const funnel = (await screen.findByRole('heading', { name: 'Entonnoir de recrutement' })).closest('section') as HTMLElement;
+    const funnel = (await screen.findByRole('heading', { name: 'Candidatures par statut' })).closest('section') as HTMLElement;
     expect(within(funnel).getByText('Non retenue')).toBeInTheDocument();
 
     const agenda = (await screen.findByRole('heading', { name: 'Prochains entretiens' })).closest('section') as HTMLElement;
@@ -182,7 +182,7 @@ describe('recruiter dashboard pace (EXT-DASH-01)', () => {
     renderAt(<RecruiterDashboardPage />, { route: '/recruiter', account: recruiter });
     const tile = (await screen.findByText('Délai moyen de décision')).closest('.tile') as HTMLElement;
     expect(within(tile).getByText('—')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Entonnoir de recrutement' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Candidatures par statut' })).not.toBeInTheDocument();
     expect(await screen.findByText('Aucun entretien planifié')).toBeInTheDocument();
   });
 });
@@ -194,7 +194,7 @@ describe('admin dashboard pace (EXT-DASH-01)', () => {
     const tile = async (label: string) => (await screen.findByText(label)).closest('.tile') as HTMLElement;
     expect(within(await tile('Délai moyen de décision')).getByText('7,5 jours')).toBeInTheDocument();
     expect(within(await tile('Offres clôturées sous 7 jours')).getByText('2')).toBeInTheDocument();
-    const funnel = (await screen.findByRole('heading', { name: 'Entonnoir des candidatures (plateforme)' })).closest('section') as HTMLElement;
+    const funnel = (await screen.findByRole('heading', { name: 'Candidatures par statut' })).closest('section') as HTMLElement;
     expect(within(funnel).getAllByRole('listitem')).toHaveLength(5);
   });
 });

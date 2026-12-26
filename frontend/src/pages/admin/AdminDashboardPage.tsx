@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { dashboardApi } from '../../api/dashboard';
-import { Funnel } from '../../components/domain/Funnel';
+import { BarList } from '../../components/charts/BarList';
+import { StatTile } from '../../components/charts/StatTile';
+import { StatTilesSkeleton } from '../../components/charts/StatTilesSkeleton';
 import { PeriodFilter } from '../../components/domain/PeriodFilter';
+import { StatusBreakdown } from '../../components/domain/StatusBreakdown';
 import { ButtonLink } from '../../components/ui/Button';
-import { ErrorState, Skeleton } from '../../components/ui/States';
+import { ErrorState } from '../../components/ui/States';
 import { formatDays, formatInt, formatScore, ROLE_LABEL } from '../../lib/format';
 import { periodOf } from '../../lib/period';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
@@ -44,12 +47,7 @@ export function AdminDashboardPage() {
         <ErrorState error={stats.error} onRetry={stats.reload} />
       ) : stats.loading || !stats.data ? (
         <div className="tiles">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div className="panel tile" key={i}>
-              <Skeleton width="50%" />
-              <Skeleton width="40%" height={36} style={{ marginTop: 12 }} />
-            </div>
-          ))}
+          <StatTilesSkeleton />
         </div>
       ) : (
         <Overview stats={stats.data} />
@@ -59,68 +57,39 @@ export function AdminDashboardPage() {
 }
 
 function Overview({ stats }: { stats: GlobalStats }) {
-  const tiles = [
-    { label: 'Offres publiées', value: formatInt(stats.activeJobs) },
-    { label: 'Candidatures', value: formatInt(stats.totalApplications) },
-    { label: 'Utilisateurs', value: formatInt(stats.totalUsers) },
-    {
-      label: 'Score moyen des candidatures',
-      value: stats.averageMatchScore === null ? '—' : formatScore(stats.averageMatchScore),
-      unit: stats.averageMatchScore === null ? undefined : '/ 100',
-    },
-  ];
-  const max = Math.max(...ROLES.map((r) => stats.usersByRole[r] ?? 0), 1);
-  // EXT-DASH-01: null when the source service is down.
-  const pace = [
-    { label: 'Délai moyen de décision', value: stats.averageDecisionDays == null ? '—' : formatDays(stats.averageDecisionDays) },
-    { label: 'Offres clôturées sous 7 jours', value: stats.jobsClosingSoon == null ? '—' : formatInt(stats.jobsClosingSoon) },
-  ];
-
   return (
     <>
       <div className="tiles">
-        {tiles.map((t) => (
-          <div className="panel tile" key={t.label}>
-            <p className="tile__label">{t.label}</p>
-            <p className="tile__value">
-              {t.value}
-              {t.unit && <span className="tile__unit"> {t.unit}</span>}
-            </p>
-          </div>
-        ))}
+        <StatTile icon="briefcase" label="Offres publiées" value={formatInt(stats.activeJobs)} />
+        <StatTile icon="inbox" label="Candidatures" value={formatInt(stats.totalApplications)} />
+        <StatTile icon="users" label="Utilisateurs" value={formatInt(stats.totalUsers)} />
+        {stats.averageMatchScore === null ? (
+          <StatTile icon="gauge" label="Score moyen des candidatures" value="—" />
+        ) : (
+          <StatTile icon="gauge" label="Score moyen des candidatures" value={formatScore(stats.averageMatchScore)} unit="/ 100" />
+        )}
       </div>
-      <div className="tiles tiles--two" style={{ marginTop: 'var(--space-3)' }}>
-        {pace.map((t) => (
-          <div className="panel tile" key={t.label}>
-            <p className="tile__label">{t.label}</p>
-            <p className="tile__value tile__value--sm">{t.value}</p>
-          </div>
-        ))}
+      {/* EXT-DASH-01: null when the source service is down. */}
+      <div className="tiles tiles--two tiles--next">
+        <StatTile compact icon="clock" label="Délai moyen de décision" value={stats.averageDecisionDays == null ? '—' : formatDays(stats.averageDecisionDays)} />
+        <StatTile
+          compact
+          icon="hourglass"
+          label="Offres clôturées sous 7 jours"
+          value={stats.jobsClosingSoon == null ? '—' : formatInt(stats.jobsClosingSoon)}
+          attention={Boolean(stats.jobsClosingSoon)}
+        />
       </div>
-      {stats.applicationsByStatus && (
-        <div style={{ marginTop: 'var(--space-5)' }}>
-          <Funnel byStatus={stats.applicationsByStatus} title="Entonnoir des candidatures (plateforme)" />
-        </div>
-      )}
-      <section className="panel chart" aria-labelledby="roles-title">
-        <h2 className="panel__title" id="roles-title">
-          Utilisateurs par rôle
-        </h2>
-        <ul className="hbars">
-          {ROLES.map((role) => {
-            const n = stats.usersByRole[role] ?? 0;
-            return (
-              <li key={role} className="hbars__row">
-                <span className="hbars__label">{ROLE_LABEL[role]}</span>
-                <span className="hbars__track">
-                  <span className="hbars__bar" style={{ width: `${(n / max) * 100}%` }} />
-                  <span className="hbars__value">{n}</span>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      <div className="dash-charts dash-charts--even">
+        {stats.applicationsByStatus && <StatusBreakdown byStatus={stats.applicationsByStatus} />}
+        <section className="panel chart" aria-labelledby="roles-title">
+          <h2 className="panel__title" id="roles-title">
+            Utilisateurs par rôle
+          </h2>
+          <p className="panel__sub">Comptes actifs ou désactivés, hors supprimés.</p>
+          <BarList items={ROLES.map((role) => ({ key: role, label: ROLE_LABEL[role], value: stats.usersByRole[role] ?? 0 }))} />
+        </section>
+      </div>
     </>
   );
 }

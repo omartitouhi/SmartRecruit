@@ -4,8 +4,9 @@ import { dashboardApi } from '../../api/dashboard';
 import { jobsApi } from '../../api/jobs';
 import { downloadBlob, slugify } from '../../lib/csv';
 import { toUiError } from '../../lib/errors';
-import { APPLICATION_STATUS, formatDays, formatInt, formatRate, isoDay } from '../../lib/format';
+import { APPLICATION_STATUS, formatDays, formatInt, isoDay } from '../../lib/format';
 import { useAsync } from '../../lib/useAsync';
+import { FunnelChart } from '../charts/FunnelChart';
 import { Button } from '../ui/Button';
 import { SelectField } from '../ui/Field';
 import { Alert, ErrorState, SkeletonRows } from '../ui/States';
@@ -18,7 +19,6 @@ export function HiringFunnelPanel({ companyId }: { companyId: string }) {
   const jobs = useAsync(() => jobsApi.search({ companyId: 'me', size: 50 }).then((page) => page.content.filter((j) => j.status !== 'DRAFT'), () => []), [companyId]);
   const funnel = useAsync(() => dashboardApi.funnel(companyId, jobId || undefined), [companyId, jobId]);
   const job = jobs.data?.find((j) => j.id === jobId);
-  const max = Math.max(1, ...(funnel.data?.steps.map((s) => s.reached) ?? []));
 
   async function exportCsv() {
     if (!job) return;
@@ -34,11 +34,11 @@ export function HiringFunnelPanel({ companyId }: { companyId: string }) {
   }
 
   return (
-    <section className="panel chart" aria-labelledby="hiring-title" style={{ marginTop: 'var(--space-5)' }}>
+    <section className="panel chart" aria-labelledby="hiring-title">
       <h2 className="panel__title" id="hiring-title">
         Passage entre les étapes
       </h2>
-      <div className="detail-actions" style={{ alignItems: 'end' }}>
+      <div className="chart__controls">
         <SelectField label="Offre" placeholder="Toutes les offres" value={jobId} onChange={(e) => setJobId(e.target.value)} options={(jobs.data ?? []).map((j) => ({ value: j.id, label: j.title }))} />
         <Button variant="ghost" disabled={!job} loading={exporting} onClick={exportCsv}>
           Exporter en CSV
@@ -51,21 +51,10 @@ export function HiringFunnelPanel({ companyId }: { companyId: string }) {
         <SkeletonRows rows={4} />
       ) : (
         <>
-          <ul className="hbars">
-            {funnel.data.steps.map((step) => (
-              <li key={step.status} className="hbars__row">
-                <span className="hbars__label">{APPLICATION_STATUS[step.status].label}</span>
-                <span className="hbars__track">
-                  <span className="hbars__bar hbars__bar--blue" style={{ width: `${(step.reached / max) * 100}%` }} />
-                  <span className="hbars__value">
-                    {formatInt(step.reached)}
-                    {step.conversionRate !== null && <span className="muted"> · {formatRate(step.conversionRate)} de l’étape précédente</span>}
-                  </span>
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="muted">
+          <FunnelChart
+            stages={funnel.data.steps.map((s) => ({ key: s.status, label: APPLICATION_STATUS[s.status].label, value: s.reached, rate: s.conversionRate }))}
+          />
+          <p className="muted chart__note">
             Délai moyen d’embauche : {funnel.data.averageTimeToHireDays === null ? 'pas encore d’embauche' : formatDays(funnel.data.averageTimeToHireDays)}. Non retenues :{' '}
             {formatInt(funnel.data.rejected)}.
           </p>

@@ -1,6 +1,7 @@
 import { DIMENSION_LABEL, engineLabel, gapText, groupLabel, MEASURE_LABEL, measureValue } from '../../lib/fairness';
 import { formatDate, formatDays, formatInt, formatScore, pluralize } from '../../lib/format';
 import type { FairnessDimension, FairnessMeasure, FairnessReport } from '../../types';
+import { StatTile } from '../charts/StatTile';
 import { EmptyState } from '../ui/States';
 import { Tag } from '../ui/Tag';
 
@@ -19,10 +20,11 @@ export function FairnessReportView({ report }: { report: FairnessReport }) {
   const alerts = gaps.filter((g) => g.level === 'ALERT').length;
   const { pending, answered, changed, averageAnswerDays } = report.humanReviews;
   const tiles = [
-    { label: 'Candidatures analysées', value: formatInt(report.applications), detail: `${formatInt(report.scored)} avec un score` },
-    { label: 'Score moyen', value: report.averageScore === null ? '—' : formatScore(report.averageScore), detail: 'sur 100' },
-    { label: 'Écarts en alerte', value: formatInt(alerts), detail: `${formatInt(gaps.length - alerts)} à surveiller` },
+    { icon: 'inbox' as const, label: 'Candidatures analysées', value: formatInt(report.applications), detail: `${formatInt(report.scored)} avec un score` },
+    { icon: 'gauge' as const, label: 'Score moyen', value: report.averageScore === null ? '—' : formatScore(report.averageScore), detail: 'sur 100' },
+    { icon: 'alert' as const, label: 'Écarts en alerte', value: formatInt(alerts), detail: `${formatInt(gaps.length - alerts)} à surveiller`, attention: alerts > 0 },
     {
+      icon: 'users' as const,
       label: 'Revues humaines',
       value: formatInt(pending + answered),
       detail: `${formatInt(pending)} en attente`,
@@ -32,11 +34,7 @@ export function FairnessReportView({ report }: { report: FairnessReport }) {
     <>
       <div className="tiles">
         {tiles.map((t) => (
-          <div className="panel tile" key={t.label}>
-            <p className="tile__label">{t.label}</p>
-            <p className="tile__value">{t.value}</p>
-            <p className="fairness__tile-detail muted">{t.detail}</p>
-          </div>
+          <StatTile key={t.label} {...t} />
         ))}
       </div>
 

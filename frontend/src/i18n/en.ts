@@ -3,6 +3,13 @@
  * A text missing here is shown in French, and i18n.test.ts reports it.
  */
 export const EN: Record<string, string> = {
+  'Actives ou décidées, hors retirées.': 'Active or decided, withdrawn ones left out.',
+  'Comptes actifs ou désactivés, hors supprimés.': 'Active or disabled accounts, deleted ones left out.',
+  'Nombre d’offres': 'Number of jobs',
+  '{} des envois': '{0} of those sent',
+  'Envois par semaine, selon le lundi': 'Sent per week, by its Monday',
+  'Ce qui le ferait progresser le plus :': 'What would improve it the most:',
+  'Votre candidature la plus récente': 'Your most recent application',
   'Google Agenda': 'Google Calendar',
   'Candidat anonyme': 'Anonymous candidate',
   'Compte supprimé': 'Deleted account',
@@ -127,8 +134,6 @@ export const EN: Record<string, string> = {
   'Garder l’image': 'Keep the image',
   'Retirer l’image': 'Remove the image',
   'Facultatif': 'Optional',
-  'Entonnoir de recrutement': 'Recruitment funnel',
-  '{} candidatures actives ou décidées, hors retirées.': '{0} active or decided applications, excluding withdrawn ones.',
   'Aucune candidature pour l’instant.': 'No applications yet.',
   'Passage entre les étapes': 'Conversion between stages',
   'Offre': 'Job',
@@ -819,7 +824,6 @@ export const EN: Record<string, string> = {
   'Score moyen des candidatures': 'Average application score',
   'Délai moyen de décision': 'Average time to decision',
   'Offres clôturées sous 7 jours': 'Jobs closing within 7 days',
-  'Entonnoir des candidatures (plateforme)': 'Application funnel (platform)',
   'Utilisateurs par rôle': 'Users by role',
   'Retirez une offre qui enfreint les règles : le recruteur voit le motif, l’offre disparaît de la recherche.': 'Remove a job that breaks the rules: the recruiter sees the reason and the job disappears from search.',
   'Affichage': 'View',

@@ -51,6 +51,20 @@
   --grey: #e6e8f1;
   --grey-ink: #414753;
 
+  /* Charts: one colour per application status, kept apart for colour-blind readers; the steps are one hue, light to dark */
+  --viz-received: #38b6d8;
+  --viz-review: #2368d6;
+  --viz-interview: #f2a600;
+  --viz-accepted: #1fbd8c;
+  --viz-rejected: #cf3a4c;
+  --viz-step-1: #84b1f5;
+  --viz-step-2: #4f8cec;
+  --viz-step-3: #2167cf;
+  --viz-step-4: #0b469a;
+  --viz-bar: #2368d6;
+  --viz-track: #e9effb;
+  --viz-grid: #e4e7ef;
+
   /* Type */
   --font-ui: 'Instrument Sans', system-ui, sans-serif;
   --font-serif: 'Mulish', 'Instrument Sans', system-ui, sans-serif; /* titles */

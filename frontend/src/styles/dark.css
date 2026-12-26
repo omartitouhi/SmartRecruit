@@ -44,6 +44,19 @@
   --yellow-ink: #ffe8c2;
   --grey: #32353c;
   --grey-ink: #c1c6d5;
+
+  --viz-received: #2fa9c9;
+  --viz-review: #3b78e6;
+  --viz-interview: #d28e05;
+  --viz-accepted: #1fae80;
+  --viz-rejected: #cc3f54;
+  --viz-step-1: #1f5cb8;
+  --viz-step-2: #3f7fe0;
+  --viz-step-3: #6fa3f2;
+  --viz-step-4: #a9c8fb;
+  --viz-bar: #4f8cec;
+  --viz-track: #2a303c;
+  --viz-grid: #30343d;
 }
 
 [data-theme='dark'] :focus-visible {
