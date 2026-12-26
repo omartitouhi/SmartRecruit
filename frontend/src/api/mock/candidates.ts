@@ -1,3 +1,4 @@
+import { forgetMessages } from './campaigns';
 import { HttpError } from '../../lib/errors';
 import type { Account, CandidateProfile, CVParsingResult, SkillLevel } from '../../types';
 import { EMPTY_PREFERENCES } from '../../lib/preferences';
@@ -279,6 +280,7 @@ export const mockCandidatesApi: CandidatesApi = {
     db.profiles = db.profiles.filter((p) => p.id !== account.id);
     db.deletedCandidates.push(account.id);
     forgetTalent(account.id);
+    forgetMessages(account.id);
     db.jobInvitations = db.jobInvitations.filter((i) => i.candidateId !== account.id);
     db.offerLetters = db.offerLetters.filter((l) => l.candidateId !== account.id);
     db.firstInterviews = db.firstInterviews.filter((i) => i.candidateId !== account.id);

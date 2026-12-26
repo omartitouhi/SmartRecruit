@@ -26,7 +26,9 @@ permissions:
 
 env:
   KUBECONFORM_URL: https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz
-  CRDS_CATALOG: https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
+  # Schémas clonés par git : téléchargés un par un, GitHub finit par les refuser (limite de débit).
+  K8S_SCHEMAS: schemas/k8s/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json
+  CRDS_CATALOG: schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
 
 jobs:
   # ---------------------------------------------------------------- 1. Tests
@@ -317,7 +319,9 @@ jobs:
       - name: Schémas Kubernetes (kubeconform)
         run: |
           curl -sSL "$KUBECONFORM_URL" | tar xz kubeconform
-          ./kubeconform -strict -summary -kubernetes-version 1.33.0 dev.yaml prod.yaml
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/yannh/kubernetes-json-schema schemas/k8s
+          git -C schemas/k8s sparse-checkout set --no-cone /v1.33.0-standalone-strict/
+          ./kubeconform -strict -summary -kubernetes-version 1.33.0 -schema-location "$K8S_SCHEMAS" dev.yaml prod.yaml
 
   helm:
     name: "2 · Validation Helm"
@@ -344,8 +348,11 @@ jobs:
           helm template elk deploy/helm/elk -n logging -f deploy/helm/elk/values-prod.yaml > elk-prod.yaml
           if grep -n 'image: .*smartrecruit/.*:latest' app-prod.yaml; then echo "::error::image latest en prod"; exit 1; fi
           curl -sSL "$KUBECONFORM_URL" | tar xz kubeconform
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/yannh/kubernetes-json-schema schemas/k8s
+          git -C schemas/k8s sparse-checkout set --no-cone /v1.33.0-standalone-strict/
+          git clone -q --depth 1 https://github.com/datreeio/CRDs-catalog schemas/crds
           ./kubeconform -strict -summary -kubernetes-version 1.33.0 \
-            -schema-location default -schema-location "$CRDS_CATALOG" \
+            -schema-location "$K8S_SCHEMAS" -schema-location "$CRDS_CATALOG" \
             app-dev.yaml app-prod.yaml elk-dev.yaml elk-prod.yaml
       - name: Tableau de bord Grafana et valeurs de monitoring
         run: |

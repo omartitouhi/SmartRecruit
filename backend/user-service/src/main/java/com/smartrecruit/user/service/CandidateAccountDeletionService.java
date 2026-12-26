@@ -1,5 +1,6 @@
 package com.smartrecruit.user.service;
 
+import com.smartrecruit.user.campaign.CampaignRecipientRepository;
 import com.smartrecruit.user.dto.CandidateProfileResponse;
 import com.smartrecruit.user.exception.ApiException;
 import com.smartrecruit.user.gdpr.ErasureTriggers;
@@ -42,6 +43,7 @@ public class CandidateAccountDeletionService {
     private final CandidatePhotoRepository photoRepository;
     private final PortfolioRepository portfolioRepository;
     private final TalentEntryRepository talentEntryRepository;
+    private final CampaignRecipientRepository campaignRecipientRepository;
     private final RecruiterProfileRepository recruiterProfileRepository;
     private final RecruiterSettingsRepository recruiterSettingsRepository;
     private final CompanyRepository companyRepository;
@@ -66,6 +68,7 @@ public class CandidateAccountDeletionService {
             photoRepository.deleteById(accountId);
             portfolioRepository.deleteById(accountId);
             talentEntryRepository.deleteByCandidateId(accountId);
+            campaignRecipientRepository.deleteByCandidateId(accountId);
             profileRepository.delete(profile);
         });
         recruiterProfileRepository.findById(accountId).ifPresent(recruiterProfileRepository::delete);

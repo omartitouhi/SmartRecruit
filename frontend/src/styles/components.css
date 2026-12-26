@@ -895,3 +895,93 @@ kbd {
 .import-form > :not(.field) {
   grid-column: 1 / -1;
 }
+
+/* FE-CAMP-01, FE-CAMP-02 — messages to the talent pool */
+.campaign-list,
+.campaign-recipients,
+.company-messages {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.company-messages {
+  gap: var(--space-4);
+}
+
+.campaign-list button,
+.company-messages__head {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.campaign-list button {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-5);
+}
+
+.campaign-list button:hover,
+.campaign-list button[aria-pressed='true'] {
+  background: var(--hover);
+}
+
+.campaign-list li + li,
+.campaign-recipients li + li {
+  border-top: 1px solid var(--line);
+}
+
+.campaign-recipients li,
+.company-messages__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.campaign-recipients li {
+  padding: var(--space-3) var(--space-5);
+}
+
+.company-messages__head {
+  padding: 0;
+}
+
+.company-messages__head > span:first-child {
+  display: grid;
+}
+
+.company-messages__body {
+  margin-top: var(--space-4);
+}
+
+.campaign-form__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-3);
+}
+
+.prewrap {
+  white-space: pre-line;
+}
+
+@media (min-width: 901px) {
+  .campaigns {
+    grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr);
+  }
+}
+
+.campaign-reply {
+  display: block;
+}
+
+.panel__sub + .prewrap {
+  margin: var(--space-3) 0;
+}

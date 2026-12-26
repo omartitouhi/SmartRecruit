@@ -44,6 +44,7 @@ import type {
   SupportRequest,
   Webhook,
 } from '../../types';
+import type { Campaign, CampaignRecipient } from '../campaigns';
 import type { PracticeReport } from '../coaching';
 import type { Tracked, TrackedStatus } from '../tracker';
 import type { StoredFirstInterview, StoredSetup } from './firstInterviews';
@@ -125,6 +126,8 @@ export interface MockDb {
   supportRequests: SupportRequest[];
   /** Bilans de simulation gardés par les candidats (AI-INT-04). Absent des bases créées avant. */
   practiceReports?: (PracticeReport & { id: string; candidateId: string })[];
+  /** Messages aux viviers (BE-CAMP-01). Absent des bases créées avant. */
+  campaigns?: StoredCampaign[];
   /** CV importés par les entreprises (AI-IMPORT-01). Absent des bases créées avant. */
   importedCvs?: {
     id: string;
@@ -180,7 +183,12 @@ export interface MockAttempt {
   code?: CodeAnswer[];
 }
 
-export const DB_VERSION = 29;
+export const DB_VERSION = 30;
+
+export interface StoredCampaign extends Omit<Campaign, 'recipients' | 'read' | 'interested' | 'declined'> {
+  companyId: string;
+  recipients: (Omit<CampaignRecipient, 'candidate'> & { candidateId: string })[];
+}
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -929,6 +937,26 @@ export function createSeed(): MockDb {
   return {
     version: DB_VERSION,
     importedCvs: [],
+    campaigns: [
+      {
+        id: '6a1c0f7e-2f0b-4c0a-9a57-0c5f4d2e0101',
+        companyId: fret.id,
+        listName: 'Développeurs Java',
+        tag: null,
+        jobId: jobs[0].id,
+        subject: 'Un poste backend à Tunis',
+        message: 'Bonjour {prenom},\n\nVotre profil nous avait plu. Nous ouvrons un poste backend en CDI, avec deux jours de télétravail. Seriez-vous partant·e pour en parler ?',
+        sentAt: atFromNow(-9, 9),
+        recipients: profiles.slice(0, 4).map((p, i) => ({
+          id: `6a1c0f7e-2f0b-4c0a-9a57-0c5f4d2e011${i}`,
+          candidateId: p.id,
+          readAt: i === 1 || i === 2 ? atFromNow(-8, 10) : null,
+          reply: i === 1 ? ('INTERESTED' as const) : i === 2 ? ('DECLINED' as const) : null,
+          replyText: i === 1 ? 'Oui, avec plaisir. Je suis disponible à partir de janvier.' : null,
+          repliedAt: i === 1 || i === 2 ? atFromNow(-8, 10) : null,
+        })),
+      },
+    ],
     careerPaths: {},
     accounts,
     emailVerifications: [],

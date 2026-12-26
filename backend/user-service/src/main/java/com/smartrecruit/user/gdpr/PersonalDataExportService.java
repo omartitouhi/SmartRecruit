@@ -1,5 +1,6 @@
 package com.smartrecruit.user.gdpr;
 
+import com.smartrecruit.user.campaign.CampaignService;
 import com.smartrecruit.user.dto.CandidateProfileResponse;
 import com.smartrecruit.user.dto.PortfolioDto;
 import com.smartrecruit.user.model.CandidateProfile;
@@ -46,14 +47,16 @@ public class PersonalDataExportService {
     private final CandidateProfileRepository profiles;
     private final PortfolioRepository portfolios;
     private final TalentPoolService talentPool;
+    private final CampaignService campaigns;
     private final PersonalDataExportClient client;
     private final Clock clock;
 
     public PersonalDataExportService(CandidateProfileRepository profiles, PortfolioRepository portfolios,
-                                     TalentPoolService talentPool, PersonalDataExportClient client, Clock clock) {
+                                     TalentPoolService talentPool, CampaignService campaigns, PersonalDataExportClient client, Clock clock) {
         this.profiles = profiles;
         this.portfolios = portfolios;
         this.talentPool = talentPool;
+        this.campaigns = campaigns;
         this.client = client;
         this.clock = clock;
     }
@@ -76,6 +79,7 @@ public class PersonalDataExportService {
             archive.put("profile", profile == null ? null : CandidateProfileResponse.from(profile));
             archive.put("portfolio", portfolios.findById(candidateId).map(PortfolioDto::from).orElse(null));
             archive.put("talentPools", talentPool.export(candidateId));
+            archive.put("companyMessages", campaigns.received(candidateId));
             archive.put("cv", cv(profile, ai.join()));
             sections(archive, ai.join(), AI_SECTIONS);
             sections(archive, applications.join(), APPLICATION_SECTIONS);

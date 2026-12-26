@@ -119,6 +119,11 @@ export function TalentPoolPage() {
                 ))}
               </div>
               <div className="detail-actions">
+                {selected.candidates > 0 && (
+                  <ButtonLink to={`/recruiter/campaigns?list=${selected.id}`} variant="ghost">
+                    Écrire à la liste
+                  </ButtonLink>
+                )}
                 <Button variant="quiet" onClick={() => rename(selected)}>
                   Renommer
                 </Button>
