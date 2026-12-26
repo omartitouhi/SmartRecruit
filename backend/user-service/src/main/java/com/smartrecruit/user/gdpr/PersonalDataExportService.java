@@ -39,7 +39,7 @@ public class PersonalDataExportService {
             "conversations", "events", "pendingApplications", "humanReviews", "offerLetters", "onboardings",
             "firstInterviews", "trackedApplications"};
     private static final String[] JOB_SECTIONS = {"savedJobs", "skillBadges", "alerts", "technicalTests", "jobReports", "jobInvitations"};
-    private static final String[] AI_SECTIONS = {"practiceReports"};
+    private static final String[] AI_SECTIONS = {"practiceReports", "careerPath"};
     private static final String[] SUPPORT_SECTIONS = {"supportRequests"};
     private static final String[] ACCOUNT_FIELDS = {"email", "role", "emailVerified", "createdAt"};
 

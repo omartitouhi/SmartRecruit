@@ -485,7 +485,7 @@ L'équivalent côté `auth-service` est `DELETE /internal/v1/accounts/{accountId
 en `DELETED`, email et mot de passe sont remplacés, toutes les sessions sont révoquées.
 
 **Export RGPD (`BE-USER-05`).** `GET /api/v1/ai/candidates/{candidateId}/data` (même chemin, non routé par le gateway) renvoie
-`{"parsedCv": CVParsingResult | null, "parsedAt": datetime | null, "practiceReports": PracticeReport[]}` : le dernier CV analysé, jamais
+`{"parsedCv": CVParsingResult | null, "parsedAt": datetime | null, "practiceReports": PracticeReport[], "careerPath": {title, offers, skills[]} | null}` : le dernier CV analysé, jamais
 le fichier ni son empreinte, et les bilans de simulation enregistrés ;
 200 même sans donnée. Lu par `user-service` pour `GET /api/v1/users/candidates/me/export` (API_CONTRACTS.md §1).
 

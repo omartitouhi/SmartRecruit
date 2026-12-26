@@ -5,7 +5,7 @@ import { Button } from '../ui/Button';
 import { Alert } from '../ui/States';
 import { Tag } from '../ui/Tag';
 
-const PRIORITY = {
+export const PRIORITY = {
   HIGH: { label: 'Priorité haute', tone: 'red' },
   MEDIUM: { label: 'Priorité moyenne', tone: 'yellow' },
   LOW: { label: 'Priorité basse', tone: 'grey' },

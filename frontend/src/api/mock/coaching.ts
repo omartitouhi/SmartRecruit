@@ -7,6 +7,12 @@ import { missingSkills } from './scoring';
 import { trackedAsJob } from './tracker';
 import { clone, db, delay, findJob, findProfile, now, requireRole, save, uuid } from './store';
 
+export const learningSteps = (skill: string) => [
+  `Lisez le guide de démarrage de la documentation officielle de ${skill}.`,
+  `Réalisez un petit projet avec ${skill} et publiez-le avec une courte explication.`,
+  `Ajoutez ${skill} à votre profil avec votre niveau réel, puis préparez un exemple pour l’entretien.`,
+];
+
 function profileWithCv() {
   const profile = findProfile(requireRole('CANDIDATE').id);
   if (!profile?.cvUrl) throw new HttpError(422, 'Déposez votre CV pour vous entraîner sur cette offre.');
@@ -135,11 +141,7 @@ export const mockCoachingApi: CoachingApi = {
           skill,
           priority,
           reason: priority === 'LOW' ? 'Appréciée, mais pas obligatoire.' : 'Obligatoire pour ce poste : sans elle, votre score est plafonné.',
-          steps: [
-            `Lisez le guide de démarrage de la documentation officielle de ${skill}.`,
-            `Réalisez un petit projet avec ${skill} et publiez-le avec une courte explication.`,
-            `Ajoutez ${skill} à votre profil avec votre niveau réel, puis préparez un exemple pour l’entretien.`,
-          ],
+          steps: learningSteps(skill),
         };
       })
       .sort((a, b) => order.indexOf(a.priority) - order.indexOf(b.priority));

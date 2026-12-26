@@ -209,6 +209,14 @@ class ProgressionPlan(CamelModel):
     goals: list[LearningGoal]
 
 
+def learning_steps(skill: str) -> list[str]:
+    return [
+        f"Lisez le guide de démarrage de la documentation officielle de {skill}.",
+        f"Réalisez un petit projet avec {skill} et publiez-le avec une courte explication.",
+        f"Ajoutez {skill} à votre profil avec votre niveau réel, puis préparez un exemple pour l'entretien.",
+    ]
+
+
 def progression_plan(job: AnalyzedJob, missing: list[str]) -> ProgressionPlan:
     """Priorité tirée de l'offre : obligatoire et poids 4 ou 5, obligatoire, puis souhaitée. Sans détail : moyenne."""
     declared = {skill_key(s.name): s for s in job.declared_skills}
@@ -222,10 +230,6 @@ def progression_plan(job: AnalyzedJob, missing: list[str]) -> ProgressionPlan:
             reason = "Obligatoire pour ce poste : sans elle, votre score est plafonné."
         else:
             priority, reason = Priority.LOW, "Appréciée, mais pas obligatoire."
-        goals.append(LearningGoal(skill=skill, priority=priority, reason=reason, steps=[
-            f"Lisez le guide de démarrage de la documentation officielle de {skill}.",
-            f"Réalisez un petit projet avec {skill} et publiez-le avec une courte explication.",
-            f"Ajoutez {skill} à votre profil avec votre niveau réel, puis préparez un exemple pour l'entretien.",
-        ]))
+        goals.append(LearningGoal(skill=skill, priority=priority, reason=reason, steps=learning_steps(skill)))
     order = list(Priority)
     return ProgressionPlan(goals=sorted(goals, key=lambda g: order.index(g.priority)))

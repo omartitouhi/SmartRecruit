@@ -158,9 +158,11 @@ class AiAccessIntegrationTest {
         String[][] requests = {{"POST", "/api/v1/ai/interview/practice/next"}, {"POST", "/api/v1/ai/external-jobs/read"},
                 {"POST", "/api/v1/ai/external-jobs/" + UUID.randomUUID() + "/match"},
                 {"POST", "/api/v1/ai/external-jobs/" + UUID.randomUUID() + "/cover-letter"}, {"POST", "/api/v1/ai/external-jobs/" + UUID.randomUUID() + "/message"},
+                {"GET", "/api/v1/ai/career-path"}, {"GET", "/api/v1/ai/career-path/targets"}, {"PUT", "/api/v1/ai/career-path"},
+                {"PUT", "/api/v1/ai/career-path/steps"}, {"DELETE", "/api/v1/ai/career-path"},
                 {"POST", reports}, {"GET", reports}, {"GET", one}, {"DELETE", one}};
         for (String[] request : requests) {
-            String body = "POST".equals(request[0]) ? "{}" : null;
+            String body = "POST".equals(request[0]) || "PUT".equals(request[0]) ? "{}" : null;
             assertThat(call(request[0], request[1], bearer(candidate, "CANDIDATE"), body).statusCode()).isEqualTo(200);
             assertThat(LAST_HEADERS.get("x-auth-user-id")).isEqualTo(candidate.toString());
             for (String role : List.of("RECRUITER", "ADMIN")) {

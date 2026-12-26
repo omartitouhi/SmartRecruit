@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
-from app.models import CvEmbedding, ParsedCV, PracticeReportRow
+from app.models import CareerPathRow, CvEmbedding, ParsedCV, PracticeReportRow
 from app.schemas.common import CVParsingResult
 
 
@@ -18,17 +18,20 @@ def find_parsed_cv(session: Session, candidate_id: uuid.UUID) -> CVParsingResult
 
 
 def export_candidate_data(session: Session, candidate_id: uuid.UUID) -> dict:
-    """Données IA du candidat pour l'export RGPD (BE-USER-05) : CV analysé, date d'analyse et bilans de simulation.
+    """Données IA du candidat pour l'export RGPD (BE-USER-05) : CV analysé, date d'analyse, bilans de simulation
+    et parcours de carrière.
 
     Le fichier lui-même n'est jamais conservé ici (seule son empreinte, non exportée).
     """
     reports = session.query(PracticeReportRow).filter(PracticeReportRow.candidate_id == candidate_id)
     practice = [{"id": str(row.id), **row.report} for row in reports.order_by(PracticeReportRow.created_at.desc())]
+    career = session.get(CareerPathRow, candidate_id)
+    private = {"practiceReports": practice, "careerPath": career.path if career else None}
     stored = session.get(ParsedCV, candidate_id)
     if stored is None:
-        return {"parsedCv": None, "parsedAt": None, "practiceReports": practice}
+        return {"parsedCv": None, "parsedAt": None, **private}
     parsed = CVParsingResult.model_validate(stored.result).model_dump(mode="json", by_alias=True)
-    return {"parsedCv": parsed, "parsedAt": stored.parsed_at.isoformat(), "practiceReports": practice}
+    return {"parsedCv": parsed, "parsedAt": stored.parsed_at.isoformat(), **private}
 
 
 def find_parsed_cvs(session: Session, candidate_ids: list[uuid.UUID]) -> dict[uuid.UUID, CVParsingResult]:
@@ -65,4 +68,5 @@ def delete_candidate_data(session: Session, candidate_id: uuid.UUID) -> None:
     session.query(ParsedCV).filter(ParsedCV.candidate_id == candidate_id).delete()
     session.query(CvEmbedding).filter(CvEmbedding.candidate_id == candidate_id).delete()
     session.query(PracticeReportRow).filter(PracticeReportRow.candidate_id == candidate_id).delete()
+    session.query(CareerPathRow).filter(CareerPathRow.candidate_id == candidate_id).delete()
     session.commit()

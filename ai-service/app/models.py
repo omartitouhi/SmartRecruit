@@ -52,6 +52,19 @@ class PracticeReportRow(Base):
     report: Mapped[dict] = mapped_column(_JSON)
 
 
+class CareerPathRow(Base):
+    """Métier visé par le candidat et étapes d'apprentissage faites (AI-CAREER-01). Lisible par lui seul.
+
+    Supprimé par lui, ou avec toutes ses données sur demande RGPD.
+    """
+
+    __tablename__ = "career_paths"
+
+    candidate_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    path: Mapped[dict] = mapped_column(_JSON)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class CvEmbedding(Base):
     """Sens d'un CV sous forme de vecteur (AI-SEARCH-01), recalculé quand le CV ou le modèle change.
 

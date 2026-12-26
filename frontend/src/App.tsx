@@ -19,6 +19,7 @@ import { VerifyEmailPage } from "./pages/auth/VerifyEmailPage";
 import { RegisterPage } from "./pages/auth/RegisterPage";
 import { ApplicationsPage } from "./pages/candidate/ApplicationsPage";
 import { CandidateDashboardPage } from "./pages/candidate/CandidateDashboardPage";
+import { CareerPathPage } from "./pages/candidate/CareerPathPage";
 import { CompanyPage } from "./pages/candidate/CompanyPage";
 import { CandidateProfilePage } from "./pages/candidate/CandidateProfilePage";
 import { JobDetailPage } from "./pages/candidate/JobDetailPage";
@@ -143,6 +144,7 @@ function App() {
           <Route path="candidate/match/:jobId" element={<MatchScorePage />} />
           <Route path="candidate/events" element={<EventsPage />} />
           <Route path="candidate/market" element={<MarketPage />} />
+          <Route path="candidate/career" element={<CareerPathPage />} />
           <Route path="candidate/practice" element={<PracticeReportsPage />} />
           <Route path="candidate/practice/reports/:reportId" element={<PracticeReportPage />} />
           <Route path="candidate/practice/:jobId" element={<PracticePage />} />
