@@ -168,7 +168,8 @@ Workflows annexes : **CodeQL** (Java, TypeScript, Python, GitHub Actions ; à ch
 | Kibana | http://kibana.172.201.107.188.nip.io | Data view `smartrecruit-*` |
 | Prod (modèle) | `values-prod.yaml`, `envs/prod.tfvars` | Cluster existant, TLS, secrets externes |
 
-Données de démonstration : `python backend/seed/seed_demo.py` (5 entreprises, 25 offres, 19 candidats avec CV analysés).
+Données de démonstration : `python backend/seed/seed_demo.py` (5 entreprises, 25 offres, 19 candidats avec CV analysés). `python backend/seed/seed_masse.py` y ajoute un an
+d'activité fictive (55 entreprises, 780 offres, 1 500 candidats, plus de 8 000 candidatures).
 Comptes de démo : `candidat@smartrecruit.test` et `recruteur@smartrecruit.test`, mot de passe `Motdepasse123`.
 
 ## 8. Tests et qualité

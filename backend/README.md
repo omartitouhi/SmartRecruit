@@ -24,6 +24,17 @@ administrateur : voir `.env.example` à la racine. Repartir d'une base vide : `d
 `python backend/seed/seed_volume.py` ajoute ensuite 3 000 offres publiées (`VOLUME=…` pour en changer le nombre), pour la
 recherche à fort volume et le test de charge.
 
+**Simuler une plateforme en activité** : `python backend/seed/seed_masse.py`, à lancer après `seed_demo.py` (et `seed_realiste.py`), ajoute
+un an d'activité fictive sans rien effacer : 55 entreprises, environ 250 recruteurs, 780 offres, 1 500 candidats avec leur CV et plus de
+8 000 candidatures avec leur suite (étapes, entretiens, évaluations, messages, propositions signées, arrivées, premiers entretiens, tests et
+exercices de code, avis, suivi d'offres externes). Les offres déjà publiées par les deux autres scripts reçoivent aussi des candidatures.
+- Durée : trois à dix minutes selon la machine. Un chargement interrompu reprend si on relance la commande ; une base déjà remplie ne change pas.
+- Aucun appel à OpenRouter pendant le chargement, même avec `AI_ENGINE=llm`, et aucun e-mail hors de MailHog. Ensuite, utiliser l'application avec
+  `AI_ENGINE=llm` (recommandations, recherche par le sens) appelle bien le modèle payant.
+- Entretien technique en live coding : `python backend/seed/seed_masse.py --entretien` rouvre une salle pour trois heures et affiche son adresse.
+  L'ouvrir dans deux navigateurs avec `recruteur@smartrecruit.test` et `candidat@smartrecruit.test`.
+- `python backend/seed/seed_masse.py --supprimer` retire ces données et rien d'autre.
+
 ## Tests
 
 - **Par service** : `mvn test` dans chaque module (H2 en mémoire, services voisins simulés).
