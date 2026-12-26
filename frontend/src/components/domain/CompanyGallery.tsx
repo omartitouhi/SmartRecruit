@@ -19,8 +19,10 @@ export function CompanyGallery({ photos, companyName }: { photos: CompanyPhoto[]
   const go = (delta: number) => setOpen((i) => (i === null ? i : (i + delta + photos.length) % photos.length));
 
   function onKeyDown(e: KeyboardEvent) {
-    if (e.key === 'ArrowRight') go(1);
-    else if (e.key === 'ArrowLeft') go(-1);
+    // In Arabic, the next photo is on the left.
+    const forward = document.documentElement.dir === 'rtl' ? -1 : 1;
+    if (e.key === 'ArrowRight') go(forward);
+    else if (e.key === 'ArrowLeft') go(-forward);
   }
 
   return (

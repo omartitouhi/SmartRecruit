@@ -123,7 +123,7 @@ function ReviewCard({ review, companyName, onDone }: { review: ModeratedReview; 
           {review.reportReason}
         </Alert>
       )}
-      <p className="reviews__comment">{review.comment}</p>
+      <p className="reviews__comment" translate="no">{review.comment}</p>
       <dl className="reviews__criteria">
         {REVIEW_CRITERIA.map(({ key, label }) => (
           <div key={key}>

@@ -29,7 +29,7 @@
   gap: var(--space-4);
   padding: var(--space-5);
   border-radius: 24px;
-  text-align: left;
+  text-align: start;
 }
 
 .stat__icon {
@@ -271,7 +271,7 @@
 .donut__share,
 .barlist__value {
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  text-align: end;
 }
 
 .donut__value,
@@ -322,7 +322,7 @@
 }
 
 .funnel__rate {
-  padding-right: var(--space-2);
+  padding-inline-end: var(--space-2);
   font-size: var(--text-xs);
   color: var(--muted);
 }
@@ -360,7 +360,7 @@
 }
 
 .barlist__value {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .barlist__track,
@@ -405,7 +405,8 @@
 .columns {
   position: relative;
   margin-top: var(--space-6);
-  padding: 0 0 28px 28px;
+  padding-block: 0 28px;
+  padding-inline: 28px 0;
 }
 
 .columns__grid {
@@ -415,14 +416,14 @@
 
 .columns__line {
   position: absolute;
-  right: 0;
-  left: 0;
+  inset-inline-end: 0;
+  inset-inline-start: 0;
   border-top: 1px solid var(--viz-grid);
 }
 
 .columns__line > span {
   position: absolute;
-  right: calc(100% + 10px);
+  inset-inline-end: calc(100% + 10px);
   transform: translateY(-50%);
   font-size: 12px;
   font-variant-numeric: tabular-nums;

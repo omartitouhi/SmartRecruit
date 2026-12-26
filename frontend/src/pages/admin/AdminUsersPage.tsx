@@ -121,7 +121,7 @@ export function AdminUsersPage() {
                         <Tag tone={ACCOUNT_STATUS[user.status].tone}>{ACCOUNT_STATUS[user.status].label}</Tag>
                       </td>
                       <td className="muted">{formatDateShort(user.createdAt)}</td>
-                      <td style={{ textAlign: 'right' }}>
+                      <td style={{ textAlign: 'end' }}>
                         {user.status !== 'DELETED' && (
                           <Button
                             variant="ghost"

@@ -109,7 +109,7 @@ function Review({ review }: { review: PublicReview }) {
         <Stars value={marks.reduce((a, b) => a + b, 0) / marks.length} />
         <span className="muted">{formatDate(review.createdAt)}</span>
       </p>
-      <p className="reviews__comment">{review.comment}</p>
+      <p className="reviews__comment" translate="no">{review.comment}</p>
       {state === 'idle' && (
         <Button variant="quiet" onClick={() => setState('writing')}>
           Signaler cet avis

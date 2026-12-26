@@ -35,7 +35,7 @@ export function ReviewPanel({ applicationId, companyName, review, onPosted }: {
         <p>
           <Tag tone={status.tone}>{status.label}</Tag>
         </p>
-        <p className="reviews__comment">{review.comment}</p>
+        <p className="reviews__comment" translate="no">{review.comment}</p>
         {review.status === 'PENDING' && <p className="muted">Il apparaîtra, sans votre nom, une fois relu par l’administration.</p>}
         {review.moderationReason && <p className="muted">Motif : {review.moderationReason}</p>}
       </>

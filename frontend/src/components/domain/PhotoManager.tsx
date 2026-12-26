@@ -137,10 +137,10 @@ export function PhotoManager({ companyId, photos, onChange }: {
               <img src={assetUrl(photo.url)} alt={`Photo ${i + 1}`} draggable={false} />
               <span className="photo-manager__actions">
                 <Button variant="quiet" data-move="previous" disabled={busy || i === 0} aria-label={`Avancer la photo ${i + 1}`} title="Avancer" onClick={() => moveByButton(i, -1)}>
-                  ←
+                  <span className="flip-rtl">←</span>
                 </Button>
                 <Button variant="quiet" data-move="next" disabled={busy || i === shown.length - 1} aria-label={`Reculer la photo ${i + 1}`} title="Reculer" onClick={() => moveByButton(i, 1)}>
-                  →
+                  <span className="flip-rtl">→</span>
                 </Button>
                 <Button
                   variant="quiet"

@@ -107,7 +107,7 @@ textarea {
 
 .skip-link {
   position: absolute;
-  left: var(--space-4);
+  inset-inline-start: var(--space-4);
   top: -48px;
   z-index: var(--z-toast);
   background: var(--strong);
@@ -164,4 +164,61 @@ textarea {
 /* Focused by the application on page change, not by the user: no ring around the whole page. */
 #main:focus {
   outline: none;
+}
+
+/* Arabic interface (FE-UI-05). What is written from left to right stays so: codes, links, e-mails, numbers with a sign. */
+[dir='rtl'] :is(input[type='email'], input[type='url'], input[type='tel'], input[type='password'], code, pre, .cm-editor) {
+  direction: ltr;
+  text-align: end;
+}
+
+[dir='rtl'] :is(pre, .cm-editor) {
+  text-align: start;
+}
+
+/* A text typed by someone follows its own language. */
+[dir='rtl'] :is(.prewrap, textarea, [translate='no']) {
+  unicode-bidi: plaintext;
+}
+
+/* No letter spacing in Arabic: it would break the joined letters. */
+[dir='rtl'] * {
+  letter-spacing: 0 !important;
+}
+
+[dir='rtl'] .select {
+  background-position: left 12px center;
+}
+
+/* Written by people or by the backend, often in French: each line follows the direction of its own words. */
+[dir='rtl'] :is(.criterion__text, .ai-summary li, .cover-letter__text, .offer-letter, .reviews__comment, .company-intro__text, .job-description__text, .chat__msg p) {
+  unicode-bidi: plaintext;
+}
+
+/* Arrows drawn for a text read from left to right. */
+[dir='rtl'] .flip-rtl {
+  display: inline-block;
+  transform: scaleX(-1);
+}
+
+.lang-select {
+  min-height: 40px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--strong);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.lang-select:hover {
+  background: var(--hover);
+}
+
+.lang-select option {
+  background: var(--surface, #fff);
+  color: var(--strong);
 }

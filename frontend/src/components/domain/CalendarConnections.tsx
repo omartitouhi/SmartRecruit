@@ -102,7 +102,7 @@ function CalendarRow({ connection, busy, disabled, onConnect, onDisconnect }: {
         </span>
         <span className="muted">{describe(connection)}</span>
       </span>
-      <span className="toolbar" style={{ marginLeft: 'auto' }}>
+      <span className="toolbar" style={{ marginInlineStart: 'auto' }}>
         {status === 'CONNECTED' && (
           <Button variant="ghost" loading={busy} disabled={disabled} onClick={onDisconnect}>
             Déconnecter
