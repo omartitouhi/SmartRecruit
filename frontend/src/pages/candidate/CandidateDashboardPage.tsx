@@ -2,9 +2,11 @@ import { Link } from 'react-router-dom';
 import { applicationsApi } from '../../api/applications';
 import { candidatesApi } from '../../api/candidates';
 import { jobsApi } from '../../api/jobs';
+import { StatTile } from '../../components/charts/StatTile';
 import { CompletenessCard } from '../../components/domain/CompletenessCard';
 import { SalaryEstimateCard } from '../../components/domain/SalaryEstimateCard';
 import { JobMeta } from '../../components/domain/JobMeta';
+import { StatusBreakdown } from '../../components/domain/StatusBreakdown';
 import { ButtonLink } from '../../components/ui/Button';
 import { ScoreChip } from '../../components/ui/ScoreBreakdown';
 import { Alert, EmptyState, ErrorState, Skeleton, SkeletonRows } from '../../components/ui/States';
@@ -12,7 +14,7 @@ import { toUiError } from '../../lib/errors';
 import { formatDateTimeLong, formatDuration, formatInt, formatScore, INTERVIEW_MODE_LABEL } from '../../lib/format';
 import { canJoinRoom, interviewState, isLink, roomPath } from '../../lib/interview';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
-import type { Application, Interview } from '../../types';
+import { FUNNEL_STATUSES, type Application, type ApplicationsByStatus, type Interview } from '../../types';
 
 const ACTIVE: Application['status'][] = ['RECEIVED', 'IN_REVIEW', 'INTERVIEW'];
 const RECOMMENDED_SHOWN = 3;
@@ -43,6 +45,10 @@ async function loadUpcoming(applications: Application[]): Promise<UpcomingRow[]>
     title: jobs[i]?.title ?? null,
     companyName: jobs[i]?.companyName ?? null,
   }));
+}
+
+function countByStatus(applications: Application[]) {
+  return Object.fromEntries(FUNNEL_STATUSES.map((s) => [s, applications.filter((a) => a.status === s).length])) as ApplicationsByStatus;
 }
 
 /** FE-DASH-01 : où j'en suis (candidatures actives, dernier score) et ce que je devrais regarder ensuite. */
@@ -87,54 +93,54 @@ export function CandidateDashboardPage() {
         </div>
       )}
 
-      {profile.data && <CompletenessCard profile={profile.data} />}
-
       {applications.error ? (
         <ErrorState error={applications.error} onRetry={applications.reload} />
       ) : (
         <div className="tiles">
-          <div className="panel tile">
-            <p className="tile__label">Candidatures actives</p>
-            <p className="tile__value">{applications.loading ? <Skeleton width={48} height={32} /> : formatInt(active)}</p>
-            <Link className="text-link" to="/candidate/applications">
-              Voir mes candidatures
-            </Link>
-          </div>
-          <div className="panel tile">
-            <p className="tile__label">Dernier score</p>
-            <p className="tile__value">
-              {applications.loading ? (
-                <Skeleton width={48} height={32} />
-              ) : lastScore === undefined ? (
-                '—'
-              ) : (
-                <>
-                  {formatScore(lastScore)}
-                  <span className="tile__unit"> / 100</span>
-                </>
-              )}
-            </p>
-          </div>
-          <div className="panel tile">
-            <p className="tile__label">Offres recommandées</p>
-            <p className="tile__value">
-              {recommendations.loading ? <Skeleton width={48} height={32} /> : formatInt(recommendations.data?.length ?? 0)}
-            </p>
-            <Link className="text-link" to="/candidate/recommendations">
-              Voir les recommandations
-            </Link>
-          </div>
-          <div className="panel tile">
-            <p className="tile__label">Offres en favori</p>
-            <p className="tile__value">
-              {saved.loading ? <Skeleton width={48} height={32} /> : saved.error ? '—' : formatInt(saved.data?.length ?? 0)}
-            </p>
-            <Link className="text-link" to="/candidate/saved">
-              Voir mes favoris
-            </Link>
-          </div>
+          <StatTile
+            icon="send"
+            label="Candidatures actives"
+            value={applications.loading ? <Skeleton width={48} height={32} /> : formatInt(active)}
+            detail={
+              <Link className="text-link" to="/candidate/applications">
+                Voir mes candidatures
+              </Link>
+            }
+          />
+          <StatTile
+            icon="gauge"
+            label="Dernier score"
+            value={applications.loading ? <Skeleton width={48} height={32} /> : lastScore === undefined ? '—' : formatScore(lastScore)}
+            unit={lastScore === undefined ? undefined : '/ 100'}
+            detail="Votre candidature la plus récente"
+          />
+          <StatTile
+            icon="star"
+            label="Offres recommandées"
+            value={recommendations.loading ? <Skeleton width={48} height={32} /> : formatInt(recommendations.data?.length ?? 0)}
+            detail={
+              <Link className="text-link" to="/candidate/recommendations">
+                Voir les recommandations
+              </Link>
+            }
+          />
+          <StatTile
+            icon="heart"
+            label="Offres en favori"
+            value={saved.loading ? <Skeleton width={48} height={32} /> : saved.error ? '—' : formatInt(saved.data?.length ?? 0)}
+            detail={
+              <Link className="text-link" to="/candidate/saved">
+                Voir mes favoris
+              </Link>
+            }
+          />
         </div>
       )}
+
+      <div className="dash-charts dash-charts--even">
+        {list.some((a) => a.status !== 'WITHDRAWN') && <StatusBreakdown byStatus={countByStatus(list)} />}
+        {profile.data && <CompletenessCard profile={profile.data} />}
+      </div>
 
       {upcoming.data && upcoming.data.length > 0 && (
         <section className="stack" aria-labelledby="interviews-title" style={{ marginTop: 'var(--space-7, var(--space-6))' }}>

@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { candidatesApi } from '../../api/candidates';
 import { dashboardApi } from '../../api/dashboard';
+import { BarList } from '../../components/charts/BarList';
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/Field';
 import { EmptyState, ErrorState, PageSkeleton } from '../../components/ui/States';
 import { Tag } from '../../components/ui/Tag';
-import { CONTRACT_LABEL, formatInt, pluralize } from '../../lib/format';
+import { CONTRACT_LABEL, pluralize } from '../../lib/format';
 import { nameKey } from '../../lib/skills';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 import type { ContractType, MarketCount } from '../../types';
@@ -47,36 +48,31 @@ export function MarketPage() {
       ) : (
         <div className="stack">
           <p className="muted">{pluralize(market.data.offers, 'offre')} prises en compte.</p>
-          <Bars title="Compétences les plus demandées" counts={market.data.skills} owned={(name) => owned.has(nameKey(name))} />
-          <Bars title="Contrats" counts={market.data.contracts.map((c) => ({ ...c, name: CONTRACT_LABEL[c.name as ContractType] ?? c.name }))} />
-          <Bars title="Villes" counts={market.data.cities} />
+          <div className="dash-charts dash-charts--market">
+            <Bars title="Compétences les plus demandées" counts={market.data.skills} owned={(name) => owned.has(nameKey(name))} columns />
+            <div className="stack">
+              <Bars title="Contrats" counts={market.data.contracts.map((c) => ({ ...c, name: CONTRACT_LABEL[c.name as ContractType] ?? c.name }))} />
+              <Bars title="Villes" counts={market.data.cities} />
+            </div>
+          </div>
         </div>
       )}
     </div>
   );
 }
 
-function Bars({ title, counts, owned }: { title: string; counts: MarketCount[]; owned?: (name: string) => boolean }) {
-  const max = Math.max(1, ...counts.map((c) => c.offers));
+function Bars({ title, counts, owned, columns }: { title: string; counts: MarketCount[]; owned?: (name: string) => boolean; columns?: boolean }) {
   return (
     <section className="panel chart" aria-label={title}>
       <h2 className="panel__title">{title}</h2>
-      <ul className="hbars">
-        {counts.map((c) => {
+      <p className="panel__sub">Nombre d’offres</p>
+      <BarList
+        columns={columns}
+        items={counts.map((c) => {
           const mine = owned?.(c.name);
-          return (
-            <li key={c.name} className="hbars__row">
-              <span className="hbars__label">{c.name}</span>
-              <span className="hbars__track">
-                <span className={`hbars__bar hbars__bar--${mine ? 'green' : 'blue'}`} style={{ width: `${(c.offers / max) * 100}%` }} />
-                <span className="hbars__value">
-                  {formatInt(c.offers)} {mine && <Tag tone="green">Dans votre profil</Tag>}
-                </span>
-              </span>
-            </li>
-          );
+          return { key: c.name, label: c.name, value: c.offers, highlighted: mine, note: mine && <Tag tone="green">Dans votre profil</Tag> };
         })}
-      </ul>
+      />
     </section>
   );
 }

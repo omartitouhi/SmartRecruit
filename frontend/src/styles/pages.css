@@ -1364,26 +1364,6 @@ aside .alert {
   font-size: 1.5rem;
 }
 
-.hbars__bar--grey {
-  background: var(--faint);
-}
-
-.hbars__bar--blue {
-  background: var(--blue-ink);
-}
-
-.hbars__bar--yellow {
-  background: var(--yellow-ink);
-}
-
-.hbars__bar--green {
-  background: var(--green-ink);
-}
-
-.hbars__bar--red {
-  background: var(--red-ink);
-}
-
 /* Ranking: filters + list/pipeline switch, team notes */
 .ranking-bar {
   display: flex;

@@ -306,11 +306,6 @@
   height: 14px;
 }
 
-.hbars__bar--grey { background: var(--faint); }
-.hbars__bar--blue { background: var(--meter); }
-.hbars__bar--yellow { background: #d98a1f; }
-.hbars__bar--green { background: #2e9e52; }
-.hbars__bar--red { background: #d9453b; }
 
 /* Scores read as tinted pills in the mono face, coloured by band */
 .score-chip {

@@ -4,14 +4,17 @@ import { applicationsApi } from '../../api/applications';
 import { candidatesApi, fullName } from '../../api/candidates';
 import { dashboardApi } from '../../api/dashboard';
 import { jobsApi } from '../../api/jobs';
+import { StatTile } from '../../components/charts/StatTile';
+import { StatTilesSkeleton } from '../../components/charts/StatTilesSkeleton';
 import { AvailableTag } from '../../components/domain/AvailableTag';
-import { Funnel } from '../../components/domain/Funnel';
+import { CandidateAvatar } from '../../components/domain/CandidateAvatar';
 import { HiringFunnelPanel } from '../../components/domain/HiringFunnelPanel';
 import { NoCompany } from '../../components/domain/NoCompany';
 import { PeriodFilter } from '../../components/domain/PeriodFilter';
+import { StatusBreakdown } from '../../components/domain/StatusBreakdown';
 import { ButtonLink } from '../../components/ui/Button';
 import { ScoreChip } from '../../components/ui/ScoreBreakdown';
-import { EmptyState, ErrorState, PageSkeleton, Skeleton, SkeletonRows } from '../../components/ui/States';
+import { EmptyState, ErrorState, PageSkeleton, SkeletonRows } from '../../components/ui/States';
 import { ApplicationStatusTag, Tag } from '../../components/ui/Tag';
 import {
   daysUntil,
@@ -116,17 +119,17 @@ function Dashboard({ company }: { company: Company }) {
   const agenda = useAsync(loadAgenda, [company.id]);
   const closing = useAsync(loadClosingSoon, [company.id]);
 
-  const tiles = stats.data && [
-    { label: 'Offres publiées', value: formatInt(stats.data.publishedJobs) },
-    { label: 'Candidatures reçues', value: formatInt(stats.data.applicationsReceived) },
-    { label: 'Candidatures acceptées', value: formatInt(stats.data.acceptedApplications) },
-    { label: 'Taux d’acceptation', value: stats.data.acceptanceRate === null ? '—' : formatRate(stats.data.acceptanceRate) },
-  ];
+  const figures = stats.data;
   // EXT-DASH-01: each figure is null when its source service is down.
-  const pace = stats.data && [
-    { label: 'Délai moyen de décision', value: stats.data.averageDecisionDays == null ? '—' : formatDays(stats.data.averageDecisionDays) },
-    { label: 'Entretiens à venir', value: stats.data.upcomingInterviews == null ? '—' : formatInt(stats.data.upcomingInterviews) },
-    { label: 'Offres bientôt clôturées', value: stats.data.jobsClosingSoon == null ? '—' : formatInt(stats.data.jobsClosingSoon) },
+  const pace = figures && [
+    { icon: 'clock' as const, label: 'Délai moyen de décision', value: figures.averageDecisionDays == null ? '—' : formatDays(figures.averageDecisionDays) },
+    { icon: 'calendar' as const, label: 'Entretiens à venir', value: figures.upcomingInterviews == null ? '—' : formatInt(figures.upcomingInterviews) },
+    {
+      icon: 'hourglass' as const,
+      label: 'Offres bientôt clôturées',
+      value: figures.jobsClosingSoon == null ? '—' : formatInt(figures.jobsClosingSoon),
+      attention: Boolean(figures.jobsClosingSoon),
+    },
   ];
 
   return (
@@ -151,43 +154,33 @@ function Dashboard({ company }: { company: Company }) {
       {stats.error ? (
         <ErrorState error={stats.error} onRetry={stats.reload} />
       ) : (
-        <div className="tiles">
-          {(tiles ?? Array.from({ length: 4 }, () => null)).map((t, i) => (
-            <div className="panel tile" key={t?.label ?? i}>
-              {t ? (
-                <>
-                  <p className="tile__label">{t.label}</p>
-                  <p className="tile__value">{t.value}</p>
-                </>
-              ) : (
-                <>
-                  <Skeleton width="50%" />
-                  <Skeleton width="40%" height={36} style={{ marginTop: 12 }} />
-                </>
-              )}
+        <>
+          <div className="tiles">
+            {figures ? (
+              <>
+                <StatTile icon="briefcase" label="Offres publiées" value={formatInt(figures.publishedJobs)} />
+                <StatTile icon="inbox" label="Candidatures reçues" value={formatInt(figures.applicationsReceived)} />
+                <StatTile icon="check" label="Candidatures acceptées" value={formatInt(figures.acceptedApplications)} />
+                <StatTile icon="percent" label="Taux d’acceptation" value={figures.acceptanceRate === null ? '—' : formatRate(figures.acceptanceRate)} />
+              </>
+            ) : (
+              <StatTilesSkeleton />
+            )}
+          </div>
+          {pace && (
+            <div className="tiles tiles--three tiles--next">
+              {pace.map((t) => (
+                <StatTile key={t.label} compact {...t} />
+              ))}
             </div>
-          ))}
-        </div>
+          )}
+        </>
       )}
 
-      {pace && (
-        <div className="tiles tiles--three" style={{ marginTop: 'var(--space-3)' }}>
-          {pace.map((t) => (
-            <div className="panel tile" key={t.label}>
-              <p className="tile__label">{t.label}</p>
-              <p className="tile__value tile__value--sm">{t.value}</p>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {stats.data?.applicationsByStatus && (
-        <div style={{ marginTop: 'var(--space-5)' }}>
-          <Funnel byStatus={stats.data.applicationsByStatus} />
-        </div>
-      )}
-
-      <HiringFunnelPanel companyId={company.id} />
+      <div className="dash-charts">
+        {figures?.applicationsByStatus && <StatusBreakdown byStatus={figures.applicationsByStatus} />}
+        <HiringFunnelPanel companyId={company.id} />
+      </div>
 
       <div className="dash-columns">
         <section className="stack" aria-labelledby="agenda-title">
@@ -296,8 +289,12 @@ function Dashboard({ company }: { company: Company }) {
                   {top.data.map(({ application, jobId, jobTitle, candidate }) => (
                     <tr key={application.id}>
                       <td>
-                        <span className="cell-strong">{candidate ? fullName(candidate) : 'Profil indisponible'}</span>{' '}
-                        <AvailableTag candidate={candidate} />
+                        <span className="candidate-cell">
+                          <CandidateAvatar candidate={candidate} />
+                          <span>
+                            <span className="cell-strong">{candidate ? fullName(candidate) : 'Profil indisponible'}</span> <AvailableTag candidate={candidate} />
+                          </span>
+                        </span>
                       </td>
                       <td>{jobTitle}</td>
                       <td>

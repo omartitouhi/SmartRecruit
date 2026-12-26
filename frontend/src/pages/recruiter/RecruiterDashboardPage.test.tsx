@@ -126,7 +126,7 @@ describe('hiring funnel (FE-DASH-03)', () => {
     const panel = await region('Passage entre les étapes');
     const [received, met] = await panel.findAllByRole('listitem');
     expect(received).toHaveTextContent(/10$/);
-    expect(met).toHaveTextContent(/4 · 40 % de l’étape précédente/);
+    expect(met).toHaveTextContent(/4\s*40 % de l’étape précédente/);
     expect(panel.getByText(/Délai moyen d’embauche : 12,5 jours. Non retenues : 3./)).toBeInTheDocument();
     expect(panel.getByRole('button', { name: 'Exporter en CSV' })).toBeDisabled();
   });
