@@ -1096,3 +1096,22 @@ profils, personne d'autre ne les voit.
 - **Classement** : règles du matching (§4.1), sans LLM.
 - **Vie privée** : le fichier n'est pas gardé ; le profil est effacé deux ans après l'import. Aucun compte n'est créé : le recruteur écrit depuis sa messagerie, avec le
   lien de l'offre (`?src=invitation`).
+
+### 7.24 Messages au vivier — user-service (`BE-CAMP-01`, `BE-CAMP-02`, `FE-CAMP-01`, `FE-CAMP-02`)
+
+| Méthode et chemin | Rôle | Réponse |
+|---|---|---|
+| `GET /api/v1/users/talent-campaigns` | RECRUITER | `Campaign[]`, les 100 derniers messages de l'entreprise |
+| `POST /api/v1/users/talent-campaigns` `{listId, tag, jobId, subject, message}` | RECRUITER | 201 `{campaign, skipped}` ; 404 liste inconnue, 409 s'il ne reste personne à qui écrire |
+| `GET /api/v1/users/talent-campaigns/{id}/recipients` | RECRUITER | `[{id, candidate: CandidateSearchResult\|null, readAt, reply, replyText, repliedAt}]`, les partants d'abord |
+| `GET /api/v1/users/candidates/me/company-messages` | CANDIDATE | `[{id, companyId, company, subject, message, jobId, sentAt, readAt, reply, replyText, repliedAt}]` |
+| `PUT /api/v1/users/candidates/me/company-messages/{id}/read` | CANDIDATE | 204 |
+| `PUT /api/v1/users/candidates/me/company-messages/{id}/reply` `{reply: INTERESTED\|DECLINED, text}` | CANDIDATE | 204 ; la réponse peut être changée |
+
+`Campaign` = `{id, listName, tag, jobId, subject, message, sentAt, recipients, read, interested, declined}`.
+
+- **Personnalisation** : `{prenom}` est remplacé par le prénom du candidat quand il lit le message.
+- **Un message par semaine** : un candidat déjà contacté par l'entreprise depuis moins de sept jours est laissé de côté et compté dans `skipped`.
+- **Vie privée** : seuls les candidats visibles dans la CVthèque reçoivent le message ; `candidate` devient null dès qu'ils se masquent. Les messages reçus sont exportés
+  (`companyMessages`) et effacés avec le compte.
+- **Notifications** : `COMPANY_MESSAGE` au candidat, `CAMPAIGN_REPLY` à l'auteur du message quand la réponse change.

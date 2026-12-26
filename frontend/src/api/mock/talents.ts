@@ -24,10 +24,10 @@ export function searchResult(profile: CandidateProfile): CandidateSearchResult {
   };
 }
 
-const findable = (companyId: string, profile: CandidateProfile | undefined): profile is CandidateProfile =>
+export const findable = (companyId: string, profile: CandidateProfile | undefined): profile is CandidateProfile =>
   Boolean(profile?.visibility?.searchable) && !hiddenFromCompany(companyId, profile!.id);
 
-function myCompanyId() {
+export function myCompanyId() {
   const company = recruiterCompany(requireRole('RECRUITER').id);
   if (!company) throw new HttpError(403, 'Rattachez-vous d’abord à une entreprise.');
   return company.id;
