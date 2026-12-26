@@ -12,7 +12,8 @@ from app.core.database import get_session, init_db
 from app.core.errors import register_error_handlers
 from app.core.tracing import TraceMiddleware, configure_logging
 from app.messaging import start_consumer
-from app.routers import applications, candidate_data, career, coaching, copilot, cv_imports, cv_parsing, external_jobs, first_interview, interview, job_analysis, job_assistant, matching, recommendation, skill_gap, skills, talent_search, video_practice
+from app.routers import applications, candidate_data, career, coaching, copilot, cv_imports, cv_parsing, external_jobs, first_interview, interview, job_analysis, job_assistant, matching, recommendation, skill_gap, skills, talent_search, usage, video_practice
+from app.services.llm_usage import UsageMiddleware
 
 
 configure_logging()
@@ -54,9 +55,11 @@ app.include_router(video_practice.router, prefix=API_PREFIX)
 app.include_router(external_jobs.router, prefix=API_PREFIX)
 app.include_router(copilot.router, prefix=API_PREFIX)
 app.include_router(talent_search.router, prefix=API_PREFIX)
+app.include_router(usage.router, prefix=API_PREFIX)
 
 register_error_handlers(app)
 app.add_middleware(TraceMiddleware)
+app.add_middleware(UsageMiddleware)
 
 # Métriques Prometheus sur /metrics (lues par le ServiceMonitor du chart Helm smartrecruit).
 # Les sondes Kubernetes sont exclues pour ne pas fausser le trafic mesuré.

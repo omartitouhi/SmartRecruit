@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, LargeBinary, String, Text, Uuid
+from sqlalchemy import JSON, DateTime, Float, LargeBinary, String, Text, Uuid
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -97,3 +97,18 @@ class CvEmbedding(Base):
     text_sha256: Mapped[str] = mapped_column(String(64))
     # Nombres de 4 octets, vecteur de longueur 1.
     vector: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class LlmCall(Base):
+    """Un appel à OpenRouter (AI-USAGE-01) : combien il a consommé, pour quoi, jamais pour qui."""
+
+    __tablename__ = "llm_calls"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    called_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    feature: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str] = mapped_column(String(100))
+    failed: Mapped[bool] = mapped_column()
+    prompt_tokens: Mapped[int] = mapped_column()
+    completion_tokens: Mapped[int] = mapped_column()
+    cost: Mapped[float] = mapped_column(Float)

@@ -162,6 +162,10 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   OFFER_LETTER_WITHDRAWN: 'Proposition d’embauche retirée',
   OFFER_LETTER_SIGNED: 'Proposition d’embauche signée',
   HIRING_DOCUMENT_VIEWED: 'Document d’arrivée consulté',
+  FEATURE_ENABLED: 'Fonctionnalité activée',
+  FEATURE_DISABLED: 'Fonctionnalité désactivée',
+  ANNOUNCEMENT_PUBLISHED: 'Annonce publiée',
+  ANNOUNCEMENT_REMOVED: 'Annonce supprimée',
   JOB_REPORTS_DISMISSED: 'Signalements d’offre rejetés',
   SUPPORT_REQUEST_HANDLED: 'Demande au support traitée',
   APPLICATIONS_EXPORTED: 'Candidatures exportées',
@@ -213,6 +217,9 @@ export function formatSize(bytes: number) {
 
 /** 78.5 → « 78,5 » */
 export const formatScore = (n: number) => decimal.format(n);
+const dollars = new Intl.NumberFormat(LOCALE, { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Coût en dollars ; « moins de 0,01 » plutôt que zéro. */
+export const formatDollars = (n: number) => (n > 0 && n < 0.01 ? `< ${dollars.format(0.01)}` : dollars.format(n));
 export const formatInt = (n: number) => integer.format(n);
 export const formatDate = (iso: string | null | undefined) => (iso ? dateLong.format(new Date(iso)) : '—');
 export const formatDateShort = (iso: string | null | undefined) => (iso ? dateShort.format(new Date(iso)) : '—');

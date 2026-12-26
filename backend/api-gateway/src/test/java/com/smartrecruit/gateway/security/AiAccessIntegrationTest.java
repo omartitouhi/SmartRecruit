@@ -319,6 +319,15 @@ class AiAccessIntegrationTest {
         assertThat(HITS.get()).isEqualTo(2);
     }
 
+    /** AI-USAGE-01. */
+    @Test
+    void theUsageOfTheLlmIsForAdminsOnly() throws Exception {
+        assertThat(call("GET", "/api/v1/ai/usage", bearer(candidate, "ADMIN"), null).statusCode()).isEqualTo(200);
+        for (String role : List.of("CANDIDATE", "RECRUITER")) {
+            assertThat(call("GET", "/api/v1/ai/usage", bearer(candidate, role), null).statusCode()).isEqualTo(403);
+        }
+    }
+
     @Test
     void internalEndpointsAreForbiddenEvenForAdmin() throws Exception {
         List<String> tokens = List.of(bearer(candidate, "CANDIDATE"), bearer(UUID.randomUUID(), "ADMIN"));

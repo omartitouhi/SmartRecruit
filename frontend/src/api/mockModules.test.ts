@@ -36,6 +36,7 @@ async function loadApis() {
     ['applications', (await import('./pipelines')).pipelinesApi, (await import('./pipelines')).httpPipelinesApi],
     ['applications', (await import('./reviews')).reviewsApi, (await import('./reviews')).httpReviewsApi],
     ['dashboard', (await import('./dashboard')).dashboardApi, (await import('./dashboard')).httpDashboardApi],
+    ['dashboard', (await import('./control')).controlApi, (await import('./control')).httpControlApi],
     ['dashboard', (await import('./support')).supportApi, (await import('./support')).httpSupportApi],
   ] as const;
 }

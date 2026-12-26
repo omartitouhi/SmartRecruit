@@ -50,6 +50,8 @@ public class AiAccessFilter extends OncePerRequestFilter {
             "/api/v1/ai/copilot/chat");
     /** AI-COPILOT-01: tells a recruiter whether an LLM is configured. */
     private static final String COPILOT_STATUS = "/api/v1/ai/copilot/status";
+    /** AI-USAGE-01: calls and cost of the LLM, for the admins. */
+    private static final String USAGE = "/api/v1/ai/usage";
     /** AI-JOB-05: aggregated over the offers, no personal data: any signed-in user. */
     private static final String SALARY_ESTIMATE = "/api/v1/ai/salary/estimate";
     /** AI-INT-02, AI-CHAT-01: candidates only; the ai-service reads their id from the identity header, not from the body. */
@@ -114,7 +116,8 @@ public class AiAccessFilter extends OncePerRequestFilter {
 
         if ("GET".equals(request.getMethod())) {
             if (VIDEO_PRACTICE_STATUS.equals(uri) && "CANDIDATE".equals(role)
-                    || COPILOT_STATUS.equals(uri) && "RECRUITER".equals(role)) {
+                    || COPILOT_STATUS.equals(uri) && "RECRUITER".equals(role)
+                    || USAGE.equals(uri) && "ADMIN".equals(role)) {
                 chain.doFilter(request, response);
                 return;
             }

@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { HOME_BY_ROLE, useAuth } from '../../auth/context';
 import { ButtonLink } from '../ui/Button';
+import { AnnouncementBar } from './AnnouncementBar';
 import { Brand, DemoBanner, Footer } from './Brand';
 import { LanguageToggle } from './LanguageToggle';
 import { ThemeToggle } from './ThemeToggle';
@@ -49,6 +50,7 @@ export function PublicLayout() {
         </div>
       </header>
       <main id="main" className="main" tabIndex={-1}>
+        <AnnouncementBar />
         <Outlet />
       </main>
       <Footer />

@@ -10,17 +10,19 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.TreeMap;
 
-/** Current value of every flag: configured defaults overlaid with the optional, hot-reloaded override file. */
+/** Current value of every flag: configured defaults, then the optional hot-reloaded file, then what an admin chose on screen. */
 @Component
 public class FeatureFlags {
 
     private final FeatureFlagProperties properties;
+    private final FeatureSwitches switches;
     private final Path file;
     private volatile long loadedAt = Long.MIN_VALUE;
     private volatile Map<String, Boolean> overrides = Map.of();
 
-    public FeatureFlags(FeatureFlagProperties properties) {
+    public FeatureFlags(FeatureFlagProperties properties, FeatureSwitches switches) {
         this.properties = properties;
+        this.switches = switches;
         this.file = properties.file() == null || properties.file().isBlank() ? null : Path.of(properties.file());
     }
 
@@ -32,6 +34,7 @@ public class FeatureFlags {
         reloadIfChanged();
         Map<String, Boolean> merged = new TreeMap<>(properties.flags());
         merged.putAll(overrides);
+        merged.putAll(switches.current());
         return merged;
     }
 

@@ -125,7 +125,7 @@ export function AdminAuditPage() {
                       <td className="muted num">{formatDateTime(entry.timestamp)}</td>
                       <td className="cell-strong">{AUDIT_ACTION_LABEL[entry.action] ?? entry.action}</td>
                       <td>
-                        {entry.resourceType} <span className="muted id">{entry.resourceId.slice(0, 8)}</span>
+                        {entry.resourceType} <span className="muted id">{entry.resourceId?.slice(0, 8)}</span>
                       </td>
                       <td>
                         <button type="button" className="text-link id" title="Filtrer sur cet auteur" onClick={() => {

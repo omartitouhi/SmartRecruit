@@ -32,6 +32,7 @@ import {
   WORK_MODE_LABEL,
 } from '../../lib/format';
 import { offerBenefits } from '../../lib/offerLists';
+import { useFeatureFlag } from '../../lib/featureFlags';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 import type { ApplicationStatus } from '../../types';
 
@@ -46,6 +47,7 @@ export function JobDetailPage({ audience = 'candidate' }: { audience?: Audience 
     [companyId],
   );
   const [applied, setApplied] = useState<ApplicationStatus | null>(null);
+  const practice = useFeatureFlag('ai-practice');
   useDocumentTitle(job.data?.title ?? 'Offre');
 
   if (job.error) {
@@ -156,7 +158,7 @@ export function JobDetailPage({ audience = 'candidate' }: { audience?: Audience 
             Voir mon score expliqué
           </Link>
         )}
-        {audience === 'candidate' && (
+        {audience === 'candidate' && practice && (
           <Link className="text-link" to={`/candidate/practice/${offer.id}`}>
             M’entraîner à l’entretien
           </Link>

@@ -6,6 +6,7 @@ import { initials, ROLE_LABEL } from '../../lib/format';
 import type { Role } from '../../types';
 import { AssistantChat } from '../domain/AssistantChat';
 import { RecruiterCopilot } from '../domain/RecruiterCopilot';
+import { AnnouncementBar } from './AnnouncementBar';
 import { Brand, DemoBanner } from './Brand';
 import { EmailVerificationBanner } from './EmailVerificationBanner';
 import { NotificationBell } from './NotificationBell';
@@ -24,11 +25,11 @@ const NAV: Record<Role, NavItem[]> = {
     { to: '/candidate/applications', label: 'Mes candidatures' },
     { to: '/candidate/tracker', label: 'Mon suivi' },
     { to: '/candidate/profile', label: 'Mon profil' },
-    { to: '/candidate/practice', label: 'Entraînement', more: true },
-    { to: '/candidate/company-messages', label: 'Messages des entreprises', more: true },
-    { to: '/candidate/career', label: 'Parcours de carrière', more: true },
-    { to: '/candidate/mentoring', label: 'Mentorat', more: true },
-    { to: '/candidate/events', label: 'Événements', more: true },
+    { to: '/candidate/practice', label: 'Entraînement', flag: 'ai-practice', more: true },
+    { to: '/candidate/company-messages', label: 'Messages des entreprises', flag: 'campaigns', more: true },
+    { to: '/candidate/career', label: 'Parcours de carrière', flag: 'ai-career-path', more: true },
+    { to: '/candidate/mentoring', label: 'Mentorat', flag: 'mentoring', more: true },
+    { to: '/candidate/events', label: 'Événements', flag: 'events', more: true },
     { to: '/candidate/market', label: 'Tendances', more: true },
     { to: '/help', label: 'Aide', more: true },
   ],
@@ -39,13 +40,13 @@ const NAV: Record<Role, NavItem[]> = {
     { to: '/recruiter/talents', label: 'CVthèque' },
     { to: '/recruiter/talent-pool', label: 'Vivier' },
     { to: '/recruiter/company', label: 'Entreprise' },
-    { to: '/recruiter/campaigns', label: 'Messages au vivier', more: true },
-    { to: '/recruiter/imports', label: 'Import de CV', more: true },
+    { to: '/recruiter/campaigns', label: 'Messages au vivier', flag: 'campaigns', more: true },
+    { to: '/recruiter/imports', label: 'Import de CV', flag: 'cv-import', more: true },
     { to: '/recruiter/team', label: 'Équipe', more: true },
     { to: '/recruiter/offers', label: 'Propositions d’embauche', more: true },
     { to: '/recruiter/pipeline', label: 'Étapes de recrutement', more: true },
-    { to: '/recruiter/mentoring', label: 'Mentorat', more: true },
-    { to: '/recruiter/events', label: 'Événements', more: true },
+    { to: '/recruiter/mentoring', label: 'Mentorat', flag: 'mentoring', more: true },
+    { to: '/recruiter/events', label: 'Événements', flag: 'events', more: true },
     { to: '/recruiter/fairness', label: 'Équité de l’IA', more: true },
     { to: '/recruiter/subscription', label: 'Abonnement', more: true },
     { to: '/recruiter/templates', label: 'Modèles de messages', more: true },
@@ -59,6 +60,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: '/admin/reviews', label: 'Avis' },
     { to: '/admin/fairness', label: 'Équité de l’IA' },
     { to: '/admin/support', label: 'Support' },
+    { to: '/admin/control', label: 'Contrôle' },
     { to: '/admin/audit-log', label: 'Journal d’audit' },
   ],
 };
@@ -211,11 +213,12 @@ export function AppLayout() {
         </div>
       </header>
       <main id="main" className="main" tabIndex={-1}>
+        <AnnouncementBar />
         <EmailVerificationBanner />
         <Outlet />
       </main>
-      {account.role === 'CANDIDATE' && <AssistantChat />}
-      {account.role === 'RECRUITER' && <RecruiterCopilot />}
+      {account.role === 'CANDIDATE' && isEnabled(flags, 'ai-assistant') && <AssistantChat />}
+      {account.role === 'RECRUITER' && isEnabled(flags, 'ai-copilot') && <RecruiterCopilot />}
     </>
   );
 }

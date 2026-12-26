@@ -90,6 +90,8 @@ describe('English dictionary (FE-UI-01)', () => {
   it('uses only the computed parts its French text has', () => {
     const wrong = Object.entries(EN).filter(([fr, en]) => {
       const parts = fr.split('{}').length - 1;
+      // A part without its number would be shown as is.
+      if (en.includes('{}')) return true;
       return [...en.matchAll(/\{(\d)\}/g)].some((m) => Number(m[1]) >= parts);
     });
     expect(wrong).toEqual([]);

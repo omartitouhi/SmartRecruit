@@ -124,7 +124,7 @@ export function requireVerifiedEmail(account: Account) {
   }
 }
 
-export function audit(action: string, resourceType: string, resourceId: string, actorId: string) {
+export function audit(action: string, resourceType: string, resourceId: string | null, actorId: string) {
   const entry: AuditLogEntry = { id: uuid(), action, resourceType, resourceId, actorId, timestamp: now() };
   db.audit.unshift(entry);
 }

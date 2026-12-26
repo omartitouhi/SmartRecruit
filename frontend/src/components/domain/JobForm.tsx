@@ -1,5 +1,6 @@
 import { ActionError } from './ActionError';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useFeatureFlag } from '../../lib/featureFlags';
 import { toUiError, type UiError } from '../../lib/errors';
 import { CATEGORY_LABEL, CONTRACT_LABEL, EDUCATION_LABEL, isoDay, LEVEL_LABEL, pluralize, WORK_MODE_LABEL } from '../../lib/format';
 import { EMPTY_JOB, hasDuration, toFormState, toFormValues, validateJobForm, type JobFormState, type JobFormValues } from '../../lib/jobForm';
@@ -56,6 +57,7 @@ export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit, 
   const [formError, setFormError] = useState<string | UiError | null>(null);
   const [saving, setSaving] = useState(false);
   const [bias, setBias] = useState<FieldBias[] | null>(null);
+  const writingHelp = useFeatureFlag('ai-offer-writing');
   const [assistant, setAssistant] = useState<'draft' | 'bias' | null>(null);
   /** The texts already checked: publishing them goes ahead (FE-JOB-10). A template is a new text; a saved offer is not. */
   const checked = useRef(textsOf(toFormState(coverOf ? initial : EMPTY_JOB)));
@@ -277,12 +279,14 @@ export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit, 
       </FormSection>
 
       <FormSection title="Description">
-        <div className="detail-actions">
-          <Button variant="ghost" loading={assistant === 'draft'} disabled={assistant !== null || saving} onClick={generate}>
-            Générer la description
-          </Button>
-          <span className="field__hint">Un brouillon à partir de l’intitulé, du niveau et des compétences, à relire avant de publier.</span>
-        </div>
+        {writingHelp && (
+          <div className="detail-actions">
+            <Button variant="ghost" loading={assistant === 'draft'} disabled={assistant !== null || saving} onClick={generate}>
+              Générer la description
+            </Button>
+            <span className="field__hint">Un brouillon à partir de l’intitulé, du niveau et des compétences, à relire avant de publier.</span>
+          </div>
+        )}
         <TextAreaField
           label="Missions"
           rows={6}
@@ -443,9 +447,11 @@ export function JobForm({ initial = EMPTY_JOB, submitLabel, cancelTo, onSubmit, 
         <Button type="submit" size="lg" loading={saving}>
           {bias?.length && checked.current === textsOf(form) ? `${submitLabel} quand même` : submitLabel}
         </Button>
-        <Button variant="ghost" size="lg" loading={assistant === 'bias'} disabled={assistant !== null || saving} onClick={checkOffer}>
-          Vérifier l’offre
-        </Button>
+        {writingHelp && (
+          <Button variant="ghost" size="lg" loading={assistant === 'bias'} disabled={assistant !== null || saving} onClick={checkOffer}>
+            Vérifier l’offre
+          </Button>
+        )}
         <ButtonLink to={cancelTo} variant="ghost" size="lg">
           Annuler
         </ButtonLink>

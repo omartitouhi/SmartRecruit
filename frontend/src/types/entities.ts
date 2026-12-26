@@ -920,6 +920,10 @@ export const AUDIT_ACTIONS = [
   'AI_INTERVIEW_VIEWED',
   'AI_INTERVIEW_RECORDING_PLAYED',
   'AI_INTERVIEW_REVIEWED',
+  'FEATURE_ENABLED',
+  'FEATURE_DISABLED',
+  'ANNOUNCEMENT_PUBLISHED',
+  'ANNOUNCEMENT_REMOVED',
 ] as const;
 
 /** Candidatures par statut, hors retirées : l'entonnoir (EXT-DASH-01). */
@@ -1037,7 +1041,8 @@ export interface AuditLogEntry {
   actorId: string;
   action: string;
   resourceType: string;
-  resourceId: string;
+  /** null pour un réglage de la plateforme. */
+  resourceId: string | null;
   timestamp: string;
 }
 

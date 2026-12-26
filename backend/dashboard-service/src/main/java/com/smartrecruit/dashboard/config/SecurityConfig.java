@@ -5,6 +5,7 @@ import com.smartrecruit.dashboard.security.SecurityErrorHandler;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -33,6 +34,8 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/ping", "/actuator/**", "/error").permitAll()
+                        // BE-CTRL-02: a visitor reads the announcements made to everybody.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/dashboard/announcements").permitAll()
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(errors -> errors

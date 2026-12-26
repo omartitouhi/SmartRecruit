@@ -9,6 +9,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -16,13 +18,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class FeatureFlagFilterTest {
 
+    private static final FeatureSwitches NONE = new FeatureSwitches("", Duration.ofSeconds(10), "secret", Clock.systemUTC());
+
     @TempDir
     Path dir;
 
     private FeatureFlagFilter filter(Path file) {
         FeatureFlagProperties props = new FeatureFlagProperties(file == null ? null : file.toString(),
                 Map.of("ai-matching", true), Map.of("ai-matching", List.of("/api/v1/ai/matching")));
-        return new FeatureFlagFilter(new FeatureFlags(props), props);
+        return new FeatureFlagFilter(new FeatureFlags(props, NONE), props);
     }
 
     private MockHttpServletResponse call(FeatureFlagFilter filter, String method, String uri) throws Exception {
@@ -109,11 +113,11 @@ class FeatureFlagFilterTest {
     @Test
     void withoutConfigurationEverythingIsEnabled() throws Exception {
         FeatureFlagProperties empty = new FeatureFlagProperties(" ", null, null);
-        FeatureFlagFilter filter = new FeatureFlagFilter(new FeatureFlags(empty), empty);
+        FeatureFlagFilter filter = new FeatureFlagFilter(new FeatureFlags(empty, NONE), empty);
 
         assertThat(call(filter, "POST", "/api/v1/ai/matching/score").getHeader("X-Passed")).isEqualTo("true");
         assertThat(call(filter, "GET", "/api/v1/flags").getContentAsString()).isEqualTo("{\"flags\":{}}");
         assertThat(call(filter, "POST", "/api/v1/flags").getHeader("X-Passed")).isEqualTo("true");
-        assertThat(new FeatureFlags(empty).enabled("anything")).isTrue();
+        assertThat(new FeatureFlags(empty, NONE).enabled("anything")).isTrue();
     }
 }
