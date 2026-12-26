@@ -1157,14 +1157,14 @@ def remove():
     """Retire les lignes qui portent un identifiant de ce script ; les données des autres scripts et des vrais comptes restent."""
     for database in ("application_db", "job_db", "user_db", "ai_db", "dashboard_db", "auth_db"):
         columns = collections.defaultdict(list)
-        for row in rows(database, "select c.table_name as t, c.column_name as c from information_schema.columns c join information_schema.tables using (table_schema, table_name) "
+        for row in rows(database, "select table_name::text as entity, c.column_name::text as field from information_schema.columns c join information_schema.tables using (table_schema, table_name) "
                                   "where table_schema = 'public' and table_type = 'BASE TABLE' and udt_name = 'uuid'"):
-            if row["c"] in OWNERS:
-                columns[row["t"]].append(row["c"])
+            if row["field"] in OWNERS:
+                columns[row["entity"]].append(row["field"])
         # Les clés étrangères relient des tables de la même base : le mode réplique évite d'avoir à les ordonner.
         script = ["begin;", "set local session_replication_role = replica;"]
-        if database == "application_db":  # enfants sans identifiant du script : pièces d'arrivée, notifications
-            script.append("delete from hiring_documents where owner_id in (select i.id from onboarding_items i where substring(i.onboarding_id::text, 15, 1) = '5');")
+        if database == "application_db":  # notifications envoyées par l'application au sujet d'une candidature du script
+            script.append("delete from notifications where link ~ '[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-';")
         for table, names in columns.items():
             script.append(f"delete from {table} where " + " or ".join(f"substring({name}::text, 15, 1) = '5'" for name in names) + ";")
         psql(database, "\n".join([*script, "commit;"]) + "\n")
