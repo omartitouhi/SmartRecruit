@@ -31,6 +31,7 @@ import { MyOfferPage } from "./pages/candidate/MyOfferPage";
 import { MentoringPage } from "./pages/candidate/MentoringPage";
 import { MentorPage } from "./pages/recruiter/MentorPage";
 import { MentoringRoomPage } from "./pages/MentoringRoomPage";
+import { ReferencePage } from "./pages/public/ReferencePage";
 import { EventsPage } from "./pages/candidate/EventsPage";
 import { MarketPage } from "./pages/candidate/MarketPage";
 import { PracticePage } from "./pages/candidate/PracticePage";
@@ -126,6 +127,7 @@ function App() {
           <Route path="jobs/:jobId/apply" element={<QuickApplyPage />} />
           <Route path="p/:slug" element={<PortfolioPage />} />
           <Route path="companies/:companyId" element={<SharedCompanyPage />} />
+          <Route path="reference" element={<ReferencePage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
 

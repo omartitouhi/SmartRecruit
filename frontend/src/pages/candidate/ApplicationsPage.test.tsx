@@ -19,6 +19,7 @@ beforeEach(() => {
   replies = {
     'get /applications/reviews/me': { data: [] },
     'get /applications/human-reviews/me': { data: [] },
+    'get /applications/references/me': { data: [] },
     'get /applications/offer-letters/me': { data: [] },
     'get /applications/ai-interviews/me': { data: [] },
     'get /jobs/tests/me': { data: [] },

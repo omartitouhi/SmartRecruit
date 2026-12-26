@@ -245,6 +245,22 @@ class GatewayAuthenticationIntegrationTest {
         assertThat(HITS.get()).isEqualTo(open.size());
     }
 
+    /** BE-REF-03: a referee answers without an account; the rest of the references needs one. */
+    @Test
+    void aRefereeAnswersWithoutAnAccount() throws Exception {
+        String base = "http://localhost:" + port + "/api/v1/applications/";
+        for (String path : List.of("references/form", "references/answer", "references/refusal")) {
+            assertThat(postAnonymously(base + path)).as(path).isEqualTo(200);
+        }
+        assertThat(postAnonymously(base + UUID.randomUUID() + "/references")).isEqualTo(401);
+        assertThat(get("/api/v1/applications/references/me", Map.of()).statusCode()).isEqualTo(401);
+    }
+
+    private int postAnonymously(String url) throws Exception {
+        return client.send(HttpRequest.newBuilder(URI.create(url)).POST(HttpRequest.BodyPublishers.ofString("{}")).build(),
+                HttpResponse.BodyHandlers.ofString()).statusCode();
+    }
+
     @Test
     void aTokenSentToAPublicReadMustBeValidAndIsForwarded() throws Exception {
         String path = "/api/v1/jobs/" + UUID.randomUUID();

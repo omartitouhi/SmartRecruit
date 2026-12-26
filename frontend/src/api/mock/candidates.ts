@@ -1,5 +1,6 @@
 import { forgetMessages } from './campaigns';
 import { forgetSessions } from './mentoring';
+import { forgetReferences } from './references';
 import { HttpError } from '../../lib/errors';
 import type { Account, CandidateProfile, CVParsingResult, SkillLevel } from '../../types';
 import { EMPTY_PREFERENCES } from '../../lib/preferences';
@@ -303,6 +304,7 @@ export const mockCandidatesApi: CandidatesApi = {
     db.practiceReports = db.practiceReports?.filter((r) => r.candidateId !== account.id);
     delete db.careerPaths?.[account.id];
     forgetSessions(account.id);
+    forgetReferences(account.id);
     delete db.cvFiles[account.id];
     // BE-INT-03: the team's interview evaluations of the candidate are erased with the account.
     const applicationIds = new Set(db.applications.filter((a) => a.candidateId === account.id).map((a) => a.id));

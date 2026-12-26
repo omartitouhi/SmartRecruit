@@ -73,6 +73,7 @@ beforeEach(() => {
     'get /jobs/job-1': { data: makeJob() },
     'get /applications/fairness': { data: report },
     'get /applications/human-reviews': { data: [asked] },
+    'get /applications/references/me': { data: [] },
   };
   calls = mockHttp((c) => replies[`${c.method} ${c.url}`]);
 });

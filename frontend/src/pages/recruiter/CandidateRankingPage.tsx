@@ -14,6 +14,7 @@ import { CandidateComparison } from '../../components/domain/CandidateComparison
 import { CandidateCareer, CandidateExtras, CandidateFacts } from '../../components/domain/CandidateSummary';
 import { FirstInterviewPanel, type InviteToFirstInterview } from '../../components/domain/FirstInterviewPanel';
 import { InterviewEvaluationPanel } from '../../components/domain/InterviewEvaluationPanel';
+import { ReferencesPanel } from '../../components/domain/ReferencesPanel';
 import { testsApi } from '../../api/jobExtras';
 import { recruiterName, recruitersApi } from '../../api/recruiters';
 import { MessageThread } from '../../components/domain/MessageThread';
@@ -887,6 +888,8 @@ function CandidateDetail({ row, jobTitle, places, requested, firstInterview, onI
 
       {/* FE-INT-03 — grille d'évaluation et synthèse de l'équipe (BE-INT-03). */}
       {interview && <InterviewEvaluationPanel key={`${application.interviewRound ?? 1}:${application.stageId ?? ''}`} applicationId={application.id} evaluable={isEvaluable(application.interview)} />}
+
+      {(application.status === 'INTERVIEW' || application.status === 'ACCEPTED') && !candidate?.deleted && <ReferencesPanel applicationId={application.id} />}
 
       <MessageThread applicationId={application.id} viewer="recruiter" other={name} templateValues={templateValues} />
 

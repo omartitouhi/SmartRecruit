@@ -35,6 +35,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // BE-AIINT-01: a visitor learns before applying that an AI may lead the first interview.
                         .requestMatchers(HttpMethod.GET, "/api/v1/applications/ai-interviews/jobs/*/announcement").permitAll()
+                        // BE-REF-03: a referee has no account, the token of their link is their right to answer.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/applications/references/form", "/api/v1/applications/references/answer",
+                                "/api/v1/applications/references/refusal").permitAll()
                         .requestMatchers("/api/v1/ping", "/actuator/**", "/error").permitAll()
                         .anyRequest().authenticated()
                 )
