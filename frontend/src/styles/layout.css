@@ -89,6 +89,16 @@
   cursor: pointer;
 }
 
+.nav__more-button svg {
+  flex: none;
+}
+
+/* Six links and « Plus » next to the actions, on a 1280 px screen. */
+.bar--app .nav > .nav__link,
+.bar--app .nav__more-button {
+  padding-inline: 10px;
+}
+
 .nav__more-button[aria-expanded='true'],
 .nav__more-button[data-current='true'] {
   background: var(--raised);
@@ -370,8 +380,8 @@
   }
 }
 
-/* Seven recruiter links: the capsule folds into a menu before they push the actions out. */
-@media (max-width: 1240px) {
+/* The capsule folds into a menu before its links push the actions out. */
+@media (max-width: 1270px) {
   .bar--app .menu-toggle {
     display: inline-flex;
   }
@@ -460,5 +470,27 @@
   .bar--app .brand {
     gap: 0;
     font-size: 0;
+  }
+
+  .bar--app .bar__in {
+    gap: 0;
+    padding-inline: 10px 4px;
+  }
+
+  .bar--app .bar__actions {
+    gap: 2px;
+    min-width: 0;
+  }
+
+  /* On the smallest phones the name of the language is cut, never the account button. */
+  .bar--app .lang-select {
+    flex: 0 1 auto;
+    min-width: 40px;
+    padding: 0;
+    text-overflow: ellipsis;
+  }
+
+  .bar--app .menu-toggle {
+    padding: 0 var(--space-1);
   }
 }
