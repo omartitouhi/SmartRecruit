@@ -159,7 +159,7 @@ function OpenPositions({ company, audience }: { company: CompanyPublic; audience
           <p className="muted" aria-live="polite">
             {pluralize(jobs.data.totalElements, 'offre')}
           </p>
-          <JobList jobs={jobs.data.content} audience={audience} companyName={company.name} />
+          <JobList jobs={jobs.data.content} audience={audience} companyName={company.name} source="careers" />
           <Pager page={page} totalPages={jobs.data.totalPages} onPage={(next) => apply({}, next)} label="Pagination des offres" />
         </div>
       )}

@@ -9,6 +9,14 @@
   margin-top: var(--space-4);
 }
 
+.trends {
+  margin-top: var(--space-4);
+}
+
+.trends + .dash-columns {
+  margin-top: var(--space-6);
+}
+
 .tiles--five {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }

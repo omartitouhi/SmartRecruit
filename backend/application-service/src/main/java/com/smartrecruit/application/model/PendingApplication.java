@@ -3,6 +3,8 @@ package com.smartrecruit.application.model;
 import com.smartrecruit.application.dto.ApplyRequest;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
@@ -45,10 +47,15 @@ public class PendingApplication {
     @Column(nullable = false)
     private List<ApplyRequest.Answer> answers;
 
+    /** BE-DASH-06. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private ApplicationSource source;
+
     @Column(nullable = false)
     private Instant createdAt;
 
     public ApplyRequest toRequest() {
-        return new ApplyRequest(jobId, coverLetter, answers);
+        return new ApplyRequest(jobId, coverLetter, answers, source);
     }
 }

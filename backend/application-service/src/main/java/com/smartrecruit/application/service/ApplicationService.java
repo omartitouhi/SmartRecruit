@@ -137,6 +137,7 @@ public class ApplicationService {
         Application application = Application.builder()
                 .id(UUID.randomUUID()).jobId(jobId).candidateId(candidateId).companyId(job.companyId())
                 .status(ApplicationStatus.RECEIVED).appliedAt(now).coverLetter(blankToNull(request.coverLetter()))
+                .source(request.source())
                 .anonymous(Boolean.TRUE.equals(job.anonymous()))
                 .screeningAnswers(answers.isEmpty() ? null : answers)
                 .outOfCriteria(answers.stream().anyMatch(answer -> Boolean.FALSE.equals(answer.matches())))

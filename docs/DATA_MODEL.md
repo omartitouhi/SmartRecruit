@@ -238,6 +238,7 @@ Contrats complets des entreprises, invitations, offres, candidatures, statistiqu
 | statusHistory | `{ status, changedAt, changedBy, message\|null }[]` | pour l'audit (`BE-ADMIN-03`) ; `message` = explication au candidat (`EXT-APP-01`) |
 | coverLetter | string \| null | lettre de motivation, ≤ 5000 caractères (`EXT-APP-01`) |
 | interview | `{ scheduledAt\|null, durationMinutes, mode: InterviewMode, type: InterviewType\|null, location\|null, status: InterviewStatus\|null, slots: { id, startsAt }[]\|null, proposedBy\|null }` \| null | entretien (`EXT-APP-02`) ; créneaux proposés par le recruteur (`BE-INT-01`), `scheduledAt` = créneau confirmé par le candidat (`BE-INT-02`) ; `status` null = entretien planifié avant les créneaux, traité comme confirmé |
+| source | ApplicationSource \| null | où le candidat a trouvé l'offre (`BE-DASH-06`), visible dans les statistiques seulement |
 | notesCount, averageRating | integer, number \| null | vue recruteur/admin seulement, `null` pour le candidat (`EXT-APP-03`) |
 
 **ApplicationNote** (`EXT-APP-03`) : `{id, applicationId, authorId, content, rating (1..5)|null, createdAt}`, jamais visible du candidat.

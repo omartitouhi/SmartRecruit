@@ -99,7 +99,7 @@ describe('career site (FE-COMP-17)', () => {
   it('lists the offers for another website, opened in a new tab', async () => {
     renderAt(<EmbeddedJobsPage />, { route: '/embed/carthage-fret', path: '/embed/:slug' });
     const link = await screen.findByRole('link', { name: new RegExp(offer().title) });
-    expect(link).toHaveAttribute('href', `/jobs/${offer().id}`);
+    expect(link).toHaveAttribute('href', `/jobs/${offer().id}?src=widget`);
     expect(link).toHaveAttribute('target', '_blank');
   });
 

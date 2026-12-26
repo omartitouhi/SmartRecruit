@@ -12,6 +12,7 @@ import { HiringFunnelPanel } from '../../components/domain/HiringFunnelPanel';
 import { NoCompany } from '../../components/domain/NoCompany';
 import { PeriodFilter } from '../../components/domain/PeriodFilter';
 import { StatusBreakdown } from '../../components/domain/StatusBreakdown';
+import { TrendsPanel } from '../../components/domain/TrendsPanel';
 import { ButtonLink } from '../../components/ui/Button';
 import { ScoreChip } from '../../components/ui/ScoreBreakdown';
 import { EmptyState, ErrorState, PageSkeleton, SkeletonRows } from '../../components/ui/States';
@@ -181,6 +182,7 @@ function Dashboard({ company }: { company: Company }) {
         {figures?.applicationsByStatus && <StatusBreakdown byStatus={figures.applicationsByStatus} />}
         <HiringFunnelPanel companyId={company.id} />
       </div>
+      <TrendsPanel companyId={company.id} days={days} />
 
       <div className="dash-columns">
         <section className="stack" aria-labelledby="agenda-title">

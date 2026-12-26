@@ -1,6 +1,7 @@
 package com.smartrecruit.application.controller;
 
 import com.smartrecruit.application.model.Application;
+import com.smartrecruit.application.model.ApplicationSource;
 import com.smartrecruit.application.repository.PendingApplicationRepository;
 import com.smartrecruit.application.support.ApiTestSupport;
 import com.smartrecruit.application.support.FakeServices;
@@ -41,7 +42,7 @@ class PendingApplicationIntegrationTest extends ApiTestSupport {
 
     private ResultActions wait(boolean verified, String letter) throws Exception {
         return mockMvc.perform(as(post("/api/v1/applications/pending"), candidateId, "CANDIDATE", verified)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"jobId\":\"%s\",\"coverLetter\":\"%s\"}".formatted(jobId, letter)));
+                .contentType(MediaType.APPLICATION_JSON).content("{\"jobId\":\"%s\",\"coverLetter\":\"%s\",\"source\":\"CAREER_SITE\"}".formatted(jobId, letter)));
     }
 
     private void emailVerified() throws Exception {
@@ -62,6 +63,7 @@ class PendingApplicationIntegrationTest extends ApiTestSupport {
         assertThat(applications.count()).isEqualTo(1);
         assertThat(sent.getCandidateId()).isEqualTo(candidateId);
         assertThat(sent.getCoverLetter()).isEqualTo("Ma lettre");
+        assertThat(sent.getSource()).isEqualTo(ApplicationSource.CAREER_SITE);
         assertThat(pending.count()).isZero();
     }
 

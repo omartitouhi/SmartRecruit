@@ -806,6 +806,8 @@ export interface Application {
   /** BE-PIPE-03 — tour d'entretiens en cours, à partir de 1. */
   interviewRound?: number;
   pastInterviews?: PastInterview[];
+  /** Données de démonstration seulement : l'API ne donne l'origine que dans les statistiques. */
+  source?: ApplicationSource;
 }
 
 /** Entretien d'un tour précédent (BE-PIPE-03) ; `stageName` n'est donné qu'à l'entreprise. */
@@ -993,6 +995,33 @@ export interface SupportRequest {
 export interface MarketCount {
   name: string;
   offers: number;
+}
+
+/** Où le candidat a trouvé l'offre (BE-DASH-06). */
+export type ApplicationSource =
+  | 'PLATFORM'
+  | 'CAREER_SITE'
+  | 'WIDGET'
+  | 'JOB_FEED'
+  | 'JOB_ALERT'
+  | 'INVITATION'
+  | 'SHARED_LINK'
+  | 'REFERRAL';
+
+/** Candidatures déposées de `from` à `to` inclus (BE-DASH-06) ; 12 mois sans période demandée. */
+export interface ApplicationTrends {
+  from: string;
+  to: string;
+  unit: 'DAY' | 'WEEK' | 'MONTH';
+  received: number;
+  /** Sur la période de même durée juste avant. */
+  previousReceived: number;
+  /** `start` : le jour, le lundi ou le premier du mois ; les périodes vides valent 0. */
+  points: { start: string; received: number }[];
+  /** Durée moyenne passée à chaque étape par les candidatures qui l'ont quittée ; null si aucune. */
+  steps: { status: ApplicationStatus; averageDays: number | null; left: number }[];
+  /** `source` null : candidature d'avant l'enregistrement de l'origine. */
+  sources: { source: ApplicationSource | null; received: number; interviews: number; hired: number; averageScore: number | null }[];
 }
 
 /** Offres publiées des 90 derniers jours (BE-DASH-05), 20 valeurs au plus, la plus fréquente d'abord. */

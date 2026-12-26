@@ -96,11 +96,11 @@ describe('shared links (FE-JOB-06)', () => {
     const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     showJob();
     await user.click(await screen.findByRole('button', { name: 'Copier le lien' }));
-    expect(write).toHaveBeenCalledWith(`${location.origin}/jobs/${offer().id}`);
+    expect(write).toHaveBeenCalledWith(`${location.origin}/jobs/${offer().id}?src=share`);
     expect(await toast('Lien copié : il s’ouvre sans compte.')).toBeInTheDocument();
     write.mockRejectedValue(new Error('denied'));
     await user.click(screen.getByRole('button', { name: 'Copier le lien' }));
-    expect(await screen.findByLabelText('Lien à copier')).toHaveValue(`${location.origin}/jobs/${offer().id}`);
+    expect(await screen.findByLabelText('Lien à copier')).toHaveValue(`${location.origin}/jobs/${offer().id}?src=share`);
   });
 
   it('keeps the destination between login and registration', async () => {

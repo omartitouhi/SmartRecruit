@@ -9,6 +9,7 @@ import com.smartrecruit.application.exception.ApiException;
 import com.smartrecruit.application.mail.EmailSender;
 import com.smartrecruit.application.mail.MailDeliveryProperties;
 import com.smartrecruit.application.model.Application;
+import com.smartrecruit.application.model.ApplicationSource;
 import com.smartrecruit.application.model.Referral;
 import com.smartrecruit.application.repository.ReferralRepository;
 import lombok.RequiredArgsConstructor;
@@ -85,6 +86,7 @@ public class ReferralService {
                     .flatMap(email -> referrals.findByJobIdAndEmail(application.getJobId(), normalized(email)))
                     .ifPresent(referral -> {
                         application.setReferredBy(referral.getReferrerId());
+                        application.setSource(ApplicationSource.REFERRAL);
                         referral.setApplicationId(application.getId());
                         referrals.save(referral);
                     });

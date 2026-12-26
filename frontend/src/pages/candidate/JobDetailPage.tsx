@@ -17,6 +17,7 @@ import { SaveJobButton } from '../../components/domain/SaveJobButton';
 import { ButtonLink } from '../../components/ui/Button';
 import { EmptyState, ErrorState, PageSkeleton } from '../../components/ui/States';
 import { Tag } from '../../components/ui/Tag';
+import { withSource } from '../../lib/applicationSource';
 import { companyPath, jobPath, jobsPath, loginPath, type Audience } from '../../lib/audience';
 import { applyPath } from '../../lib/careers';
 import {
@@ -148,7 +149,7 @@ export function JobDetailPage({ audience = 'candidate' }: { audience?: Audience 
         {offer.saved !== null && offer.saved !== undefined && (
           <SaveJobButton jobId={offer.id} saved={offer.saved} onChange={(saved) => job.setData({ ...offer, saved })} />
         )}
-        <ShareButton path={jobPath(offer.id)} />
+        <ShareButton path={withSource(jobPath(offer.id), 'share')} />
         {audience === 'candidate' && <ReportJobForm jobId={offer.id} />}
         {audience === 'candidate' && (
           <Link className="text-link" to={`/candidate/match/${offer.id}`}>

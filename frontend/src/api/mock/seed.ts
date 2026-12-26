@@ -7,6 +7,7 @@ import type {
   ApplicationNote,
   HumanReview,
   InterviewEvaluation,
+  ApplicationSource,
   ApplicationStatus,
   AuditLogEntry,
   CandidateLanguage,
@@ -163,7 +164,7 @@ export interface MockAttempt {
   code?: CodeAnswer[];
 }
 
-export const DB_VERSION = 28;
+export const DB_VERSION = 29;
 
 /** `YYYY-MM-DD` relatif à aujourd'hui (UTC) : les dates limites de la démo restent dans le futur. */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -829,6 +830,10 @@ export function createSeed(): MockDb {
   apply(9, amira.id, dataEng, 'INTERVIEW', '2026-09-29', kerkennahRecruiter.id);
   apply(10, amira.id, devops, 'RECEIVED', '2026-10-11', recruiter.id);
   apply(11, amira.id, android, 'REJECTED', '2026-09-21', recruiter.id);
+
+  // BE-DASH-06: where each candidate found the offer; the last ones were made before it was recorded.
+  const found: ApplicationSource[] = ['CAREER_SITE', 'PLATFORM', 'PLATFORM', 'JOB_ALERT', 'REFERRAL', 'SHARED_LINK', 'CAREER_SITE', 'PLATFORM', 'INVITATION'];
+  found.forEach((source, i) => (apps[i].source = source));
 
   // EXT-APP-01 / EXT-APP-02: cover letters, messages to the candidate and planned interviews.
   const byNumber = (n: number) => apps[n - 1];

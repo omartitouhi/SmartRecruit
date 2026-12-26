@@ -1037,3 +1037,22 @@ quand la candidature part sans date.
 - **Documents** : chiffrés au repos avec `CV_ENCRYPTION_KEY`, comme ceux de l'embauche.
 - **Simulation d'entretien** : `external: true` (§7, simulation adaptative).
 - Exporté et supprimé avec les données du candidat.
+
+### 7.21 Statistiques dans le temps et origine des candidatures — application-service, dashboard-service (`BE-DASH-06`, `FE-DASH-05`)
+
+| Méthode et chemin | Rôle | Réponse |
+|---|---|---|
+| `GET /api/v1/dashboard/stats/company/{id}/trends?from&to` | RECRUITER membre, ADMIN | `Trends` de l'entreprise |
+| `GET /api/v1/dashboard/stats/global/trends?from&to` | ADMIN | `Trends` de la plateforme |
+| `GET /internal/v1/applications/trends?companyId&from&to` | SERVICE | source des deux précédents |
+
+`Trends` = `{from, to, unit: DAY|WEEK|MONTH, received, previousReceived, points[]: {start, received}, steps[]: {status, averageDays|null, left},
+sources[]: {source|null, received, interviews, hired, averageScore|null}}`.
+
+- **Période** : jours inclus, UTC. Sans `from`, les 12 derniers mois ; 5 ans au plus. `unit` : jour jusqu'à 14 jours, semaine jusqu'à 184, mois au-delà.
+  Les candidatures retirées ne comptent pas. `previousReceived` : la période de même durée juste avant.
+- **Étapes** : durée moyenne dans `RECEIVED`, `IN_REVIEW` et `INTERVIEW` des candidatures qui en sont sorties (`left`).
+- **Origine** : `POST /applications` et `/applications/pending` acceptent `source` (`PLATFORM` par défaut, `CAREER_SITE`, `WIDGET`, `JOB_FEED`, `JOB_ALERT`,
+  `INVITATION`, `SHARED_LINK`). `REFERRAL` n'est jamais pris de la demande : le service le pose quand l'adresse est cooptée (`BE-APP-10`).
+  `null` : candidature d'avant la migration V10. L'origine n'apparaît que dans ces totaux, pas sur la candidature.
+- **Page** : `?src=careers|widget|feed|alert|invitation|share` dans l'adresse de l'offre, gardé dans l'onglet jusqu'à l'envoi.

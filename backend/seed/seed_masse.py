@@ -703,7 +703,8 @@ def load_applications(load, audit, applications, jobs, now):
         years = f"{person['years']} ans d'expérience" if person["years"] > 1 else "une première expérience"
         letter = rng.choice(tx.LETTERS).format(title=job["title"], mission=rng.choice(tx.TRADES[person["trade"]]["missions"]), company=company["name"], name=person["name"], years=years,
                                                s0=person["cv"]["skills"][0], s1=person["cv"]["skills"][1], city=person["city"]) if rng.random() < 0.7 else None
-        load.add("applications", id=key, job_id=job["id"], company_id=company["id"], candidate_id=person["id"], status=application["status"],
+        origin = random.Random(f"origine/{key}").choices(["PLATFORM", "CAREER_SITE", "WIDGET", "JOB_FEED", "JOB_ALERT", "INVITATION", "SHARED_LINK"], weights=[40, 16, 8, 14, 10, 5, 7])[0]
+        load.add("applications", id=key, source=origin, job_id=job["id"], company_id=company["id"], candidate_id=person["id"], status=application["status"],
                  stage_id=application["stage"][0] if application["stage"] else None, applied_at=application["applied"], cover_letter=letter, anonymous=job["anonymous"],
                  out_of_criteria=any(a["matches"] is False for a in answers), match_score=application["score"] and application["score"] | {"computedAt": application["applied"]},
                  screening_answers=answers or None, interview_round=current["round"] if current else None, past_interviews=past or None,

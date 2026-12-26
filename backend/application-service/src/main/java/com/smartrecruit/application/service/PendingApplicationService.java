@@ -33,6 +33,7 @@ public class PendingApplicationService {
                 .orElseGet(() -> PendingApplication.builder().id(UUID.randomUUID()).candidateId(candidateId).jobId(request.jobId()).build());
         waiting.setCoverLetter(ApplicationService.blankToNull(request.coverLetter()));
         waiting.setAnswers(request.answers());
+        waiting.setSource(request.source());
         waiting.setCreatedAt(clock.instant());
         return pending.save(waiting);
     }

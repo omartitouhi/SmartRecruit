@@ -31,6 +31,22 @@ public class ApplicationServiceClient {
     public record Funnel(List<FunnelStep> steps, long rejected, Double averageTimeToHireDays) {
     }
 
+    /** BE-DASH-06; {@code previousReceived}: the period of the same length just before. */
+    public record Trends(LocalDate from, LocalDate to, String unit, long received, long previousReceived, List<TrendPoint> points,
+                         List<StepTime> steps, List<SourceResult> sources) {
+    }
+
+    public record TrendPoint(LocalDate start, long received) {
+    }
+
+    /** {@code averageDays} is null when no application left the step yet. */
+    public record StepTime(String status, Double averageDays, long left) {
+    }
+
+    /** {@code source} is null for the applications made before it was recorded. */
+    public record SourceResult(String source, long received, long interviews, long hired, Double averageScore) {
+    }
+
     private final RestClient client;
 
     public ApplicationServiceClient(ServiceEndpointsProperties endpoints, InternalIdentityVerifier signer,
@@ -44,6 +60,15 @@ public class ApplicationServiceClient {
                         .queryParamIfPresent("jobId", Optional.ofNullable(jobId)).build())
                 .retrieve()
                 .body(Funnel.class);
+    }
+
+    /** @param companyId null means platform-wide; without {@code from}, the last twelve months */
+    public Trends trends(UUID companyId, LocalDate from, LocalDate to) {
+        return client.get()
+                .uri(uri -> uri.path("/internal/v1/applications/trends").queryParamIfPresent("companyId", Optional.ofNullable(companyId))
+                        .queryParamIfPresent("from", Optional.ofNullable(from)).queryParamIfPresent("to", Optional.ofNullable(to)).build())
+                .retrieve()
+                .body(Trends.class);
     }
 
     /** @param companyId restricts the statistics to one company; null means platform-wide; from/to: application dates, inclusive */

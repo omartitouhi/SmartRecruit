@@ -1,5 +1,5 @@
 import { HttpError } from '../../lib/errors';
-import { FUNNEL_STATUSES, type Account, type Application, type ApplicationsByStatus, type Job, type Role } from '../../types';
+import { FUNNEL_STATUSES, type Account, type Application, type ApplicationTrends, type ApplicationsByStatus, type Job, type Role } from '../../types';
 import type { StatsPeriod } from '../../lib/period';
 import type { DashboardApi } from '../dashboard';
 import { audit, clone, closeExpiredJobs, db, delay, findJob, now, recruiterCompany, requireRole, save, today, paginate } from './store';
@@ -45,6 +45,60 @@ function inPeriod(applications: Application[], { from, to }: StatsPeriod = {}) {
   return applications.filter((a) => (!from || a.appliedAt.slice(0, 10) >= from) && (!to || a.appliedAt.slice(0, 10) <= to));
 }
 
+const isoDate = (time: number) => new Date(time).toISOString().slice(0, 10);
+
+/** The day, the Monday or the first of the month (UTC). */
+function periodStart(day: string, unit: ApplicationTrends['unit']) {
+  if (unit === 'MONTH') return `${day.slice(0, 7)}-01`;
+  const time = Date.parse(day);
+  return unit === 'DAY' ? day : isoDate(time - ((new Date(time).getUTCDay() + 6) % 7) * DAY_MS);
+}
+
+function trendsOf(applications: Application[], { from, to }: StatsPeriod): ApplicationTrends {
+  const last = to ?? today();
+  const yearAgo = new Date(`${last.slice(0, 7)}-01`);
+  yearAgo.setUTCMonth(yearAgo.getUTCMonth() - 11);
+  const first = from ?? isoDate(yearAgo.getTime());
+  const days = Math.round((Date.parse(last) - Date.parse(first)) / DAY_MS) + 1;
+  const unit = days <= 14 ? 'DAY' : days <= 184 ? 'WEEK' : 'MONTH';
+  const kept = applications.filter((a) => a.status !== 'WITHDRAWN');
+  const made = inPeriod(kept, { from: first, to: last });
+  const counts = new Map<string, number>();
+  for (let time = Date.parse(first); time <= Date.parse(last); time += DAY_MS) counts.set(periodStart(isoDate(time), unit), 0);
+  made.forEach((a) => {
+    const start = periodStart(a.appliedAt.slice(0, 10), unit);
+    counts.set(start, (counts.get(start) ?? 0) + 1);
+  });
+  const steps = (['RECEIVED', 'IN_REVIEW', 'INTERVIEW'] as const).map((status) => {
+    const spent = made.flatMap((a) => {
+      const entered = a.statusHistory.findIndex((h) => h.status === status);
+      const left = a.statusHistory.slice(entered + 1).find((h) => h.status !== status);
+      return entered >= 0 && left ? [(Date.parse(left.changedAt) - Date.parse(a.statusHistory[entered].changedAt)) / DAY_MS] : [];
+    });
+    return { status, averageDays: average(spent), left: spent.length };
+  });
+  const sources = [...new Set(made.map((a) => a.source ?? null))].map((source) => {
+    const from = made.filter((a) => (a.source ?? null) === source);
+    return {
+      source,
+      received: from.length,
+      interviews: from.filter((a) => a.statusHistory.some((h) => h.status === 'INTERVIEW')).length,
+      hired: from.filter((a) => a.status === 'ACCEPTED').length,
+      averageScore: average(from.flatMap((a) => (a.matchScore ? [a.matchScore.score] : []))),
+    };
+  });
+  return {
+    from: first,
+    to: last,
+    unit,
+    received: made.length,
+    previousReceived: inPeriod(kept, { from: isoDate(Date.parse(first) - days * DAY_MS), to: isoDate(Date.parse(first) - DAY_MS) }).length,
+    points: [...counts].map(([start, received]) => ({ start, received })),
+    steps,
+    sources: sources.sort((a, b) => b.received - a.received),
+  };
+}
+
 export const mockDashboardApi: DashboardApi = {
   async globalStats(period) {
     await delay();
@@ -86,6 +140,15 @@ export const mockDashboardApi: DashboardApi = {
       ).length,
       jobsClosingSoon: closingSoon(db.jobs.filter((j) => j.companyId === companyId)),
     };
+  },
+
+  async trends(companyId, period = {}) {
+    await delay();
+    const account = requireRole(...(companyId ? (['RECRUITER', 'ADMIN'] as const) : (['ADMIN'] as const)));
+    if (account.role === 'RECRUITER' && recruiterCompany(account.id)?.id !== companyId) throw new HttpError(403);
+    if (period.from && period.to && period.from > period.to) throw new HttpError(400, 'La date de début doit précéder la date de fin.');
+    const jobIds = new Set(db.jobs.filter((j) => !companyId || j.companyId === companyId).map((j) => j.id));
+    return trendsOf(db.applications.filter((a) => jobIds.has(a.jobId)), period);
   },
 
   async funnel(companyId, jobId) {

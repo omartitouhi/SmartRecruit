@@ -9,6 +9,7 @@ import { JobAttractiveness } from '../../components/domain/JobAttractiveness';
 import { NoCompany } from '../../components/domain/NoCompany';
 import { ShareButton } from '../../components/domain/ShareButton';
 import { Button, ButtonLink } from '../../components/ui/Button';
+import { withSource } from '../../lib/applicationSource';
 import { jobPath } from '../../lib/audience';
 import { EmptyState, ErrorState, PageSkeleton, SkeletonRows } from '../../components/ui/States';
 import { JobStatusTag, Tag } from '../../components/ui/Tag';
@@ -241,7 +242,7 @@ function Jobs({ company }: { company: Company }) {
                       </td>
                       <td className="muted nowrap">{formatDateShort(job.publishedAt)}</td>
                       <td className="row-actions">
-                        {job.status === 'PUBLISHED' && <ShareButton path={jobPath(job.id)} about={job.title} />}
+                        {job.status === 'PUBLISHED' && <ShareButton path={withSource(jobPath(job.id), 'share')} about={job.title} />}
                         {(job.status === 'DRAFT' || job.status === 'PUBLISHED') && (
                           <ButtonLink to={`/recruiter/jobs/${job.id}/edit`} variant="ghost">
                             Modifier

@@ -4,7 +4,10 @@ import com.smartrecruit.application.dto.ApplicationStatsResponse;
 import com.smartrecruit.application.dto.FunnelStats;
 import com.smartrecruit.application.dto.IdentityVisibility;
 import com.smartrecruit.application.dto.PipelineDtos.TestPassed;
+import com.smartrecruit.application.dto.MatchScoreDto;
+import com.smartrecruit.application.dto.TrendStats;
 import com.smartrecruit.application.model.Application;
+import com.smartrecruit.application.model.ApplicationSource;
 import com.smartrecruit.application.model.ApplicationStatus;
 import com.smartrecruit.application.model.StatusHistoryEntry;
 import com.smartrecruit.application.repository.ApplicationRepository;
@@ -28,6 +31,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -130,6 +134,37 @@ public class InternalApplicationController {
         return FunnelStats.of(jobId == null
                 ? applications.findByCompanyIdAndStatusNot(companyId, ApplicationStatus.WITHDRAWN)
                 : applications.findByCompanyIdAndJobIdAndStatusNot(companyId, jobId, ApplicationStatus.WITHDRAWN));
+    }
+
+    /** Without a period, the last twelve months; five years at most. */
+    private static final int TREND_MONTHS = 12;
+    private static final int TREND_YEARS_MAX = 5;
+    private static final UUID EVERY_COMPANY = new UUID(0, 0);
+
+    /** BE-DASH-06: applications over time, time spent in each step and results by source; withdrawn ones are left out. */
+    @GetMapping("/trends")
+    @Transactional(readOnly = true)
+    public TrendStats trends(@RequestParam(required = false) UUID companyId,
+                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        LocalDate last = to == null ? LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC) : to;
+        LocalDate oldest = last.minusYears(TREND_YEARS_MAX);
+        LocalDate first = from == null ? last.minusMonths(TREND_MONTHS - 1L).withDayOfMonth(1) : from.isBefore(oldest) ? oldest : from;
+        UUID company = companyId == null ? EVERY_COMPANY : companyId;
+        Instant start = startOf(first);
+        Instant end = startOf(last.plusDays(1));
+        List<TrendStats.Row> rows = applications.trendRows(company, EVERY_COMPANY, ApplicationStatus.WITHDRAWN, start, end).stream()
+                .map(row -> new TrendStats.Row((UUID) row[0], (Instant) row[1], (ApplicationSource) row[2], (ApplicationStatus) row[3],
+                        row[4] == null ? null : ((MatchScoreDto) row[4]).getScore())).toList();
+        List<TrendStats.Change> changes = applications.trendHistory(company, EVERY_COMPANY, ApplicationStatus.WITHDRAWN, start, end).stream()
+                .map(row -> new TrendStats.Change((UUID) row[0], (ApplicationStatus) row[1], (Instant) row[2])).toList();
+        Instant before = startOf(first.minusDays(ChronoUnit.DAYS.between(first, last) + 1));
+        return TrendStats.of(first, last, rows, changes,
+                applications.trendCount(company, EVERY_COMPANY, ApplicationStatus.WITHDRAWN, before, start));
+    }
+
+    private static Instant startOf(LocalDate day) {
+        return day.atStartOfDay(ZoneOffset.UTC).toInstant();
     }
 
     /** Mean days from {@code appliedAt} to the first ACCEPTED/REJECTED history entry, 1 decimal; null when none. */
