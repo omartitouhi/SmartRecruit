@@ -24,7 +24,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: '/candidate/saved', label: 'Favoris et alertes' },
     { to: '/candidate/applications', label: 'Mes candidatures' },
     { to: '/candidate/tracker', label: 'Mon suivi' },
-    { to: '/candidate/profile', label: 'Mon profil' },
+    { to: '/candidate/profile', label: 'Mon profil', more: true },
     { to: '/candidate/practice', label: 'Entraînement', flag: 'ai-practice', more: true },
     { to: '/candidate/company-messages', label: 'Messages des entreprises', flag: 'campaigns', more: true },
     { to: '/candidate/career', label: 'Parcours de carrière', flag: 'ai-career-path', more: true },
