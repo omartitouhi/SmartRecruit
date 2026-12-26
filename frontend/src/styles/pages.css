@@ -605,7 +605,8 @@ aside .alert {
 .chart__plot {
   position: relative;
   height: 220px;
-  margin: var(--space-5) 0 0 28px;
+  margin-block: var(--space-5) 0;
+  margin-inline: 28px 0;
 }
 
 .chart__grid {
@@ -615,15 +616,15 @@ aside .alert {
 
 .chart__gridline {
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   height: 1px; /* taste-skill-ignore: option D (minimalist-ui) separates with 1px #EAEAEA dividers */
   background: var(--line);
 }
 
 .chart__gridline span {
   position: absolute;
-  right: calc(100% + 8px);
+  inset-inline-end: calc(100% + 8px);
   top: -9px;
   font-size: 12px;
   color: var(--muted);
@@ -700,7 +701,8 @@ aside .alert {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  margin: 6px 0 0 28px;
+  margin-block: 6px 0;
+  margin-inline: 28px 0;
   font-size: 12px;
   color: var(--muted);
   text-align: center;
@@ -746,7 +748,8 @@ aside .alert {
 .hbars__bar {
   height: 16px;
   min-width: 2px;
-  border-radius: 0 4px 4px 0;
+  border-start-end-radius: 4px;
+  border-end-end-radius: 4px;
   background: var(--meter);
 }
 
@@ -771,8 +774,8 @@ aside .alert {
 
 /* ───── Landing ───── */
 .landing section {
-  padding-left: var(--gutter);
-  padding-right: var(--gutter);
+  padding-inline-start: var(--gutter);
+  padding-inline-end: var(--gutter);
 }
 
 .hero {
@@ -920,7 +923,7 @@ aside .alert {
 
 .plain-list {
   margin: var(--space-5) 0 var(--space-6);
-  padding-left: 1.1em;
+  padding-inline-start: 1.1em;
   display: grid;
   gap: var(--space-2);
 }
@@ -976,8 +979,8 @@ aside .alert {
 
 .privacy > * {
   max-width: var(--page-max);
-  margin-left: auto;
-  margin-right: auto;
+  margin-inline-start: auto;
+  margin-inline-end: auto;
 }
 
 .privacy__grid {
@@ -1214,7 +1217,7 @@ aside .alert {
 }
 
 .job-list__item > .save-toggle {
-  margin-right: var(--space-4);
+  margin-inline-end: var(--space-4);
 }
 
 .job-row--muted {
@@ -1286,7 +1289,7 @@ aside .alert {
 .timeline__message {
   margin: var(--space-1) 0 0;
   padding: var(--space-2) var(--space-3);
-  border-left: 2px solid var(--line-strong);
+  border-inline-start: 2px solid var(--line-strong);
   background: var(--paper-soft);
   color: var(--ink);
   white-space: pre-line;
@@ -1379,7 +1382,7 @@ aside .alert {
 }
 
 .row-actions {
-  text-align: right;
+  text-align: end;
   white-space: nowrap; /* actions stay on one line; .table-wrap scrolls on narrow screens */
 }
 
@@ -1394,7 +1397,7 @@ aside .alert {
 }
 
 .row-actions .btn {
-  margin-left: var(--space-1);
+  margin-inline-start: var(--space-1);
 }
 
 .team-rating {
@@ -1551,7 +1554,7 @@ aside .alert {
   padding: 0;
   border: 0;
   background: none;
-  text-align: left;
+  text-align: start;
   font: inherit;
   color: inherit;
   cursor: pointer;
@@ -1648,7 +1651,7 @@ aside .alert {
   }
 
   .row-actions {
-    text-align: left;
+    text-align: start;
   }
 
   .agenda__item {
@@ -1656,7 +1659,7 @@ aside .alert {
   }
 
   .job-list__item > .save-toggle {
-    margin-right: var(--space-3);
+    margin-inline-end: var(--space-3);
   }
 }
 
@@ -1741,7 +1744,7 @@ aside .alert {
 
 .ai-summary ul {
   margin: var(--space-2) 0 0;
-  padding-left: var(--space-4);
+  padding-inline-start: var(--space-4);
 }
 
 .comparison th[scope='row'],

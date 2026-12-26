@@ -66,8 +66,8 @@
   --viz-grid: #e4e7ef;
 
   /* Type */
-  --font-ui: 'Instrument Sans', system-ui, sans-serif;
-  --font-serif: 'Mulish', 'Instrument Sans', system-ui, sans-serif; /* titles */
+  --font-ui: 'Instrument Sans', 'Noto Sans Arabic', system-ui, sans-serif;
+  --font-serif: 'Mulish', 'Instrument Sans', 'Noto Sans Arabic', system-ui, sans-serif; /* titles */
   --font-mono: 'Spline Sans Mono', ui-monospace, monospace; /* scores */
   --text-xs: 0.8125rem; /* 13px */
   --text-sm: 0.875rem; /* 14px */

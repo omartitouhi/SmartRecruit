@@ -1,6 +1,7 @@
 import { parseAst } from 'vite';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LETTER } from '../lib/offers';
+import { AR } from './ar';
 import { EN, SAME } from './en';
 import { createTranslator } from './translate';
 
@@ -87,13 +88,31 @@ describe('English dictionary (FE-UI-01)', () => {
     expect(missing).toEqual([]);
   });
 
-  it('uses only the computed parts its French text has', () => {
-    const wrong = Object.entries(EN).filter(([fr, en]) => {
+  /** A part without its number would be shown as is. */
+  const wrongParts = (dictionary: Record<string, string>) =>
+    Object.entries(dictionary).filter(([fr, text]) => {
       const parts = fr.split('{}').length - 1;
-      // A part without its number would be shown as is.
-      if (en.includes('{}')) return true;
-      return [...en.matchAll(/\{(\d)\}/g)].some((m) => Number(m[1]) >= parts);
+      return text.includes('{}') || [...text.matchAll(/\{(\d)\}/g)].some((m) => Number(m[1]) >= parts);
     });
-    expect(wrong).toEqual([]);
+
+  it('uses only the computed parts its French text has', () => {
+    expect(wrongParts(EN)).toEqual([]);
+    expect(wrongParts(AR)).toEqual([]);
+  });
+
+  it('has every text in Arabic too, written in Arabic', () => {
+    expect(Object.keys(EN).filter((fr) => !(fr in AR))).toEqual([]);
+    expect(Object.keys(AR).filter((fr) => !(fr in EN) && !SAME.has(fr))).toEqual([]);
+    const latin = Object.entries(AR).filter(([fr, text]) => !/[\u0600-\u06ff]/.test(text) && /[a-zà-ÿ]{4}/i.test(fr.replace(/https?:\S+/g, '')));
+    expect(latin.map(([fr]) => fr)).toEqual([]);
+  });
+
+  it('keeps every computed part in Arabic, except those of a plural', () => {
+    const lost = Object.entries(AR).filter(([fr, text]) => {
+      if (text.split('|').length === 4) return false;
+      const parts = fr.split('{}').length - 1;
+      return Array.from({ length: parts }, (_, i) => `{${i}}`).some((part) => !text.includes(part));
+    });
+    expect(lost).toEqual([]);
   });
 });

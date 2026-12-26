@@ -784,10 +784,12 @@ entreprise. En-tête, champs, événements et vérification de la signature HMAC
 
 ### 7.13 Interface transverse (`FE-UI-01`, `FE-UI-03`, `FE-UI-04`)
 
-- **Anglais** : `frontend/src/i18n`. Les écrans restent écrits en français ; `jsx-runtime.ts` (branché dans `vite.config.ts`)
-  remplace chaque texte affiché par celui de `en.ts`, et garde le français quand il manque. Un texte ajouté à un écran doit être
-  ajouté à `en.ts` : `i18n.test.ts` liste les oublis. Les messages venant du backend et les e-mails restent en français.
+- **Anglais et arabe** : `frontend/src/i18n`. Les écrans restent écrits en français ; `jsx-runtime.ts` (branché dans `vite.config.ts`)
+  remplace chaque texte affiché par celui de `en.ts` ou de `ar.ts`, et garde le français quand il manque. Un texte ajouté à un écran doit être
+  ajouté aux deux : `i18n.test.ts` liste les oublis. Les messages venant du backend et les e-mails restent en français.
   `translate="no"` sur un élément protège un texte saisi par un utilisateur qui serait pris pour un libellé.
+- **Arabe** : la page passe de droite à gauche (`dir="rtl"`). Le CSS n'emploie donc que des propriétés logiques (`margin-inline-start`,
+  `inset-inline-end`…), et une flèche dessinée porte la classe `flip-rtl`. Un mot compté a quatre formes, séparées par `|` : 1, 2, 3 à 10, au-delà.
 - **Application installable** : `public/manifest.json`, `public/sw.js`, `public/offline.html`. Aucune réponse d'API n'est mise en cache.
 - **Accessibilité** : [qa/AUDIT_ACCESSIBILITE.md](../qa/AUDIT_ACCESSIBILITE.md), qui dit aussi ce qui reste à vérifier.
 

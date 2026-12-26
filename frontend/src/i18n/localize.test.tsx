@@ -1,7 +1,7 @@
 import { Link, NavLink } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { localize } from './localize';
-import { createTranslator, startEnglish, translate } from './translate';
+import { createTranslator, startLang, translate } from './translate';
 
 const Fragment = Symbol('fragment');
 const holder = globalThis as { smartrecruitTranslate?: unknown };
@@ -11,6 +11,7 @@ afterEach(() => {
   delete holder.smartrecruitTranslate;
   window.confirm = originalConfirm;
   document.documentElement.lang = 'fr';
+  document.documentElement.dir = 'ltr';
 });
 
 describe('interface in French', () => {
@@ -26,7 +27,7 @@ describe('interface in English (FE-UI-01)', () => {
   beforeEach(async () => {
     confirm.mockClear();
     window.confirm = confirm;
-    await startEnglish();
+    await startLang('en');
   });
 
   it('translates the text and the visible attributes of an element', () => {
@@ -41,6 +42,22 @@ describe('interface in English (FE-UI-01)', () => {
     const icon = { type: 'svg' };
     expect(localize(Fragment, { children: [icon, 'Offres', 3] }, Fragment).children).toEqual([icon, 'Jobs', 3]);
     expect(localize('p', { children: icon }, Fragment).children).toBe(icon);
+  });
+
+  it('translates the children a component passes on', () => {
+    expect(localize('button', { children: [null, ['Appliquer ', '4 éléments', ' et enregistrer']] }, Fragment).children).toEqual([
+      null,
+      ['Apply ', '4 items', ' and save'],
+    ]);
+  });
+
+  it('does not take a text written by people for a short label', () => {
+    expect(translate('Stage data analyst')).toBe('Stage data analyst');
+    expect(translate('Dans la section sur vos données')).toBe('Dans la section sur vos données');
+    expect(translate('3 sur 5')).toBe('3 out of 5');
+    expect(translate('Chrome sur Windows')).toBe('Chrome on Windows');
+    expect(translate('· 2 ans')).toBe('· 2 years');
+    expect(translate('51 à 200 personnes · depuis 2009')).toBe('51 to 200 people · since 2009');
   });
 
   it('translates the links of the router, which do not use the runtime of the application', () => {
@@ -60,6 +77,38 @@ describe('interface in English (FE-UI-01)', () => {
     expect(confirm).toHaveBeenLastCalledWith('Disconnect all the other devices?');
     window.confirm();
     expect(confirm).toHaveBeenLastCalledWith(undefined);
+  });
+});
+
+describe('interface in Arabic', () => {
+  beforeEach(() => startLang('ar'));
+
+  it('reads from right to left', () => {
+    expect(document.documentElement.lang).toBe('ar');
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(translate('Offres')).toBe('العروض');
+  });
+
+  it('counts with the right form of the word', () => {
+    expect(translate('1 offre')).toBe('عرض واحد');
+    expect(translate('2 offres')).toBe('عرضان');
+    expect(translate('3 offres')).toBe('3 عروض');
+    expect(translate('11 offres')).toBe('11 عرضا');
+    expect(translate('103 offres')).toBe('103 عروض');
+    expect(translate('0 offre')).toBe('0 عروض');
+    // The number is shown apart: the word stays alone.
+    expect(translate('offres')).toBe('عروض');
+  });
+
+  it('counts inside a sentence', () => {
+    expect(translate('2 ans')).toBe('سنتان');
+    expect(translate('5 éléments')).toBe('5 عناصر');
+    expect(translate('1 jour avant le premier jour')).toBe('يوم واحد قبل أول يوم عمل');
+    expect(translate('12 jours après le premier jour')).toBe('12 يوما بعد أول يوم عمل');
+  });
+
+  it('leaves a single « | » in a text', () => {
+    expect(translate('Les tables de l’entrée sont créées avant votre requête. Le résultat s’affiche ligne par ligne, colonnes séparées par |.')).toMatch(/ \|\.$/);
   });
 });
 

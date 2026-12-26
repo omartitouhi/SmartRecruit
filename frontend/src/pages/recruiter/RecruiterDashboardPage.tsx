@@ -305,7 +305,7 @@ function Dashboard({ company }: { company: Company }) {
                       <td>
                         <ApplicationStatusTag status={application.status} />
                       </td>
-                      <td style={{ textAlign: 'right' }}>
+                      <td style={{ textAlign: 'end' }}>
                         <Link className="text-link" to={`/recruiter/jobs/${jobId}/candidates?id=${application.id}`}>
                           Examiner
                         </Link>

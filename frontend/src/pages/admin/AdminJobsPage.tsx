@@ -117,7 +117,7 @@ export function AdminJobsPage() {
                         <JobStatusTag status={job.status} />
                       </td>
                       <td className="muted">{formatDateShort(job.publishedAt)}</td>
-                      <td style={{ textAlign: 'right' }}>
+                      <td style={{ textAlign: 'end' }}>
                         {job.status !== 'MODERATED' && (
                           <Button variant="danger" onClick={() => setTarget(job)} aria-label={`Retirer l’offre ${job.title}`}>
                             Retirer
