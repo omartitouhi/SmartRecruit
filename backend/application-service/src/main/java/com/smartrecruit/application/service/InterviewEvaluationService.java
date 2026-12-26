@@ -40,7 +40,7 @@ public class InterviewEvaluationService {
     private static final List<Criterion> DEFAULT_GRID = Arrays.stream(InterviewCriterion.values())
             .map(criterion -> new Criterion(criterion.name(), criterion.label())).toList();
 
-    private record Criterion(String key, String label) {
+    public record Criterion(String key, String label) {
     }
 
     private final InterviewEvaluationRepository evaluations;
@@ -57,7 +57,7 @@ public class InterviewEvaluationService {
             throw new ApiException(HttpStatus.CONFLICT,
                     "L'entretien doit être confirmé (ou passé) pour être évalué");
         }
-        Map<String, Integer> scores = checkedScores(request.scores(), grid(application));
+        Map<String, Integer> scores = checkedScores(request.scores(), gridOf(application));
         InterviewEvaluation evaluation = evaluations.findByApplicationIdAndAuthorIdAndRound(applicationId, recruiterId,
                         application.round())
                 .orElseGet(() -> InterviewEvaluation.builder().id(UUID.randomUUID()).applicationId(applicationId)
@@ -83,7 +83,7 @@ public class InterviewEvaluationService {
         // The grid of the stage may have changed since the first evaluations: what they scored stays readable.
         Map<String, String> grid = new LinkedHashMap<>();
         if (round == application.round()) {
-            grid(application).forEach(criterion -> grid.put(criterion.key(), criterion.label()));
+            gridOf(application).forEach(criterion -> grid.put(criterion.key(), criterion.label()));
         }
         Set<String> current = Set.copyOf(grid.keySet());
         all.forEach(e -> e.getScores().keySet().forEach(key -> grid.putIfAbsent(key, label(key))));
@@ -115,7 +115,7 @@ public class InterviewEvaluationService {
     }
 
     /** Criteria of the stage the application is in, else the default ones. */
-    private List<Criterion> grid(Application application) {
+    public List<Criterion> gridOf(Application application) {
         return pipelines.of(application.getCompanyId(), application.getJobId()).stageOf(application)
                 .map(PipelineStage::criteria).filter(labels -> !labels.isEmpty())
                 .map(labels -> labels.stream().map(label -> new Criterion(label, label)).toList())

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { applicationsApi } from '../../api/applications';
+import { callNotesApi } from '../../api/callNotes';
 import { fairnessApi } from '../../api/fairness';
 import { firstInterviewsApi } from '../../api/firstInterviews';
 import { offersApi } from '../../api/offers';
@@ -8,6 +9,7 @@ import { referencesApi } from '../../api/references';
 import { reviewsApi } from '../../api/reviews';
 import { jobsApi, type JobSummary } from '../../api/jobs';
 import { MyFirstInterviewNotice } from '../../components/domain/MyFirstInterviewNotice';
+import { MyCallNotes } from '../../components/domain/MyCallNotes';
 import { MyReferences } from '../../components/domain/MyReferences';
 import { MyOfferNotice } from '../../components/domain/MyOfferNotice';
 import { HumanReviewPanel } from '../../components/domain/HumanReviewPanel';
@@ -65,6 +67,7 @@ export function ApplicationsPage() {
   const offers = useAsync(async () => (accepted ? offersApi.mine() : []), [accepted]);
   // A bonus as well: the page stays usable without them.
   const firstInterviews = useAsync(() => firstInterviewsApi.mine().catch(() => []), []);
+  const callNotes = useAsync(() => callNotesApi.mine().catch(() => []), []);
   const [withdrawing, setWithdrawing] = useState(false);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -339,6 +342,8 @@ export function ApplicationsPage() {
                   onChange={(request) => references.setData((all) => (all ?? []).map((r) => (r.applicationId === request.applicationId ? request : r)))}
                 />
               )}
+
+              {callNotes.data?.filter((n) => n.applicationId === selected.application.id).map((n) => <MyCallNotes key={`${n.applicationId}-${n.round}`} notes={n} onErased={callNotes.reload} />)}
 
               <PastInterviews application={selected.application} />
 

@@ -65,6 +65,18 @@ public class InterviewRoomService {
         return rooms.sync(user, applicationId, peerId, request, () -> meeting(find(applicationId)));
     }
 
+    /** For what goes with the room (BE-NOTES-01): 404 or 403 for anyone who may not enter it. */
+    public Application participant(AuthenticatedUser user, UUID applicationId) {
+        Application application = find(applicationId);
+        requireParticipant(user, application);
+        return application;
+    }
+
+    /** 409 without a confirmed interview held in the app. */
+    public boolean isOpen(Application application) {
+        return rooms.isOpen(meeting(application));
+    }
+
     private Application find(UUID applicationId) {
         return applications.findById(applicationId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Candidature introuvable"));

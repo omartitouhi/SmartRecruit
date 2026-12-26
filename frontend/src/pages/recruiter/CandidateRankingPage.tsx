@@ -13,6 +13,7 @@ import { CandidateAvatar } from '../../components/domain/CandidateAvatar';
 import { CandidateComparison } from '../../components/domain/CandidateComparison';
 import { CandidateCareer, CandidateExtras, CandidateFacts } from '../../components/domain/CandidateSummary';
 import { FirstInterviewPanel, type InviteToFirstInterview } from '../../components/domain/FirstInterviewPanel';
+import { CallNotesLinks } from '../../components/domain/CallNotesLinks';
 import { InterviewEvaluationPanel } from '../../components/domain/InterviewEvaluationPanel';
 import { ReferencesPanel } from '../../components/domain/ReferencesPanel';
 import { testsApi } from '../../api/jobExtras';
@@ -888,6 +889,7 @@ function CandidateDetail({ row, jobTitle, places, requested, firstInterview, onI
 
       {/* FE-INT-03 — grille d'évaluation et synthèse de l'équipe (BE-INT-03). */}
       {interview && <InterviewEvaluationPanel key={`${application.interviewRound ?? 1}:${application.stageId ?? ''}`} applicationId={application.id} evaluable={isEvaluable(application.interview)} />}
+      {(interview || (application.pastInterviews?.length ?? 0) > 0) && <CallNotesLinks applicationId={application.id} />}
 
       {(application.status === 'INTERVIEW' || application.status === 'ACCEPTED') && !candidate?.deleted && <ReferencesPanel applicationId={application.id} />}
 

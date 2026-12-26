@@ -58,6 +58,7 @@ export function InterviewRoomPage() {
               left: 'Le recruteur vous répondra dans le suivi de votre candidature.',
             },
         evaluated: recruiter ? room : null,
+        noted: true,
       }}
     />
   );

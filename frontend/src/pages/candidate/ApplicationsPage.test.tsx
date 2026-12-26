@@ -20,6 +20,7 @@ beforeEach(() => {
     'get /applications/reviews/me': { data: [] },
     'get /applications/human-reviews/me': { data: [] },
     'get /applications/references/me': { data: [] },
+    'get /applications/interview-notes/me': { data: [] },
     'get /applications/offer-letters/me': { data: [] },
     'get /applications/ai-interviews/me': { data: [] },
     'get /jobs/tests/me': { data: [] },
@@ -162,5 +163,28 @@ describe('my applications: actions and states', () => {
     expect(await panel.findByRole('heading', { name: 'Mon avis' })).toBeInTheDocument();
     expect(panel.getByText('Échanges clairs.')).toBeInTheDocument();
     expect(sentBody(sent('post', '/applications/app-2/review')[0])).toMatchObject({ comment: 'Échanges clairs.' });
+  });
+
+  it('shows the notes of the AI on an interview, and erases them', async () => {
+    have(makeApplication());
+    const passage = { id: 'p1', candidate: true, text: 'J’ai ajouté un cache.', saidAt: '2026-12-20T10:02:00Z' };
+    const notes = {
+      applicationId: 'app-1', round: 1, jobTitle: 'Développeur backend', status: 'AGREED', agreedAt: '2026-12-20T10:00:00Z', deleteAfter: '2027-06-18T10:00:00Z',
+      passages: [passage], points: [{ question: null, summary: 'A ajouté un cache pour aller plus vite.', quote: { text: passage.text, passage: 'p1' } }],
+    };
+    replies['get /applications/interview-notes/me'] = { data: [notes] };
+    replies['delete /applications/app-1/interview/notes/1'] = { status: 204 };
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    show();
+    const region = await screen.findByRole('region', { name: 'Notes de l’IA sur votre entretien' });
+    expect(within(region).getByText('A ajouté un cache pour aller plus vite.')).toBeInTheDocument();
+    expect(within(region).getByText('J’ai ajouté un cache.')).toBeInTheDocument();
+    fireEvent.click(within(region).getByRole('button', { name: 'Effacer ces notes' }));
+    expect(sent('delete', '/applications/app-1/interview/notes/1')).toHaveLength(0);
+    confirm.mockReturnValue(true);
+    replies['get /applications/interview-notes/me'] = { data: [{ ...notes, status: 'ERASED', passages: [], points: [] }] };
+    fireEvent.click(within(region).getByRole('button', { name: 'Effacer ces notes' }));
+    expect(await screen.findByText('Vous avez effacé les notes de l’IA de votre entretien.')).toBeInTheDocument();
+    expect(sent('delete', '/applications/app-1/interview/notes/1')).toHaveLength(1);
   });
 });

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import type { RoomCallApi, RoomInfo } from '../../api/interviewRoom';
 import { CallChat } from './CallChat';
+import { CallNotesBar } from './CallNotesBar';
 import { ChatIcon, CodeIcon, HangUpIcon, NotesIcon, ScreenIcon } from './CallIcons';
 import { InterviewEvaluationPanel } from './InterviewEvaluationPanel';
 import { InterviewPrepPanel } from './InterviewPrepPanel';
@@ -10,6 +11,7 @@ import { Button, ButtonLink } from '../ui/Button';
 import { Alert } from '../ui/States';
 import { formatClock, formatDateTimeLong, formatDuration, formatTime } from '../../lib/format';
 import type { CallState } from '../../lib/meshCall';
+import { useCallNotes, useNoteTaking, type CallNotesControl } from '../../lib/useCallNotes';
 import { useLocalMedia, type LocalMedia } from '../../lib/useLocalMedia';
 import { useMeshCall } from '../../lib/useMeshCall';
 import { useNow } from '../../lib/useNow';
@@ -35,16 +37,20 @@ export interface Meeting {
   texts: { lobby: string; over: string; waiting: string; left: string | null };
   /** L'entretien, pour le recruteur seulement : questions préparées et évaluation. */
   evaluated: RoomInfo | null;
+  /** L'IA peut y prendre des notes, si le candidat l'accepte (BE-NOTES-01). */
+  noted?: boolean;
 }
 
 /** L'attente et les réglages, puis l'appel, puis ce qu'il reste à faire. */
 export function VideoMeeting({ room }: { room: Meeting }) {
   const [phase, setPhase] = useState<'lobby' | 'call'>('lobby');
   const [ending, setEnding] = useState<Ending | null>(null);
-  if (ending) return <CallEnded ending={ending} room={room} onReturn={() => setEnding(null)} />;
+  const notes = useCallNotes(room.noted ? room.id : null);
+  if (ending) return <CallEnded ending={ending} room={room} notes={notes} onReturn={() => setEnding(null)} />;
   return (
     <Room
       room={room}
+      notes={notes}
       inCall={phase === 'call'}
       onJoin={() => setPhase('call')}
       onEnd={(end) => {
@@ -56,22 +62,24 @@ export function VideoMeeting({ room }: { room: Meeting }) {
 }
 
 /** Garde la caméra et le micro ouverts en passant de l'attente à l'appel. */
-function Room({ room, inCall, onJoin, onEnd }: {
+function Room({ room, notes, inCall, onJoin, onEnd }: {
   room: Meeting;
+  notes: CallNotesControl;
   inCall: boolean;
   onJoin: () => void;
   onEnd: (ending: Ending) => void;
 }) {
   const media = useLocalMedia();
   return inCall ? (
-    <Call room={room} media={media} onEnd={onEnd} />
+    <Call room={room} notes={notes} media={media} onEnd={onEnd} />
   ) : (
-    <Lobby room={room} media={media} onJoin={onJoin} />
+    <Lobby room={room} notes={notes} media={media} onJoin={onJoin} />
   );
 }
 
-function Lobby({ room, media, onJoin }: {
+function Lobby({ room, notes, media, onJoin }: {
   room: Meeting;
+  notes: CallNotesControl;
   media: LocalMedia;
   onJoin: () => void;
 }) {
@@ -117,6 +125,7 @@ function Lobby({ room, media, onJoin }: {
           ) : (
             <p className="muted">{room.texts.lobby}</p>
           )}
+          {!over && <CallNotesBar notes={notes} recruiter={room.evaluated !== null} />}
           <div className="detail-actions">
             <Button size="lg" disabled={early || over || !media.ready} onClick={onJoin}>
               Entrer dans la salle
@@ -136,12 +145,14 @@ const LINK_NOTE = { connecting: 'Connexion…', connected: null, lost: 'Connexio
 /** Au-delà, la connexion directe est sans doute bloquée par le réseau : on le dit au lieu d'attendre sans fin. */
 const STUCK_AFTER_MS = 25_000;
 
-function Call({ room, media, onEnd }: {
+function Call({ room, notes, media, onEnd }: {
   room: Meeting;
+  notes: CallNotesControl;
   media: LocalMedia;
   onEnd: (ending: Ending) => void;
 }) {
   const { state, data, screen, toggleSharing, say, leave } = useMeshCall(room.id, media, room.api);
+  useNoteTaking(notes, media.audio);
   const [side, setSide] = useState<Side | null>(null);
   const [read, setRead] = useState(0);
   const [codeWaiting, setCodeWaiting] = useState(false);
@@ -196,6 +207,7 @@ function Call({ room, media, onEnd }: {
         </Alert>
       )}
       {minutesLeft <= 5 && <Alert tone="info">La salle ferme à {formatTime(state.closesAt ?? room.closesAt)}.</Alert>}
+      <CallNotesBar notes={notes} recruiter={room.evaluated !== null} />
       <div className="call__body" data-side={side ?? undefined}>
         <div className="call__stage" data-count={state.peers.length + 1} data-spotlight={spotlight ? true : undefined}>
           {state.peers.length === 0 && (
@@ -289,9 +301,10 @@ const ENDING_TITLE: Partial<Record<CallState['status'], string>> = {
   failed: 'Impossible d’entrer dans la salle',
 };
 
-function CallEnded({ ending, room, onReturn }: {
+function CallEnded({ ending, room, notes, onReturn }: {
   ending: Ending;
   room: Meeting;
+  notes: CallNotesControl;
   onReturn: () => void;
 }) {
   return (
@@ -312,7 +325,12 @@ function CallEnded({ ending, room, onReturn }: {
         </div>
       </section>
       {room.evaluated && ending.status === 'left' && (
-        <section className="panel">
+        <section className="panel stack">
+          {notes.state && notes.state.rounds.length > 0 && (
+            <Alert tone="info" action={<ButtonLink variant="ghost" to={`/recruiter/interview-notes/${room.id}`}>Lire les notes</ButtonLink>}>
+              L’IA a noté cet entretien. Un résumé avec des citations peut vous aider à l’évaluer.
+            </Alert>
+          )}
           <InterviewEvaluationPanel applicationId={room.evaluated.applicationId} evaluable />
         </section>
       )}

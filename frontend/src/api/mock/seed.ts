@@ -47,6 +47,7 @@ import type {
 } from '../../types';
 import type { Campaign, CampaignRecipient } from '../campaigns';
 import type { MentoringKind } from '../mentoring';
+import type { TeamCallNotes } from '../callNotes';
 import type { MyReferenceRequest, RefereeInput, ReferenceAnswer } from '../references';
 import type { PracticeReport } from '../coaching';
 import type { Tracked, TrackedStatus } from '../tracker';
@@ -136,6 +137,8 @@ export interface MockDb {
   /** Références demandées et données (BE-REF-01). Absentes des bases créées avant. */
   referenceRequests?: (Omit<MyReferenceRequest, 'references'> & { candidateId: string })[];
   references?: StoredReference[];
+  /** Notes de l'IA pendant les entretiens (BE-NOTES-01), une par candidature. Absentes des bases créées avant. */
+  callNotes?: StoredCallNotes[];
   /** Mentorat (BE-MENT-01) : mentors, créneaux et séances. Absents des bases créées avant. */
   mentors?: StoredMentor[];
   mentoringSessions?: StoredSession[];
@@ -196,7 +199,9 @@ export interface MockAttempt {
   code?: CodeAnswer[];
 }
 
-export const DB_VERSION = 33;
+export const DB_VERSION = 34;
+
+export type StoredCallNotes = Omit<TeamCallNotes, 'current' | 'draftPending' | 'outdated'>;
 
 export interface StoredReference extends RefereeInput {
   id: string;
@@ -1019,6 +1024,7 @@ export function createSeed(): MockDb {
     featureSwitches: {},
     announcements: [],
     aiUsage: aiUsage(),
+    callNotes: [backendCallNotes(byNumber(5)), mobileCallNotes(byNumber(11))],
     referenceRequests: [
       { applicationId: APPLICATION_IDS[0], candidateId: skander, companyName: fret.name, wanted: 2, requestedAt: atFromNow(-5, 9) },
       { applicationId: APPLICATION_IDS[8], candidateId: amira.id, companyName: kerkennah.name, wanted: 2, requestedAt: atFromNow(-1, 9) },
@@ -1270,4 +1276,94 @@ export function createSeed(): MockDb {
       },
     ],
   };
+}
+
+/** Entretien transcrit, les prises de parole espacées comme dans la vraie vie. */
+function transcribed(application: Application, jobTitle: string, daysAgo: number, said: [speaker: 'company' | 'candidate', text: string][]): StoredCallNotes {
+  const start = Date.parse(atFromNow(-daysAgo, 10));
+  return {
+    applicationId: application.id,
+    round: 1,
+    jobId: application.jobId,
+    candidateId: application.candidateId,
+    jobTitle,
+    status: 'AGREED',
+    agreedAt: new Date(start - 60_000).toISOString(),
+    deleteAfter: new Date(start + 180 * 86_400_000).toISOString(),
+    passages: said.map(([speaker, text], i) => ({
+      id: `${application.id.slice(0, 24)}${(0xca11000000 + i).toString(16).padStart(12, '0')}`,
+      candidate: speaker === 'candidate',
+      text,
+      saidAt: new Date(start + (i + 1) * 45_000).toISOString(),
+    })),
+    draft: null,
+  };
+}
+
+function backendCallNotes(application: Application): StoredCallNotes {
+  const notes = transcribed(application, 'Développeur backend', 6, [
+    ['company', 'Bonjour et merci d’être là. Pouvez-vous me parler d’un service que vous avez mis en production ?'],
+    ['candidate', 'Oui. J’ai repris le service de suivi des livraisons, écrit en Java avec Spring Boot.'],
+    ['candidate', 'Il tombait chaque lundi matin. J’ai trouvé une requête sans index et j’ai ajouté un cache, et le temps de réponse est passé de quatre secondes à trois cents millisecondes.'],
+    ['company', 'Comment avez-vous vérifié que le problème était bien réglé ?'],
+    ['candidate', 'J’ai écrit un test de charge qui rejoue le trafic du lundi, puis nous avons suivi les temps de réponse pendant deux semaines.'],
+    ['company', 'Racontez-moi un désaccord avec un collègue.'],
+    ['candidate', 'Un collègue voulait tout réécrire. Je lui ai proposé de comparer les deux solutions sur un seul écran, et nous avons gardé l’existant ensemble.'],
+    ['company', 'Pourquoi avez-vous envie de nous rejoindre ?'],
+    ['candidate', 'Je veux travailler sur des produits logistiques utilisés tous les jours, et votre équipe déploie chaque semaine.'],
+    ['candidate', 'Est-ce que l’équipe fait des astreintes le week-end ?'],
+  ]);
+  const quote = (at: number, text = notes.passages[at].text) => ({ text, passage: notes.passages[at].id });
+  notes.draft = {
+    points: [
+      {
+        question: 'Pouvez-vous me parler d’un service que vous avez mis en production ?',
+        summary: 'A repris un service Java de suivi des livraisons et ramené son temps de réponse de quatre secondes à trois cents millisecondes.',
+        quote: quote(2, 'J’ai trouvé une requête sans index et j’ai ajouté un cache, et le temps de réponse est passé de quatre secondes à trois cents millisecondes.'),
+      },
+      { question: notes.passages[3].text, summary: 'A vérifié la correction avec un test de charge, puis un suivi de deux semaines.', quote: quote(4) },
+      { question: notes.passages[5].text, summary: 'A réglé un désaccord en comparant les deux solutions sur un seul écran.', quote: quote(6, 'Je lui ai proposé de comparer les deux solutions sur un seul écran, et nous avons gardé l’existant ensemble.') },
+      { question: notes.passages[7].text, summary: null, quote: quote(8) },
+    ],
+    criteria: [
+      { key: 'TECHNICAL_SKILLS', label: 'Compétences techniques', evidence: [quote(1, 'J’ai repris le service de suivi des livraisons, écrit en Java avec Spring Boot.'), quote(4)] },
+      { key: 'COMMUNICATION', label: 'Communication', evidence: [] },
+      { key: 'MOTIVATION', label: 'Motivation', evidence: [quote(8)] },
+      { key: 'CULTURE_FIT', label: 'Adéquation culturelle', evidence: [quote(6, 'Je lui ai proposé de comparer les deux solutions sur un seul écran, et nous avons gardé l’existant ensemble.')] },
+    ],
+    asked: [quote(9)],
+    leftOut: 0,
+    engine: 'rules',
+    preparedAt: atFromNow(-6, 11),
+    passages: notes.passages.length,
+  };
+  return notes;
+}
+
+function mobileCallNotes(application: Application): StoredCallNotes {
+  const notes = transcribed(application, 'Développeur mobile', 8, [
+    ['company', 'Quelle application mobile avez-vous publiée récemment ?'],
+    ['candidate', 'Une application de covoiturage pour mon université, avec React Native. Nous étions trois, et elle compte six cents utilisateurs.'],
+    ['company', 'Et en Kotlin, qu’avez-vous fait ?'],
+    ['candidate', 'Seulement un petit module pour les notifications. J’apprends encore, je suis un cours en ligne le soir.'],
+  ]);
+  const quote = (at: number, text: string) => ({ text, passage: notes.passages[at].id });
+  notes.draft = {
+    points: [
+      { question: notes.passages[0].text, summary: 'A publié avec deux camarades une application de covoiturage en React Native, utilisée par six cents personnes.', quote: quote(1, 'Nous étions trois, et elle compte six cents utilisateurs.') },
+      { question: notes.passages[2].text, summary: 'A écrit un petit module de notifications en Kotlin et suit un cours en ligne.', quote: quote(3, 'Seulement un petit module pour les notifications.') },
+    ],
+    criteria: [
+      { key: 'TECHNICAL_SKILLS', label: 'Compétences techniques', evidence: [quote(3, 'Seulement un petit module pour les notifications.')] },
+      { key: 'COMMUNICATION', label: 'Communication', evidence: [] },
+      { key: 'MOTIVATION', label: 'Motivation', evidence: [quote(3, 'J’apprends encore, je suis un cours en ligne le soir.')] },
+      { key: 'CULTURE_FIT', label: 'Adéquation culturelle', evidence: [] },
+    ],
+    asked: [],
+    leftOut: 0,
+    engine: 'rules',
+    preparedAt: atFromNow(-8, 11),
+    passages: notes.passages.length,
+  };
+  return notes;
 }

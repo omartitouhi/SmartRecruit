@@ -1181,3 +1181,29 @@ L'entreprise demande des références à partir de l'entretien ; le candidat cit
 - **Fonctionnalité coupée** : 404 à la gateway, et l'interface cache ses liens et ses pages (`GET /api/v1/flags`).
 - **Consommation** : une ligne par appel à OpenRouter, sans texte ni identifiant de personne. Le coût est celui de la réponse (`usage.cost`, en crédits, soit des dollars). Les modèles locaux ne comptent pas.
 - **Journal d'audit** : `FEATURE_ENABLED`, `FEATURE_DISABLED`, `ANNOUNCEMENT_PUBLISHED`, `ANNOUNCEMENT_REMOVED`.
+
+### 7.28 Notes de l'IA pendant un entretien en visio — application-service, ai-service (`BE-NOTES-01` à `04`, `AI-INT-06`, `FE-NOTES-01` à `03`)
+
+Avec l'accord du candidat, un entretien de la salle de visio (`BE-INT-05`) est transcrit, puis résumé en brouillon pour le recruteur.
+
+| Méthode et chemin (`/api/v1/applications`) | Rôle | Réponse |
+|---|---|---|
+| `GET /{id}/interview/notes/state` | participants | `{available, status, agreedAt, rounds, retentionDays}` ; `status` null si rien n'a été demandé |
+| `POST /{id}/interview/notes/request` | RECRUITER de l'entreprise | l'état ; 409 si le candidat a refusé ; 503 sans transcription |
+| `PUT /{id}/interview/notes/consent` `{agreed}` | CANDIDATE | l'état ; 409 si rien n'a été demandé |
+| `POST /{id}/interview/notes/stop` | participants | l'état |
+| `PUT /{id}/interview/notes/passages/{uuid}?secondsAgo=` | participants, salle ouverte | corps WAV 16 kHz mono, 60 s au plus ; 204 ; 409 si les notes ne sont pas acceptées ; 429 si un passage est déjà en cours ; 503 si la transcription ne répond pas |
+| `GET /{id}/interview/notes?round=` | RECRUITER de l'entreprise | `{applicationId, round, current, jobId, candidateId, jobTitle, status, agreedAt, deleteAfter, passages, draft, draftPending, outdated}` |
+| `POST /{id}/interview/notes/draft?round=` | RECRUITER de l'entreprise | 202 ; le brouillon se prépare en arrière-plan |
+| `GET /interview-notes/me` | CANDIDATE | `[{applicationId, round, jobTitle, status, agreedAt, deleteAfter, passages, points}]` |
+| `DELETE /{id}/interview/notes/{round}` | CANDIDATE | 204 ; efface le texte et le brouillon, aussi pour l'entreprise |
+
+- **États** : `REQUESTED`, `AGREED`, `REFUSED` (refus ou arrêt par le candidat, lui seul peut reprendre), `STOPPED` (arrêt par l'entreprise), `ERASED` (définitif).
+- **Transcription** : chaque navigateur n'envoie que son propre micro, l'auteur d'une phrase est donc toujours connu. Le son est oublié dès que le texte est écrit. Un passage renvoyé avec le même identifiant n'est noté qu'une fois.
+- **Brouillon** : `points` (`{question, summary, quote}`), `criteria` (`{key, label, evidence}`, vide si le sujet ne semble pas abordé), `asked` (questions du candidat), `leftOut` (phrases sur la vie privée laissées de côté). Chaque citation est mot pour mot dans le passage indiqué. Jamais de note, de recommandation ni de changement de statut. Demandé par le recruteur, ou préparé à la fermeture de la salle.
+- **Modèle** : règles et modèle local seulement ; rien ne part vers un service externe. Un résumé qui n'est pas soutenu par la réponse est écarté, et la citation reste seule.
+- **Ce que voit le candidat** : le texte et le résumé, jamais les critères ni l'évaluation de l'équipe.
+- **Conservation** : 180 jours après le dernier passage. Tout part avec le compte, et figure dans l'export (`interviewNotes`).
+- **ai-service (interne)** : `GET /api/v1/ai/interview/live/status`, `POST …/transcribe`, `POST …/draft`, refusés par la gateway.
+- **Installation** : la transcription est celle de `docker-compose.interview-ai.yml` ; sans elle, `available` vaut `false` et rien n'est proposé.
+- **Notification** : `CALL_NOTES`. **Audit** : `CALL_NOTES_AGREED`, `CALL_NOTES_REFUSED`, `CALL_NOTES_STOPPED`, `CALL_NOTES_VIEWED`, `CALL_NOTES_ERASED`.

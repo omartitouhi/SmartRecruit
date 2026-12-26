@@ -38,7 +38,7 @@ public class PersonalDataExportService {
 
     private static final String[] APPLICATION_SECTIONS = {"applications", "messages", "interviews", "notifications", "reviews",
             "conversations", "events", "pendingApplications", "humanReviews", "offerLetters", "onboardings",
-            "firstInterviews", "trackedApplications", "mentoringSessions", "references"};
+            "firstInterviews", "trackedApplications", "mentoringSessions", "references", "interviewNotes"};
     private static final String[] JOB_SECTIONS = {"savedJobs", "skillBadges", "alerts", "technicalTests", "jobReports", "jobInvitations"};
     private static final String[] AI_SECTIONS = {"practiceReports", "careerPath"};
     private static final String[] SUPPORT_SECTIONS = {"supportRequests"};
