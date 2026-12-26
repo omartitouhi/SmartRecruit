@@ -859,3 +859,39 @@ kbd {
   list-style: none;
   font-size: var(--text-sm);
 }
+
+/* FE-IMPORT-01 — bulk CV import */
+.import-actions {
+  align-items: center;
+  margin-top: var(--space-4);
+}
+
+.import-progress {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.import-failures ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-person {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+}
+
+.import-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-3);
+}
+
+.import-form > :not(.field) {
+  grid-column: 1 / -1;
+}

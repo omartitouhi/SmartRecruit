@@ -34,7 +34,7 @@ def _invalid_file(message: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=message)
 
 
-async def _read_cv(file: UploadFile) -> bytes:
+async def read_cv(file: UploadFile) -> bytes:
     """Valide le fichier reçu (DATA_MODEL.md §1 : PDF, DOCX, PNG ou JPEG, 5 Mo max) ; tout
     fichier invalide donne un 422 avec le détail de l'erreur (AI-CV-03)."""
     if file.content_type not in FORMATS:
@@ -48,6 +48,14 @@ async def _read_cv(file: UploadFile) -> bytes:
     if not data.startswith(FORMATS[file.content_type][0]):
         raise _invalid_file("Le contenu du fichier ne correspond pas à son type.")
     return data
+
+
+async def extract_text(file: UploadFile, data: bytes) -> str:
+    """Texte d'un fichier déjà validé par `read_cv`."""
+    try:
+        return await run_in_threadpool(FORMATS[file.content_type][1], data)
+    except CVTextExtractionError as exc:
+        raise _invalid_file(str(exc)) from exc
 
 
 @router.post(
@@ -75,18 +83,14 @@ async def parse_cv(
     Avec le champ `candidateId`, le résultat est stocké dans ai_db et lié au candidat
     (AI-CV-04) ; un fichier identique déjà analysé est renvoyé sans nouvel appel au LLM.
     """
-    data = await _read_cv(file)
+    data = await read_cv(file)
     fingerprint = file_fingerprint(data)
     if candidate_id:
         cached = await run_in_threadpool(find_cached_result, session, candidate_id, fingerprint)
         if cached:
             return cached
 
-    try:
-        text = await run_in_threadpool(FORMATS[file.content_type][1], data)
-    except CVTextExtractionError as exc:
-        raise _invalid_file(str(exc)) from exc
-
+    text = await extract_text(file, data)
     result = await parse_cv_text(text, llm)
     if candidate_id:
         await run_in_threadpool(save_parsed_cv, session, candidate_id, fingerprint, result)

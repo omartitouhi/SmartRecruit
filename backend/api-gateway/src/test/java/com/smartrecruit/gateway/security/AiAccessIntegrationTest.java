@@ -125,6 +125,19 @@ class AiAccessIntegrationTest {
         return "{\"cvId\": \"" + cvId + "\", \"jobId\": \"" + jobId + "\"}";
     }
 
+    /** AI-IMPORT-01: imported CVs are for recruiters; ai-service checks their company. */
+    @Test
+    void importedCvsAreForRecruiters() throws Exception {
+        String one = "/api/v1/ai/cv-imports/" + jobId;
+        for (List<String> route : List.of(List.of("GET", "/api/v1/ai/cv-imports?jobId=" + jobId), List.of("POST", "/api/v1/ai/cv-imports"),
+                List.of("PUT", one), List.of("DELETE", one))) {
+            assertThat(call(route.get(0), route.get(1), bearer(candidate, "RECRUITER"), "{}").statusCode()).isEqualTo(200);
+            assertThat(call(route.get(0), route.get(1), bearer(candidate, "CANDIDATE"), "{}").statusCode()).isEqualTo(403);
+            assertThat(call(route.get(0), route.get(1), bearer(candidate, "ADMIN"), "{}").statusCode()).isEqualTo(403);
+        }
+        assertThat(call("GET", one, bearer(candidate, "RECRUITER"), null).statusCode()).isEqualTo(403);
+    }
+
     /** AI-INT-05: only application-service, which checks who answers and for which company, asks the AI. */
     @Test
     void theFirstInterviewOfACompanyIsNotReachableFromOutside() throws Exception {

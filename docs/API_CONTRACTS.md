@@ -1075,3 +1075,24 @@ Préfixe `/api/v1/ai/career-path`, CANDIDATE seulement ; l'identité vient de la
   des offres, `MEDIUM` d'un quart. Le genre et le niveau (« Senior », « Stage »…) sont ignorés dans l'intitulé.
 - **`readiness`** (0 à 100) : part des demandes couvertes par le CV, relu à chaque lecture, ou par une compétence dont les trois étapes sont faites.
 - Exporté (`careerPath`) et supprimé avec les données du candidat.
+
+### 7.23 Import de CV en masse — ai-service (`AI-IMPORT-01`, `FE-IMPORT-01`)
+
+Préfixe `/api/v1/ai/cv-imports`, RECRUITER seulement. L'entreprise est lue dans user-service avec l'identité signée du recruteur : ses membres partagent les
+profils, personne d'autre ne les voit.
+
+| Méthode et chemin | Réponse |
+|---|---|
+| `POST /` (multipart `file`) | `{outcome, profile}` ; un CV par requête (PDF, DOCX, PNG ou JPEG, 5 Mo). 422 fichier illisible, 409 au-delà de 2 000 CV |
+| `GET /?jobId=` | `ImportedProfile[]`, les plus récents d'abord ; avec `jobId`, les plus proches de l'offre d'abord. 403 offre d'une autre entreprise, 409 offre pas encore analysée |
+| `PUT /{id}` `{fullName, email, phone}` | `ImportedProfile` : corrige les coordonnées lues dans le CV |
+| `DELETE /{id}` | 204, idempotent |
+
+`ImportedProfile` = `{id, fullName, email, phone, fileName, importedAt, headline, sameName, cv: CVParsingResult, score, matchedSkills[], missingSkills[]}`.
+
+- **Doublons** : `outcome` vaut `DUPLICATE` pour un fichier identique (rien ne change), `UPDATED` quand l'adresse e-mail est déjà connue (le nouveau CV remplace
+  l'ancien), `CREATED` sinon. `sameName` signale un homonyme, à vérifier par le recruteur.
+- **Lecture** : le CV est structuré comme celui d'un candidat (§4.2) ; le nom, l'e-mail et le téléphone sont lus par règles.
+- **Classement** : règles du matching (§4.1), sans LLM.
+- **Vie privée** : le fichier n'est pas gardé ; le profil est effacé deux ans après l'import. Aucun compte n'est créé : le recruteur écrit depuis sa messagerie, avec le
+  lien de l'offre (`?src=invitation`).

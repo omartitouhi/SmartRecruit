@@ -1,6 +1,7 @@
 // Demo data — fictitious companies and people. Shapes follow DATA_MODEL.md exactly.
 
 import type {
+  CVParsingResult,
   CodeAnswer,
   Account,
   Application,
@@ -124,6 +125,19 @@ export interface MockDb {
   supportRequests: SupportRequest[];
   /** Bilans de simulation gardés par les candidats (AI-INT-04). Absent des bases créées avant. */
   practiceReports?: (PracticeReport & { id: string; candidateId: string })[];
+  /** CV importés par les entreprises (AI-IMPORT-01). Absent des bases créées avant. */
+  importedCvs?: {
+    id: string;
+    companyId: string;
+    fileName: string;
+    size: number;
+    fullName: string;
+    email: string | null;
+    phone: string | null;
+    headline: string | null;
+    importedAt: string;
+    cv: CVParsingResult;
+  }[];
   /** Parcours de carrière (AI-CAREER-01), par candidat. Absent des bases créées avant. */
   careerPaths?: Record<string, { title: string; offers: number; updatedAt: string; skills: { name: string; offers: number; done: boolean[] }[] }>;
   /** Candidatures faites sur d'autres sites (BE-TRACK-01), visibles par leur candidat seulement. */
@@ -914,6 +928,8 @@ export function createSeed(): MockDb {
 
   return {
     version: DB_VERSION,
+    importedCvs: [],
+    careerPaths: {},
     accounts,
     emailVerifications: [],
     pendingApplications: [],

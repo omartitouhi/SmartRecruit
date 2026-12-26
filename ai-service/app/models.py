@@ -65,6 +65,25 @@ class CareerPathRow(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class ImportedCv(Base):
+    """CV importé par un recruteur (AI-IMPORT-01), sans compte sur la plateforme. Visible de son entreprise seulement.
+
+    Le fichier n'est pas gardé. Supprimé par le recruteur, ou au bout de deux ans.
+    """
+
+    __tablename__ = "imported_cvs"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
+    file_name: Mapped[str] = mapped_column(String(255))
+    file_sha256: Mapped[str] = mapped_column(String(64))
+    full_name: Mapped[str] = mapped_column(String(150))
+    email: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    result: Mapped[dict] = mapped_column(_JSON)
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class CvEmbedding(Base):
     """Sens d'un CV sous forme de vecteur (AI-SEARCH-01), recalculé quand le CV ou le modèle change.
 
