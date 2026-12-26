@@ -90,7 +90,9 @@ def test_the_path_is_exported_and_erased(candidate):
     client.put(URL, headers=me, json={"title": "Data engineer"})
     data = f"/api/v1/ai/candidates/{candidate}/data"
     assert client.get(data).json()["careerPath"]["title"] == "Data engineer"
-    assert client.delete(URL, headers=me).status_code == client.delete(URL, headers=me).status_code == 204
+    # Twice: forgetting is idempotent.
+    statuses = [client.delete(URL, headers=me).status_code for _ in range(2)]
+    assert statuses == [204, 204]
     assert client.get(URL, headers=me).json() == {"path": None}
     client.put(URL, headers=me, json={"title": "Data engineer"})
     client.delete(data)
