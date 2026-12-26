@@ -47,6 +47,7 @@ import { LandingPage } from "./pages/LandingPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { CandidateRankingPage } from "./pages/recruiter/CandidateRankingPage";
 import { AcceptInvitationPage } from "./pages/recruiter/AcceptInvitationPage";
+import { CvImportPage } from "./pages/recruiter/CvImportPage";
 import { CompanyProfilePage } from "./pages/recruiter/CompanyProfilePage";
 import { MessageTemplatesPage } from "./pages/recruiter/MessageTemplatesPage";
 import { ApprovalsPage } from "./pages/recruiter/ApprovalsPage";
@@ -158,6 +159,7 @@ function App() {
           <Route path="recruiter/jobs" element={<RecruiterJobsPage />} />
           <Route path="recruiter/talents" element={<TalentSearchPage />} />
           <Route path="recruiter/talent-pool" element={<TalentPoolPage />} />
+          <Route path="recruiter/imports" element={<CvImportPage />} />
           <Route path="recruiter/company" element={<CompanyProfilePage />} />
           <Route path="recruiter/team" element={<TeamPage />} />
           <Route path="recruiter/profile" element={<RecruiterProfilePage />} />

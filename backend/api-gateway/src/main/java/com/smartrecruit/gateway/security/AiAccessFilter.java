@@ -63,6 +63,8 @@ public class AiAccessFilter extends OncePerRequestFilter {
     private static final Pattern PRACTICE_REPORTS = Pattern.compile("/api/v1/ai/interview/practice/reports(/" + UUID_RE + ")?");
     /** AI-CAREER-01: career path of the candidate, whom the ai-service reads from the identity header. */
     private static final Pattern CAREER_PATH = Pattern.compile("(?:GET /api/v1/ai/career-path(?:/targets)?|PUT /api/v1/ai/career-path(?:/steps)?|DELETE /api/v1/ai/career-path)");
+    /** AI-IMPORT-01: CVs a company imported; the ai-service reads the company with the identity of the recruiter. */
+    private static final Pattern CV_IMPORTS = Pattern.compile("(?:GET|POST) /api/v1/ai/cv-imports|(?:PUT|DELETE) /api/v1/ai/cv-imports/" + UUID_RE);
     /** AI-TRACK-03 to 08: help with an offer the candidate tracks; its owner is checked by application-service. */
     private static final Pattern TRACKED_OFFER = Pattern.compile("/api/v1/ai/external-jobs/" + UUID_RE + "/(?:match|cover-letter|cv|message|warnings|negotiation)");
     /** AI-INT-03: tells a candidate whether the video practice is installed. */
@@ -97,6 +99,15 @@ public class AiAccessFilter extends OncePerRequestFilter {
                 chain.doFilter(request, response);
             } else {
                 deny(request, response, "Accès refusé : réservé aux candidats");
+            }
+            return;
+        }
+
+        if (CV_IMPORTS.matcher(request.getMethod() + " " + uri).matches()) {
+            if ("RECRUITER".equals(role)) {
+                chain.doFilter(request, response);
+            } else {
+                deny(request, response, "Accès refusé : réservé aux recruteurs");
             }
             return;
         }

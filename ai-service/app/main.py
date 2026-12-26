@@ -12,7 +12,7 @@ from app.core.database import get_session, init_db
 from app.core.errors import register_error_handlers
 from app.core.tracing import TraceMiddleware, configure_logging
 from app.messaging import start_consumer
-from app.routers import applications, candidate_data, career, coaching, copilot, cv_parsing, external_jobs, first_interview, interview, job_analysis, job_assistant, matching, recommendation, skill_gap, skills, talent_search, video_practice
+from app.routers import applications, candidate_data, career, coaching, copilot, cv_imports, cv_parsing, external_jobs, first_interview, interview, job_analysis, job_assistant, matching, recommendation, skill_gap, skills, talent_search, video_practice
 
 
 configure_logging()
@@ -37,6 +37,7 @@ app = FastAPI(
 API_PREFIX = "/api/v1/ai"
 
 app.include_router(cv_parsing.router, prefix=API_PREFIX)
+app.include_router(cv_imports.router, prefix=API_PREFIX)
 app.include_router(job_analysis.router, prefix=API_PREFIX)
 app.include_router(matching.router, prefix=API_PREFIX)
 app.include_router(recommendation.router, prefix=API_PREFIX)
