@@ -17,6 +17,7 @@ vi.mock('../../api/dashboard', async (original) => ({
   ...(await original<typeof import('../../api/dashboard')>()),
   dashboardApi: {
     globalStats: vi.fn(),
+    trends: vi.fn(),
     companyStats: vi.fn(),
     users: vi.fn(),
     setUserStatus: vi.fn(),
@@ -34,7 +35,10 @@ const jobs = vi.mocked(jobsApi);
 const admin = makeAccount('ADMIN', { id: 'admin-id', email: 'admin@demo.tn' });
 const lastCall = <T,>(fn: { mock: { calls: T[][] } }) => fn.mock.calls.at(-1)?.[0];
 
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  dashboard.trends.mockResolvedValue({ from: '2026-01-01', to: '2026-01-07', unit: 'DAY', received: 0, previousReceived: 0, points: [], steps: [], sources: [] });
+});
 
 describe('admin dashboard', () => {
   it('shows the platform figures and the users by role', async () => {

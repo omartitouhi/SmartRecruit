@@ -218,6 +218,9 @@ export const formatDate = (iso: string | null | undefined) => (iso ? dateLong.fo
 export const formatDateShort = (iso: string | null | undefined) => (iso ? dateShort.format(new Date(iso)) : '—');
 export const formatDateTime = (iso: string | null | undefined) => (iso ? dateTime.format(new Date(iso)) : '—');
 
+/** « janv. », sous une colonne. */
+export const LOCALE_MONTH = new Intl.DateTimeFormat(LOCALE, { month: 'short', timeZone: 'UTC' });
+
 /** « 2022-01 » → « janv. 2022 » */
 export function formatYearMonth(ym: string | null | undefined) {
   if (!ym) return 'aujourd’hui';

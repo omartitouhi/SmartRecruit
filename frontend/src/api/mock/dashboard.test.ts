@@ -31,6 +31,23 @@ describe('mock stats', () => {
     expect((await dashboard.globalStats({})).totalApplications).toBe(db.applications.length);
   });
 
+  it('gives the trends of a company or of the platform (BE-DASH-06)', async () => {
+    const fret = db.companies[0];
+    loginAs(EMAIL.recruiter);
+    const trends = await dashboard.trends(fret.id, { from: '2026-10-01', to: '2026-10-31' });
+    expect(trends).toMatchObject({ unit: 'WEEK', received: 8, previousReceived: 0 });
+    expect(trends.points.map((p) => p.start)).toEqual(['2026-09-28', '2026-10-05', '2026-10-12', '2026-10-19', '2026-10-26']);
+    expect(trends.points.reduce((sum, p) => sum + p.received, 0)).toBe(8);
+    expect(trends.steps[0]).toEqual({ status: 'RECEIVED', averageDays: 2.5, left: 5 });
+    expect(trends.sources.find((s) => s.source === 'REFERRAL')).toMatchObject({ received: 1, hired: 1 });
+    expect(await statusOf(dashboard.trends())).toBe(403);
+    expect(await statusOf(dashboard.trends(db.companies[1].id))).toBe(403);
+    loginAs(EMAIL.admin);
+    expect((await dashboard.trends()).points).toHaveLength(12);
+    expect((await dashboard.trends(undefined, { from: '2026-10-01', to: '2026-10-07' })).unit).toBe('DAY');
+    expect(await statusOf(dashboard.trends(undefined, { from: '2026-10-02', to: '2026-10-01' }))).toBe(400);
+  });
+
   it('computes company figures for a member and an admin, 403 for anyone else', async () => {
     const fret = db.companies[0];
     loginAs(EMAIL.recruiter);

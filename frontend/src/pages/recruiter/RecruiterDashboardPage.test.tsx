@@ -8,6 +8,7 @@ import { RecruiterDashboardPage } from './RecruiterDashboardPage';
 
 const STATS = 'get /dashboard/stats/company/company-1';
 const FUNNEL = `${STATS}/funnel`;
+const TRENDS = `${STATS}/trends`;
 const AGENDA = 'get /applications/interviews/upcoming';
 const funnel = {
   steps: [
@@ -16,6 +17,25 @@ const funnel = {
   ],
   rejected: 3,
   averageTimeToHireDays: 12.5,
+};
+const trends = {
+  from: '2026-10-05',
+  to: '2026-10-25',
+  unit: 'WEEK',
+  received: 12,
+  previousReceived: 10,
+  points: [
+    { start: '2026-10-05', received: 12 },
+    { start: '2026-10-12', received: 0 },
+  ],
+  steps: [
+    { status: 'RECEIVED', averageDays: 2.5, left: 8 },
+    { status: 'INTERVIEW', averageDays: null, left: 0 },
+  ],
+  sources: [
+    { source: 'CAREER_SITE', received: 8, interviews: 4, hired: 1, averageScore: 71.5 },
+    { source: null, received: 4, interviews: 0, hired: 0, averageScore: null },
+  ],
 };
 const interview = { applicationId: 'app-1', jobId: 'job-1', candidateId: 'c1', scheduledAt: '2099-01-10T09:00:00Z', durationMinutes: 45, mode: 'VIDEO', location: null };
 type Reply = { status?: number; data?: unknown };
@@ -30,6 +50,7 @@ beforeEach(() => {
     'get /users/companies/me': { data: makeCompany() },
     [STATS]: { data: makeCompanyStats() },
     [FUNNEL]: { data: funnel },
+    [TRENDS]: { data: trends },
     [AGENDA]: { data: [] },
     'get /jobs': { data: page([]) },
   };
@@ -168,5 +189,31 @@ describe('hiring funnel (FE-DASH-03)', () => {
     fireEvent.click(panel.getByRole('button', { name: 'Réessayer' }));
     expect(await panel.findAllByRole('listitem')).toHaveLength(2);
     expect(within(panel.getByLabelText('Offre')).getAllByRole('option')).toHaveLength(1);
+  });
+});
+
+describe('trends (FE-DASH-05)', () => {
+  it('shows the applications over time, the time by step and the result of each source', async () => {
+    show();
+    const chart = await region('Candidatures par semaine');
+    expect(chart.getByText(/12 candidatures, du .* \+20 % par rapport à la période précédente/)).toBeInTheDocument();
+    expect(chart.getByText(/Semaine du 5 oct/)).toBeInTheDocument();
+    const steps = await region('Temps passé à chaque étape');
+    expect(steps.getAllByRole('listitem')).toHaveLength(1);
+    expect(steps.getByText('2,5 jours')).toBeInTheDocument();
+    const sources = await region('Origine des candidatures');
+    expect(sources.getByRole('row', { name: /Site carrières 8 4 \(50 %\) 1 71,5/ })).toBeInTheDocument();
+    expect(sources.getByRole('row', { name: /Origine non enregistrée 4 0 \(0 %\) 0 —/ })).toBeInTheDocument();
+  });
+
+  it('follows the period, and compares nothing when there was no application before', async () => {
+    routes[TRENDS] = { data: { ...trends, unit: 'MONTH', received: 0, previousReceived: 0, points: [{ start: '2026-10-01', received: 0 }], steps: [], sources: [] } };
+    show();
+    const chart = await region('Candidatures par mois');
+    expect(chart.queryByText(/par rapport à/)).not.toBeInTheDocument();
+    expect(screen.getByText('Pas encore de durée')).toBeInTheDocument();
+    expect(screen.getByText('Aucune candidature sur cette période')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Période'), { target: { value: '30' } });
+    await waitFor(() => expect(sent('get', '/dashboard/stats/company/company-1/trends').at(-1)?.params).toEqual({ from: isoDay(-29) }));
   });
 });

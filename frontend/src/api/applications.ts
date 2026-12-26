@@ -16,6 +16,7 @@ import type {
   SkillGapResult,
   UpcomingInterview,
 } from '../types';
+import { sourceOf } from '../lib/applicationSource';
 import { apiClient, isMocked } from './client';
 import { mockApplicationsApi } from './mock/applications';
 
@@ -124,6 +125,7 @@ const applyBody = (jobId: string, coverLetter?: string, answers?: ScreeningReply
   jobId,
   ...(coverLetter?.trim() ? { coverLetter: coverLetter.trim() } : {}),
   ...(answers?.length ? { answers } : {}),
+  ...(sourceOf(jobId) ? { source: sourceOf(jobId) } : {}),
 });
 
 // application-service — API_CONTRACTS.md §3.

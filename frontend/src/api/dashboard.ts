@@ -2,6 +2,7 @@ import type { StatsPeriod } from '../lib/period';
 import type {
   Account,
   AccountStatus,
+  ApplicationTrends,
   AuditLogEntry,
   CompanyStats,
   GlobalStats,
@@ -36,6 +37,8 @@ export interface DashboardApi {
   globalStats(period?: StatsPeriod): Promise<GlobalStats>;
   /** Recruteur membre de l'entreprise, ou ADMIN ; 403 sinon ; 400 si `from` > `to`. */
   companyStats(companyId: string, period?: StatsPeriod): Promise<CompanyStats>;
+  /** BE-DASH-06 : une entreprise, ou toute la plateforme sans `companyId` (ADMIN). */
+  trends(companyId?: string, period?: StatsPeriod): Promise<ApplicationTrends>;
   /** Recruteur membre ou ADMIN ; toutes les offres sans `jobId`. */
   funnel(companyId: string, jobId?: string): Promise<HiringFunnel>;
   /** Tendances du marché, pour tout compte connecté. */
@@ -59,6 +62,10 @@ export const httpDashboardApi: DashboardApi = {
   },
   async companyStats(companyId, period = {}) {
     return (await apiClient.get<CompanyStats>(`/dashboard/stats/company/${companyId}`, { params: clean(period) })).data;
+  },
+  async trends(companyId, period = {}) {
+    const scope = companyId ? `company/${companyId}` : 'global';
+    return (await apiClient.get<ApplicationTrends>(`/dashboard/stats/${scope}/trends`, { params: clean(period) })).data;
   },
   async funnel(companyId, jobId) {
     return (await apiClient.get<HiringFunnel>(`/dashboard/stats/company/${companyId}/funnel`, { params: clean({ jobId }) })).data;

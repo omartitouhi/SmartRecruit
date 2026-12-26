@@ -98,7 +98,7 @@ public class CandidateSourcingService {
         String name = company.name() == null ? "Une entreprise" : company.name();
         notifications.notify(List.of(candidateId), "JOB_INVITATION",
                 (name.length() > 80 ? name.substring(0, 80) + "…" : name) + " vous invite à postuler : " + title,
-                "/candidate/jobs/" + jobId);
+                "/candidate/jobs/" + jobId + "?src=invitation");
     }
 
     private Job ownJob(CompanySummary company, UUID jobId) {

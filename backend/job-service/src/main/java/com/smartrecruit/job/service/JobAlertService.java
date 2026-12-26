@@ -89,7 +89,7 @@ public class JobAlertService {
             String title = job.getTitle().length() > TITLE_IN_MESSAGE
                     ? job.getTitle().substring(0, TITLE_IN_MESSAGE) + "…" : job.getTitle();
             notifications.notify(candidates, "JOB_ALERT", "Une nouvelle offre correspond à votre alerte : " + title,
-                    "/candidate/jobs/" + job.getId());
+                    "/candidate/jobs/" + job.getId() + "?src=alert");
         }
     }
 }

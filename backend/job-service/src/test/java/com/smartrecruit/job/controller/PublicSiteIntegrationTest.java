@@ -129,7 +129,7 @@ class PublicSiteIntegrationTest extends JobApiTest {
         assertThat(feed.getElementsByTagName("job").getLength()).isEqualTo(1);
         assertThat(text(feed, "referencenumber")).isEqualTo(job.getId().toString());
         assertThat(text(feed, "company")).isEqualTo("Acme & Fils");
-        assertThat(text(feed, "url")).isEqualTo("http://localhost:5173/jobs/" + job.getId());
+        assertThat(text(feed, "url")).isEqualTo("http://localhost:5173/jobs/" + job.getId() + "?src=feed");
         assertThat(text(feed, "description")).contains("<p>Première ligne<br>");
         assertThat(text(feed, "salary")).isEqualTo("2000 - 3000 TND per month");
         assertThat(text(feed, "expirationdate")).isEqualTo("2027-01-31");

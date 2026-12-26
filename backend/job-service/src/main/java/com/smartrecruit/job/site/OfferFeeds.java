@@ -109,7 +109,7 @@ public class OfferFeeds {
         element(xml, "date", job.getPublishedAt().truncatedTo(ChronoUnit.SECONDS).toString());
         element(xml, "referencenumber", job.getId().toString());
         element(xml, "requisitionid", job.getId().toString());
-        element(xml, "url", site.link(offer.path()));
+        element(xml, "url", site.link(offer.path() + "?src=feed"));
         element(xml, "company", company == null ? null : company.name());
         element(xml, "streetaddress", place.street());
         element(xml, "city", place.city());

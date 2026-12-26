@@ -96,6 +96,22 @@ public class StatsService {
         return Upstream.call(() -> applicationClient.funnel(companyId, jobId));
     }
 
+    /** BE-DASH-06, platform-wide. */
+    public ApplicationServiceClient.Trends trends(LocalDate from, LocalDate to) {
+        return readTrends(null, from, to);
+    }
+
+    /** BE-DASH-06: a recruiter only sees their own company. */
+    public ApplicationServiceClient.Trends trends(AuthenticatedUser caller, UUID companyId, LocalDate from, LocalDate to) {
+        requireMember(caller, companyId);
+        return readTrends(companyId, from, to);
+    }
+
+    private ApplicationServiceClient.Trends readTrends(UUID companyId, LocalDate from, LocalDate to) {
+        return cache.get("trends:" + companyId + ":" + from + ":" + to, ApplicationServiceClient.Trends.class, statsTtl,
+                () -> Upstream.call(() -> applicationClient.trends(companyId, from, to)), trends -> true);
+    }
+
     /** BE-DASH-05, kept one hour by place. */
     public JobServiceClient.Market market(String location) {
         String place = location == null ? "" : location.strip().toLowerCase(Locale.ROOT);

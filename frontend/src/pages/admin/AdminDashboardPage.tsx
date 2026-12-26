@@ -5,6 +5,7 @@ import { StatTile } from '../../components/charts/StatTile';
 import { StatTilesSkeleton } from '../../components/charts/StatTilesSkeleton';
 import { PeriodFilter } from '../../components/domain/PeriodFilter';
 import { StatusBreakdown } from '../../components/domain/StatusBreakdown';
+import { TrendsPanel } from '../../components/domain/TrendsPanel';
 import { ButtonLink } from '../../components/ui/Button';
 import { ErrorState } from '../../components/ui/States';
 import { formatDays, formatInt, formatScore, ROLE_LABEL } from '../../lib/format';
@@ -52,6 +53,7 @@ export function AdminDashboardPage() {
       ) : (
         <Overview stats={stats.data} />
       )}
+      <TrendsPanel days={days} />
     </div>
   );
 }

@@ -2,6 +2,7 @@ package com.smartrecruit.application.controller;
 
 import com.smartrecruit.application.mail.EmailSender;
 import com.smartrecruit.application.model.Application;
+import com.smartrecruit.application.model.ApplicationSource;
 import com.smartrecruit.application.model.Referral;
 import com.smartrecruit.application.repository.ReferralRepository;
 import com.smartrecruit.application.support.ApiTestSupport;
@@ -120,11 +121,25 @@ class ReferralIntegrationTest extends ApiTestSupport {
         Application application = apply();
 
         assertThat(application.getReferredBy()).isEqualTo(recruiter);
+        assertThat(application.getSource()).isEqualTo(ApplicationSource.REFERRAL);
         assertThat(referrals.findAll()).extracting(Referral::getApplicationId).containsExactly(application.getId());
 
         call(delete("/internal/v1/candidates/" + candidate + "/data"), new UUID(0, 0), "SERVICE", null)
                 .andExpect(status().isNoContent());
         assertThat(referrals.count()).isZero();
+    }
+
+    /** BE-DASH-06: a page cannot claim a referral. */
+    @Test
+    void theSourceIsRecordedExceptAClaimedReferral() throws Exception {
+        assertThat(apply().getSource()).isEqualTo(ApplicationSource.PLATFORM);
+        for (ApplicationSource claimed : List.of(ApplicationSource.WIDGET, ApplicationSource.REFERRAL)) {
+            applications.deleteAll();
+            call(post("/api/v1/applications"), candidate, "CANDIDATE", "{\"jobId\":\"%s\",\"source\":\"%s\"}".formatted(job, claimed))
+                    .andExpect(status().isCreated());
+            assertThat(applications.findAll().getFirst().getSource())
+                    .isEqualTo(claimed == ApplicationSource.WIDGET ? claimed : ApplicationSource.PLATFORM);
+        }
     }
 
     @Test

@@ -82,6 +82,21 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID> 
             + "and a.appliedAt >= :from and a.appliedAt < :to")
     List<UUID> fairnessReached(UUID company, UUID job, UUID any, Collection<ApplicationStatus> reached, Instant from, Instant to);
 
+    /** BE-DASH-06: rows of {@code [id, appliedAt, source, status, matchScore]}; {@code company} equal to {@code any} is no filter. */
+    @Query("select a.id, a.appliedAt, a.source, a.status, a.matchScore from Application a where a.status <> :excluded "
+            + "and (:company = :any or a.companyId = :company) and a.appliedAt >= :from and a.appliedAt < :to")
+    List<Object[]> trendRows(UUID company, UUID any, ApplicationStatus excluded, Instant from, Instant to);
+
+    /** Same scope: rows of {@code [id, status, changedAt]}, each history in its order. */
+    @Query("select a.id, h.status, h.changedAt from Application a join a.statusHistory h where a.status <> :excluded "
+            + "and (:company = :any or a.companyId = :company) and a.appliedAt >= :from and a.appliedAt < :to order by a.id, index(h)")
+    List<Object[]> trendHistory(UUID company, UUID any, ApplicationStatus excluded, Instant from, Instant to);
+
+    /** Same scope. */
+    @Query("select count(a) from Application a where a.status <> :excluded "
+            + "and (:company = :any or a.companyId = :company) and a.appliedAt >= :from and a.appliedAt < :to")
+    long trendCount(UUID company, UUID any, ApplicationStatus excluded, Instant from, Instant to);
+
     /** Interviews of a company from {@code from} on, soonest first (EXT-APP-02). */
     @Query("select a from Application a where a.companyId = :companyId and a.status = :status "
             + "and a.interview.scheduledAt >= :from order by a.interview.scheduledAt asc, a.id asc")

@@ -425,6 +425,8 @@ describe('dashboard-service calls', () => {
     check([
       [() => httpDashboardApi.funnel('c1'), 'get /dashboard/stats/company/c1/funnel'],
       [() => httpDashboardApi.funnel('c1', 'j1'), 'get /dashboard/stats/company/c1/funnel', undefined, { jobId: 'j1' }],
+      [() => httpDashboardApi.trends(), 'get /dashboard/stats/global/trends'],
+      [() => httpDashboardApi.trends('c1', { from: '2026-01-01' }), 'get /dashboard/stats/company/c1/trends', undefined, { from: '2026-01-01' }],
       [() => httpDashboardApi.market(' Tunis '), 'get /dashboard/stats/market', undefined, { location: 'Tunis' }],
       [() => httpDashboardApi.market('  '), 'get /dashboard/stats/market'],
       [() => httpDashboardApi.users(), 'get /dashboard/admin/users'],

@@ -94,6 +94,11 @@ public class Application {
     /** Recruiter who referred the candidate (BE-APP-10), null otherwise. */
     private UUID referredBy;
 
+    /** BE-DASH-06. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private ApplicationSource source;
+
     /** Interview planned while the application is in INTERVIEW (EXT-APP-02); null when none. */
     @Embedded
     private Interview interview;

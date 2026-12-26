@@ -32,7 +32,7 @@ vi.mock('../../api/candidates', async (original) => ({
 }));
 vi.mock('../../api/dashboard', async (original) => ({
   ...(await original<typeof import('../../api/dashboard')>()),
-  dashboardApi: { companyStats: vi.fn(), globalStats: vi.fn(), funnel: vi.fn() },
+  dashboardApi: { companyStats: vi.fn(), globalStats: vi.fn(), funnel: vi.fn(), trends: vi.fn() },
 }));
 
 const jobs = vi.mocked(jobsApi);
@@ -48,6 +48,7 @@ beforeEach(() => {
   companies.getMine.mockResolvedValue(makeCompany());
   applications.upcomingInterviews.mockResolvedValue([]);
   applications.forJob.mockResolvedValue([]);
+  dashboard.trends.mockResolvedValue({ from: '2026-01-01', to: '2026-01-07', unit: 'DAY', received: 0, previousReceived: 0, points: [], steps: [], sources: [] });
   dashboard.funnel.mockResolvedValue({ steps: [], rejected: 0, averageTimeToHireDays: null });
 });
 

@@ -4,6 +4,7 @@ import { RequireRole } from "./auth/RequireRole";
 import { FeatureGate } from "./components/FeatureGate";
 import { AppLayout } from "./components/layout/AppLayout";
 import { PublicLayout } from "./components/layout/PublicLayout";
+import { rememberSource } from "./lib/applicationSource";
 import { AdminAuditPage } from "./pages/admin/AdminAuditPage";
 import { AdminDashboardPage } from "./pages/admin/AdminDashboardPage";
 import { AdminFairnessPage } from "./pages/admin/AdminFairnessPage";
@@ -91,10 +92,18 @@ function ScrollToTop() {
   return null;
 }
 
+/** FE-DASH-05: remembers where an offer was found, before a redirect or the sign-in drops it from the address. */
+function ApplicationSourceKeeper() {
+  const { pathname, search } = useLocation();
+  useEffect(() => rememberSource(pathname, search), [pathname, search]);
+  return null;
+}
+
 function App() {
   return (
     <>
       <ScrollToTop />
+      <ApplicationSourceKeeper />
       <Routes>
         <Route element={<PublicLayout />}>
           <Route index element={<LandingPage />} />

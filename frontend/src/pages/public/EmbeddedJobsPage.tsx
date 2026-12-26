@@ -4,6 +4,7 @@ import { companiesApi } from '../../api/companies';
 import { jobsApi } from '../../api/jobs';
 import { JobRow } from '../../components/domain/JobList';
 import { ErrorState, SkeletonRows } from '../../components/ui/States';
+import { withSource } from '../../lib/applicationSource';
 import { jobPath } from '../../lib/audience';
 import { brandProps } from '../../lib/brandColor';
 import { careersPath, WIDGET_HEIGHT } from '../../lib/careers';
@@ -53,7 +54,7 @@ export function EmbeddedJobsPage() {
             <ul className="job-list panel panel--flush">
               {data.data.jobs.content.map((job) => (
                 <li key={job.id} className="job-list__item">
-                  <a className="job-row" href={jobPath(job.id)} target="_blank" rel="noopener">
+                  <a className="job-row" href={withSource(jobPath(job.id), 'widget')} target="_blank" rel="noopener">
                     <JobRow job={job} />
                   </a>
                 </li>

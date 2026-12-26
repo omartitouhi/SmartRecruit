@@ -409,7 +409,7 @@ button.text-link {
   vertical-align: middle;
 }
 
-.table tbody tr:last-child td {
+.table tbody tr:last-child :is(td, th) {
   border-bottom: 0;
 }
 

@@ -1,3 +1,4 @@
+import { sourceOf } from '../../lib/applicationSource';
 import { HttpError } from '../../lib/errors';
 import { toCsv } from '../../lib/csv';
 import { APPLICATION_STATUS, formatScore } from '../../lib/format';
@@ -267,6 +268,7 @@ function send(account: Account, jobId: string, coverLetter?: string, answers: Sc
     screeningAnswers,
     outOfCriteria: screeningAnswers.some((a) => a.matches === false),
     referredBy: referral?.referrerId ?? null,
+    source: referral ? 'REFERRAL' : (sourceOf(jobId) ?? 'PLATFORM'),
   };
   db.applications.push(application);
   if (screeningAnswers.some((a) => a.matches !== null) && !application.outOfCriteria) applyRule(application, 'SCREENING_PASSED');
