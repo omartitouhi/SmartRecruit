@@ -76,7 +76,9 @@ describe('video simulation (FE-INT-07)', () => {
       ['Quel était votre rôle ?', 'J’ai migré un service.', true],
     ]);
     await done(user);
-    expect(await screen.findByRole('heading', { name: 'Votre bilan' })).toHaveFocus();
+    const report = await screen.findByRole('heading', { name: 'Votre bilan' });
+    // The focus moves in an effect, just after the title appears.
+    await waitFor(() => expect(report).toHaveFocus());
     expect(screen.getByText('60', { selector: '.serif' })).toBeInTheDocument();
     expect(screen.getByText(/Regardez la caméra plutôt que l’écran/)).toBeInTheDocument();
     expect(screen.getByText(/mots par minute/)).toBeInTheDocument();
