@@ -1,5 +1,5 @@
 # Interpréteurs WebAssembly, à l'empreinte figée par package-lock.json.
-FROM node:24-alpine AS runtimes
+FROM node:26-alpine AS runtimes
 WORKDIR /runtimes
 COPY runtimes/package.json runtimes/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
