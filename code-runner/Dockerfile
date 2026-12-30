@@ -4,7 +4,7 @@ WORKDIR /runtimes
 COPY runtimes/package.json runtimes/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 
-FROM python:3.13-slim
+FROM python:3.15-slim
 WORKDIR /app
 
 COPY requirements.txt .
