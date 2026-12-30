@@ -6,6 +6,6 @@
     "@antonz/php-wasi": "8.2.6",
     "@antonz/python-wasi": "3.12.0",
     "@antonz/sqlite-wasi": "3.44.2",
-    "quickjs-wasi-reactor": "0.14.0"
+    "quickjs-wasi-reactor": "0.19.0"
   }
 }
